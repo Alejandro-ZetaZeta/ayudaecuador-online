@@ -19,6 +19,8 @@ Ningún secreto va en Git ni en el código. Copia `.env.example` a `.env` local 
 - `LOPDP_HMAC_KEY` (recomendada, servidor): 64 hex chars (`openssl rand -hex 32`) para auditoría.
 - `RECEIPT_SIGNING_KEY` (recomendada, servidor): firma recibos encadenados de voluntarios.
 - `LOPDP_DPO_EMAIL` (opcional, servidor): contacto institucional para solicitudes ARCO+.
+- `CURATOR_TOKENS` (recomendada, servidor): hashes SHA-256 de tokens de curación (`rol:hash`). El cliente ya no autoriza con `actor_role`.
+- `SESSION_SECRET` (opcional, servidor): firma la cookie HttpOnly de sesión de curador.
 
 ## Paquidermus, QR e Instatic
 

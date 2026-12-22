@@ -6,9 +6,11 @@ import {
   getDefaultTtl,
   getFlowForCategory,
   getInitialStateForCategory,
+  isKnownCategory,
   validateActionForItem,
   type ImpactPreviewResult,
 } from './ontologyRegistry.ts';
+import { verifyOntologyEdgesAgainstData } from './graphVerify.ts';
 import { redactSensitiveData } from './sourcesStore.ts';
 
 export type IntakeFlow = 'centros' | 'necesidades' | 'vias_alertas';
@@ -289,6 +291,7 @@ function seedFromPublicElNino(): IntakeItem[] {
 
 const intakeStore: IntakeItem[] = seedFromPublicElNino();
 bootstrapAutoEdges(intakeStore);
+verifyOntologyEdgesAgainstData(intakeStore);
 
 function findPossibleDuplicate(candidate: {
   url?: string | null;
@@ -446,7 +449,13 @@ export function createIntakeReport(input: {
   const province = input.province?.trim() || detectedLoc.province;
   const city = input.city?.trim() || detectedLoc.city;
 
+  if (input.category && !isKnownCategory(input.category)) {
+    throw new Error(`Categoría desconocida «${input.category}». No se trata como centro de acopio.`);
+  }
   const category = input.category || detectCategoryFromText(safeText);
+  if (!isKnownCategory(category)) {
+    throw new Error(`Categoría desconocida «${category}». No se trata como centro de acopio.`);
+  }
   const cleanContact = sanitizeOperationalContact(input.public_contact || null);
   const noiseFlag = detectNoiseFlag(safeText);
 
@@ -547,6 +556,9 @@ export function performIntakeAction(
   | { error: string; item?: undefined; requires_double_confirm?: boolean; impact_preview?: ImpactPreviewResult } {
   const item = intakeStore.find((i) => i.id === id || i.code === id);
   if (!item) return { error: 'Reporte no encontrado.' };
+  if (!isKnownCategory(item.category)) {
+    return { error: `Categoría desconocida «${item.category}». No se trata como centro de acopio.` };
+  }
 
   const nowIso = new Date().toISOString();
 

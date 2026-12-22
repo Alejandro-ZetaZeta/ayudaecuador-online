@@ -11,6 +11,8 @@ import {
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
+import { CuratorTokenBar } from './CuratorTokenBar';
+import { curatorAuthHeaders } from '../lib/curatorSession';
 
 type OntologyFlow = 'centros' | 'necesidades' | 'vias_alertas';
 type OntologySeverity =
@@ -61,6 +63,8 @@ interface OntologyEdge {
   relation: OntologyRelation;
   source: 'curador' | 'auto_regla' | 'atlas' | 'ontology_mcp';
   verified_by_human: boolean;
+  data_verification?: 'verified' | 'weak' | 'rejected' | 'unchecked';
+  match_rate?: number | null;
   note: string | null;
   created_at: string;
 }
@@ -113,7 +117,7 @@ interface LiteIntakeItem {
   operational_status: string;
 }
 
-type HubTab = 'types' | 'graph' | 'connectors';
+type HubTab = 'types' | 'graph' | 'atlas' | 'connectors';
 
 const FLOW_LABELS: Record<OntologyFlow, string> = {
   centros: 'Centros operativos',
@@ -227,6 +231,10 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
     upstream_status: number | null;
   } | null>(null);
   const [syncingAtlas, setSyncingAtlas] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [atlasType, setAtlasType] = useState('Centro');
+  const [atlasObjects, setAtlasObjects] = useState<Array<{ code: string; title: string; province: string; city: string; status?: string }>>([]);
+  const [atlasFilter, setAtlasFilter] = useState('');
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -364,9 +372,8 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
     try {
       const res = await fetch('/api/v1/ontology/types', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
-          actor_role: actorRole,
           id: cleanId,
           label: typeLabel.trim() || cleanId,
           flow: typeFlow,
@@ -384,7 +391,7 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
         return;
       }
       setTypes(d.types || []);
-      setFeedback(`Tipo «${d.type?.label}» (${d.type?.id}) guardado y activo en la cola de curación.`);
+      setFeedback(`Tipo «${d.type?.label}» (${d.type?.id}) guardado como candidato. Publícalo para activarlo en la cola.`);
     } catch {
       setError('Error de red al guardar el tipo operativo.');
     } finally {
@@ -399,9 +406,8 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
     try {
       const res = await fetch('/api/v1/ontology/edges', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
-          actor_role: actorRole,
           from_code: edgeFrom,
           to_code: edgeTo,
           relation: edgeRelation,
@@ -425,8 +431,9 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
     setError(null);
     setFeedback(null);
     try {
-      const res = await fetch(`/api/v1/ontology/edges/${encodeURIComponent(edgeId)}?actor_role=${encodeURIComponent(actorRole)}`, {
+      const res = await fetch(`/api/v1/ontology/edges/${encodeURIComponent(edgeId)}`, {
         method: 'DELETE',
+        headers: curatorAuthHeaders(),
       });
       const d = await res.json();
       if (!res.ok) {
@@ -496,8 +503,8 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
     try {
       const res = await fetch('/api/v1/ontology/atlas/sync', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ actor_role: actorRole }),
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({}),
       });
       const d = await res.json();
       if (!res.ok && !d.source) {
@@ -519,11 +526,52 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
     }
   }
 
+  async function handlePublishCandidate() {
+    setPublishing(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/v1/ontology/versions/publish', {
+        method: 'POST',
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({}),
+      });
+      const d = await res.json();
+      if (!res.ok) {
+        setError(d.error || 'No se pudo publicar la versión candidata.');
+        return;
+      }
+      setTypes(d.types || []);
+      setFeedback(d.idempotent ? 'La versión publicada ya coincidía; no se sobrescribió.' : `Versión ${d.version} publicada.`);
+    } catch {
+      setError('Error de red al publicar la ontología.');
+    } finally {
+      setPublishing(false);
+    }
+  }
+
+  async function loadAtlasObjects() {
+    setError(null);
+    try {
+      const params = new URLSearchParams();
+      if (atlasFilter.trim()) params.set('q', atlasFilter.trim());
+      const res = await fetch(`/api/v1/atlas/objects/${encodeURIComponent(atlasType)}?${params.toString()}`);
+      const d = await res.json();
+      if (!res.ok) {
+        setError(d.error || 'No se pudieron cargar objetos Atlas.');
+        return;
+      }
+      setAtlasObjects(d.objects || []);
+    } catch {
+      setError('Sin conexión con el Atlas local.');
+    }
+  }
+
   return (
     <section className="space-y-6">
+      <CuratorTokenBar />
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between border-b border-[var(--border-hairline)] pb-4">
         <div className="space-y-1 max-w-3xl">
-          <p className="text-xs font-medium text-[var(--accent)]">
+          <p className="text-sm font-medium text-[var(--accent)]">
             Máquinas de estado adaptativas · Grafo Fase 1 · Sin datos Fase 2
           </p>
           <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--ink-primary)]">
@@ -536,7 +584,7 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
         <button
           type="button"
           onClick={loadAll}
-          className="min-h-[40px] px-3.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-xs font-medium text-[var(--ink-primary)] inline-flex items-center gap-1.5 cursor-pointer hover:bg-[var(--surface-subtle)] self-start"
+          className="min-h-[44px] px-3.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-sm font-medium text-[var(--ink-primary)] inline-flex items-center gap-1.5 cursor-pointer hover:bg-[var(--surface-subtle)] self-start"
         >
           <RefreshCw className="w-3.5 h-3.5" /> Actualizar
         </button>
@@ -545,32 +593,32 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
       {/* Compact operational summary metrics */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3.5">
-          <p className="text-xs text-[var(--ink-muted)]">Tipos operativos</p>
+          <p className="text-sm text-[var(--ink-muted)]">Tipos operativos</p>
           <p className="mt-1 text-2xl font-semibold text-[var(--ink-primary)] tabular-nums">{types.length}</p>
-          <p className="text-[11px] text-[var(--ink-secondary)]">
+          <p className="text-sm text-[var(--ink-secondary)]">
             {types.filter((t) => !t.is_builtin).length} personalizados
           </p>
         </div>
         <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3.5">
-          <p className="text-xs text-[var(--ink-muted)]">Vínculos de impacto</p>
+          <p className="text-sm text-[var(--ink-muted)]">Vínculos de impacto</p>
           <p className="mt-1 text-2xl font-semibold text-[var(--ink-primary)] tabular-nums">{edges.length}</p>
-          <p className="text-[11px] text-[var(--ink-secondary)]">
+          <p className="text-sm text-[var(--ink-secondary)]">
             {edges.filter((e) => e.verified_by_human).length} verificados por curador
           </p>
         </div>
         <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3.5">
-          <p className="text-xs text-[var(--ink-muted)]">auto-ontology-mcp</p>
+          <p className="text-sm text-[var(--ink-muted)]">auto-ontology-mcp</p>
           <p className="mt-1 text-sm font-semibold text-[var(--ink-primary)]">
             {connectors?.auto_ontology_mcp.configured ? 'Conectado (externo)' : 'Respaldo local'}
           </p>
-          <p className="text-[11px] text-[var(--ink-secondary)]">7 herramientas de lectura</p>
+          <p className="text-sm text-[var(--ink-secondary)]">7 herramientas de lectura</p>
         </div>
         <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3.5">
-          <p className="text-xs text-[var(--ink-muted)]">Atlas externo</p>
+          <p className="text-sm text-[var(--ink-muted)]">Atlas externo</p>
           <p className="mt-1 text-sm font-semibold text-[var(--ink-primary)]">
             {connectors?.atlas.configured ? 'Conectado (REST)' : 'Exportación local'}
           </p>
-          <p className="text-[11px] text-[var(--ink-secondary)]">Fase 2 siempre excluida</p>
+          <p className="text-sm text-[var(--ink-secondary)]">Fase 2 siempre excluida</p>
         </div>
       </div>
 
@@ -580,6 +628,7 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
           [
             { id: 'types', label: 'Tipos y acciones', icon: GitBranch },
             { id: 'graph', label: 'Grafo de impacto', icon: Network },
+            { id: 'atlas', label: 'Explorador Atlas', icon: Network },
             { id: 'connectors', label: 'Conectores (MCP / Atlas)', icon: Server },
           ] as const
         ).map((t) => {
@@ -591,7 +640,7 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
               role="tab"
               aria-selected={tab === t.id}
               onClick={() => setTab(t.id)}
-              className={`min-h-[38px] px-3.5 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              className={`min-h-[44px] px-3.5 py-1.5 text-sm font-medium rounded-md inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 tab === t.id ? 'seg-btn-active' : 'seg-btn-idle'
               }`}
             >
@@ -630,43 +679,43 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
                   <div>
                     <div className="flex flex-wrap items-baseline gap-2">
                       <h3 className="text-sm font-semibold text-[var(--ink-primary)]">{t.label}</h3>
-                      <span className="font-mono text-[11px] text-[var(--ink-muted)]">{t.id}</span>
+                      <span className="font-mono text-sm text-[var(--ink-muted)]">{t.id}</span>
                       {!t.is_builtin && (
-                        <span className="text-[11px] font-medium text-[var(--accent)]">Personalizado</span>
+                        <span className="text-sm font-medium text-[var(--accent)]">Personalizado</span>
                       )}
                     </div>
-                    <p className="text-xs text-[var(--ink-secondary)] mt-0.5">{t.description}</p>
+                    <p className="text-sm text-[var(--ink-secondary)] mt-0.5">{t.description}</p>
                   </div>
                   <button
                     type="button"
                     onClick={() => loadTypeIntoForm(t)}
-                    className="min-h-[34px] px-2.5 rounded-lg border border-[var(--border-hairline)] text-xs font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)] cursor-pointer"
+                    className="min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] text-sm font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)] cursor-pointer"
                   >
                     Cargar / editar
                   </button>
                 </div>
 
-                <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[var(--ink-muted)] tabular-nums">
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-[var(--ink-muted)] tabular-nums">
                   <span>Flujo: {FLOW_LABELS[t.flow]}</span>
                   <span>Prioridad: {SEVERITY_LABELS[t.default_severity]}</span>
                   <span>TTL: {t.default_ttl_hours} h</span>
                 </div>
 
                 <div className="border-t border-[var(--border-hairline)] pt-2 space-y-1.5">
-                  <p className="text-[11px] font-medium text-[var(--ink-muted)]">
+                  <p className="text-sm font-medium text-[var(--ink-muted)]">
                     Estados válidos: {t.states.map((s) => s.label).join(' · ')}
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                     {t.actions.map((a) => (
                       <div
                         key={a.id}
-                        className="rounded-lg bg-[var(--surface-subtle)] px-2.5 py-1.5 text-xs text-[var(--ink-primary)] flex items-center justify-between gap-2"
+                        className="rounded-lg bg-[var(--surface-subtle)] px-2.5 py-1.5 text-sm text-[var(--ink-primary)] flex items-center justify-between gap-2"
                       >
                         <span className="font-medium truncate">
                           {a.label} <ArrowRight className="inline w-3 h-3 text-[var(--ink-muted)]" />{' '}
                           <span className="font-normal text-[var(--ink-secondary)]">{a.to_state}</span>
                         </span>
-                        <span className="text-[10px] text-[var(--ink-muted)] whitespace-nowrap">
+                        <span className="text-sm text-[var(--ink-muted)] whitespace-nowrap">
                           {a.requires_double_confirm ? 'Doble conf.' : a.impact_check ? 'Impacto' : 'Simple'}
                         </span>
                       </div>
@@ -686,13 +735,13 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
               <h3 className="text-sm font-semibold text-[var(--ink-primary)]">
                 Crear o editar tipo operativo
               </h3>
-              <p className="text-xs text-[var(--ink-secondary)]">
+              <p className="text-sm text-[var(--ink-secondary)]">
                 Ejemplo: <span className="font-mono">puente</span>, <span className="font-mono">punto_agua</span> o <span className="font-mono">planta_luz</span>. Requiere rol Coordinador o Super Admin.
               </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <label className="space-y-1 text-xs text-[var(--ink-secondary)]">
+              <label className="space-y-1 text-sm text-[var(--ink-secondary)]">
                 <span>Nombre visible</span>
                 <input
                   value={typeLabel}
@@ -702,47 +751,47 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
                   }}
                   placeholder="Ej. Puente vehicular"
                   required
-                  className="w-full min-h-[40px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
+                  className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
                 />
               </label>
-              <label className="space-y-1 text-xs text-[var(--ink-secondary)]">
+              <label className="space-y-1 text-sm text-[var(--ink-secondary)]">
                 <span>Identificador (slug)</span>
                 <input
                   value={typeId}
                   onChange={(e) => setTypeId(slugifyId(e.target.value))}
                   placeholder="puente_vehicular"
                   required
-                  className="w-full min-h-[40px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm font-mono text-[var(--ink-primary)]"
+                  className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm font-mono text-[var(--ink-primary)]"
                 />
               </label>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <label className="space-y-1 text-xs text-[var(--ink-secondary)]">
+              <label className="space-y-1 text-sm text-[var(--ink-secondary)]">
                 <span>Flujo</span>
                 <select
                   value={typeFlow}
                   onChange={(e) => setTypeFlow(e.target.value as OntologyFlow)}
-                  className="w-full min-h-[40px] px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs text-[var(--ink-primary)]"
+                  className="w-full min-h-[44px] px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
                 >
                   <option value="centros">Centros</option>
                   <option value="necesidades">Necesidades</option>
                   <option value="vias_alertas">Vías y alertas</option>
                 </select>
               </label>
-              <label className="space-y-1 text-xs text-[var(--ink-secondary)]">
+              <label className="space-y-1 text-sm text-[var(--ink-secondary)]">
                 <span>Severidad</span>
                 <select
                   value={typeSeverity}
                   onChange={(e) => setTypeSeverity(e.target.value as OntologySeverity)}
-                  className="w-full min-h-[40px] px-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs text-[var(--ink-primary)]"
+                  className="w-full min-h-[44px] px-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
                 >
                   {Object.entries(SEVERITY_LABELS).map(([k, v]) => (
                     <option key={k} value={k}>{v}</option>
                   ))}
                 </select>
               </label>
-              <label className="space-y-1 text-xs text-[var(--ink-secondary)]">
+              <label className="space-y-1 text-sm text-[var(--ink-secondary)]">
                 <span>TTL (horas)</span>
                 <input
                   type="number"
@@ -750,53 +799,53 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
                   max={168}
                   value={typeTtl}
                   onChange={(e) => setTypeTtl(e.target.value)}
-                  className="w-full min-h-[40px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm tabular-nums text-[var(--ink-primary)]"
+                  className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm tabular-nums text-[var(--ink-primary)]"
                 />
               </label>
             </div>
 
-            <label className="block space-y-1 text-xs text-[var(--ink-secondary)]">
+            <label className="block space-y-1 text-sm text-[var(--ink-secondary)]">
               <span>Descripción operativa</span>
               <input
                 value={typeDesc}
                 onChange={(e) => setTypeDesc(e.target.value)}
                 placeholder="Cuándo usar este tipo en la cola de curación"
-                className="w-full min-h-[40px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
+                className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
               />
             </label>
 
-            <label className="block space-y-1 text-xs text-[var(--ink-secondary)]">
+            <label className="block space-y-1 text-sm text-[var(--ink-secondary)]">
               <span>Estados válidos (separados por coma)</span>
               <input
                 value={statesText}
                 onChange={(e) => setStatesText(e.target.value)}
-                className="w-full min-h-[40px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs font-mono text-[var(--ink-primary)]"
+                className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm font-mono text-[var(--ink-primary)]"
               />
             </label>
 
             <div className="space-y-2 pt-1">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-[var(--ink-primary)]">
+                <span className="text-sm font-semibold text-[var(--ink-primary)]">
                   Botones de acción adaptativos
                 </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setDraftActions((prev) => [
-                      ...prev,
-                      {
-                        label: '',
-                        to_state: parsedStatesPreview[0]?.id || '',
-                        required_field: 'none',
-                        requires_double_confirm: false,
-                        impact_check: false,
-                      },
-                    ])
-                  }
-                  className="text-xs text-[var(--accent)] inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Acción
-                </button>
+            <button
+              type="button"
+              onClick={() =>
+                setDraftActions((prev) => [
+                  ...prev,
+                  {
+                    label: '',
+                    to_state: parsedStatesPreview[0]?.id || '',
+                    required_field: 'none',
+                    requires_double_confirm: false,
+                    impact_check: false,
+                  },
+                ])
+              }
+              className="min-h-[44px] px-3 text-sm text-[var(--accent)] inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" /> Acción
+            </button>
               </div>
 
               {draftActions.map((row, idx) => (
@@ -813,7 +862,7 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
                         )
                       }
                       placeholder="Etiqueta botón"
-                      className="min-h-[36px] px-2.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-xs text-[var(--ink-primary)]"
+                      className="min-h-[44px] px-2.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-sm text-[var(--ink-primary)]"
                     />
                     <input
                       value={row.to_state}
@@ -823,10 +872,10 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
                         )
                       }
                       placeholder="estado_destino"
-                      className="min-h-[36px] px-2.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-xs font-mono text-[var(--ink-primary)]"
+                      className="min-h-[44px] px-2.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-sm font-mono text-[var(--ink-primary)]"
                     />
                   </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                     <select
                       value={row.required_field}
                       onChange={(e) =>
@@ -836,7 +885,7 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
                           )
                         )
                       }
-                      className="min-h-[32px] px-2 rounded border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[11px] text-[var(--ink-primary)]"
+                      className="min-h-[44px] px-2 rounded border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-sm text-[var(--ink-primary)]"
                     >
                       {Object.entries(EXTRA_FIELD_LABELS).map(([k, v]) => (
                         <option key={k} value={k}>Campo: {v}</option>
@@ -874,7 +923,7 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
                           type="button"
                           onClick={() => setDraftActions((prev) => prev.filter((_, i) => i !== idx))}
                           aria-label="Quitar acción"
-                          className="text-rose-700 dark:text-rose-300 cursor-pointer"
+                          className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-rose-700 dark:text-rose-300 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -890,9 +939,80 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
               disabled={savingType || !isAdmin}
               className="w-full min-h-[44px] px-4 rounded-lg bg-[var(--accent)] text-white text-sm font-semibold cursor-pointer disabled:opacity-50"
             >
-              {savingType ? 'Guardando...' : isAdmin ? 'Guardar tipo en la cola' : 'Requiere Coordinador / Super Admin'}
+              {savingType ? 'Guardando...' : isAdmin ? 'Guardar candidato' : 'Requiere Coordinador / Super Admin'}
+            </button>
+            <button
+              type="button"
+              onClick={handlePublishCandidate}
+              disabled={publishing || !isAdmin}
+              className="w-full min-h-[44px] px-4 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm font-semibold text-[var(--ink-primary)] cursor-pointer disabled:opacity-50"
+            >
+              {publishing ? 'Publicando...' : 'Publicar versión candidata'}
             </button>
           </form>
+        </div>
+      ) : tab === 'atlas' ? (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row gap-3">
+            <label className="space-y-1 text-sm text-[var(--ink-secondary)]">
+              <span>Tipo de objeto</span>
+              <select
+                value={atlasType}
+                onChange={(e) => setAtlasType(e.target.value)}
+                className="min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-sm text-[var(--ink-primary)]"
+              >
+                {['Centro', 'Necesidad', 'Via', 'Alerta', 'Organizacion', 'Territorio'].map((t) => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </select>
+            </label>
+            <label className="flex-1 space-y-1 text-sm text-[var(--ink-secondary)]">
+              <span>Buscar</span>
+              <input
+                value={atlasFilter}
+                onChange={(e) => setAtlasFilter(e.target.value)}
+                className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-sm text-[var(--ink-primary)]"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={loadAtlasObjects}
+              className="min-h-[44px] px-4 rounded-lg bg-[var(--accent)] text-white text-sm font-semibold cursor-pointer self-end"
+            >
+              Cargar objetos aprobados
+            </button>
+          </div>
+          <div className="hidden md:block overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)]">
+            <table className="w-full text-sm">
+              <thead className="bg-[var(--surface-subtle)] text-[var(--ink-secondary)]">
+                <tr>
+                  <th className="text-left font-medium px-4 py-3">Código</th>
+                  <th className="text-left font-medium px-4 py-3">Título</th>
+                  <th className="text-left font-medium px-4 py-3">Territorio</th>
+                  <th className="text-left font-medium px-4 py-3">Estado</th>
+                </tr>
+              </thead>
+              <tbody>
+                {atlasObjects.map((obj) => (
+                  <tr key={obj.code} className="border-t border-[var(--border-hairline)]">
+                    <td className="px-4 py-3 font-mono">{obj.code}</td>
+                    <td className="px-4 py-3">{obj.title}</td>
+                    <td className="px-4 py-3">{obj.province} • {obj.city}</td>
+                    <td className="px-4 py-3">{obj.status || 'Territorio'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="md:hidden space-y-2">
+            {atlasObjects.map((obj) => (
+              <article key={obj.code} className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4">
+                <p className="text-sm font-semibold text-[var(--ink-primary)]">{obj.title}</p>
+                <p className="text-sm text-[var(--ink-secondary)]">{obj.code} · {obj.province} • {obj.city}</p>
+                <p className="text-sm text-[var(--ink-muted)]">{obj.status || 'Territorio publicado'}</p>
+              </article>
+            ))}
+          </div>
         </div>
       ) : tab === 'graph' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -907,15 +1027,16 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
             ) : (
               <div className="divide-y divide-[var(--border-hairline)] rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] overflow-hidden">
                 {edges.map((ed) => (
-                  <div key={ed.id} className="p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div key={ed.id} className="p-3.5 flex flex-wrap items-center justify-between gap-2 text-sm">
                     <div className="space-y-0.5 min-w-0">
                       <p className="font-medium text-[var(--ink-primary)]">
                         <span className="font-mono">{ed.from_code}</span>{' '}
                         <span className="text-[var(--accent)] font-semibold">{RELATION_LABELS[ed.relation]}</span>{' '}
                         <span className="font-mono">{ed.to_code}</span>
                       </p>
-                      <p className="text-[11px] text-[var(--ink-muted)]">
+                      <p className="text-sm text-[var(--ink-muted)]">
                         {ed.verified_by_human ? 'Confirmado por curador' : 'Sugerido por regla provincial'}
+                        {ed.data_verification ? ` · Datos: ${ed.data_verification}${typeof ed.match_rate === 'number' ? ` (${Math.round(ed.match_rate * 100)}%)` : ''}` : ''}
                         {ed.note ? ` · ${ed.note}` : ''}
                       </p>
                     </div>
@@ -924,7 +1045,7 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
                         type="button"
                         onClick={() => handleDeleteEdge(ed.id)}
                         aria-label={`Quitar relación ${ed.id}`}
-                        className="min-h-[34px] px-2.5 rounded-lg border border-rose-500/30 text-rose-700 dark:text-rose-300 inline-flex items-center gap-1 cursor-pointer"
+                        className="min-h-[44px] px-3 rounded-lg border border-rose-500/30 text-rose-700 dark:text-rose-300 inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" /> Quitar
                       </button>
@@ -944,12 +1065,12 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
                 <Link2 className="w-4 h-4 text-[var(--accent)]" /> Vincular nodos
               </h3>
               <div className="space-y-2.5">
-                <label className="block space-y-1 text-xs text-[var(--ink-secondary)]">
+                <label className="block space-y-1 text-sm text-[var(--ink-secondary)]">
                   <span>Nodo origen</span>
                   <select
                     value={edgeFrom}
                     onChange={(e) => setEdgeFrom(e.target.value)}
-                    className="w-full min-h-[40px] px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs text-[var(--ink-primary)]"
+                    className="w-full min-h-[44px] px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
                   >
                     {intakeItems.map((it) => (
                       <option key={it.id} value={it.code}>
@@ -958,24 +1079,24 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
                     ))}
                   </select>
                 </label>
-                <label className="block space-y-1 text-xs text-[var(--ink-secondary)]">
+                <label className="block space-y-1 text-sm text-[var(--ink-secondary)]">
                   <span>Relación</span>
                   <select
                     value={edgeRelation}
                     onChange={(e) => setEdgeRelation(e.target.value as OntologyRelation)}
-                    className="w-full min-h-[40px] px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs text-[var(--ink-primary)]"
+                    className="w-full min-h-[44px] px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
                   >
                     {relations.map((rel) => (
                       <option key={rel} value={rel}>{RELATION_LABELS[rel]} ({rel})</option>
                     ))}
                   </select>
                 </label>
-                <label className="block space-y-1 text-xs text-[var(--ink-secondary)]">
+                <label className="block space-y-1 text-sm text-[var(--ink-secondary)]">
                   <span>Nodo destino</span>
                   <select
                     value={edgeTo}
                     onChange={(e) => setEdgeTo(e.target.value)}
-                    className="w-full min-h-[40px] px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs text-[var(--ink-primary)]"
+                    className="w-full min-h-[44px] px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
                   >
                     {intakeItems.map((it) => (
                       <option key={it.id} value={it.code}>
@@ -988,7 +1109,7 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
                   value={edgeNote}
                   onChange={(e) => setEdgeNote(e.target.value)}
                   placeholder="Nota operativa (ej. único acceso de camiones)"
-                  className="w-full min-h-[40px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs text-[var(--ink-primary)]"
+                  className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
                 />
               </div>
               <button
@@ -1012,7 +1133,7 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
                     setPreviewItemId(e.target.value);
                     setPreviewResult(null);
                   }}
-                  className="w-full min-h-[40px] px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs text-[var(--ink-primary)]"
+                  className="w-full min-h-[44px] px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
                 >
                   {intakeItems.map((it) => (
                     <option key={it.id} value={it.id}>
@@ -1023,7 +1144,7 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
                 <select
                   value={previewTargetState}
                   onChange={(e) => setPreviewTargetState(e.target.value)}
-                  className="w-full min-h-[40px] px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs text-[var(--ink-primary)]"
+                  className="w-full min-h-[44px] px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
                 >
                   {(previewTypeDef?.states || []).map((st) => (
                     <option key={st.id} value={st.id}>Pasar a: {st.label}</option>
@@ -1033,13 +1154,13 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
                   type="button"
                   onClick={handleRunImpactPreview}
                   disabled={runningPreview}
-                  className="w-full min-h-[42px] px-3.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)] cursor-pointer"
+                  className="w-full min-h-[44px] px-3.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)] cursor-pointer"
                 >
                   {runningPreview ? 'Calculando...' : 'Ver nodos afectados'}
                 </button>
               </div>
               {previewResult && (
-                <div className="rounded-lg bg-[var(--surface-subtle)] p-3 space-y-2 text-xs">
+                <div className="rounded-lg bg-[var(--surface-subtle)] p-3 space-y-2 text-sm">
                   <p className="font-semibold text-[var(--ink-primary)]">
                     {previewResult.requires_double_confirm
                       ? 'Exige doble confirmación humana'
@@ -1076,7 +1197,7 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
                 <h3 className="text-sm font-semibold text-[var(--ink-primary)]">
                   Servidor auto-ontology-mcp
                 </h3>
-                <p className="text-xs text-[var(--ink-secondary)]">
+                <p className="text-sm text-[var(--ink-secondary)]">
                   {connectors?.auto_ontology_mcp.configured
                     ? `Conectado a ${connectors.auto_ontology_mcp.endpoint_preview}`
                     : 'Variable AUTO_ONTOLOGY_MCP_URL sin configurar: responde con respaldo local certificado.'}
@@ -1086,12 +1207,12 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <label className="space-y-1 text-xs text-[var(--ink-secondary)]">
+              <label className="space-y-1 text-sm text-[var(--ink-secondary)]">
                 <span>Herramienta (lista blanca)</span>
                 <select
                   value={mcpTool}
                   onChange={(e) => setMcpTool(e.target.value)}
-                  className="w-full min-h-[40px] px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs text-[var(--ink-primary)]"
+                  className="w-full min-h-[44px] px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
                 >
                   {(connectors?.auto_ontology_mcp.allowed_tools || [
                     'check_readiness',
@@ -1106,13 +1227,13 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
                   ))}
                 </select>
               </label>
-              <label className="space-y-1 text-xs text-[var(--ink-secondary)]">
+              <label className="space-y-1 text-sm text-[var(--ink-secondary)]">
                 <span>Término o consulta</span>
                 <input
                   value={mcpQuery}
                   onChange={(e) => setMcpQuery(e.target.value)}
                   placeholder="Ej. via, albergue, necesidad"
-                  className="w-full min-h-[40px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
+                  className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
                 />
               </label>
             </div>
@@ -1126,12 +1247,12 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
             </button>
 
             {mcpOutput && (
-              <div className="rounded-lg bg-[var(--surface-subtle)] p-3 space-y-1.5 text-xs">
+              <div className="rounded-lg bg-[var(--surface-subtle)] p-3 space-y-1.5 text-sm">
                 <p className="font-semibold text-[var(--ink-primary)]">
                   Origen: {mcpOutput.source === 'auto_ontology_mcp' ? 'Servidor externo MCP' : 'Respaldo local'}
                 </p>
                 <p className="text-[var(--ink-secondary)]">{mcpOutput.note}</p>
-                <pre className="mt-2 max-h-56 overflow-auto rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-2.5 text-[11px] font-mono text-[var(--ink-primary)]">
+                <pre className="mt-2 max-h-56 overflow-auto rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-2.5 text-sm font-mono text-[var(--ink-primary)]">
                   {JSON.stringify(mcpOutput.result, null, 2)}
                 </pre>
               </div>
@@ -1145,16 +1266,16 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
                 <h3 className="text-sm font-semibold text-[var(--ink-primary)]">
                   Conector Atlas externo
                 </h3>
-                <p className="text-xs text-[var(--ink-secondary)]">
+                <p className="text-sm text-[var(--ink-secondary)]">
                   {connectors?.atlas.configured
                     ? `Conectado a ${connectors.atlas.endpoint_preview}`
-                    : 'Variable ATLAS_API_URL sin configurar: valida el grafo Fase 1 localmente en formato ayudaec-atlas-graph/v1.'}
+                    : 'Variable ATLAS_API_URL sin configurar: persiste el grafo Fase 1 en el Atlas local embebido.'}
                 </p>
               </div>
               <Network className="w-4 h-4 text-[var(--accent)] shrink-0" />
             </div>
 
-            <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
+            <p className="text-sm text-[var(--ink-secondary)] leading-relaxed">
               La proyección hacia Atlas excluye siempre personas y mascotas desaparecidas (Fase 2), teléfonos personales y flyers. Solo proyecta nodos públicos, estados operativos y relaciones verificadas.
             </p>
 
@@ -1168,7 +1289,7 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
             </button>
 
             {atlasOutput && (
-              <div className="rounded-lg bg-[var(--surface-subtle)] p-3 space-y-1 text-xs">
+              <div className="rounded-lg bg-[var(--surface-subtle)] p-3 space-y-1 text-sm">
                 <p className="font-semibold text-[var(--ink-primary)]">
                   Origen: {atlasOutput.source === 'atlas_external' ? 'Atlas externo' : 'Exportación local validada'}
                   {atlasOutput.upstream_status ? ` (HTTP ${atlasOutput.upstream_status})` : ''}

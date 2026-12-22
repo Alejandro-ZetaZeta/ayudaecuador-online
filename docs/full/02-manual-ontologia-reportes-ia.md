@@ -14,8 +14,8 @@ La cola de curación y los reportes **no usan botones ni categorías fijas**. To
 ```bash
 curl -X POST http://127.0.0.1:3000/api/v1/ontology/types \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $CURATOR_TOKEN" \
   -d '{
-    "actor_role": "coordinator",
     "id": "punto_agua",
     "label": "Punto de agua potable",
     "flow": "necesidades",
@@ -35,7 +35,7 @@ curl -X POST http://127.0.0.1:3000/api/v1/ontology/types \
   }'
 ```
 
-Al guardar, **automáticamente**:
+Al guardar se crea un **candidato**. Publica con `POST /api/v1/ontology/versions/publish` (idempotente; nunca sobrescribe una versión ya publicada). Tras publicar:
 1. La cola de curación muestra únicamente las acciones válidas de `punto_agua`.
 2. Cualquier transición inválida (por ejemplo `via -> saturado`) se bloquea con `HTTP 422`.
 3. El estudio de reportes incluye `punto_agua` en filtros, gráficos, KPIs y exportaciones `.lnd`, JSON y CSV.
