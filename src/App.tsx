@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   ChevronLeft,
@@ -9,39 +9,20 @@ import {
 } from 'lucide-react';
 import { NavigationDrawer } from '@/components/cilo/b-drawer-12';
 import AccessibilityDrawer from './components/AccessibilityDrawer';
-import { ActivityTimelineHub } from './components/ActivityTimelineHub';
-import ApiMcpHub, { type ApiSubTab } from './components/ApiMcpHub';
+import type { ApiSubTab } from './components/ApiMcpHub';
 import CitizenHome from './components/home/CitizenHome';
-import CommunityDocsPage from './components/CommunityDocsPage';
-import CommunityRoadmapHub from './components/CommunityRoadmapHub';
-import ConfigurableWidgetDeck, { type WidgetId } from './components/ConfigurableWidgetDeck';
+import type { WidgetId } from './components/ConfigurableWidgetDeck';
 import ConnectorInspectorModal from './components/ConnectorInspectorModal';
-import DonorPortalSection from './components/DonorPortalSection';
-import FactCheckDesk from './components/FactCheckDesk';
-import { FederatedOpsHub } from './components/FederatedOpsHub';
-import GovernanceHub from './components/GovernanceHub';
-import InfrastructureReportsPanel, { type InfrastructureReport } from './components/InfrastructureReportsPanel';
-import LndReportBuilder from './components/LndReportBuilder';
-import LndSemanticExplorer from './components/LndSemanticExplorer';
+import type { InfrastructureReport } from './components/InfrastructureReportsPanel';
 import LopdpPrivacyModal from './components/LopdpPrivacyModal';
-import { OntologyAtlasHub } from './components/OntologyAtlasHub';
-import { PaquidermusAppManager } from './components/PaquidermusAppManager';
 import { OfflineBanner, PWAInstallButton } from './components/PWAInstallButton';
 import DataSaverToggle from './components/DataSaverToggle';
 import QuickHelpCompass from './components/QuickHelpCompass';
-import { QuickIntakeHub } from './components/QuickIntakeHub';
-import ReunificationPhase2Deck from './components/ReunificationPhase2Deck';
-import RoleWorkflowGuide from './components/RoleWorkflowGuide';
 import MobileTabBar from './components/shell/MobileTabBar';
 import NavList from './components/shell/NavList';
 import type { WorkspaceView } from './components/shell/navigation';
-import SiteDeckPreview from './components/SiteDeckPreview';
-import SourceRepositoryHub from './components/SourceRepositoryHub';
-import { StackLicensesEnvHub } from './components/StackLicensesEnvHub';
+import ViewBoundary from './components/shell/ViewBoundary';
 import TacticalCommandModal from './components/TacticalCommandModal';
-import TacticalNewsPanel from './components/TacticalNewsPanel';
-import { UcantoMeshHub } from './components/UcantoMeshHub';
-import VolunteersHub from './components/VolunteersHub';
 import { useUiPreferences } from './context/UiPreferencesContext';
 import { OFFICIAL_ASAMBLEA_CENTERS } from './data/officialAsambleaCenters';
 import { OFFICIAL_MTDH_CENTERS } from './data/officialMtdhCenters';
@@ -57,6 +38,31 @@ import {
   type EmergencyTypeId,
   type PreviewCenter,
 } from './types/sitedeck';
+
+// Solo la portada viaja en la carga inicial; cada sección se descarga al abrirla.
+const ActivityTimelineHub = lazy(() => import('./components/ActivityTimelineHub').then((m) => ({ default: m.ActivityTimelineHub })));
+const ApiMcpHub = lazy(() => import('./components/ApiMcpHub'));
+const CommunityDocsPage = lazy(() => import('./components/CommunityDocsPage'));
+const CommunityRoadmapHub = lazy(() => import('./components/CommunityRoadmapHub'));
+const ConfigurableWidgetDeck = lazy(() => import('./components/ConfigurableWidgetDeck'));
+const DonorPortalSection = lazy(() => import('./components/DonorPortalSection'));
+const FactCheckDesk = lazy(() => import('./components/FactCheckDesk'));
+const FederatedOpsHub = lazy(() => import('./components/FederatedOpsHub').then((m) => ({ default: m.FederatedOpsHub })));
+const GovernanceHub = lazy(() => import('./components/GovernanceHub'));
+const InfrastructureReportsPanel = lazy(() => import('./components/InfrastructureReportsPanel'));
+const LndReportBuilder = lazy(() => import('./components/LndReportBuilder'));
+const LndSemanticExplorer = lazy(() => import('./components/LndSemanticExplorer'));
+const OntologyAtlasHub = lazy(() => import('./components/OntologyAtlasHub').then((m) => ({ default: m.OntologyAtlasHub })));
+const PaquidermusAppManager = lazy(() => import('./components/PaquidermusAppManager').then((m) => ({ default: m.PaquidermusAppManager })));
+const QuickIntakeHub = lazy(() => import('./components/QuickIntakeHub').then((m) => ({ default: m.QuickIntakeHub })));
+const ReunificationPhase2Deck = lazy(() => import('./components/ReunificationPhase2Deck'));
+const RoleWorkflowGuide = lazy(() => import('./components/RoleWorkflowGuide'));
+const SiteDeckPreview = lazy(() => import('./components/SiteDeckPreview'));
+const SourceRepositoryHub = lazy(() => import('./components/SourceRepositoryHub'));
+const StackLicensesEnvHub = lazy(() => import('./components/StackLicensesEnvHub').then((m) => ({ default: m.StackLicensesEnvHub })));
+const TacticalNewsPanel = lazy(() => import('./components/TacticalNewsPanel'));
+const UcantoMeshHub = lazy(() => import('./components/UcantoMeshHub').then((m) => ({ default: m.UcantoMeshHub })));
+const VolunteersHub = lazy(() => import('./components/VolunteersHub'));
 
 type InfraSubTab = 'roads' | 'news' | 'governance';
 type VerificationSubTab = 'sources' | 'desk';
@@ -480,6 +486,7 @@ export default function App() {
             </div>
           )}
 
+          <ViewBoundary key={activeView}>
           {activeView === 'overview' && (
             <div className="space-y-8">
               <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 border-b border-[var(--border-hairline)] pb-6">
@@ -888,6 +895,7 @@ export default function App() {
               initialTab={apiSubTab}
             />
           )}
+          </ViewBoundary>
         </main>
 
         <footer className="border-t border-[var(--border-hairline)] bg-[var(--surface-panel)] mt-8">
