@@ -171,6 +171,8 @@ export default function OsmFallbackMap({
   const callbacksRef = useRef({ onSelectCenter, onOpenDrawer, onOpenInfraReport, onRequestRoute });
   const selectedSlugRef = useRef<string | null>(null);
   const highlightedSlugRef = useRef<string | null>(null);
+  const initialSelectionHandledRef = useRef(false);
+  const lastSelectionSlugRef = useRef<string | null>(null);
 
   useEffect(() => {
     callbacksRef.current = { onSelectCenter, onOpenDrawer, onOpenInfraReport, onRequestRoute };
@@ -278,7 +280,7 @@ export default function OsmFallbackMap({
           .map((center) => [center.latitude, center.longitude] as [number, number])
       );
       if (bounds.isValid()) {
-        map.fitBounds(bounds, { padding: [36, 36], maxZoom: 10 });
+        map.fitBounds(bounds, { padding: [36, 36], maxZoom: 10, animate: false });
       }
     }
   }, [centers, routeTargetSlug]);
@@ -328,7 +330,10 @@ export default function OsmFallbackMap({
       highlightedSlugRef.current = null;
     }
 
-    if (!selectedSlug || routeTargetSlug) return;
+    if (!selectedSlug || routeTargetSlug) {
+      if (!selectedSlug) lastSelectionSlugRef.current = null;
+      return;
+    }
     const center = centers.find((item) => item.slug === selectedSlug);
     const marker = markersRef.current.get(selectedSlug);
     if (!center || !marker) return;
@@ -336,9 +341,20 @@ export default function OsmFallbackMap({
     marker.setIcon(makeCircleIcon(centerPinPalette(center), true));
     marker.setZIndexOffset(1000);
     highlightedSlugRef.current = selectedSlug;
+
+    // En la primera carga, o cuando solo llegan datos nuevos sin cambiar la
+    // selección, se conserva la vista nacional. El zoom ocurre cuando la
+    // persona elige otro centro o una tarjeta.
+    const isInitialRun = !initialSelectionHandledRef.current;
+    initialSelectionHandledRef.current = true;
+    const selectionChanged = lastSelectionSlugRef.current !== selectedSlug;
+    lastSelectionSlugRef.current = selectedSlug;
+    if (isInitialRun || !selectionChanged) return;
+
     map.setView(
       [center.latitude, center.longitude],
-      Math.max(map.getZoom() ?? INITIAL_ZOOM, 9)
+      Math.max(map.getZoom() ?? INITIAL_ZOOM, 9),
+      { animate: false }
     );
   }, [selectedSlug, routeTargetSlug, centers]);
 
@@ -373,7 +389,7 @@ export default function OsmFallbackMap({
       [routeTargetCenter.latitude, routeTargetCenter.longitude],
     ]);
     if (bounds.isValid()) {
-      map.fitBounds(bounds, { padding: [40, 40], maxZoom: 11 });
+      map.fitBounds(bounds, { padding: [40, 40], maxZoom: 11, animate: false });
     }
   }, [routeTargetCenter, donorOrigin.lat, donorOrigin.lng, donorOrigin.label]);
 
