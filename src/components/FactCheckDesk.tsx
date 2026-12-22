@@ -29,6 +29,7 @@ import {
   type NeedCategory,
   type RegisteredEmergency,
 } from '../types/sitedeck';
+import { staleNotice } from '../lib/situation';
 import ListSkeleton from './shell/ListSkeleton';
 
 interface FactCheckDeskProps {
@@ -390,7 +391,7 @@ export default function FactCheckDesk({
     }
   };
 
-  const handleChangeEmergencyStatus = async (id: string, status: EmergencyStatus) => {
+  const handleChangeEmergencyStatus = async (id: string, status: EmergencyStatus, reconfirm = false) => {
     setEmActionBusy(id);
     setEmError(null);
     try {
@@ -400,7 +401,9 @@ export default function FactCheckDesk({
         body: JSON.stringify({
           actor_role: activeRole,
           status,
-          note: `Actualizado a ${EMERGENCY_STATUS_LABELS[status]} desde mesa editorial.`,
+          note: reconfirm
+            ? 'Se confirmó que sigue vigente.'
+            : `Actualizado a ${EMERGENCY_STATUS_LABELS[status]} desde mesa editorial.`,
         }),
       });
       const json = await res.json();
@@ -1153,7 +1156,10 @@ export default function FactCheckDesk({
                 </p>
               </div>
             ) : (
-              emergencies.map((em) => (
+              emergencies.map((em) => {
+                const isActive = em.status === 'activa_verificada' || em.status === 'en_monitoreo';
+                const stale = isActive ? staleNotice(em.updated_at) : null;
+                return (
                 <article key={em.id} className="p-5 space-y-2">
                   <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
                     <div className="flex flex-wrap items-center gap-2">
@@ -1176,6 +1182,7 @@ export default function FactCheckDesk({
                     {em.cantons ? ` (${em.cantons})` : ''} · Emisor: {em.issuing_org}
                   </p>
                   <p className="text-xs text-slate-600 leading-relaxed">{em.summary}</p>
+                  {stale && <p className="text-xs font-semibold text-[var(--alert-orange)]">{stale}</p>}
 
                   <div className="flex flex-wrap items-center gap-3 text-xs pt-1">
                     {em.sources.map((src, idx) => (
@@ -1194,6 +1201,16 @@ export default function FactCheckDesk({
 
                   {isEditor && (
                     <div className="flex flex-wrap items-center gap-2 pt-2">
+                      {stale && (
+                        <button
+                          type="button"
+                          disabled={emActionBusy === em.id}
+                          onClick={() => handleChangeEmergencyStatus(em.id, em.status, true)}
+                          className="nb-btn px-2.5 py-1 text-xs cursor-pointer"
+                        >
+                          Sigue vigente
+                        </button>
+                      )}
                       {em.status !== 'activa_verificada' && (
                         <button
                           type="button"
@@ -1237,7 +1254,8 @@ export default function FactCheckDesk({
                     </div>
                   )}
                 </article>
-              ))
+                );
+              })
             )}
           </div>
         </div>

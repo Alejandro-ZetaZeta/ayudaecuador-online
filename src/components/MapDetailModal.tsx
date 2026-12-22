@@ -15,6 +15,7 @@ import type { TacticalRoleId } from '../data/tacticalCatalog';
 import { ENTITY_SECTOR_LABELS, type DonorOriginOption, type PreviewCenter } from '../types/sitedeck';
 import { INFRA_CATEGORY_LABELS, type InfrastructureReport } from './InfrastructureReportsPanel';
 import SecureMessagingPanel from './SecureMessagingPanel';
+import { roadStaleNotice } from '../lib/situation';
 
 export type MapModalSubject =
   | { kind: 'center'; center: PreviewCenter }
@@ -294,6 +295,9 @@ export default function MapDetailModal({
                 <div>
                   <dt className="text-[var(--ink-muted)]">Estado de atención</dt>
                   <dd className="font-semibold text-[var(--ink-primary)] mt-0.5 capitalize">{subject.report.status.replace(/_/g, ' ')}</dd>
+                  {roadStaleNotice(subject.report) && (
+                    <dd className="mt-0.5 font-semibold text-[var(--alert-orange)]">{roadStaleNotice(subject.report)}</dd>
+                  )}
                 </div>
                 <div>
                   <dt className="text-[var(--ink-muted)]">Ubicación</dt>

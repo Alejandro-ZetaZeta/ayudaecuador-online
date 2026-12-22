@@ -13,6 +13,7 @@ import {
 import { Navigation, Route as RouteIcon } from 'lucide-react';
 import type { DonorOriginOption, PreviewCenter } from '../types/sitedeck';
 import { INFRA_CATEGORY_LABELS, type InfrastructureReport } from './InfrastructureReportsPanel';
+import { roadStaleNotice } from '../lib/situation';
 import { centerPinPalette } from '../lib/osmFallback';
 
 const OsmFallbackMap = lazy(() => import('./OsmFallbackMap'));
@@ -542,6 +543,9 @@ export default function HumanitarianMapDeck({
                     <p className="text-[11px] text-stone-600 mt-0.5">
                       {activeInfoInfra.canton}, {activeInfoInfra.province} · {activeInfoInfra.status}
                     </p>
+                    {roadStaleNotice(activeInfoInfra) && (
+                      <p className="text-[11px] font-semibold text-amber-800 mt-0.5">{roadStaleNotice(activeInfoInfra)}</p>
+                    )}
                   </div>
                   <p className="text-[11px] text-stone-700 line-clamp-2">{activeInfoInfra.description}</p>
                   <div className="flex flex-wrap gap-1.5 pt-0.5">

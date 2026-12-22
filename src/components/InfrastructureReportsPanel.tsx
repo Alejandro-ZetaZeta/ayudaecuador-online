@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { CloudOff, LocateFixed, RefreshCw, Wifi } from 'lucide-react';
 import type { TacticalRoleId } from '../data/tacticalCatalog';
 import { ECUADOR_PROVINCES } from '../types/sitedeck';
+import { roadStaleNotice } from '../lib/situation';
 import ListSkeleton from './shell/ListSkeleton';
 
 export type InfraCategory =
@@ -32,6 +33,7 @@ export interface InfrastructureReport {
   assigned_entity: string | null;
   source_mode: 'online' | 'offline_sync';
   created_at: string;
+  updated_at?: string;
   history: Array<{ status: InfraStatus; timestamp: string; actor_role: string; note: string }>;
 }
 
@@ -222,18 +224,20 @@ export default function InfrastructureReportsPanel({
     }
   };
 
-  const handleAdvanceStatus = async (id: string, status: InfraStatus) => {
+  /** Con `reconfirm` solo se renueva la hora: el estado y el responsable quedan como estaban. */
+  const handleAdvanceStatus = async (id: string, status: InfraStatus, reconfirm = false) => {
     const res = await fetch(`/api/v1/infrastructure/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         actor_role: activeRole,
         status,
-        assigned_entity: status === 'en_evaluacion' ? 'Equipo técnico / GAD' : undefined,
+        assigned_entity: status === 'en_evaluacion' && !reconfirm ? 'Equipo técnico / GAD' : undefined,
+        note: reconfirm ? 'Se confirmó que sigue igual.' : undefined,
       }),
     });
     if (res.ok) {
-      setNotice(`Estado actualizado a ${status.replace(/_/g, ' ')}.`);
+      setNotice(reconfirm ? 'Confirmado: sigue igual.' : `Estado actualizado a ${status.replace(/_/g, ' ')}.`);
       void loadReports();
     }
   };
@@ -349,7 +353,9 @@ export default function InfrastructureReportsPanel({
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {reports.map((rep) => (
+          {reports.map((rep) => {
+            const stale = roadStaleNotice(rep);
+            return (
             <article key={rep.id} className="surface-panel p-5 space-y-2.5">
               <div className="flex items-start justify-between gap-2">
                 <div>
@@ -366,11 +372,17 @@ export default function InfrastructureReportsPanel({
               <p className="text-[11px] text-[var(--ink-muted)] font-mono">
                 {rep.canton}, {rep.province} · {rep.latitude.toFixed(4)}, {rep.longitude.toFixed(4)} · Estado: {rep.status === 'en_evaluacion' ? 'en evaluación' : rep.status}
               </p>
+              {stale && <p className="text-xs font-semibold text-[var(--alert-orange)]">{stale}</p>}
               {canManage && rep.status !== 'cerrado' && (
                 <div className="pt-2 border-t border-[var(--border-hairline)] flex flex-wrap gap-2">
                   {rep.status === 'reportado' && (
                     <button type="button" onClick={() => void handleAdvanceStatus(rep.id, 'en_evaluacion')} className="nb-btn px-2.5 py-1 text-xs cursor-pointer">
                       En evaluación
+                    </button>
+                  )}
+                  {stale && (
+                    <button type="button" onClick={() => void handleAdvanceStatus(rep.id, rep.status, true)} className="nb-btn px-2.5 py-1 text-xs cursor-pointer">
+                      Sigue igual
                     </button>
                   )}
                   <button type="button" onClick={() => void handleAdvanceStatus(rep.id, 'atendido')} className="nb-btn nb-btn-soft px-2.5 py-1 text-xs cursor-pointer">
@@ -379,7 +391,8 @@ export default function InfrastructureReportsPanel({
                 </div>
               )}
             </article>
-          ))}
+            );
+          })}
         </div>
       )}
     </section>
