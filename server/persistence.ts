@@ -48,7 +48,16 @@ export function loadPersisted<T>(name: string): T | null {
   try {
     const parsed = JSON.parse(raw) as Partial<SnapshotEnvelope<T>>;
     if (!parsed || parsed.version !== SNAPSHOT_VERSION || parsed.data === undefined) {
-      console.error(`[persistencia] ${file} tiene un formato desconocido; se ignora.`);
+      const versionLabel =
+        parsed && typeof parsed.version === 'number' ? `v${parsed.version}` : 'desconocida';
+      console.error(
+        `[persistencia] ${file} tiene una versión ${versionLabel} no soportada; se preserva y se ignora.`
+      );
+      try {
+        fs.renameSync(file, `${file}.unsupported-${versionLabel}-${Date.now()}`);
+      } catch {
+        // Si no se puede renombrar, el siguiente guardado podría reemplazarlo.
+      }
       return null;
     }
     return parsed.data;

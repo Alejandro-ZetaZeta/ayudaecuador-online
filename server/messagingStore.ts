@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { loadPersisted, savePersisted } from './persistence.ts';
 
 export interface VerifiedSenderSession {
   token_hash: string;
@@ -39,8 +40,165 @@ export interface InternalMessageThread {
   messages: InternalThreadMessage[];
 }
 
+const MESSAGING_SNAPSHOT = 'messaging';
+const VALID_SESSION_ROLES = new Set<VerifiedSenderSession['role_declared']>([
+  'ciudadano',
+  'empresa',
+  'ong',
+  'entidad_publica',
+  'voluntario',
+]);
+
+interface MessagingPersistedState {
+  threads: InternalMessageThread[];
+  sessions: VerifiedSenderSession[];
+}
+
 const sessionsByTokenHash = new Map<string, VerifiedSenderSession>();
 const threadsStore: InternalMessageThread[] = [];
+
+function isValidThreadStatus(value: unknown): value is ThreadStatus {
+  return value === 'activo' || value === 'denunciado' || value === 'bloqueado';
+}
+
+function isValidSessionRole(value: unknown): value is VerifiedSenderSession['role_declared'] {
+  return VALID_SESSION_ROLES.has(value as VerifiedSenderSession['role_declared']);
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0;
+}
+
+function parsePersistedMessage(raw: unknown): InternalThreadMessage | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const m = raw as Record<string, unknown>;
+  if (
+    !isNonEmptyString(m.id) ||
+    !isNonEmptyString(m.sender_id) ||
+    typeof m.sender_display !== 'string' ||
+    typeof m.sender_org !== 'string' ||
+    typeof m.body !== 'string' ||
+    !isNonEmptyString(m.sent_at)
+  ) {
+    return null;
+  }
+  return {
+    id: m.id,
+    sender_id: m.sender_id,
+    sender_display: m.sender_display,
+    sender_org: m.sender_org,
+    body: m.body,
+    sent_at: m.sent_at,
+  };
+}
+
+function parsePersistedThread(raw: unknown): InternalMessageThread | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const t = raw as Record<string, unknown>;
+  if (
+    !isNonEmptyString(t.id) ||
+    !isNonEmptyString(t.folio) ||
+    typeof t.target_slug !== 'string' ||
+    typeof t.target_name !== 'string' ||
+    typeof t.subject !== 'string' ||
+    !isNonEmptyString(t.creator_sender_id) ||
+    typeof t.creator_display !== 'string' ||
+    typeof t.creator_org !== 'string' ||
+    typeof t.creator_id_masked !== 'string' ||
+    !isValidThreadStatus(t.status) ||
+    (t.flag_reason !== null && typeof t.flag_reason !== 'string') ||
+    !isNonEmptyString(t.created_at) ||
+    !isNonEmptyString(t.updated_at) ||
+    !Array.isArray(t.messages)
+  ) {
+    return null;
+  }
+
+  const messages: InternalThreadMessage[] = [];
+  const seenMessageIds = new Set<string>();
+  for (const rawMessage of t.messages) {
+    const message = parsePersistedMessage(rawMessage);
+    if (!message || seenMessageIds.has(message.id)) continue;
+    seenMessageIds.add(message.id);
+    messages.push(message);
+  }
+
+  return {
+    id: t.id,
+    folio: t.folio,
+    target_slug: t.target_slug,
+    target_name: t.target_name,
+    subject: t.subject,
+    creator_sender_id: t.creator_sender_id,
+    creator_display: t.creator_display,
+    creator_org: t.creator_org,
+    creator_id_masked: t.creator_id_masked,
+    status: t.status,
+    flag_reason: t.flag_reason,
+    created_at: t.created_at,
+    updated_at: t.updated_at,
+    messages,
+  };
+}
+
+function parsePersistedSession(raw: unknown): VerifiedSenderSession | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const s = raw as Record<string, unknown>;
+  if (
+    !isNonEmptyString(s.token_hash) ||
+    !isNonEmptyString(s.sender_id) ||
+    typeof s.display_name !== 'string' ||
+    typeof s.organization !== 'string' ||
+    !isValidSessionRole(s.role_declared) ||
+    !isNonEmptyString(s.id_doc_hash) ||
+    typeof s.id_doc_masked !== 'string' ||
+    !isNonEmptyString(s.verified_at)
+  ) {
+    return null;
+  }
+  return {
+    token_hash: s.token_hash,
+    sender_id: s.sender_id,
+    display_name: s.display_name,
+    organization: s.organization,
+    role_declared: s.role_declared,
+    id_doc_hash: s.id_doc_hash,
+    id_doc_masked: s.id_doc_masked,
+    verified_at: s.verified_at,
+  };
+}
+
+function persistMessagingState(): void {
+  savePersisted<MessagingPersistedState>(MESSAGING_SNAPSHOT, {
+    threads: threadsStore,
+    sessions: Array.from(sessionsByTokenHash.values()),
+  });
+}
+
+function hydrateMessagingState(): void {
+  const saved = loadPersisted<MessagingPersistedState>(MESSAGING_SNAPSHOT);
+  if (!saved || typeof saved !== 'object') return;
+
+  if (Array.isArray(saved.threads)) {
+    for (const rawThread of saved.threads) {
+      const thread = parsePersistedThread(rawThread);
+      if (!thread) continue;
+      if (threadsStore.some((existing) => existing.id === thread.id)) continue;
+      threadsStore.push(thread);
+    }
+  }
+
+  if (Array.isArray(saved.sessions)) {
+    for (const rawSession of saved.sessions) {
+      const session = parsePersistedSession(rawSession);
+      if (!session) continue;
+      if (sessionsByTokenHash.has(session.token_hash)) continue;
+      sessionsByTokenHash.set(session.token_hash, session);
+    }
+  }
+}
+
+hydrateMessagingState();
 
 function hashToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
@@ -78,6 +236,7 @@ export function createVerifiedIdentitySession(input: {
   };
 
   sessionsByTokenHash.set(tokenHash, session);
+  persistMessagingState();
   return {
     token: rawToken,
     session: {
@@ -132,6 +291,7 @@ export function createMessageThread(input: {
     ],
   };
   threadsStore.unshift(thread);
+  persistMessagingState();
   return thread;
 }
 
@@ -176,6 +336,7 @@ export function appendMessageToThread(input: {
     sent_at: now,
   });
   thread.updated_at = now;
+  persistMessagingState();
   return { thread };
 }
 
@@ -189,5 +350,6 @@ export function flagOrBlockThread(input: {
   thread.status = input.status;
   thread.flag_reason = input.reason.trim().slice(0, 240);
   thread.updated_at = new Date().toISOString();
+  persistMessagingState();
   return thread;
 }

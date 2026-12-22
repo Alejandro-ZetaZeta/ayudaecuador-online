@@ -4,6 +4,7 @@ import path from 'node:path';
 import { ASAMBLEA_OFFICIAL_URL, ASAMBLEA_POSTER_ASSET } from '../src/data/officialAsambleaCenters.ts';
 import { MTDH_2026_PDF_URL } from '../src/data/officialMtdhCenters.ts';
 import { getOrCreateShortLink, revokeShortLink, restoreShortLink } from './shortLinksStore.ts';
+import { loadPersisted, savePersisted } from './persistence.ts';
 
 export type TrustTier = 1 | 2 | 3 | 4;
 export type SourceOriginKind =
@@ -115,6 +116,42 @@ export function redactSensitiveData(rawText: string): {
 
 const sourcesStore: SourceRecord[] = [];
 let initialized = false;
+
+interface SourcesPersistedState {
+  sources: SourceRecord[];
+  initialized: boolean;
+}
+
+function persistSourcesState(): void {
+  savePersisted<SourcesPersistedState>('sources', {
+    sources: sourcesStore,
+    initialized,
+  });
+}
+
+function isPersistedSourceRecord(item: unknown): item is SourceRecord {
+  if (!item || typeof item !== 'object') return false;
+  const candidate = item as Partial<SourceRecord>;
+  return (
+    typeof candidate.id === 'string' &&
+    typeof candidate.code === 'string' &&
+    Array.isArray(candidate.audit_history) &&
+    Array.isArray(candidate.redacted_flags)
+  );
+}
+
+// Hidratación al cargar el módulo: si hay un snapshot válido, el registro
+// guardado es la fuente de verdad y no se vuelven a ejecutar los seeds.
+// Así se evitan duplicados, se conservan las revisiones y no se repiten los
+// efectos secundarios de los seeds sobre shortLinksStore.
+const savedSourcesState = loadPersisted<SourcesPersistedState>('sources');
+if (savedSourcesState && Array.isArray(savedSourcesState.sources)) {
+  const validSaved = savedSourcesState.sources.filter(isPersistedSourceRecord);
+  if (validSaved.length > 0 || savedSourcesState.initialized === true) {
+    sourcesStore.splice(0, sourcesStore.length, ...validSaved);
+    initialized = true;
+  }
+}
 
 function registerSeedSource(input: Omit<SourceRecord, 'trust_weight' | 'short_code' | 'audit_history' | 'created_at' | 'updated_at'>): void {
   const now = new Date().toISOString();
@@ -373,6 +410,8 @@ function ensureInitialized(): void {
       verified_by_role: null,
     });
   }
+
+  persistSourcesState();
 }
 
 export function listSources(filters?: {
@@ -506,6 +545,7 @@ export function createSourceRecord(input: {
   };
 
   sourcesStore.unshift(record);
+  persistSourcesState();
   return { record, duplicate_detected: Boolean(dup) };
 }
 
@@ -570,6 +610,7 @@ export function reviewSourceRecord(input: {
     reason,
   });
 
+  persistSourcesState();
   return { record };
 }
 

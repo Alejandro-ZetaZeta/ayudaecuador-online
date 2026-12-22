@@ -59,6 +59,7 @@ export async function startTestServer(extraEnv: Record<string, string> = {}): Pr
       CURATOR_TOKENS: `coordinator:${curatorHash},super_admin:${adminHash}`,
       AUTO_ONTOLOGY_MCP_URL: '',
       ATLAS_API_URL: '',
+      PERSISTENCE_DIR: '',
       ...extraEnv,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
