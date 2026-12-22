@@ -63,4 +63,31 @@ describe('ontología de búsqueda humanitaria', () => {
     assert.equal(expanded.concepts.includes('panales'), false);
     assert.equal(expanded.expandedTokens.includes('panales'), false);
   });
+
+  it('expande plurales habituales sin abrir coincidencias parciales', () => {
+    assert.equal(expandQueryOntology('aguas').concepts.includes('agua'), true);
+    assert.equal(expandQueryOntology('medicinas').concepts.includes('medicina'), true);
+    assert.equal(expandQueryOntology('albergues').concepts.includes('albergue'), true);
+    assert.equal(expandQueryOntology('pan').concepts.includes('panales'), false);
+  });
+
+  it('no indexa accepted_types para no devolver todos los centros oficiales', () => {
+    const centers = [
+      centerFixture({
+        slug: 'acepta-agua-sin-pedirla',
+        name: 'Punto de recepcion general',
+        accepted_types: ['agua', 'alimentos'],
+        needs: [{ category: 'ropa', item_name: 'Calzado y botas', urgency: 'media', quantity_needed: 'Abierta' }],
+      }),
+      centerFixture({
+        slug: 'pide-agua',
+        name: 'Punto que pide agua',
+        accepted_types: ['agua'],
+        needs: [{ category: 'agua', item_name: 'Agua embotellada sellada', urgency: 'alta', quantity_needed: 'Abierta' }],
+      }),
+    ];
+    const result = searchInProcess('agua', { centers, sources: [], activities: [] });
+    assert.equal(result.hits.some((hit) => hit.id === 'pide-agua'), true);
+    assert.equal(result.hits.some((hit) => hit.id === 'acepta-agua-sin-pedirla'), false);
+  });
 });

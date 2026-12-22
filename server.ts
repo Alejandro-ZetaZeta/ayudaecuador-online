@@ -2212,17 +2212,15 @@ app.post('/api/integrations/paquidermus/sync', async (_req, res) => {
     return;
   }
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 14000);
-  try {
-    const uploads = [];
-    for (const doc of documents) {
-      const ingestUrl = `${ingestBase}/${doc.filename}`;
-      const fileSafe = await validateSafeExternalUrlWithDns(ingestUrl);
-      if (!fileSafe.valid) {
-        res.status(400).json({ connected: false, phase2_excluded: true, error: fileSafe.reason });
-        return;
-      }
+  const uploadDocument = async (doc: (typeof documents)[number]) => {
+    const ingestUrl = `${ingestBase}/${doc.filename}`;
+    const fileSafe = await validateSafeExternalUrlWithDns(ingestUrl);
+    if (!fileSafe.valid) {
+      return { ok: false as const, status: 400, error: fileSafe.reason, data: null };
+    }
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
       const upstream = await fetch(ingestUrl, {
         method: 'PUT',
         headers: {
@@ -2237,22 +2235,44 @@ app.post('/api/integrations/paquidermus/sync', async (_req, res) => {
       const data = upstream.headers.get('content-type')?.includes('application/json')
         ? await upstream.json()
         : null;
+      return { ok: upstream.ok, status: upstream.status, error: null, data };
+    } catch {
+      return { ok: false as const, status: 502, error: `No se pudo subir ${doc.filename}.`, data: null };
+    } finally {
+      clearTimeout(timeout);
+    }
+  };
+
+  try {
+    const uploads = [];
+    // El paquete relevante ya incluye centros; se sube primero para que un fallo
+    // posterior no deje el índice sin el bloque de búsqueda principal.
+    const ordered = [...documents].sort((a, b) =>
+      a.filename === 'offline-pack.lnd' ? -1 : b.filename === 'offline-pack.lnd' ? 1 : 0
+    );
+
+    for (const doc of ordered) {
+      let result = await uploadDocument(doc);
+      if (!result.ok) result = await uploadDocument(doc);
       uploads.push({
         filename: doc.filename,
-        ok: upstream.ok,
-        http_status: upstream.status,
+        ok: result.ok,
+        http_status: result.status,
         bytes_sent: doc.bytes,
         sha256_sent: doc.sha256,
-        response: data,
+        response: result.data,
       });
-      if (!upstream.ok) {
-        res.status(502).json({
+      if (!result.ok) {
+        const uploaded = uploads.filter((item) => item.ok).map((item) => item.filename);
+        res.status(result.status === 400 ? 400 : 502).json({
           connected: false,
-          http_status: upstream.status,
+          partial: uploaded.length > 0,
+          http_status: result.status,
           namespace: cfg.namespace,
           phase2_excluded: true,
-          documents: uploads,
-          error: `Paquidermus rechazó ${doc.filename}.`,
+          documents: uploads.map(({ response: _response, ...rest }) => rest),
+          indexed_files: uploaded,
+          error: result.error || `Paquidermus rechazó ${doc.filename}. Reintenta la sincronización para completar el índice.`,
         });
         return;
       }
@@ -2261,6 +2281,7 @@ app.post('/api/integrations/paquidermus/sync', async (_req, res) => {
     const bytesSent = documents.reduce((sum, doc) => sum + doc.bytes, 0);
     res.json({
       connected: true,
+      partial: false,
       http_status: 200,
       namespace: cfg.namespace,
       phase2_excluded: true,
@@ -2272,12 +2293,11 @@ app.post('/api/integrations/paquidermus/sync', async (_req, res) => {
   } catch {
     res.status(502).json({
       connected: false,
+      partial: false,
       namespace: cfg.namespace,
       phase2_excluded: true,
       error: 'Error al sincronizar el feed .lnd con Paquidermus Index.',
     });
-  } finally {
-    clearTimeout(timeout);
   }
 });
 

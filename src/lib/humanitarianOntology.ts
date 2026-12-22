@@ -46,6 +46,15 @@ function synonymContentTokens(syn: string): string[] {
     .filter((part) => part.length >= 2 && !STOPWORDS.has(part));
 }
 
+function tokenMatchesSynonym(token: string, synonym: string): boolean {
+  if (token === synonym) return true;
+  // Conservative Spanish plurals: agua/aguas, medicina/medicinas, albergue/albergues.
+  // Do not treat short stems as prefixes, so "pan" never expands "panales".
+  if (synonym.length >= 4 && (token === `${synonym}s` || token === `${synonym}es`)) return true;
+  if (token.length >= 4 && (synonym === `${token}s` || synonym === `${token}es`)) return true;
+  return false;
+}
+
 function groupMatchesQuery(group: OntologyGroup, tokens: string[], normalizedQuery: string): boolean {
   for (const syn of group.synonyms) {
     const normalizedSyn = normalizeOntologyText(syn);
@@ -54,7 +63,7 @@ function groupMatchesQuery(group: OntologyGroup, tokens: string[], normalizedQue
       if (normalizedQuery.includes(normalizedSyn)) return true;
       continue;
     }
-    if (tokens.includes(normalizedSyn)) return true;
+    if (tokens.some((token) => tokenMatchesSynonym(token, normalizedSyn))) return true;
   }
   return false;
 }

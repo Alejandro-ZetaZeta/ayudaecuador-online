@@ -14,9 +14,18 @@ export default function DataSaverToggle({ compact = false }: { compact?: boolean
   const [active, setActive] = useState(false);
 
   useEffect(() => {
-    const next = readDataSaverPreference();
-    setPreference(next);
-    setActive(resolveDataSaverActive(next));
+    const sync = () => {
+      const next = readDataSaverPreference();
+      setPreference(next);
+      setActive(resolveDataSaverActive(next));
+    };
+    sync();
+    window.addEventListener('ayudaec-data-saver-change', sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener('ayudaec-data-saver-change', sync);
+      window.removeEventListener('storage', sync);
+    };
   }, []);
 
   const cycle = () => {

@@ -33,8 +33,25 @@ export default function RichDetailPopover({
   const [coords, setCoords] = useState({ top: 0, left: 0, maxHeight: 360 });
   const containerRef = useRef<HTMLSpanElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
   const popoverId = useId();
   const visibleFields = fields.filter((field) => field.value.trim().length > 0);
+
+  const cancelClose = () => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  };
+
+  const scheduleClose = () => {
+    if (pinned) return;
+    cancelClose();
+    closeTimerRef.current = window.setTimeout(() => {
+      setOpen(false);
+      closeTimerRef.current = null;
+    }, 180);
+  };
 
   const placePopover = () => {
     const rect = containerRef.current?.getBoundingClientRect();
@@ -83,17 +100,18 @@ export default function RichDetailPopover({
     };
   }, [open, align]);
 
+  useEffect(() => () => cancelClose(), []);
+
   return (
     <span
       ref={containerRef}
       className="relative inline-flex items-center"
       onMouseEnter={() => {
+        cancelClose();
         placePopover();
         setOpen(true);
       }}
-      onMouseLeave={() => {
-        if (!pinned) setOpen(false);
-      }}
+      onMouseLeave={scheduleClose}
     >
       <button
         type="button"
@@ -101,11 +119,13 @@ export default function RichDetailPopover({
         aria-controls={popoverId}
         aria-label={label}
         onFocus={() => {
+          cancelClose();
           placePopover();
           setOpen(true);
         }}
         onClick={(event) => {
           event.stopPropagation();
+          cancelClose();
           placePopover();
           setPinned((prev) => {
             const next = !prev;
@@ -131,6 +151,8 @@ export default function RichDetailPopover({
             role="dialog"
             aria-label={title}
             onClick={(event) => event.stopPropagation()}
+            onMouseEnter={cancelClose}
+            onMouseLeave={scheduleClose}
             className="fixed z-[80] w-72 overflow-y-auto rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-elevated)] p-3.5 text-left shadow-[var(--nb-shadow-lg)] sm:w-80"
             style={{ top: coords.top, left: coords.left, maxHeight: coords.maxHeight }}
           >
@@ -156,8 +178,8 @@ export default function RichDetailPopover({
                 <div key={field.label}>
                   <dt className="inline text-[var(--ink-muted)]">{field.label}: </dt>
                   <dd className={`inline text-[var(--ink-secondary)] ${field.value.includes('http') ? 'break-words [overflow-wrap:anywhere]' : 'break-words'}`}>
-                  {field.value}
-                </dd>
+                    {field.value}
+                  </dd>
                 </div>
               ))}
             </dl>

@@ -16,6 +16,7 @@ export interface ToastRecord extends Required<Pick<ToastInput, 'title' | 'tone'>
 type Listener = (toasts: ToastRecord[]) => void;
 
 const listeners = new Set<Listener>();
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
 let toasts: ToastRecord[] = [];
 let seq = 0;
 
@@ -32,6 +33,11 @@ export function subscribeToasts(listener: Listener): () => void {
 }
 
 export function dismissToast(id: string): void {
+  const timer = timers.get(id);
+  if (timer) {
+    clearTimeout(timer);
+    timers.delete(id);
+  }
   toasts = toasts.filter((toast) => toast.id !== id);
   emit();
 }
@@ -45,8 +51,21 @@ export function pushToast(input: ToastInput): string {
     tone: input.tone || 'info',
     durationMs: input.durationMs ?? 5600,
   };
-  toasts = [...toasts.slice(-4), record];
+  const next = [...toasts, record];
+  const overflow = next.slice(0, Math.max(0, next.length - 5));
+  for (const stale of overflow) {
+    const timer = timers.get(stale.id);
+    if (timer) clearTimeout(timer);
+    timers.delete(stale.id);
+  }
+  toasts = next.slice(-5);
   emit();
+  if (record.durationMs > 0) {
+    timers.set(
+      id,
+      setTimeout(() => dismissToast(id), record.durationMs)
+    );
+  }
   return id;
 }
 
