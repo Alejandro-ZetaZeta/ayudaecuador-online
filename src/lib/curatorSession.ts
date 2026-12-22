@@ -27,18 +27,33 @@ export function curatorAuthHeaders(extra?: Record<string, string>): Record<strin
 
 export async function openCuratorSession(token: string): Promise<{ ok: boolean; role?: string; error?: string }> {
   const clean = token.trim();
-  if (!clean) {
-    writeCuratorToken('');
-    await fetch('/api/v1/auth/logout', { method: 'POST' });
-    return { ok: true };
+  try {
+    if (!clean) {
+      writeCuratorToken('');
+      await fetch('/api/v1/auth/logout', { method: 'POST' });
+      return { ok: true };
+    }
+    const res = await fetch('/api/v1/auth/curator-session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${clean}` },
+      body: JSON.stringify({ token: clean }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, error: body.error || 'Token de curador inválido.' };
+    writeCuratorToken(clean);
+    return { ok: true, role: body.role };
+  } catch {
+    return { ok: false, error: 'No se pudo validar el token por un fallo de red.' };
   }
-  const res = await fetch('/api/v1/auth/curator-session', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${clean}` },
-    body: JSON.stringify({ token: clean }),
-  });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) return { ok: false, error: body.error || 'Token de curador inválido.' };
-  writeCuratorToken(clean);
-  return { ok: true, role: body.role };
+}
+
+export async function readCuratorSession(): Promise<{ authenticated: boolean; role: string }> {
+  try {
+    const res = await fetch('/api/v1/auth/me', { headers: curatorAuthHeaders() });
+    if (!res.ok) return { authenticated: false, role: 'public' };
+    const body = await res.json();
+    return { authenticated: Boolean(body.authenticated), role: String(body.role || 'public') };
+  } catch {
+    return { authenticated: false, role: 'public' };
+  }
 }

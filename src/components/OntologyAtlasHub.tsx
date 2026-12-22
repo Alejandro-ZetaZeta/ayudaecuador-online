@@ -51,6 +51,7 @@ interface OntologyEntityTypeDef {
   initial_state: string;
   is_builtin: boolean;
   description: string;
+  lifecycle_state?: 'idea' | 'candidate' | 'published' | 'retired';
   states: OntologyStateDef[];
   actions: OntologyActionDef[];
   updated_at: string;
@@ -169,11 +170,14 @@ interface DraftActionRow {
 }
 
 export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
-  const isAdmin = ['super_admin', 'coordinator'].includes(actorRole);
-  const canCurate = ['super_admin', 'coordinator', 'official_media', 'field_reporter'].includes(actorRole);
+  const [sessionRole, setSessionRole] = useState('public');
+  const isAdmin = ['super_admin', 'coordinator'].includes(actorRole) || ['super_admin', 'coordinator'].includes(sessionRole);
+  const canCurate = ['super_admin', 'coordinator', 'official_media', 'field_reporter'].includes(actorRole)
+    || ['super_admin', 'coordinator', 'official_media', 'field_reporter'].includes(sessionRole);
 
   const [tab, setTab] = useState<HubTab>('types');
   const [types, setTypes] = useState<OntologyEntityTypeDef[]>([]);
+  const [candidateTypes, setCandidateTypes] = useState<OntologyEntityTypeDef[] | null>(null);
   const [edges, setEdges] = useState<OntologyEdge[]>([]);
   const [relations, setRelations] = useState<OntologyRelation[]>([
     'conecta_a',
@@ -247,6 +251,7 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
       if (schemaRes.ok) {
         const s = await schemaRes.json();
         setTypes(s.types || []);
+        setCandidateTypes(Array.isArray(s.candidate_types) ? s.candidate_types : null);
         setEdges(s.edges || []);
         if (Array.isArray(s.relations) && s.relations.length > 0) setRelations(s.relations);
         if (s.connectors) setConnectors(s.connectors);
@@ -391,6 +396,7 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
         return;
       }
       setTypes(d.types || []);
+      setCandidateTypes(Array.isArray(d.candidate_types) ? d.candidate_types : null);
       setFeedback(`Tipo «${d.type?.label}» (${d.type?.id}) guardado como candidato. Publícalo para activarlo en la cola.`);
     } catch {
       setError('Error de red al guardar el tipo operativo.');
@@ -424,6 +430,27 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
       setFeedback(`Vínculo verificado guardado (${edgeFrom} ${RELATION_LABELS[edgeRelation]} ${edgeTo}).`);
     } catch {
       setError('Error de red al crear el vínculo.');
+    }
+  }
+
+  async function handleVerifyEdge(edgeId: string) {
+    setError(null);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/v1/ontology/edges/${encodeURIComponent(edgeId)}/verify`, {
+        method: 'POST',
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({}),
+      });
+      const d = await res.json();
+      if (!res.ok) {
+        setError(d.error || 'No se pudo confirmar la relación.');
+        return;
+      }
+      setEdges(d.edges || []);
+      setFeedback('Relación confirmada por curador.');
+    } catch {
+      setError('Error de red al confirmar la relación.');
     }
   }
 
@@ -541,6 +568,7 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
         return;
       }
       setTypes(d.types || []);
+      setCandidateTypes(null);
       setFeedback(d.idempotent ? 'La versión publicada ya coincidía; no se sobrescribió.' : `Versión ${d.version} publicada.`);
     } catch {
       setError('Error de red al publicar la ontología.');
@@ -554,6 +582,7 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
     try {
       const params = new URLSearchParams();
       if (atlasFilter.trim()) params.set('q', atlasFilter.trim());
+      params.set('limit', '200');
       const res = await fetch(`/api/v1/atlas/objects/${encodeURIComponent(atlasType)}?${params.toString()}`);
       const d = await res.json();
       if (!res.ok) {
@@ -568,7 +597,7 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
 
   return (
     <section className="space-y-6">
-      <CuratorTokenBar />
+      <CuratorTokenBar onSessionChange={(session) => setSessionRole(session.authenticated ? session.role : 'public')} />
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between border-b border-[var(--border-hairline)] pb-4">
         <div className="space-y-1 max-w-3xl">
           <p className="text-sm font-medium text-[var(--accent)]">
@@ -670,7 +699,7 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Existing types list */}
           <div className="lg:col-span-7 space-y-3">
-            {types.map((t) => (
+            {(candidateTypes && candidateTypes.length > 0 ? candidateTypes : types).map((t) => (
               <article
                 key={t.id}
                 className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 space-y-2.5"
@@ -682,6 +711,9 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
                       <span className="font-mono text-sm text-[var(--ink-muted)]">{t.id}</span>
                       {!t.is_builtin && (
                         <span className="text-sm font-medium text-[var(--accent)]">Personalizado</span>
+                      )}
+                      {t.lifecycle_state === 'candidate' && (
+                        <span className="text-sm font-medium text-[var(--ink-secondary)]">Candidato</span>
                       )}
                     </div>
                     <p className="text-sm text-[var(--ink-secondary)] mt-0.5">{t.description}</p>
@@ -1041,14 +1073,25 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
                       </p>
                     </div>
                     {canCurate && (
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteEdge(ed.id)}
-                        aria-label={`Quitar relación ${ed.id}`}
-                        className="min-h-[44px] px-3 rounded-lg border border-rose-500/30 text-rose-700 dark:text-rose-300 inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" /> Quitar
-                      </button>
+                      <div className="flex flex-wrap gap-2">
+                        {!ed.verified_by_human && ed.data_verification !== 'rejected' && (
+                          <button
+                            type="button"
+                            onClick={() => handleVerifyEdge(ed.id)}
+                            className="min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] text-sm font-medium text-[var(--ink-primary)] cursor-pointer"
+                          >
+                            Confirmar
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteEdge(ed.id)}
+                          aria-label={`Quitar relación ${ed.id}`}
+                          className="min-h-[44px] px-3 rounded-lg border border-rose-500/30 text-rose-700 dark:text-rose-300 inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Quitar
+                        </button>
+                      </div>
                     )}
                   </div>
                 ))}

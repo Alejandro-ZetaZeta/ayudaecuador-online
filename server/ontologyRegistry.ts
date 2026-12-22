@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { compactTerm, normalizeTerm, termsMatch } from './naming.ts';
+import { compactTerm, normalizeTerm, termsEqual, termsMatch } from './naming.ts';
 
 export type OntologyFlow = 'centros' | 'necesidades' | 'vias_alertas';
 export type OntologySeverity =
@@ -469,7 +469,7 @@ export function resolveEntityTypeByTerm(query: string): OntologyEntityTypeDef | 
   for (const t of entityTypesMap.values()) {
     if (normalizeTerm(t.id) === nq || compactTerm(t.id) === cq) return t;
     if (normalizeTerm(t.label) === nq || compactTerm(t.label) === cq) return t;
-    if ((t.aliases || []).some((alias) => termsMatch(q, alias) || compactTerm(alias) === cq)) return t;
+    if ((t.aliases || []).some((alias) => termsEqual(q, alias) || compactTerm(alias) === cq)) return t;
   }
   return null;
 }
@@ -663,9 +663,7 @@ export function publishOntologyCandidate(): {
     return { idempotent: true, version: active };
   }
   const already = publishedVersions.find((v) => v.content_hash === contentHash);
-  if (already) {
-    activeVersionNumber = already.version;
-    rebuildLiveMap(already.types);
+  if (already && already.version === activeVersionNumber) {
     candidateVersion = null;
     return { idempotent: true, version: already };
   }

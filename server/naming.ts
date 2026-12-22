@@ -22,12 +22,18 @@ export function compactTerm(value: string): string {
   return normalizeTerm(value).replace(/\s+/g, '');
 }
 
+export function termsEqual(query: string, candidate: string): boolean {
+  const q = normalizeTerm(query);
+  const c = normalizeTerm(candidate);
+  if (!q || !c) return false;
+  return q === c || compactTerm(q) === compactTerm(c);
+}
+
 export function termsMatch(query: string, candidate: string): boolean {
   const q = normalizeTerm(query);
   const c = normalizeTerm(candidate);
   if (!q || !c) return false;
-  if (q === c) return true;
-  if (compactTerm(q) === compactTerm(c)) return true;
+  if (termsEqual(query, candidate)) return true;
   return c.includes(q) || q.includes(c);
 }
 

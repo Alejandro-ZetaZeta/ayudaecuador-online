@@ -1,5 +1,5 @@
 import ontologyDoc from '../ontology/ayudaec.ontology.json' with { type: 'json' };
-import { listOntologyEdges } from './ontologyRegistry.ts';
+import { getEntityTypeDef, listOntologyEdges } from './ontologyRegistry.ts';
 import { normalizeTerm } from './naming.ts';
 
 export type AtlasObjectType = 'Centro' | 'Necesidad' | 'Via' | 'Alerta' | 'Organizacion' | 'Territorio';
@@ -80,8 +80,18 @@ function territoryCode(province: string, city: string): string {
   return `TER-${p}-${c}`.toUpperCase();
 }
 
+function atlasTypeForItem(item: AtlasPublicItem): AtlasObjectType | null {
+  const mapped = CATEGORY_TO_TYPE[item.category];
+  if (mapped) return mapped;
+  const def = getEntityTypeDef(item.category);
+  if (!def) return null;
+  if (def.flow === 'necesidades') return 'Necesidad';
+  if (def.flow === 'vias_alertas') return 'Via';
+  return 'Centro';
+}
+
 function toAtlasObject(item: AtlasPublicItem): AtlasObject | null {
-  const type = CATEGORY_TO_TYPE[item.category];
+  const type = atlasTypeForItem(item);
   if (!type) return null;
   if (/fase2|reunification|desaparecid|persona|mascota/i.test(`${item.category} ${item.code}`)) return null;
   return {
@@ -136,6 +146,7 @@ export function projectApprovedPhase1(items: AtlasPublicItem[]): {
   }
 
   for (const edge of listOntologyEdges()) {
+    if (edge.data_verification === 'rejected') continue;
     if (!codes.has(edge.from_code) || !codes.has(edge.to_code)) continue;
     links.push({ name: edge.relation, from: edge.from_code, to: edge.to_code });
   }
@@ -222,10 +233,13 @@ function matchFilter(obj: AtlasObject, filter: { prop: string; op: string; value
   if (op === 'contains') return normalizeTerm(left).includes(normalizeTerm(right));
   const ln = Number(left);
   const rn = Number(right);
-  if (op === 'gt') return ln > rn;
-  if (op === 'gte') return ln >= rn;
-  if (op === 'lt') return ln < rn;
-  if (op === 'lte') return ln <= rn;
+  const numeric = Number.isFinite(ln) && Number.isFinite(rn);
+  const leftCmp = numeric ? ln : left;
+  const rightCmp = numeric ? rn : right;
+  if (op === 'gt') return leftCmp > rightCmp;
+  if (op === 'gte') return leftCmp >= rightCmp;
+  if (op === 'lt') return leftCmp < rightCmp;
+  if (op === 'lte') return leftCmp <= rightCmp;
   return false;
 }
 

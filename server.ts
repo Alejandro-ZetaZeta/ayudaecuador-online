@@ -6010,7 +6010,7 @@ app.post('/api/v1/auth/curator-session', (req, res) => {
     res.status(401).json({ error: 'Token de curador inválido.' });
     return;
   }
-  const cookieSet = issueCuratorSessionCookie(res, role);
+  const cookieSet = issueCuratorSessionCookie(res, role, token);
   res.json({ ok: true, role, cookie: cookieSet, source: cookieSet ? 'cookie' : 'bearer_only' });
 });
 
@@ -6025,7 +6025,7 @@ app.get('/api/v1/auth/me', (req, res) => {
 });
 
 app.get('/api/v1/ontology/schema', (_req, res) => {
-  const items = listIntakeItems({ include_discarded: false }).items;
+  const items = listIntakeItems({ include_discarded: true }).items;
   const verification = verifyOntologyEdgesAgainstData(items);
   res.json({
     types: listEntityTypes(),

@@ -250,7 +250,9 @@ export function QuickIntakeHub({
   onGoPhase2?: () => void;
   onOpenOntology?: () => void;
 }) {
-  const canCurate = ['super_admin', 'coordinator', 'official_media', 'field_reporter'].includes(actorRole);
+  const [sessionRole, setSessionRole] = useState('public');
+  const canCurate = ['super_admin', 'coordinator', 'official_media', 'field_reporter'].includes(actorRole)
+    || ['super_admin', 'coordinator', 'official_media', 'field_reporter'].includes(sessionRole);
 
   const [rawInput, setRawInput] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
@@ -660,7 +662,7 @@ export function QuickIntakeHub({
 
   return (
     <section className="space-y-6">
-      <CuratorTokenBar />
+      <CuratorTokenBar onSessionChange={(session) => setSessionRole(session.authenticated ? session.role : 'public')} />
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between border-b border-[var(--border-hairline)] pb-4">
         <div className="space-y-1 max-w-3xl">
           <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--ink-primary)]">

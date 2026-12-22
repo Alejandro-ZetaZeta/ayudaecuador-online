@@ -140,6 +140,25 @@ describe('ontología, Atlas local y autorización', { timeout: 60000 }, () => {
     assert.notEqual(result.label, 'Centro de acopio');
   });
 
+  it('un alias parcial no resuelve como coincidencia exacta', async () => {
+    const miss = await jsonFetch(`${server.baseUrl}/api/v1/ontology/mcp/query`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tool: 'get_term', arguments: { term: 'punto' } }),
+    });
+    const result = miss.body.result as { found?: boolean };
+    assert.equal(result.found, false);
+  });
+
+  it('una cookie de sesión malformada no tumba la petición', async () => {
+    const res = await fetch(`${server.baseUrl}/api/v1/auth/me`, {
+      headers: { Cookie: 'ayudaec_curator=%E0%A4%A' },
+    });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.authenticated, false);
+  });
+
   it('resuelve alias de término hacia acopio', async () => {
     const hit = await jsonFetch(`${server.baseUrl}/api/v1/ontology/mcp/query`, {
       method: 'POST',

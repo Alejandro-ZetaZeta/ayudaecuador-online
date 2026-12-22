@@ -99,6 +99,9 @@ export function verifyOntologyEdgesAgainstData(items: GraphVerifyItem[]): {
 
   for (const edge of listOntologyEdges()) {
     if (edge.source !== 'auto_regla') continue;
+    if (!itemsByCode.has(edge.from_code) || !itemsByCode.has(edge.to_code)) {
+      continue;
+    }
     const rate = computeEdgeMatchRate(edge, itemsByCode);
     const status = classifyMatchRate(rate);
     updateEdgeDataVerification(edge.id, status, rate);

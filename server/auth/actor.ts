@@ -31,6 +31,7 @@ interface TokenBinding {
 interface SessionPayload {
   role: ActorRole;
   exp: number;
+  token_hash: string;
 }
 
 function sha256Hex(value: string): string {
@@ -94,6 +95,7 @@ function readSession(token: string, secret: string): SessionPayload | null {
   try {
     const parsed = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as SessionPayload;
     if (!parsed?.role || !CURATOR_ROLES.has(parsed.role)) return null;
+    if (!parsed.token_hash || !/^[a-f0-9]{64}$/.test(parsed.token_hash)) return null;
     if (!Number.isFinite(parsed.exp) || parsed.exp < Date.now()) return null;
     return parsed;
   } catch {
@@ -106,7 +108,13 @@ function readCookie(req: Request, name: string): string | null {
   if (!header) return null;
   for (const part of header.split(';')) {
     const [k, ...rest] = part.trim().split('=');
-    if (k === name) return decodeURIComponent(rest.join('='));
+    if (k === name) {
+      try {
+        return decodeURIComponent(rest.join('='));
+      } catch {
+        return null;
+      }
+    }
   }
   return null;
 }
@@ -153,7 +161,9 @@ export function resolveActor(req: Request): ResolvedActor {
   const cookie = readCookie(req, COOKIE_NAME);
   if (secret && cookie) {
     const session = readSession(cookie, secret);
-    if (session) return { role: session.role, authenticated: true, source: 'cookie' };
+    if (session && sessionStillBound(session)) {
+      return { role: session.role, authenticated: true, source: 'cookie' };
+    }
   }
 
   return { role: 'public', authenticated: false, source: 'public' };
@@ -189,10 +199,18 @@ export function requireOntologyAdmin(req: Request, res: Response): ResolvedActor
   return actor;
 }
 
-export function issueCuratorSessionCookie(res: Response, role: ActorRole): boolean {
+function sessionStillBound(session: SessionPayload): boolean {
+  return parseCuratorTokenBindings().some(
+    (binding) => binding.role === session.role && timingSafeEqualHex(binding.hash, session.token_hash)
+  );
+}
+
+export function issueCuratorSessionCookie(res: Response, role: ActorRole, rawToken: string): boolean {
   const secret = sessionSecret();
   if (!secret) return false;
-  const token = signSession({ role, exp: Date.now() + SESSION_TTL_MS }, secret);
+  const tokenHash = sha256Hex(rawToken.trim());
+  if (!sessionStillBound({ role, exp: Date.now() + SESSION_TTL_MS, token_hash: tokenHash })) return false;
+  const token = signSession({ role, exp: Date.now() + SESSION_TTL_MS, token_hash: tokenHash }, secret);
   const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
   res.setHeader(
     'Set-Cookie',

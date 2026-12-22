@@ -112,15 +112,17 @@ async function parseMcpHttpBody(response: Response): Promise<unknown> {
 async function mcpJsonRpc(
   url: string,
   headers: Record<string, string>,
-  payload: Record<string, unknown>,
-  signal: AbortSignal
+  payload: Record<string, unknown>
 ): Promise<{ json: Record<string, unknown>; sessionId: string | null; ok: boolean; status: number }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 7000);
+  try {
   const upstream = await fetch(url, {
     method: 'POST',
     headers,
     body: JSON.stringify(payload),
     redirect: 'manual',
-    signal,
+    signal: controller.signal,
   });
   const sessionId = upstream.headers.get('mcp-session-id');
   let json: Record<string, unknown> = {};
@@ -130,6 +132,13 @@ async function mcpJsonRpc(
     json = {};
   }
   return { json, sessionId, ok: upstream.ok, status: upstream.status };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function mcpRpcFailed(result: { ok: boolean; json: Record<string, unknown> }): boolean {
+  return !result.ok || Boolean(result.json.error);
 }
 
 export async function queryAutoOntologyMcp(
@@ -169,8 +178,6 @@ export async function queryAutoOntologyMcp(
     return local(`URL AUTO_ONTOLOGY_MCP_URL bloqueada por validación SSRF (${urlCheck.reason}). Usando ontología local.`, true);
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 7000);
   try {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -178,49 +185,38 @@ export async function queryAutoOntologyMcp(
     };
     if (mcpToken) headers.Authorization = `Bearer ${mcpToken}`;
 
-    const init = await mcpJsonRpc(
-      mcpUrl,
-      headers,
-      {
-        jsonrpc: '2.0',
-        id: `init_${Date.now()}`,
-        method: 'initialize',
-        params: {
-          protocolVersion: '2024-11-05',
-          capabilities: {},
-          clientInfo: { name: 'ayudaecuador-online', version: '0.0.0' },
-        },
+    const init = await mcpJsonRpc(mcpUrl, headers, {
+      jsonrpc: '2.0',
+      id: `init_${Date.now()}`,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2024-11-05',
+        capabilities: {},
+        clientInfo: { name: 'ayudaecuador-online', version: '0.0.0' },
       },
-      controller.signal
-    );
+    });
 
-    if (!init.ok) {
-      return local(`auto-ontology-mcp initialize respondió HTTP ${init.status}; degradado a ontología local.`, true);
+    if (mcpRpcFailed(init)) {
+      return local(`auto-ontology-mcp initialize falló (HTTP ${init.status}); degradado a ontología local.`, true);
     }
 
     const sessionHeaders = { ...headers };
     if (init.sessionId) sessionHeaders['mcp-session-id'] = init.sessionId;
 
-    await mcpJsonRpc(
-      mcpUrl,
-      sessionHeaders,
-      { jsonrpc: '2.0', method: 'notifications/initialized', params: {} },
-      controller.signal
-    );
+    await mcpJsonRpc(mcpUrl, sessionHeaders, {
+      jsonrpc: '2.0',
+      method: 'notifications/initialized',
+      params: {},
+    });
 
-    const call = await mcpJsonRpc(
-      mcpUrl,
-      sessionHeaders,
-      {
-        jsonrpc: '2.0',
-        id: `ont_${Date.now()}`,
-        method: 'tools/call',
-        params: { name: tool, arguments: args },
-      },
-      controller.signal
-    );
+    const call = await mcpJsonRpc(mcpUrl, sessionHeaders, {
+      jsonrpc: '2.0',
+      id: `ont_${Date.now()}`,
+      method: 'tools/call',
+      params: { name: tool, arguments: args },
+    });
 
-    if (call.ok) {
+    if (!mcpRpcFailed(call)) {
       return {
         ok: true,
         degraded: false,
@@ -230,11 +226,9 @@ export async function queryAutoOntologyMcp(
         note: 'Respuesta obtenida del servidor externo auto-ontology-mcp tras handshake initialize.',
       };
     }
-    return local(`auto-ontology-mcp respondió HTTP ${call.status}; degradado con seguridad a ontología local.`, true);
+    return local(`auto-ontology-mcp respondió con error (HTTP ${call.status}); degradado con seguridad a ontología local.`, true);
   } catch {
     return local('Sin enlace con auto-ontology-mcp; operando con ontología local certificada.', true);
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -299,7 +293,7 @@ export async function syncGraphToAtlas(
 
   const nodeIds = new Set(nodes.map((n) => n.id));
   const edges = listOntologyEdges()
-    .filter((e) => nodeIds.has(e.from_code) && nodeIds.has(e.to_code))
+    .filter((e) => e.data_verification !== 'rejected' && nodeIds.has(e.from_code) && nodeIds.has(e.to_code))
     .map((e) => ({
       id: e.id,
       from: e.from_code,
