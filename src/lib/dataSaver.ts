@@ -9,7 +9,6 @@ function isPreference(value: string | null): value is DataSaverPreference {
 }
 
 export function readDataSaverPreference(): DataSaverPreference {
-  if (memoryPreference) return memoryPreference;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (isPreference(raw)) {
@@ -17,9 +16,11 @@ export function readDataSaverPreference(): DataSaverPreference {
       return raw;
     }
   } catch {
-    /* localStorage may be blocked */
+    /* localStorage may be blocked; keep the in-memory value */
+    if (memoryPreference) return memoryPreference;
+    return 'auto';
   }
-  return 'auto';
+  return memoryPreference || 'auto';
 }
 
 export function writeDataSaverPreference(value: DataSaverPreference): void {
