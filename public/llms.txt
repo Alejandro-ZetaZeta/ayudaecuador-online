@@ -1,0 +1,31 @@
+# ayudaecuador.online
+
+> Plataforma cívica de ayuda humanitaria verificada, trazabilidad de donaciones con QR, verificación periodística contra desinformación, red de voluntarios online/offline y datos abiertos para Ecuador. Complementaria al ECU 911.
+
+## Propósito y contexto
+ayudaecuador.online es un proyecto abierto orientado a coordinar información confiable en emergencias y respuesta solidaria en Ecuador. Mantiene separación estricta entre los datos públicos operativos (Fase 1) y los casos sensibles de búsqueda y reunificación de personas y mascotas (Fase 2, aislada con verificación humana obligatoria y sin exposición de datos personales).
+
+## Módulos principales
+- **Mapa y directorio**: Centros de acopio verificados, horarios, provincias y necesidades priorizadas.
+- **Donar y rastrear (QR)**: Priorizador automático según lo que acepta cada entidad y generación/seguimiento de códigos QR.
+- **Voluntarios (online/offline)**: Registro y bitácora de actividades con sincronización idempotente (`Idempotency-Key`) y validación de horas por rol. Nunca publica teléfonos ni correos.
+- **Verificación**: Mesa periodística para registrar, analizar y desmentir reportes, enlaces o imágenes con fuentes públicas HTTPS y huellas SHA-256.
+- **Personas y mascotas (Fase 2 aislada)**: Flujo protegido de coincidencia descriptiva y fotográfica con verificación humana obligatoria antes de cualquier entrega. Excluido de RSS, `.lnd`, APIs públicas y Paquidermus.
+- **Informes y buscador semántico `.lnd 1.1`**: Consultas en lenguaje natural con Paquidermus Index, respaldo local sin conexión, visor de bloques verificables `.lnd` y enlace a Datos Abiertos Ecuador (`datosabiertos.gob.ec`).
+- **Personalización y accesibilidad**: Gestión local de tema claro/oscuro/sistema, color de acento, tamaño de tipografía, alto contraste, fuente de lectura, densidad, movimiento reducido y paneles configurables.
+
+## Endpoints públicos de datos e integraciones (solo Fase 1, sin PII)
+- RSS 2.0 (todos los eventos): https://app.ayudaecuador.online/api/v1/feeds/all.rss
+- RSS 2.0 (emergencias validadas): https://app.ayudaecuador.online/api/v1/feeds/emergencies.rss
+- RSS 2.0 (verificaciones): https://app.ayudaecuador.online/api/v1/feeds/factcheck.rss
+- RSS 2.0 (necesidades críticas): https://app.ayudaecuador.online/api/v1/feeds/needs.rss
+- Paquete offline verificable LANDDY `.lnd 1.1`: https://app.ayudaecuador.online/api/v1/public/offline-pack.lnd
+- Feed `.lnd` de centros verificados: https://app.ayudaecuador.online/api/v1/public/centers.lnd
+- Manifiesto de sincronización offline: https://app.ayudaecuador.online/api/v1/sync/manifest.json
+- Especificación OpenAPI 3.1: https://app.ayudaecuador.online/api/v1/openapi.json
+- Índice semántico Paquidermus: https://index.ayudaecuador.online
+
+## Autoría, mantenimiento y licencia
+- Iniciativa y aporte técnico abierto de **entusideas.com** (https://entusideas.com).
+- Licencia de código abierto: **MITNC-1.0** (https://github.com/the-shop/mitnc).
+- Emergencias inmediatas en Ecuador: marcar **911 (ECU 911)**.

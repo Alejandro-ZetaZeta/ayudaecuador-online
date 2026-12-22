@@ -1,0 +1,31 @@
+# EmDash CMS (emdash-cms/emdash) en Easypanel / Docker Compose
+# Documentación completa con ejemplos + colecciones tipadas + servidor MCP nativo.
+# Nota: EmDash está diseñado sobre Astro + TypeScript y optimizado para Cloudflare
+# Dynamic Workers (o runtime Node/workerd en contenedor). Verifica la imagen/Dockerfile
+# oficial en https://github.com/emdash-cms/emdash antes de desplegar en producción.
+
+services:
+  emdash-docs:
+    build:
+      context: https://github.com/emdash-cms/emdash.git#main
+    restart: unless-stopped
+    ports:
+      - "${EMDASH_PORT:-4321}:4321"
+    environment:
+      NODE_ENV: "production"
+      HOST: "0.0.0.0"
+      PORT: "4321"
+      SITE_URL: "${EMDASH_PUBLIC_URL:-https://docs.ayudaecuador.online}"
+      EMDASH_MCP_ENABLED: "${EMDASH_MCP_ENABLED:-true}"
+      # Backend de datos abiertos (solo Fase 1, jamás Fase 2)
+      PUBLIC_API_BASE_URL: "${APP_URL:-https://app.ayudaecuador.online}"
+    volumes:
+      - emdash_data:/app/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4321/ >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  emdash_data:

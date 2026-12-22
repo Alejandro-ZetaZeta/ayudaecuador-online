@@ -1,0 +1,21 @@
+services:
+  instatic:
+    image: ghcr.io/corebunch/instatic:latest
+    restart: unless-stopped
+    ports:
+      - "${INSTATIC_PORT:-3001}:3001"
+    environment:
+      PORT: "3001"
+      NODE_ENV: "production"
+      PUBLIC_SITE_URL: "${INSTATIC_PUBLIC_URL:-https://ayudaecuador.online}"
+      DATA_API_BASE_URL: "${APP_URL:-https://app.ayudaecuador.online}"
+    volumes:
+      - instatic_storage:/app/storage
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3001/ >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  instatic_storage:

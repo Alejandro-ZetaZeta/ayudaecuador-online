@@ -1,0 +1,6 @@
+{
+  "name": "ayudaecuador.online — Fase 1 Blueprint",
+  "description": "Plataforma ciudadana de centros de acopio y ayuda humanitaria verificados para Ecuador.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

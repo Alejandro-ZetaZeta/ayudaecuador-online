@@ -1,0 +1,6 @@
+# Requisitos para cPanel shared hosting (Python WSGI ligero)
+# Intencionalmente SIN dependencias pesadas (stdlib pura) para no saturar
+# 2 GB de RAM ni el límite de 30 Entry Processes en Passenger WSGI.
+#
+# Si en el futuro necesitas firmar/validar JWT OIDC (Authentik) en este bridge:
+# PyJWT>=2.9.0

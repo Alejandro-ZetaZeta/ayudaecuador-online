@@ -1,0 +1,40 @@
+{
+    "name": "ayudaecuador/platform",
+    "description": "Plataforma ciudadana open-source de centros de acopio verificados, medios oficiales por capas e interoperabilidad humanitaria para Ecuador.",
+    "type": "project",
+    "license": "LicenseRef-MITNC-1.0",
+    "keywords": ["ecuador", "humanitarian", "disaster-response", "laravel", "lnd-format", "paquidermus-mcp"],
+    "require": {
+        "php": "^8.4",
+        "laravel/framework": "^11.36"
+    },
+    "require-dev": {
+        "laravel/pint": "^1.18",
+        "phpunit/phpunit": "^11.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\": "app/",
+            "Database\\Factories\\": "database/factories/",
+            "Database\\Seeders\\": "database/seeders/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "post-autoload-dump": [
+            "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
+            "@php artisan package:discover --ansi"
+        ]
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "preferred-install": "dist",
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

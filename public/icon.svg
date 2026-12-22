@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="ayudaecuador.online">
+  <rect width="512" height="512" rx="96" fill="#2f5d4f"/>
+  <rect x="44" y="44" width="424" height="424" rx="72" fill="#f4f1ea" fill-opacity="0.12" stroke="#f4f1ea" stroke-opacity="0.28" stroke-width="4"/>
+  <path d="M256 128c-58 0-104 44-104 98 0 69 104 158 104 158s104-89 104-158c0-54-46-98-104-98z" fill="#f4f1ea"/>
+  <path d="M242 184h28v28h28v28h-28v28h-28v-28h-28v-28h28v-28z" fill="#2f5d4f"/>
+</svg>

@@ -1,0 +1,173 @@
+import crypto from 'node:crypto';
+
+export type CommunityIdeaStatus =
+  | 'idea_propuesta'
+  | 'en_evaluacion'
+  | 'planificada'
+  | 'en_desarrollo'
+  | 'completada'
+  | 'descartada';
+
+export type CommunityIdeaCategory =
+  | 'rss_fuentes'
+  | 'mapa_gis'
+  | 'offline_pwa'
+  | 'donaciones_qr'
+  | 'accesibilidad'
+  | 'integraciones_api'
+  | 'seguridad_lopdp';
+
+export interface CommunityIdea {
+  id: string;
+  code: string;
+  title: string;
+  summary: string;
+  category: CommunityIdeaCategory;
+  status: CommunityIdeaStatus;
+  rationale: string;
+  author_label: string;
+  votes: number;
+  created_at: string;
+}
+
+const VALID_CATEGORIES = new Set<CommunityIdeaCategory>([
+  'rss_fuentes',
+  'mapa_gis',
+  'offline_pwa',
+  'donaciones_qr',
+  'accesibilidad',
+  'integraciones_api',
+  'seguridad_lopdp',
+]);
+
+const ideasStore: CommunityIdea[] = [
+  {
+    id: 'road-01',
+    code: 'RM-001',
+    title: 'Priorizar puntos públicos oficiales (MTDH 2026) antes que privados y manuales',
+    summary: 'Garantizar que el Estado mantenga el protagonismo en directorio, mapa y tabla, seguido de empresas verificadas y organizaciones/ciudadanía.',
+    category: 'mapa_gis',
+    status: 'completada',
+    rationale: 'Evita fragmentar donaciones fuera de los 53 puntos oficiales habilitados por el Ministerio de Trabajo y Desarrollo Humano.',
+    author_label: 'Núcleo cívico',
+    votes: 14,
+    created_at: '2026-12-22T09:00:00.000Z',
+  },
+  {
+    id: 'road-02',
+    code: 'RM-002',
+    title: 'Puente RSS opcional para fuentes sin XML nativo (FreshRSS / RSSHub)',
+    summary: 'Conectar plantillas opcionales en Easypanel para instituciones y medios que solo publican en web o redes sociales.',
+    category: 'rss_fuentes',
+    status: 'planificada',
+    rationale: 'Los 13 feeds RSS verificados cubren los canales principales; el puente cubrirá cuentas cantonales y avisos técnicos sin RSS propio.',
+    author_label: 'Núcleo cívico',
+    votes: 11,
+    created_at: '2026-12-22T09:10:00.000Z',
+  },
+  {
+    id: 'road-03',
+    code: 'RM-003',
+    title: 'Persistencia MariaDB/PostgreSQL manteniendo el mismo contrato API',
+    summary: 'Reemplazar almacenes en memoria por MariaDB en Fase 1 y base separada en Fase 2 sin alterar el frontend ni OpenAPI.',
+    category: 'integraciones_api',
+    status: 'en_desarrollo',
+    rationale: 'Las instancias db-phase1 y db-phase2 ya existen aisladas en Easypanel para garantizar durabilidad ante reinicios.',
+    author_label: 'Equipo backend',
+    votes: 19,
+    created_at: '2026-12-22T09:15:00.000Z',
+  },
+  {
+    id: 'road-04',
+    code: 'RM-004',
+    title: 'Paquetes comunitarios de idioma (Kichwa, Shuar e Inglés)',
+    summary: 'Permitir que universidades y colectivos traduzcan los pasos de ayuda, alertas y carteles QR mediante el registro de extensiones.',
+    category: 'accesibilidad',
+    status: 'idea_propuesta',
+    rationale: 'Amplía la cobertura en comunidades rurales y amazónicas con baja escolaridad o lengua materna distinta al español.',
+    author_label: 'Comunidad',
+    votes: 8,
+    created_at: '2026-12-22T09:20:00.000Z',
+  },
+  {
+    id: 'road-05',
+    code: 'ADR-NO-01',
+    title: 'Publicar números personales de WhatsApp o teléfonos en abierto',
+    summary: 'Descartado: exponer teléfonos facilita estafas, suplantaciones y acoso durante emergencias.',
+    category: 'seguridad_lopdp',
+    status: 'descartada',
+    rationale: 'En su lugar se implementó mensajería interna con identificación previa y registro auditable (denunciar/bloquear).',
+    author_label: 'Decisión arquitectónica',
+    votes: 0,
+    created_at: '2026-12-22T08:00:00.000Z',
+  },
+  {
+    id: 'road-06',
+    code: 'ADR-NO-02',
+    title: 'Aprobar centros, veredictos periodísticos o entregas de personas/mascotas solo con IA',
+    summary: 'Descartado: la IA apoya el análisis, pero nunca decide sin confirmación humana responsable.',
+    category: 'seguridad_lopdp',
+    status: 'descartada',
+    rationale: 'Un falso positivo en emergencias o reunificación infantil representa un riesgo grave.',
+    author_label: 'Decisión arquitectónica',
+    votes: 0,
+    created_at: '2026-12-22T08:05:00.000Z',
+  },
+  {
+    id: 'road-07',
+    code: 'ADR-NO-03',
+    title: 'Compartir tablas entre donaciones (Fase 1) y personas/mascotas (Fase 2)',
+    summary: 'Descartado: los casos de personas y mascotas no deben mezclarse con feeds públicos, QR externos ni analíticas.',
+    category: 'seguridad_lopdp',
+    status: 'descartada',
+    rationale: 'Reduce superficie de exposición bajo LOPDP Ecuador y mantiene aislamiento total de datos sensibles.',
+    author_label: 'Decisión arquitectónica',
+    votes: 0,
+    created_at: '2026-12-22T08:10:00.000Z',
+  },
+];
+
+export function listCommunityIdeas(statusFilter?: string): CommunityIdea[] {
+  const list = statusFilter ? ideasStore.filter((i) => i.status === statusFilter) : [...ideasStore];
+  return list.sort((a, b) => b.votes - a.votes);
+}
+
+export function createCommunityIdea(input: {
+  title: string;
+  summary: string;
+  category: string;
+  author_label?: string;
+}): CommunityIdea | { error: string } {
+  const title = input.title.trim().slice(0, 140);
+  const summary = input.summary.trim().slice(0, 600);
+  const author = (input.author_label || 'Comunidad').trim().slice(0, 60) || 'Comunidad';
+  const category = VALID_CATEGORIES.has(input.category as CommunityIdeaCategory)
+    ? (input.category as CommunityIdeaCategory)
+    : 'integraciones_api';
+
+  if (title.length < 6 || summary.length < 15) {
+    return { error: 'Describe brevemente tu propuesta (título mín. 6 y detalle mín. 15 caracteres).' };
+  }
+
+  const created: CommunityIdea = {
+    id: `idea_${crypto.randomBytes(4).toString('hex')}`,
+    code: `COM-${String(ideasStore.length + 1).padStart(3, '0')}`,
+    title,
+    summary,
+    category,
+    status: 'idea_propuesta',
+    rationale: 'Pendiente de revisión abierta por la comunidad y coordinadores.',
+    author_label: author,
+    votes: 1,
+    created_at: new Date().toISOString(),
+  };
+  ideasStore.unshift(created);
+  return created;
+}
+
+export function voteCommunityIdea(id: string): CommunityIdea | null {
+  const found = ideasStore.find((i) => i.id === id);
+  if (!found || found.status === 'descartada') return null;
+  found.votes += 1;
+  return found;
+}

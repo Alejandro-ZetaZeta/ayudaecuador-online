@@ -1,0 +1,10 @@
+# Prohibir ejecución de PHP o scripts dentro de uploads públicos
+<IfModule mod_php.c>
+    php_flag engine off
+</IfModule>
+
+<FilesMatch "\.(php|phtml|php3|php4|php5|php7|php8|phar|pl|py|cgi|sh)$">
+    Require all denied
+</FilesMatch>
+
+Options -ExecCGI -Indexes

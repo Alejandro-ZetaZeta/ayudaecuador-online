@@ -1,0 +1,1132 @@
+# Emergencia El Niño en Ecuador: fuentes útiles y necesidades reales para app.ayudaecuador.online
+Lote curado desde X (21 y 22 de diciembre de 2026) con centros de acopio, albergues, necesidades en territorio, organizaciones activas, alertas oficiales y casos de desaparecidos para el flujo protegido. Corte: martes 22-12-2026, 09:30 hora de Ecuador (UTC-5). **Verificado** = leído en el post o en su imagen enlazada; **Por confirmar** = falta un dato o la fuente es ciudadana o de un medio sin confirmación oficial.
+
+// perfil: lnd-1.1 · ámbito: ayudaecuador · vistas sugeridas: web, tabla · tema: emergencia El Niño
+
+---
+
+@heading h-resumen
+texto: Resumen del lote
+nivel: 1
+@@
+
+@stat s-registros
+valor: 53
+etiqueta: registros curados
+nota: 19 acopios y albergues · 11 necesidades · 6 organizaciones · 14 alertas · 3 casos protegidos
+@@
+
+@stat s-nuevos
+valor: 53
+etiqueta: registros nuevos frente a la app
+nota: ninguno coincide con los 9 centros verificados que publica hoy app.ayudaecuador.online
+@@
+
+@stat s-verificar
+valor: 23
+etiqueta: registros marcados verificar: si
+nota: falta ciudad, horario, dirección exacta, vigencia o confirmación oficial
+@@
+
+@stat s-provincias
+valor: 13
+etiqueta: provincias con al menos un registro
+nota: Manabí, Guayas, Los Ríos, Esmeraldas, Santo Domingo de los Tsáchilas, Santa Elena, El Oro, Bolívar, Pichincha, Azuay, Tungurahua, Loja y Chimborazo
+@@
+
+@nota n-criterio
+tipo: decisión
+
+Criterio de curación: solo entra lo que sirve para decidir a dónde llevar ayuda, qué falta, quién coordina en territorio o por dónde no pasar. Quedaron fuera opiniones y peleas políticas, llamados genéricos sin lugar ni dato operativo, publicaciones de otros países (Paraguay, Perú, Argentina) y reposts repetidos. Un dato que no aparece en la fuente no se completa: se marca con verificar: si y se explica.
+
+Privacidad: los teléfonos de contacto publicados por los propios centros se conservan porque son operativos; las cuentas bancarias que aparecen en algunos flyers no se transcriben. Los casos de personas desaparecidas van sin nombres y marcados para el flujo protegido (Fase 2) de la app.
+@@
+
+---
+
+@heading h-app
+texto: Qué tiene hoy app.ayudaecuador.online
+nivel: 1
+@@
+
+@table t-app
+titulo: Centros verificados publicados por la app (consultado 22-12-2026 09:27 UTC-5)
+
+| Centro en la app | Provincia / cantón | Dirección | Estado |
+|---|---|---|---|
+| Coliseo Parroquial Portoviejo Norte | Manabí / Portoviejo | Av. Universitaria y Calle 10 de Agosto | activo |
+| Bodega Municipal Cantón Chone | Manabí / Chone | Av. Amazonas y Bypass Chone-Flavio Alfaro | activo |
+| Centro de Acopio San Sebastián | Cotopaxi / Latacunga | Calle Quijano y Ordóñez 4-18 | activo |
+| Punto Solidario Campus Prosperina | Guayas / Guayaquil | Km 30.5 Vía Perimetral, Bloque Rectorado | saturado |
+| Bodega Humanitaria Esmeraldas Centro | Esmeraldas / Esmeraldas | Av. Libertad y Juan Montalvo | activo |
+| Centro de Acopio Norte La Mariscal | Pichincha / Quito | Av. 6 de Diciembre y Wilson, Patio Cívico | activo |
+| Centro Logístico Sur Totoracocha | Azuay / Cuenca | Av. González Suárez y Hurtado de Mendoza | activo |
+| Hub Empresarial Solidario Vía a Daule | Guayas / Guayaquil | Km 11.5 Vía a Daule, Parque Industrial Bodega C4 | activo |
+| Punto de Rescate y Acopio Babahoyo | Los Ríos / Babahoyo | Malecón 9 de Octubre y Sucre | activo |
+@@
+
+@nota n-app-fricciones
+tipo: observación
+
+Fricciones observadas en la plataforma pública:
+
+- Ninguno de los 9 centros coincide con los acopios que circulan hoy en X. Faltan San Vicente, Manta, Portoviejo (acopios ciudadanos), Durán, Nobol, Milagro, El Empalme, Samborondón, Machala, Cuenca (puntos de la Gobernación) y Ambato.
+- /api/v1/emergencies?only_active=true devuelve 0 emergencias, y los RSS de emergencias y de verificación están vacíos, mientras en X hay cierres de vías, evacuaciones en Manta y alertas vigentes.
+- /api/v1/infrastructure devuelve 0 reportes: no hay capa de vías cerradas ni alertas viales.
+- Los centros exigen coordenadas; en X la mayoría de acopios se ubica por calles, esquinas o referencias ("detrás de Latitud Cero").
+- Muchos datos útiles vienen en flyers (imagen) y no en texto.
+- Las horas de los updates de centros dicen solo "Referencia": no hay fecha de última confirmación.
+- El feed /api/v1/public/centers.lnd usa hash de 12 caracteres y lnd_check.py lo marca con 9 errores LND-INT-001; el paquete /api/v1/public/offline-pack.lnd abre bloques como "@block centro/..." con id que contiene "/", fuera de la forma "@tipo id" del perfil.
+- Para postular un centro nuevo la app pide RUC o cédula válida y coordenadas dentro de Ecuador, algo que un centro vecinal improvisado rara vez tiene a mano.
+@@
+
+---
+
+@heading h-acopios
+texto: Centros de acopio y albergues
+nivel: 1
+@@
+
+@table t-acopios
+titulo: Acopios y albergues curados (horas en UTC-5)
+
+| Id | Tipo | Nombre | Provincia / ciudad | Dirección o referencia | Contacto | Recibe o aloja | Horario | Publicado | Estado |
+|---|---|---|---|---|---|---|---|---|---|
+| a-01 | acopio | Orkiola Estudio | Manabí / Manta (según texto del post) | Av. Universitaria 2, calles U8 y U9, detrás de Latitud Cero | no publicado | ropa, higiene, alimentos no perecibles, limpieza, botas | no publicado | 22-12 09:21 | por confirmar |
+| a-02 | acopio | La Voz del Socio (BSC) | ciudad no indicada | Eloy Alfaro y Brasil | WhatsApp 0983958016 | pide cobijas, sábanas, agua, alimentos no perecibles | no publicado | 22-12 06:35 | por confirmar |
+| a-03 | acopio | Acopio ciudadano sector sur | Guayas / Guayaquil | Acacias MZ-C2, Villa 4 | 0999071870 y 0982547248 | alimentos no perecibles | no publicado | 22-12 03:35 | por confirmar |
+| a-04 | acopio | Parque Urbano Cumandá | Pichincha / Quito | Av. 24 de Mayo, ex terminal terrestre | QR del flyer | alimentos, agua embotellada | mar-vie 07:00-19:00; sáb 07:00-18:00 | 22-12 08:21 | reportado por entidad municipal |
+| a-05 | acopio | Cámara de Comercio de Quito | Pichincha / Quito | Edificio Las Cámaras, Amazonas y República | correo institucional en el post | solo artículos nuevos: limpieza, aseo, termos, vajilla, utensilios, cocinetas | lun-vie 08:30-16:30 | 22-12 06:22 | por confirmar |
+| a-06 | acopio | Estaciones de transporte municipal | Pichincha / Quito | Río Coca, Quitumbe, Guamaní, El Labrador, El Recreo y oficinas La Magdalena | no publicado | alimentos no perecibles, higiene, pañales | no publicado | 21-12 12:20 | reportado por entidad municipal |
+| a-07 | acopio | Edificio Gobierno Zonal | Guayas / Guayaquil | Av. Francisco de Orellana y Justino Cornejo | no publicado | no detallado | no publicado | 21-12 17:28 | reportado por medio |
+| a-08 | acopio | Illingworth 112 | Guayas / Guayaquil | Illingworth 112, entre Pichincha y Malecón | no publicado | no detallado | no publicado | 21-12 17:28 | reportado por medio |
+| a-09 | acopio | Acopio Durán | Guayas / Durán | Av. Amazonas y calle Chone | no publicado | no detallado | no publicado | 21-12 17:28 | reportado por medio |
+| a-10 | acopio | Fundación Amazonas del Ecuador | Guayas / Nobol | Av. Río Amazonas y Roberto Núñez | no publicado | no detallado | no publicado | 21-12 17:28 | reportado por medio |
+| a-11 | acopio | Acopio Milagro | Guayas / Milagro | Av. 17 de Septiembre y Av. Cristóbal Colón | no publicado | no detallado | no publicado | 21-12 17:28 | reportado por medio |
+| a-12 | acopio | Acopio El Empalme | Guayas / El Empalme | Vía Manabí, ciudadela San Miguel, frente a Mi Comisariato | no publicado | no detallado | no publicado | 21-12 17:28 | reportado por medio |
+| a-13 | acopio | Gobernación de Tungurahua | Tungurahua / Ambato | Pareja Diezcanseco, entre Noboa y Camaño | no publicado | no detallado | lun-dom 08:00-18:00 | 22-12 00:13 | reportado por medio |
+| a-14 | acopio | Puntos de la Gobernación del Azuay | Azuay / Cuenca | Remigio Crespo y Los Ríos; Calle Larga y Presidente Borrero; ex CREA | no publicado | agua, alimentos no perecederos, kits de limpieza, mosquiteros, botas de caucho, bombas de succión | todos los días 08:00-18:00 | 21-12 11:54 | reportado por medio |
+| a-15 | acopio | FITSPOT San Vicente | Manabí / San Vicente | 4 de Diciembre y Juan Fourlani | 0969062471 | no detallado | no publicado | 21-12 12:54 | por confirmar |
+| a-16 | acopio | Acopio Costa Azul | Manabí / Manta | Costa Azul, Las Marías 1, Mz. 1, Lote 1 | 0983994012 | no detallado | no publicado | 21-12 12:54 | por confirmar |
+| a-17 | acopio | Acopio Portoviejo | Manabí / Portoviejo | 15 de abril, detrás de la Farmacia Magistral | 0980840914 | no detallado | no publicado | 21-12 12:54 | por confirmar |
+| a-18 | albergue | Refugio Mercado Municipal | Manabí / San Vicente | Mercado Municipal | no publicado | 92 familias (429 personas) alojadas | no aplica | 22-12 09:26 | reportado por medio |
+| a-19 | albergue | Albergues activos de Manta | Manabí / Manta | Exgeriátrico y Casa de la Mujer; próximo en Réplica Manta | no publicado | 817 fichas EVIN en Nuevo Tarqui; nuevo albergue para 100 familias esta semana | no aplica | 22-12 09:09 | reportado por medio |
+@@
+
+@afirmacion a-01
+texto: Orkiola Estudio funciona como centro de acopio y recibe ropa y artículos de primera necesidad, higiene personal, alimentos no perecibles e implementos de limpieza (palas, picos, carretas, escobas, sacos para basura y botas). El post dice "Punto de acopio Manta" y marca botas y artículos de higiene como prioridad. Dirección del flyer: Av. Universitaria 2, calles U8 y U9, detrás de Latitud Cero.
+fuente: f-orkiola
+vigente_al: 2026-12-22
+confianza: media
+categoria: acopio
+provincia: Manabí
+ciudad: Manta
+nuevo_en_app: si
+verificar: si
+
+La ciudad Manta sale del texto del post, no del flyer. La app ya tiene "Coliseo Parroquial Portoviejo Norte" en Av. Universitaria y Calle 10 de Agosto (Portoviejo): no es el mismo lugar, pero conviene confirmar que no se confundan.
+@@
+
+@afirmacion a-02
+texto: Centro de acopio de "La Voz del Socio" (Barcelona Sporting Club) en Eloy Alfaro y Brasil, WhatsApp 0983958016. Pide cobijas, sábanas, agua y alimentos no perecibles para afectados de Manabí.
+fuente: f-bsc
+vigente_al: 2026-12-22
+confianza: baja
+categoria: acopio
+provincia: por confirmar
+nuevo_en_app: si
+verificar: si
+
+El post y el flyer no dicen la ciudad. El flyer incluye una cuenta bancaria que no se transcribe aquí; confirmarla por canal oficial antes de difundirla.
+@@
+
+@afirmacion a-03
+texto: Acopio ciudadano en Guayaquil, sector sur, Acacias MZ-C2, Villa 4, para recolectar alimentos no perecibles para damnificados de Manabí. Contactos: 0999071870 (texto) y 0982547248 (flyer).
+fuente: f-acacias
+vigente_al: 2026-12-22
+confianza: baja
+categoria: acopio
+provincia: Guayas
+ciudad: Guayaquil
+nuevo_en_app: si
+verificar: si
+
+Iniciativa ciudadana sin entidad responsable identificada.
+@@
+
+@afirmacion a-04
+texto: El Parque Urbano Cumandá (Av. 24 de Mayo, ex terminal terrestre, Quito) está registrado como punto de acopio de la campaña Quito Solidario, Dona con Corazón. Horario del flyer: martes a viernes 07:00 a 19:00 y sábado 07:00 a 18:00. Recibe alimentos como sal, arroz, atún, pasta, sardinas, avena, aceite, harina, panela y granos secos, además de agua embotellada.
+fuente: f-cumanda
+vigente_al: 2026-12-22
+confianza: alta
+categoria: acopio
+provincia: Pichincha
+ciudad: Quito
+nuevo_en_app: si
+@@
+
+@afirmacion a-05
+texto: La Cámara de Comercio de Quito recibe donaciones nuevas (kits de limpieza y aseo personal, termos, vasos, vajillas, utensilios de cocina y cocinetas) en el Edificio Las Cámaras, Amazonas y República, de lunes a viernes de 08:30 a 16:30.
+fuente: f-ccq
+vigente_al: 2026-12-22
+confianza: media
+categoria: acopio
+provincia: Pichincha
+ciudad: Quito
+nuevo_en_app: si
+verificar: si
+
+Publicado por una cuenta de terceros que reproduce el flyer de la Cámara; confirmar en el canal de la Cámara.
+@@
+
+@afirmacion a-06
+texto: Desde el 20 de diciembre, el transporte municipal de Quito recibe donaciones en las estaciones Río Coca, Quitumbe, Guamaní, El Labrador y El Recreo, y en las oficinas de La Magdalena. Pide alimentos no perecibles (sal, arroz, avena, aceite, atún, harina, fideos, panela, sardina, granos) y artículos de higiene (jabón, shampoo, toallas higiénicas, pasta de dientes, pañales).
+fuente: f-pasajeros
+vigente_al: 2026-12-22
+confianza: alta
+categoria: acopio
+provincia: Pichincha
+ciudad: Quito
+nuevo_en_app: si
+@@
+
+@afirmacion a-07
+texto: Centro de acopio en el Edificio Gobierno Zonal, Av. Francisco de Orellana y Justino Cornejo, Guayaquil, dentro de la lista de centros habilitados en Guayas para familias de Manabí.
+fuente: f-wq-guayas
+vigente_al: 2026-12-22
+confianza: media
+categoria: acopio
+provincia: Guayas
+ciudad: Guayaquil
+nuevo_en_app: si
+verificar: si
+
+Una ciudadana preguntó hoy a las 08:17 a la Prefectura del Guayas hasta qué hora atiende "el centro de acopio del edificio central": falta confirmar horario y vigencia.
+@@
+
+@afirmacion a-08
+texto: Centro de acopio en Illingworth 112, entre Pichincha y Malecón, Guayaquil, dentro de la lista de centros habilitados en Guayas.
+fuente: f-wq-guayas
+vigente_al: 2026-12-22
+confianza: media
+categoria: acopio
+provincia: Guayas
+ciudad: Guayaquil
+nuevo_en_app: si
+@@
+
+@afirmacion a-09
+texto: Centro de acopio en Av. Amazonas y calle Chone, Durán, dentro de la lista de centros habilitados en Guayas.
+fuente: f-wq-guayas
+vigente_al: 2026-12-22
+confianza: media
+categoria: acopio
+provincia: Guayas
+ciudad: Durán
+nuevo_en_app: si
+@@
+
+@afirmacion a-10
+texto: Centro de acopio de la Fundación Amazonas del Ecuador, Av. Río Amazonas y Roberto Núñez, Nobol, dentro de la lista de centros habilitados en Guayas.
+fuente: f-wq-guayas
+vigente_al: 2026-12-22
+confianza: media
+categoria: acopio
+provincia: Guayas
+ciudad: Nobol
+nuevo_en_app: si
+@@
+
+@afirmacion a-11
+texto: Centro de acopio en Av. 17 de Septiembre y Av. Cristóbal Colón, Milagro, dentro de la lista de centros habilitados en Guayas.
+fuente: f-wq-guayas
+vigente_al: 2026-12-22
+confianza: media
+categoria: acopio
+provincia: Guayas
+ciudad: Milagro
+nuevo_en_app: si
+@@
+
+@afirmacion a-12
+texto: Centro de acopio en la vía Manabí, ciudadela San Miguel, frente a Mi Comisariato, El Empalme, dentro de la lista de centros habilitados en Guayas.
+fuente: f-wq-guayas
+vigente_al: 2026-12-22
+confianza: media
+categoria: acopio
+provincia: Guayas
+ciudad: El Empalme
+nuevo_en_app: si
+@@
+
+@afirmacion a-13
+texto: En Tungurahua se dispuso como punto de acopio la Gobernación de Tungurahua, en Pareja Diezcanseco, entre Noboa y Camaño, con atención de lunes a domingo de 08:00 a 18:00.
+fuente: f-tungurahua
+vigente_al: 2026-12-22
+confianza: media
+categoria: acopio
+provincia: Tungurahua
+ciudad: Ambato
+nuevo_en_app: si
+@@
+
+@afirmacion a-14
+texto: La Gobernación del Azuay y varias instituciones convocan a donar en tres puntos de acopio: Remigio Crespo y Los Ríos, Calle Larga y Presidente Borrero, y ex CREA; todos los días de 08:00 a 18:00. Piden agua, alimentos no perecederos, kits de limpieza, mosquiteros, botas de caucho y bombas de succión.
+fuente: f-azuay
+vigente_al: 2026-12-22
+confianza: media
+categoria: acopio
+provincia: Azuay
+ciudad: Cuenca
+nuevo_en_app: si
+@@
+
+@afirmacion a-15
+texto: Punto de acopio ciudadano FITSPOT en San Vicente, 4 de Diciembre y Juan Fourlani, contacto 0969062471, dentro de la red "Nos cuidamos entre nosotrxs".
+fuente: f-amandla
+vigente_al: 2026-12-22
+confianza: baja
+categoria: acopio
+provincia: Manabí
+ciudad: San Vicente
+nuevo_en_app: si
+verificar: si
+
+Publicado el 21-12; confirmar que sigue abierto después del nuevo temporal de la madrugada del 22-12.
+@@
+
+@afirmacion a-16
+texto: Punto de acopio ciudadano en Manta, Costa Azul, Las Marías 1, Mz. 1, Lote 1, contacto 0983994012, dentro de la red "Nos cuidamos entre nosotrxs".
+fuente: f-amandla
+vigente_al: 2026-12-22
+confianza: baja
+categoria: acopio
+provincia: Manabí
+ciudad: Manta
+nuevo_en_app: si
+verificar: si
+
+Publicado el 21-12; confirmar vigencia tras la alerta de desbordamiento del río Burro de esta madrugada.
+@@
+
+@afirmacion a-17
+texto: Punto de acopio ciudadano en Portoviejo, calle 15 de abril, detrás de la Farmacia Magistral, contacto 0980840914, dentro de la red "Nos cuidamos entre nosotrxs".
+fuente: f-amandla
+vigente_al: 2026-12-22
+confianza: baja
+categoria: acopio
+provincia: Manabí
+ciudad: Portoviejo
+nuevo_en_app: si
+verificar: si
+
+Publicado el 21-12; confirmar vigencia.
+@@
+
+@afirmacion a-18
+texto: En San Vicente, 92 familias (429 personas) permanecen en el refugio del Mercado Municipal tras el nuevo temporal de la noche del 21 y la madrugada del 22 de diciembre.
+fuente: f-visionarias
+vigente_al: 2026-12-22
+confianza: media
+categoria: albergue
+provincia: Manabí
+ciudad: San Vicente
+nuevo_en_app: si
+@@
+
+@afirmacion a-19
+texto: En Manta se levantaron 817 fichas EVIN en Nuevo Tarqui; hay albergues activos en el Exgeriátrico y la Casa de la Mujer, y se anuncia uno próximo en Réplica Manta para 100 familias esta semana.
+fuente: f-manta-albergues
+vigente_al: 2026-12-22
+confianza: media
+categoria: albergue
+provincia: Manabí
+ciudad: Manta
+nuevo_en_app: si
+verificar: si
+
+No hay direcciones exactas de los albergues.
+@@
+
+@nota n-amandla-otros
+tipo: dato
+
+Otros puntos de la misma red ciudadana (@AMANDLAMedio, 21-12 12:54) que no se cargaron como registros por estar incompletos o ser de recolección en ciudades de envío: en Manabí, Unidad Educativa Eloy Alfaro (Bahía de Caráquez) y un punto en el Edificio Nilton Díza, planta baja, calles Chile y Ramos Iduarte, sin ciudad legible; en Guayaquil, Equil Climbing y Fitness (Los Ceibos), Suzuki Store (Samborondón), La Rioja y Club de Leones; en Cuenca, Panamericana norte km 7.5 junto a la UNAE; en Machala, Cafetería Mamacampo (Greenport plaza). Machala además tiene cuatro centros de acopio habilitados según Diario Correo (21-12 20:22), sin direcciones en el post. Todos quedan por confirmar antes de publicarse.
+verificar: si
+@@
+
+---
+
+@heading h-necesidades
+texto: Necesidades reales y pedidos en territorio
+nivel: 1
+@@
+
+@table t-necesidades
+titulo: Necesidades y pedidos (horas en UTC-5)
+
+| Id | Provincia / lugar | Qué se necesita | Quién lo pide | Publicado | Estado |
+|---|---|---|---|---|---|
+| n-01 | Manabí / Manta | botas y artículos de higiene | punto de acopio Orkiola | 22-12 09:21 | reportado |
+| n-02 | Manabí / Manta | voluntarios que manejen aplicación móvil para censar hogares afectados | Alcaldía de Manta | 22-12 07:01 | oficial |
+| n-03 | Manabí / Canoa | auxilio urgente: Canoa bajo el agua a la 01:37 | ciudadano | 22-12 01:38 | por confirmar |
+| n-04 | Manabí / San Vicente | maquinaria, comida y medicinas; búsqueda de una niña desaparecida | reporte periodístico | 21-12 22:07 | por confirmar |
+| n-05 | Manabí / albergues | control de mosquitos y condiciones sanitarias | entrevista en medio | 22-12 08:26 | por confirmar |
+| n-06 | Manabí | alimento y refugio para animales; refugios al límite | medio local | 22-12 07:48 | por confirmar |
+| n-07 | destino Manabí | cobijas, sábanas, agua y alimentos no perecibles | acopio ciudadano | 22-12 06:35 | reportado |
+| n-08 | Los Ríos / Babahoyo | atención por inundación del terminal y daños en techos | medios | 22-12 08:20 | reportado |
+| n-09 | Los Ríos / Quevedo, Playa Grande | respuesta tras deslizamiento con un fallecido y dos heridos | medio | 22-12 09:15 | reportado |
+| n-10 | Esmeraldas y Santo Domingo de los Tsáchilas | evacuación, evaluación de daños y necesidades, conectividad | Secretaría Nacional de Gestión de Riesgos | 22-12 07:21 | oficial |
+| n-11 | Santa Elena | familias en albergue tras ingreso de agua a viviendas | entidad oficial | 21-12 19:30 | oficial |
+@@
+
+@afirmacion n-01
+texto: El punto de acopio de Manta difundido por @rodrigopachecoE señala como prioridad botas y artículos de higiene.
+fuente: f-orkiola
+vigente_al: 2026-12-22
+confianza: media
+categoria: necesidad
+provincia: Manabí
+ciudad: Manta
+nuevo_en_app: si
+@@
+
+@afirmacion n-02
+texto: La Alcaldía de Manta pide más voluntarios que manejen aplicación móvil para levantar información de los hogares afectados, con capacitación en el Patronato Municipal o en mantacapacita.com.
+fuente: f-manta-voluntarios
+vigente_al: 2026-12-22
+confianza: alta
+categoria: necesidad
+provincia: Manabí
+ciudad: Manta
+nuevo_en_app: si
+@@
+
+@afirmacion n-03
+texto: A la 01:37 del 22 de diciembre un ciudadano reportó "Canoa bajo el agua en este momento" y etiquetó el mensaje como SOS Canoa, mencionando a organismos de emergencia.
+fuente: f-canoa
+vigente_al: 2026-12-22
+confianza: baja
+categoria: necesidad
+provincia: Manabí
+ciudad: Canoa
+nuevo_en_app: si
+verificar: si
+
+Pedido ciudadano sin detalle de qué se necesita ni cuántas personas; confirmar con ECU 911 o el GAD antes de difundir.
+@@
+
+@afirmacion n-04
+texto: Un reporte del 21 de diciembre recoge que en San Vicente se piden maquinarias, comida y medicinas, y que la búsqueda de una niña desaparecida sigue sin la maquinaria necesaria.
+fuente: f-sanvicente-pedidos
+vigente_al: 2026-12-22
+confianza: baja
+categoria: necesidad
+provincia: Manabí
+ciudad: San Vicente
+nuevo_en_app: si
+verificar: si
+
+El caso de la niña pertenece al flujo protegido; aquí solo se registra la necesidad de maquinaria.
+@@
+
+@afirmacion n-05
+texto: Según una entrevista, las personas damnificadas que permanecen en albergues de Manabí enfrentan problemas de salud por la proliferación de mosquitos.
+fuente: f-mosquitos
+vigente_al: 2026-12-22
+confianza: baja
+categoria: necesidad
+provincia: Manabí
+nuevo_en_app: si
+verificar: si
+
+Sugiere necesidad de repelentes, mosquiteros y toldos; no hay pedido formal ni cantidades.
+@@
+
+@afirmacion n-06
+texto: Manabí Noticias reporta rescate de animales con 1 857 muertos y refugios al límite por El Niño.
+fuente: f-animales
+vigente_al: 2026-12-22
+confianza: baja
+categoria: necesidad
+provincia: Manabí
+nuevo_en_app: si
+verificar: si
+
+Solo se leyó el titular; falta confirmar la cifra y qué necesitan los refugios de animales.
+@@
+
+@afirmacion n-07
+texto: El acopio de La Voz del Socio pide cobijas, sábanas, agua y alimentos no perecibles para los afectados de Manabí.
+fuente: f-bsc
+vigente_al: 2026-12-22
+confianza: media
+categoria: necesidad
+provincia: Manabí
+nuevo_en_app: si
+rel: relacionado @(a-02)
+@@
+
+@afirmacion n-08
+texto: El Terminal Terrestre de Babahoyo sufrió inundaciones el 22 de diciembre; en Babahoyo un aguacero con fuertes vientos provocó inundaciones y daños en techos de viviendas. Los Ríos registra 71.710 personas impactadas y 11.481 viviendas afectadas según Gestión de Riesgos, citado por el medio.
+fuente: f-babahoyo
+vigente_al: 2026-12-22
+confianza: media
+categoria: necesidad
+provincia: Los Ríos
+ciudad: Babahoyo
+nuevo_en_app: si
+@@
+
+@afirmacion n-09
+texto: Un deslizamiento de tierra en el sector Playa Grande, cantón Quevedo, dejó un fallecido y dos heridos; equipos de respuesta acudieron al sitio.
+fuente: f-playagrande
+vigente_al: 2026-12-22
+confianza: media
+categoria: necesidad
+provincia: Los Ríos
+ciudad: Quevedo
+nuevo_en_app: si
+@@
+
+@afirmacion n-10
+texto: La Secretaría Nacional de Gestión de Riesgos reporta en Esmeraldas un deslizamiento a la altura del Club Unión y una inundación en Propicia 2; en Quinindé, el desbordamiento del río Mache inundó el sector Crisanto Vera. En Santo Domingo de los Tsáchilas: desbordamiento del río Ompe en La Villegas (La Concordia), colapso de postes y afectación vial en San Jacinto del Búa, y una vivienda inundada en el barrio Virgen del Cisne. La respuesta prioriza evacuación, evaluación de daños y necesidades, y recuperación de la conectividad.
+fuente: f-sngr-territorial
+vigente_al: 2026-12-22
+confianza: alta
+categoria: necesidad
+provincia: Esmeraldas, Santo Domingo de los Tsáchilas
+nuevo_en_app: si
+@@
+
+@afirmacion n-11
+texto: El Ministerio de Gobierno difundió el testimonio de una habitante de Santa Elena cuya vivienda se inundó mientras dormía; permanece en un albergue donde recibe alimentación, atención psicológica y acompañamiento.
+fuente: f-santaelena
+vigente_al: 2026-12-22
+confianza: media
+categoria: necesidad
+provincia: Santa Elena
+nuevo_en_app: si
+verificar: si
+
+No se indica el nombre ni la ubicación del albergue.
+@@
+
+---
+
+@heading h-orgs
+texto: Organizaciones y entidades activas en territorio
+nivel: 1
+@@
+
+@afirmacion o-01
+texto: El Municipio de Quito envió en la madrugada del 22 de diciembre un nuevo contingente hacia San Vicente y Manta con kits de alimentos, vituallas, colchones, tanqueros de agua potable, equipos de rescate y brigadas médicas y veterinarias; suma 3.700 kits enviados.
+fuente: f-quito
+vigente_al: 2026-12-22
+confianza: alta
+categoria: organizacion
+provincia: Manabí
+nuevo_en_app: si
+@@
+
+@afirmacion o-02
+texto: A Manta llegan más volquetas para labores de limpieza, y el MTDH sigue con el registro de las familias afectadas por El Niño para asistencia.
+fuente: f-comunicacion
+vigente_al: 2026-12-22
+confianza: alta
+categoria: organizacion
+provincia: Manabí
+ciudad: Manta
+nuevo_en_app: si
+@@
+
+@afirmacion o-03
+texto: La Fundación Río Manta convoca a donar y a participar como voluntarios para ayudar a familias de Manta afectadas por las inundaciones.
+fuente: f-rio-manta
+vigente_al: 2026-12-22
+confianza: baja
+categoria: organizacion
+provincia: Manabí
+ciudad: Manta
+nuevo_en_app: si
+verificar: si
+
+El post no da dirección ni contacto de la fundación.
+@@
+
+@afirmacion o-04
+texto: La Prefectura de El Oro convoca a la campaña solidaria "Ayúdanos a ayudar" para recolectar víveres para familias afectadas por las lluvias en la provincia. Diario Correo informó el 21 de diciembre que en Machala se habilitaron cuatro centros de acopio para agua y alimentos no perecibles.
+fuente: f-eloro
+vigente_al: 2026-12-22
+confianza: media
+categoria: organizacion
+provincia: El Oro
+ciudad: Machala
+nuevo_en_app: si
+verificar: si
+
+Faltan direcciones de los cuatro centros de Machala.
+@@
+
+@afirmacion o-05
+texto: Las mesas técnicas del COE Cantonal de Manta siguen instaladas de forma permanente para identificar necesidades de los sectores afectados, determinar la ayuda disponible y coordinar el contingente.
+fuente: f-manta-coe
+vigente_al: 2026-12-22
+confianza: alta
+categoria: organizacion
+provincia: Manabí
+ciudad: Manta
+nuevo_en_app: si
+@@
+
+@afirmacion o-06
+texto: Bomberos Quito mantiene un segundo contingente especializado en San Vicente, con drones, canes de rescate y recorridos fluviales para ampliar las zonas de búsqueda.
+fuente: f-bomberos-quito
+vigente_al: 2026-12-22
+confianza: media
+categoria: organizacion
+provincia: Manabí
+ciudad: San Vicente
+nuevo_en_app: si
+@@
+
+---
+
+@heading h-alertas
+texto: Alertas oficiales y estado de vías
+nivel: 1
+@@
+
+@table t-alertas
+titulo: Alertas vigentes o recientes (horas en UTC-5)
+
+| Id | Provincia | Alerta | Estado reportado | Ruta alterna | Fuente | Publicado |
+|---|---|---|---|---|---|---|
+| v-01 | nacional | Advertencia INAMHI N.º 94 por lluvias | vigente hasta 16:00 del viernes 25-12 | no aplica | INAMHI | 22-12 04:23 |
+| v-02 | Guayas, El Oro, Los Ríos, Manabí, Esmeraldas | Lluvias moderadas a fuertes con pleamar | mayor riesgo 01:00-06:00 del 22-12 | no aplica | COE Nacional | 21-12 21:26 |
+| v-03 | Santo Domingo de los Tsáchilas | Alóag - Santo Domingo km 83 | cerrada por deslizamientos | Las Mercedes - Los Bancos; Calacalí - La Independencia | ECU 911 Portoviejo | 22-12 06:44 |
+| v-04 | Manabí | Ayampe, La Rinconada; Puerto Cayo - Manta; Chamanga - Pedernales; Tosagua - Bahía; Rocafuerte - Tosagua; Canuto - Calceta; Santa Ana - Olmedo | parcialmente habilitadas | no indicada | ECU 911 Portoviejo | 22-12 06:44 |
+| v-05 | Manabí | E15 San Vicente - Canoa, sector Briceño | cerrada por agua sobre el puente del río Napo | E15 Canoa - Jama | MIT | 21-12 23:34 |
+| v-06 | Santa Elena | Ruta del Spondylus a la altura de Colonche | cerrada | no indicada | ECU 911 Santa Elena | 22-12 06:28 |
+| v-07 | Bolívar | Guaranda - Balsapamba, tramo San Miguel - Balsapamba | cerrada desde 07:00 del 22-12 por limpieza | Echeandía - Guaranda | MIT | 21-12 22:01 |
+| v-08 | Manabí / Manta | Desbordamiento del río Burro y crecida del río Manta | sirenas y pedido de evacuación a zonas altas | no aplica | Alcaldía de Manta vía medios | 22-12 06:23 |
+| v-09 | Guayas / Santa Lucía | Río Daule en 9,77 m | rebasó umbral crítico; desborde en zonas bajas | no aplica | medios | 22-12 07:48 |
+| v-10 | Los Ríos / Babahoyo | Puente Gemelo sentido La Chorrera - Jujan; vía Babahoyo - Jujan | puente cerrado; agua de 61 y 77 cm en la vía | no indicada | medio | 22-12 08:20 |
+| v-11 | Manabí / Montecristi - Portoviejo | Desbordamiento de quebrada | congestión vehicular pasando Duragas | no indicada | medio | 22-12 08:53 |
+| v-12 | Manabí / Ayampe - Puerto López | Desbordamiento de río sobre la vía | afectación reportada | no indicada | medios | 22-12 08:54 |
+| v-13 | Manabí / Santa Elena | E15 sector Cinco Cerros | paso habilitado | no aplica | MIT vía medio | 22-12 08:29 |
+| v-14 | nacional | 23 cuerpos hídricos desbordados y 29 en aumento | hasta la mañana del 21-12 | no aplica | Gestión de Riesgos vía medio | 22-12 08:47 |
+@@
+
+@afirmacion v-01
+texto: El monitoreo satelital del INAMHI del martes 22-12 a las 04:20 reporta lluvias de moderada a fuerte intensidad en el perfil costero de Esmeraldas, Manabí y Santa Elena, y en El Carmen y Flavio Alfaro; la advertencia N.º 94 sigue vigente. Según reportes de medios, rige hasta las 16:00 del viernes 25 de diciembre.
+fuente: f-inamhi
+vigente_al: 2026-12-22
+confianza: alta
+categoria: alerta
+provincia: nacional
+nuevo_en_app: si
+@@
+
+@afirmacion v-02
+texto: El COE Nacional advirtió lluvias de moderada a fuerte intensidad coincidiendo con la pleamar entre la noche del lunes 21 y las 07:00 del martes 22, con mayor riesgo de 01:00 a 06:00 en Guayas, El Oro, Los Ríos, Manabí y Esmeraldas, en especial Guayaquil, Machala, Daule, Babahoyo, Durán, Santo Domingo, Milagro, Esmeraldas y Samborondón.
+fuente: f-coe
+vigente_al: 2026-12-22
+confianza: alta
+categoria: alerta
+provincia: nacional
+nuevo_en_app: si
+@@
+
+@afirmacion v-03
+texto: El ECU 911 reporta cerrada la vía Alóag - Santo Domingo en el km 83 por deslizamientos de tierra, con rutas alternas Las Mercedes - Los Bancos y Calacalí - La Independencia.
+fuente: f-ecu911-pvo
+vigente_al: 2026-12-22
+confianza: alta
+categoria: alerta
+provincia: Santo Domingo de los Tsáchilas
+nuevo_en_app: si
+@@
+
+@afirmacion v-04
+texto: El ECU 911 reporta en Manabí vías parcialmente habilitadas: Ayampe, La Rinconada (solo vehículos livianos), Puerto Cayo - Manta por deslizamiento, y por socavón San José de Chamanga - Pedernales, Tosagua - Bahía, Rocafuerte - Tosagua, Canuto - Calceta y Santa Ana - Olmedo.
+fuente: f-ecu911-pvo
+vigente_al: 2026-12-22
+confianza: alta
+categoria: alerta
+provincia: Manabí
+nuevo_en_app: si
+@@
+
+@afirmacion v-05
+texto: El MIT informó cerrada la vía E15 San Vicente - Canoa, sector Briceño, porque el desbordamiento del río Napo acumuló agua sobre el puente; ruta alterna E15 Canoa - Jama. Un medio reportó a las 09:26 del 22-12 que la vía hacia Canoa volvió a cerrarse.
+fuente: f-mit-briceno
+vigente_al: 2026-12-22
+confianza: alta
+categoria: alerta
+provincia: Manabí
+nuevo_en_app: si
+verificar: si
+
+Confirmar si ya fue reabierta.
+@@
+
+@afirmacion v-06
+texto: El ECU 911 Coordinación Zonal 5-8 reporta cerrada la Ruta del Spondylus en Santa Elena, a la altura de la comuna Colonche.
+fuente: f-ecu911-se
+vigente_al: 2026-12-22
+confianza: alta
+categoria: alerta
+provincia: Santa Elena
+nuevo_en_app: si
+@@
+
+@afirmacion v-07
+texto: El MIT informó que el martes 22 de diciembre desde las 07:00 permanece cerrada la vía Guaranda - Balsapamba desde San Miguel, en Bolívar, por trabajos de limpieza y mantenimiento; ruta alterna Echeandía - Guaranda.
+fuente: f-mit-bolivar
+vigente_al: 2026-12-22
+confianza: alta
+categoria: alerta
+provincia: Bolívar
+nuevo_en_app: si
+verificar: si
+
+Cierre temporal hasta terminar los trabajos; confirmar reapertura.
+@@
+
+@afirmacion v-08
+texto: La Alcaldía de Manta emitió una alerta por el desbordamiento del río Burro y pidió evacuar de inmediato a un lugar alto y seguro a quienes estén cerca del cauce o en zonas bajas; también alertó sobre una posible creciente del río Manta. Las sirenas sonaron en la madrugada del 22 de diciembre.
+fuente: f-manta-burro
+vigente_al: 2026-12-22
+confianza: media
+categoria: alerta
+provincia: Manabí
+ciudad: Manta
+nuevo_en_app: si
+@@
+
+@afirmacion v-09
+texto: El nivel del río Daule rebasó su umbral crítico y llegó a 9,77 metros en Santa Lucía, y se desbordó en las zonas más bajas.
+fuente: f-daule
+vigente_al: 2026-12-22
+confianza: media
+categoria: alerta
+provincia: Guayas
+ciudad: Santa Lucía
+nuevo_en_app: si
+@@
+
+@afirmacion v-10
+texto: En Babahoyo, la vía Babahoyo - Jujan registró acumulaciones de agua de 61 cm en Ecuavegetal y 77 cm cerca de la piladora Don Eduardo; el último reporte vial informó del cierre del puente Gemelo en sentido La Chorrera - Jujan, y la corriente del río Caracol destruyó unos 100 metros de la carretera hacia La Unión.
+fuente: f-babahoyo
+vigente_al: 2026-12-22
+confianza: media
+categoria: alerta
+provincia: Los Ríos
+ciudad: Babahoyo
+nuevo_en_app: si
+verificar: si
+
+Reporte de medio que cita "el último reporte vial"; confirmar con ECU 911.
+@@
+
+@afirmacion v-11
+texto: El desbordamiento de una quebrada tras las lluvias de la madrugada generó fuerte congestión vehicular en la vía Montecristi - Portoviejo, pasando Duragas.
+fuente: f-montecristi
+vigente_al: 2026-12-22
+confianza: media
+categoria: alerta
+provincia: Manabí
+nuevo_en_app: si
+@@
+
+@afirmacion v-12
+texto: Se reporta el desbordamiento de un río en la vía Ayampe - Puerto López; en Puerto López hubo además el desborde de un canal de la quebrada Bellavista y un deslizamiento en la vía E15, con niveles que luego bajaron sin daños en casas según la Gobernación.
+fuente: f-ayampe
+vigente_al: 2026-12-22
+confianza: media
+categoria: alerta
+provincia: Manabí
+nuevo_en_app: si
+verificar: si
+
+Reportes ciudadanos y de medios; el ECU 911 indica Ayampe, La Rinconada, con paso solo para vehículos livianos.
+@@
+
+@afirmacion v-13
+texto: El MIT informó que se habilitó el paso vehicular en la E15, sector Cinco Cerros, que une Manabí y Santa Elena.
+fuente: f-cincocerros
+vigente_al: 2026-12-22
+confianza: media
+categoria: alerta
+provincia: Manabí, Santa Elena
+nuevo_en_app: si
+@@
+
+@afirmacion v-14
+texto: Hasta la mañana del lunes 21 de diciembre, Gestión de Riesgos contabilizaba 23 cuerpos hídricos desbordados y otros 29 con tendencia a incrementar su nivel. El balance nacional acumulado hasta el 21 de diciembre registra 86 fallecidos, 86 heridos, 310.691 personas impactadas, 80.174 viviendas afectadas y 324 destruidas.
+fuente: f-expreso
+vigente_al: 2026-12-22
+confianza: media
+categoria: alerta
+provincia: nacional
+nuevo_en_app: si
+@@
+
+@nota n-otras-provincias
+tipo: dato
+
+Otras provincias con trabajos reportados por el MIT hoy: Loja, limpieza de deslizamientos en la vía Pózul - Alamor E68 (sector El Dulce) y Sozoranga - Macará E69; Chimborazo, intervención preventiva en San Martín y Columbe, Riobamba - Alausí, Riobamba - Macas y San Luis en la vía Riobamba - Cebadas. Santa Elena: en Mar Bravo se colocan 1.500 sacos de arena ante el aguaje máximo previsto entre el 23 y el 26 de diciembre. No se cargaron como registros porque no describen cierres ni necesidades concretas.
+@@
+
+---
+
+@heading h-protegido
+texto: Casos de desaparecidos (flujo protegido)
+nivel: 1
+@@
+
+@nota n-protegido
+tipo: advertencia
+
+Estos registros son solo para el flujo protegido de personas (Fase 2) de app.ayudaecuador.online: verificación humana obligatoria, sin publicación en RSS, .lnd públicos ni APIs abiertas. No incluyen nombres, fotos ni datos de contacto de familias, para evitar doxxing y extorsión. Las cifras de desaparecidos difieren entre fuentes y fechas; ninguna debe publicarse como dato confirmado sin la autoridad.
+@@
+
+@afirmacion d-01
+texto: Caso protegido. En San Vicente siguen personas desaparecidas por el aluvión; un reporte del 22-12 a las 09:26 indica dos personas desaparecidas desde el 5 de diciembre, después de recuperarse el cuerpo de una de las personas buscadas.
+fuente: f-visionarias
+vigente_al: 2026-12-22
+confianza: media
+categoria: desaparecido_protegido
+flujo: protegido_fase_2
+publicable: no
+provincia: Manabí
+ciudad: San Vicente
+verificar: si
+@@
+
+@afirmacion d-02
+texto: Caso protegido. Reportes del 21 de diciembre señalan que una madre busca a su hija, una niña desaparecida en San Vicente, y que la búsqueda sigue sin la maquinaria necesaria.
+fuente: f-busqueda-nina
+vigente_al: 2026-12-22
+confianza: baja
+categoria: desaparecido_protegido
+flujo: protegido_fase_2
+publicable: no
+provincia: Manabí
+ciudad: San Vicente
+verificar: si
+@@
+
+@afirmacion d-03
+texto: Caso protegido, balance nacional. Las cifras de desaparecidos publicadas hoy van de tres a cuatro según la fuente y la fecha de corte: cuatro desaparecidos en el balance del domingo 20 de diciembre y tres desaparecidos en un reporte del 22-12 a las 09:28.
+fuente: f-balance-desaparecidos
+vigente_al: 2026-12-22
+confianza: baja
+categoria: desaparecido_protegido
+flujo: protegido_fase_2
+publicable: no
+provincia: nacional
+verificar: si
+@@
+
+---
+
+@heading h-fuentes
+texto: Fuentes
+nivel: 1
+@@
+
+@fuente f-orkiola
+uri: https://x.com/rodrigopachecoE/status/2135380088573026412
+tipo: red_social
+emisor: "@rodrigopachecoE (flyer de Orkiola en la imagen)"
+fecha: 2026-12-22
+@@
+
+@fuente f-bsc
+uri: https://x.com/Sitio_Amarillo/status/2135338549738185037
+tipo: red_social
+emisor: "@Sitio_Amarillo (flyer La Voz del Socio en la imagen)"
+fecha: 2026-12-22
+@@
+
+@fuente f-acacias
+uri: https://x.com/CarpioGc/status/2135293213170933927
+tipo: red_social
+emisor: "@CarpioGc (flyer en la imagen)"
+fecha: 2026-12-22
+@@
+
+@fuente f-cumanda
+uri: https://x.com/quitocumanda/status/2135365182675173703
+tipo: red_social
+emisor: Parque Urbano Cumandá
+fecha: 2026-12-22
+@@
+
+@fuente f-ccq
+uri: https://x.com/WashingtonAPP19/status/2135335167644336560
+tipo: red_social
+emisor: "@WashingtonAPP19 (flyer de la Cámara de Comercio de Quito en la imagen)"
+fecha: 2026-12-22
+@@
+
+@fuente f-pasajeros
+uri: https://x.com/PasajerosQuito/status/2135062849244536934
+tipo: red_social
+emisor: Pasajeros Quito
+fecha: 2026-12-21
+@@
+
+@fuente f-wq-guayas
+uri: https://x.com/wq_radio/status/2135140329364062652
+tipo: red_social
+emisor: WQ Radio
+fecha: 2026-12-21
+@@
+
+@fuente f-tungurahua
+uri: https://x.com/lavecicom/status/2135242350246887637
+tipo: red_social
+emisor: La Veci
+fecha: 2026-12-22
+@@
+
+@fuente f-azuay
+uri: https://x.com/ElDatoNews/status/2135056313784672594
+tipo: red_social
+emisor: El Dato
+fecha: 2026-12-21
+@@
+
+@fuente f-amandla
+uri: https://x.com/AMANDLAMedio/status/2135071480031453373
+tipo: red_social
+emisor: "@AMANDLAMedio (carrusel de imágenes)"
+fecha: 2026-12-21
+@@
+
+@fuente f-visionarias
+uri: https://x.com/visionariasec/status/2135381473460896146
+tipo: red_social
+emisor: Visionarias
+fecha: 2026-12-22
+@@
+
+@fuente f-manta-albergues
+uri: https://x.com/Conectados593/status/2135377128925298961
+tipo: red_social
+emisor: Conectados593
+fecha: 2026-12-22
+@@
+
+@fuente f-manta-voluntarios
+uri: https://x.com/manta_alcaldia/status/2135345058287386762
+tipo: red_social
+emisor: Alcaldía de Manta
+fecha: 2026-12-22
+@@
+
+@fuente f-canoa
+uri: https://x.com/boscoalejandro/status/2135263610758717944
+tipo: red_social
+emisor: "@boscoalejandro"
+fecha: 2026-12-22
+@@
+
+@fuente f-sanvicente-pedidos
+uri: https://x.com/MoniVelasquezV/status/2135210585482576110
+tipo: red_social
+emisor: "@MoniVelasquezV"
+fecha: 2026-12-21
+@@
+
+@fuente f-mosquitos
+uri: https://x.com/MQRadiofm/status/2135366449950495069
+tipo: red_social
+emisor: MQ Radio
+fecha: 2026-12-22
+@@
+
+@fuente f-animales
+uri: https://x.com/manabi_noticias/status/2135356749850738829
+tipo: red_social
+emisor: Manabí Noticias
+fecha: 2026-12-22
+@@
+
+@fuente f-babahoyo
+uri: https://x.com/TiempoRealEC/status/2135364872594448601
+tipo: red_social
+emisor: Tiempo Real
+fecha: 2026-12-22
+@@
+
+@fuente f-playagrande
+uri: https://x.com/MinMedio/status/2135378739940770064
+tipo: red_social
+emisor: MinMedio
+fecha: 2026-12-22
+@@
+
+@fuente f-sngr-territorial
+uri: https://x.com/carolozanohok/status/2135349941581021656
+tipo: red_social
+emisor: Secretaría Nacional de Gestión de Riesgos (cuenta de su titular)
+fecha: 2026-12-22
+@@
+
+@fuente f-santaelena
+uri: https://x.com/MinGobiernoEc/status/2135170993169572081
+tipo: red_social
+emisor: Ministerio de Gobierno
+fecha: 2026-12-21
+@@
+
+@fuente f-quito
+uri: https://x.com/klaveec/status/2135337726408851912
+tipo: red_social
+emisor: Klave
+fecha: 2026-12-22
+@@
+
+@fuente f-comunicacion
+uri: https://x.com/ComunicacionEc/status/2135363350208880838
+tipo: red_social
+emisor: Secretaría de Comunicación
+fecha: 2026-12-22
+@@
+
+@fuente f-rio-manta
+uri: https://x.com/yaerueuphemia/status/2135199061137334676
+tipo: red_social
+emisor: "@yaerueuphemia"
+fecha: 2026-12-21
+@@
+
+@fuente f-eloro
+uri: https://x.com/machalamovil/status/2135352158736482739
+tipo: red_social
+emisor: Machala Móvil
+fecha: 2026-12-22
+@@
+
+@fuente f-manta-coe
+uri: https://x.com/manta_alcaldia/status/2135190159368794112
+tipo: red_social
+emisor: Alcaldía de Manta
+fecha: 2026-12-21
+@@
+
+@fuente f-bomberos-quito
+uri: https://x.com/LlamingoE/status/2135148311560479167
+tipo: red_social
+emisor: Llamingo
+fecha: 2026-12-21
+@@
+
+@fuente f-inamhi
+uri: https://x.com/inamhi_ec/status/2135305239750176936
+tipo: red_social
+emisor: INAMHI
+fecha: 2026-12-22
+@@
+
+@fuente f-coe
+uri: https://x.com/CoeNacional_Ec/status/2135200382691287106
+tipo: red_social
+emisor: COE Nacional
+fecha: 2026-12-21
+@@
+
+@fuente f-ecu911-pvo
+uri: https://x.com/ECU911PVO/status/2135340700812099884
+tipo: red_social
+emisor: ECU 911 Portoviejo
+fecha: 2026-12-22
+@@
+
+@fuente f-mit-briceno
+uri: https://x.com/MIT_Ecuador/status/2135232432945430605
+tipo: red_social
+emisor: Ministerio de Infraestructura y Transporte
+fecha: 2026-12-21
+@@
+
+@fuente f-ecu911-se
+uri: https://x.com/ecu911sambo/status/2135336663857385916
+tipo: red_social
+emisor: ECU 911 Coordinación Zonal 5-8
+fecha: 2026-12-22
+@@
+
+@fuente f-mit-bolivar
+uri: https://x.com/MIT_Ecuador/status/2135209157447799054
+tipo: red_social
+emisor: Ministerio de Infraestructura y Transporte
+fecha: 2026-12-21
+@@
+
+@fuente f-manta-burro
+uri: https://x.com/UltimaHoraEC_/status/2135335356593512803
+tipo: red_social
+emisor: Última Hora Ecuador
+fecha: 2026-12-22
+@@
+
+@fuente f-daule
+uri: https://x.com/UltimaHoraEC_/status/2135356714547372274
+tipo: red_social
+emisor: Última Hora Ecuador
+fecha: 2026-12-22
+@@
+
+@fuente f-montecristi
+uri: https://x.com/noticias_oromar/status/2135373271063568598
+tipo: red_social
+emisor: Oromar TV
+fecha: 2026-12-22
+@@
+
+@fuente f-ayampe
+uri: https://x.com/ValleriaMlndz/status/2135373436289429641
+tipo: red_social
+emisor: "@ValleriaMlndz"
+fecha: 2026-12-22
+@@
+
+@fuente f-cincocerros
+uri: https://x.com/EcEnDirecto/status/2135367001551798688
+tipo: red_social
+emisor: Ecuador en Directo
+fecha: 2026-12-22
+@@
+
+@fuente f-expreso
+uri: https://x.com/Expresoec/status/2135371679320707113
+tipo: red_social
+emisor: Diario Expreso
+fecha: 2026-12-22
+@@
+
+@fuente f-busqueda-nina
+uri: https://x.com/AnderssonBoscan/status/2135152505486995657
+tipo: red_social
+emisor: Andersson Boscán
+fecha: 2026-12-21
+@@
+
+@fuente f-balance-desaparecidos
+uri: https://x.com/UltimaHoraEC_/status/2135382005562929517
+tipo: red_social
+emisor: Última Hora Ecuador
+fecha: 2026-12-22
+@@
+
+@fuente f-app
+uri: https://app.ayudaecuador.online/api/public/centers
+tipo: api
+emisor: app.ayudaecuador.online
+fecha: 2026-12-22
+@@

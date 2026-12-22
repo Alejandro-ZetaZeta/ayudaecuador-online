@@ -1,0 +1,58 @@
+# Despliegue agnóstico en baremetal / VPS con Docker Compose (sin Easypanel requerido)
+services:
+  backend:
+    build: .
+    container_name: ayudaecuador-backend
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/v1/health >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Home público estático opcional (Instatic)
+  instatic:
+    image: ghcr.io/corebunch/instatic:latest
+    container_name: ayudaecuador-instatic
+    restart: unless-stopped
+    ports:
+      - "${INSTATIC_PORT:-3001}:3001"
+    environment:
+      PORT: "3001"
+      NODE_ENV: production
+      PUBLIC_SITE_URL: "${INSTATIC_PUBLIC_URL:-http://localhost:3001}"
+      DATA_API_BASE_URL: "${APP_URL:-http://backend:3000}"
+    volumes:
+      - instatic_storage:/app/storage
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # Proxy HTTPS opcional con Let's Encrypt automático: docker compose --profile proxy up -d
+  caddy:
+    image: caddy:2-alpine
+    container_name: ayudaecuador-caddy
+    profiles: ["proxy"]
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile.example:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - backend
+      - instatic
+
+volumes:
+  instatic_storage:
+  caddy_data:
+  caddy_config:

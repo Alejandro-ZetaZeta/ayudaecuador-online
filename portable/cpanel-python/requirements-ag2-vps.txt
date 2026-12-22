@@ -1,0 +1,9 @@
+# Requisitos EXCLUSIVOS para worker opcional AG2 en VPS / Easypanel (NO cPanel compartido)
+# Python >= 3.11 recomendado para AG2 v1.0+
+ag2[openai]>=1.0.0
+fastapi>=0.115.0
+uvicorn>=0.32.0
+httpx>=0.28.0
+
+# Nota de compatibilidad si usas código legado ConversableAgent / GroupChat:
+# pip install "autogen[openai]"  (repositorio ag2ai/ag2-classic)

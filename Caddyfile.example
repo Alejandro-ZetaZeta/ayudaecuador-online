@@ -1,0 +1,11 @@
+# Copia este archivo como Caddyfile y reemplaza los dominios por los tuyos antes de iniciar `--profile proxy`.
+
+app.ayudaecuador.online {
+	encode gzip zstd
+	reverse_proxy backend:3000
+}
+
+ayudaecuador.online {
+	encode gzip zstd
+	reverse_proxy instatic:3001
+}

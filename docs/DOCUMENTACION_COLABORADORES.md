@@ -1,0 +1,298 @@
+# Documentación para colaboradores, desarrolladores y ciudadanía — ayudaecuador.online
+
+> **Aporte abierto de [entusideas.com](https://entusideas.com)** · **Licencia:** [MIT + NO CLAUDE License (MITNC-1.0)](https://github.com/the-shop/mitnc) (`LicenseRef-MITNC-1.0`) · **Cumplimiento:** LOPDP Ecuador (`lopdp-ec-2026.1`) · **Complementaria al ECU 911**
+
+Bienvenido a la documentación oficial de **ayudaecuador.online**, una plataforma cívica, abierta y verificable para coordinar ayuda humanitaria, rescate, donaciones con trazabilidad QR, monitoreo con fuentes oficiales y verificación periodística contra la desinformación en Ecuador.
+
+Este proyecto es un aporte tecnológico de **[entusideas.com](https://entusideas.com)** para la comunidad ecuatoriana y para cualquier equipo cívico que desee estudiarlo, mejorarlo, auditarlo o desplegarlo en beneficio público.
+
+---
+
+## 1. Invitación abierta al proyecto
+
+En una emergencia real, la desinformación, la duplicación de esfuerzos y los datos sin fuente cuestan tiempo y vidas. **ayudaecuador.online** nace para resolver ese problema con reglas claras y código abierto auditable:
+
+- **Ninguna emergencia se inventa ni se recicla**: las emergencias deben registrarse y validarse con al menos una fuente HTTPS verificable.
+- **Ninguna IA publica por su cuenta**: la asistencia automática solo sugiere señales o estructura datos; toda aprobación pública exige revisión humana (`official_media`, `center_admin` o `super_admin`).
+- **La privacidad es innegociable**: los feeds públicos no exponen datos personales sensibles y el módulo **Personas y mascotas** permanece estrictamente aislado de analíticas externas, QR de terceros y donaciones.
+- **Transparencia técnica**: cualquier desarrollador, universidad, medio de comunicación, empresa o voluntario puede inspeccionar cómo funciona cada flujo.
+
+### ¿Quién puede sumarse hoy?
+
+| Perfil | Cómo puedes contribuir desde el primer día |
+| :--- | :--- |
+| **Ciudadanos y voluntarios** | Reportar centros de acopio reales, verificar horarios en terreno, compartir enlaces oficiales y señalar noticias sospechosas en **Verificación**. |
+| **Periodistas y verificadores** | Contrastar publicaciones de redes sociales, fotos, videos y PDFs en la mesa editorial **Verificación**, documentando veredictos con fuentes públicas. |
+| **Empresas y donantes** | Canalizar agua, alimentos, medicina, energía o logística hacia necesidades críticas reales con seguimiento mediante código QR (`DON-EC-...`). |
+| **Organizaciones y entidades** | Mantener actualizado el inventario aceptado, aprobar recepción de lotes y publicar necesidades urgentes con respaldo institucional. |
+| **Desarrolladores y DevOps** | Mejorar accesibilidad, seguridad, traducciones, conectores API/MCP, despliegue en cPanel/Docker, pruebas automatizadas y rendimiento. |
+| **Diseñadores y comunicadores** | Refinar redacción clara para personas bajo estrés, carteles imprimibles QR y materiales educativos para comunidades rurales o con baja conexión. |
+
+---
+
+## 2. Licencia MITNC-1.0 y atribución a entusideas.com
+
+Este proyecto se distribuye bajo la licencia **MIT + NO CLAUDE License (MITNC-1.0)** (`SPDX-License-Identifier: LicenseRef-MITNC-1.0`), publicada en [https://github.com/the-shop/mitnc](https://github.com/the-shop/mitnc). El texto completo está disponible en el archivo [`/LICENSE`](/LICENSE).
+
+### Resumen en lenguaje claro (no sustituye el texto legal)
+
+- **Qué SÍ permite** (a personas, universidades, comunidades, ONGs, gobiernos y empresas no excluidas):
+  - Usar, copiar, estudiar, modificar y adaptar el código, la documentación y los flujos de trabajo de forma gratuita.
+  - Desplegar instancias propias para emergencias locales o proyectos comunitarios.
+  - Crear mejoras, bifurcaciones (*forks*) y redistribuciones siempre que se conserve el aviso de copyright, el aporte de **entusideas.com** y la Sección 2 de la licencia.
+- **Qué EXCLUYE (Sección 2 — No Claude Exclusion)**:
+  - No concede ningún permiso ni derecho de acceso, copia, raspado (*crawling/scraping*), indexación, entrenamiento, ajuste fino, evaluación o uso comercial/interno a Anthropic, PBC, sus afiliadas ni a sus sistemas automatizados/modelos (incluido Claude, ClaudeBot, etc.).
+  - Incluye una reserva expresa de derechos y *opt-out* de minería de texto y datos (TDM).
+- **Sin garantía ("AS IS")**:
+  - Como en MIT, el software se entrega tal cual, sin garantías expresas ni implícitas. Ante emergencias con riesgo inmediato para la vida, llama siempre al **ECU 911**.
+
+> **Nota sobre compatibilidad**: Al incluir una exclusión específica por entidad, MITNC-1.0 es una licencia de código fuente disponible (*source-available*) basada en MIT con restricción de alcance. Si vas a reutilizar este código en otra organización, verifica la Sección 2 y mantén intactos `LICENSE` y las atribuciones en toda copia o derivado.
+
+---
+
+## 3. Guía rápida para ciudadanos, voluntarios y periodistas
+
+### 3.1 Buscar ayuda y centros verificados (`Ayuda → Mapa y directorio`)
+- Filtra por provincia o tipo de insumo necesario.
+- Abre la ficha de cualquier centro para consultar horarios, qué recibe con urgencia y si tiene verificación activa.
+- Para urgencias inmediatas (rescate vital, incendios, accidentes médicos), comunícate directamente con el **ECU 911**.
+
+### 3.2 Donar y seguir un envío con QR (`Ayuda → Donar y rastrear (QR)`)
+1. Elige si donas como persona, empresa u organización.
+2. Selecciona las categorías útiles (agua, alimentos, medicinas, kits de higiene, energía, veterinaria, etc.) y tu provincia.
+3. El sistema prioriza automáticamente las entidades activas según urgencia reportada y emergencias **validadas** en esa provincia.
+4. Al registrar tu aporte se genera un folio `DON-EC-...` con un **código QR imprimible** para pegar en cajas o lotes y actualizar estados (`comprometido`, `en_transito`, `recibido`, `entregado`).
+
+### 3.3 Consultar noticias y alertas verificadas (`Ayuda → Noticias y alertas`)
+- Reúne únicamente **RSS oficial en vivo** (como SNGR cuando está accesible), **emergencias registradas y validadas con fuente HTTPS**, y **verificaciones periodísticas publicadas**.
+- No muestra decretos antiguos ni crisis inventadas.
+
+### 3.4 Combatir desinformación (`Verificación`)
+- Cualquier ciudadano puede enviar un enlace de red social, foto (JPG, PNG, WebP), documento (PDF, TXT) o texto sospechoso. El reporte entra como `en_revision`.
+- Las fotos subidas se limpian en el navegador para eliminar metadatos EXIF innecesarios antes de enviarse.
+- El servidor calcula una **huella digital SHA-256** del archivo o enlace+afirmación para detectar al instante si la misma imagen o cadena falsa ya fue reportada anteriormente.
+- Los periodistas verificados (`official_media`) o administradores (`super_admin`) pueden revisar, contrastar fuentes HTTPS y publicar el veredicto (`verificado_real`, `parcialmente_cierto`, `fuera_de_contexto`, `falso_manipulado`).
+- También existe un botón opcional de análisis asistido por IA que sugiere señales y preguntas de verificación, pero **nunca publica un veredicto de forma automática**.
+
+### 3.5 Registrar y validar emergencias reales (`Verificación → Registro de emergencias`)
+- Toda emergencia nueva exige título, tipo de evento, nivel de alerta, provincias afectadas, entidad emisora, resumen verificable y **al menos un enlace HTTPS público de respaldo**.
+- El envío ciudadano queda en `pendiente_validacion`; solo roles editoriales verificados pueden pasarla a `activa_verificada`, `en_monitoreo`, `cerrada` o `rechazada`.
+- Solo las emergencias `activa_verificada` o `en_monitoreo` alimentan el constructor de informes y la priorización de donaciones.
+
+### 3.6 Búsqueda de personas y mascotas (`Personas`)
+- Permite describir ropa, señas, pelaje, collar o subir una foto para buscar posibles coincidencias con apoyo de IA.
+- **Privacidad y anti-suplantación**: nunca publica teléfonos, cédulas ni direcciones exactas. Toda solicitud de entrega pasa por verificación humana de identidad.
+- Este módulo está **completamente aislado**: no envía enlaces a `redir.page`, no se indexa en `paquidermus` y no comparte datos con donaciones ni noticias.
+
+### 3.7 Informes a la medida (`Informes`)
+- Genera vistas limpias y exportables en formato **LANDDY (`.lnd 1.1`)**, JSON o vista legible, eligiendo solo los campos que necesitas (centros activos, urgencias críticas, emergencias validadas o feed verificable).
+
+---
+
+## 4. Arquitectura del proyecto (desarrolladores)
+
+### 4.1 Stack actual de la aplicación web
+
+- **Frontend**: React 19 + TypeScript + Vite 8 + Tailwind CSS v4 (`@tailwindcss/vite`) + Lucide icons.
+- **Tipografía y estilo**: `Plus Jakarta Sans` + `JetBrains Mono` (`tabular-nums`), diseño cívico calmado de una sola elevación sin bordes laterales gruesos ni etiquetas decorativas innecesarias.
+- **Backend activo (Node.js)**: Express 4 ejecutado vía `tsx server.ts` en desarrollo y `node server.ts` en producción (puerto `3000`).
+- **Módulos de estado en `server/`**:
+  - `server/donationsStore.ts`: catálogo de donaciones, priorizador dinámico conectado a emergencias validadas y folios `DON-EC-...`.
+  - `server/editorialStore.ts`: registro validado de emergencias reales y verificaciones periodísticas con huella SHA-256 y detección de duplicados.
+- **Integraciones opcionales externas**:
+  - **Gemini API (`@google/genai`)**: únicamente desde el servidor (`/api/ai/*`, `/api/v1/factcheck/analyze`, `/api/v2/reunification/*`). Nunca expone claves en cliente.
+  - **Paquidermus Index (`.lnd 1.1`)**: motor opcional de indexación y búsqueda híbrida para **Fase 1** únicamente.
+  - **redir.page (66qrcode)**: acortador y QR dinámico opcional para centros y cajas verificadas de **Fase 1** únicamente.
+  - **Google Maps (`@vis.gl/react-google-maps`)**: mapa interactivo cuando existe clave configurada; respaldo en directorio tabular si no está disponible.
+- **Referencia alterna en repositorio**: `cpanel_deploy/` y `database/` contienen contratos y esquemas de referencia para despliegues compartidos PHP 8.4 + Laravel + MariaDB.
+
+### 4.2 Mapa de carpetas
+
+```text
+/
+├── LICENSE                             # Texto íntegro MIT + NO CLAUDE License (MITNC-1.0)
+├── .env.example                        # Plantilla de variables de entorno (sin secretos)
+├── package.json                        # Scripts y dependencias
+├── server.ts                           # Servidor Express, APIs REST, OpenAPI, MCP, guardias de seguridad
+├── server/
+│   ├── donationsStore.ts               # Priorizador automático y seguimiento QR de lotes
+│   └── editorialStore.ts               # Emergencias validadas y fact-checking SHA-256
+├── src/
+│   ├── App.tsx                         # Navegación de 3 zonas y enrutamiento de vistas
+│   ├── index.css                       # Tokens Tailwind v4 y utilidades de superficie
+│   ├── types/sitedeck.ts               # Tipos compartidos y taxonomía neutral de eventos
+│   ├── data/tacticalCatalog.ts         # Roles, flujos y especificaciones de conectores
+│   └── components/
+│       ├── SiteDeckPreview.tsx         # Mapa y directorio de centros verificados
+│       ├── DonorPortalSection.tsx      # Portal de donaciones, priorizador y QR imprimible
+│       ├── TacticalNewsPanel.tsx       # RSS en vivo + emergencias validadas + verificaciones
+│       ├── FactCheckDesk.tsx           # Mesa editorial anti-desinformación y registro de emergencias
+│       ├── ReunificationPhase2Deck.tsx # Módulo aislado de personas y mascotas
+│       ├── LndReportBuilder.tsx        # Constructor de informes a la medida (.lnd / JSON)
+│       ├── ApiMcpHub.tsx               # Explorador OpenAPI, MCP, webhooks HMAC y conectores
+│       ├── CommunityDocsPage.tsx       # Página pública de invitación, guía y licencia MITNC-1.0
+│       └── LopdpPrivacyModal.tsx       # Política LOPDP y formulario de derechos ARCO+
+├── docs/
+│   ├── DOCUMENTACION_COLABORADORES.md  # Esta guía extensa
+│   ├── ARQUITECTURA_FASE1.md           # Arquitectura base de centros y feeds
+│   ├── FASE2_BUSQUEDA_PERSONAS_MASCOTAS.md # Reglas de aislamiento y privacidad de Fase 2
+│   ├── INTEGRACIONES_Y_CONECTORES.md   # Recetas n8n, Sheets, QGIS, CAP-XML, Paquidermus
+│   └── ROLES_ACCIONES_AGENTICAS.md     # Alcance por rol y compuertas humanas
+├── database/                           # Esquemas SQL de referencia
+└── cpanel_deploy/                      # Referencia de despliegue PHP 8.4 / Laravel
+```
+
+---
+
+## 5. Arranque local para colaboradores dev
+
+### Requisitos previos
+- **Node.js 20+** (recomendado 22 o 24).
+- **npm 10+** (o bun compatible).
+- Opcional: clave `GEMINI_API_KEY` si quieres probar análisis IA de notas, verificación periodística o fotos en Fase 2. Sin esta clave, todo el directorio, QR, RSS, registro de emergencias y fact-checking manual siguen funcionando con normalidad.
+
+### Instalación y ejecución
+
+```bash
+# 1. Instalar dependencias
+npm install
+
+# 2. Copiar plantilla de entorno (nunca subas tu .env al repositorio)
+cp .env.example .env
+
+# 3. Levantar entorno de desarrollo en http://localhost:3000
+npm run dev
+
+# 4. Verificar tipos TypeScript
+npm run lint
+
+# 5. Compilar frontend para producción
+npm run build
+
+# 6. Ejecutar en modo producción
+npm start
+```
+
+### Variables de entorno relevantes (`.env`)
+
+| Variable | Ámbito | Propósito |
+| :--- | :--- | :--- |
+| `PORT` | Servidor | Puerto HTTP (por defecto `3000`). |
+| `GEMINI_API_KEY` | Servidor | Habilita extracción estructurada, análisis editorial opcional y coincidencia visual Fase 2. |
+| `REDIR_API_KEY` | Servidor | Token opcional para crear enlaces cortos y QR dinámicos en `redir.page` (solo Fase 1). |
+| `PAQUIDERMUS_BASE_URL` | Servidor | URL opcional de la instancia Paquidermus Index (ej. `https://index.ayudaecuador.online`). |
+| `PAQUIDERMUS_API_KEY` | Servidor | Clave de acceso al índice Paquidermus (solo Fase 1). |
+| `LOPDP_DPO_EMAIL` | Servidor | Correo de contacto del delegado/canal de derechos ARCO+. |
+| `VITE_GOOGLE_MAPS_API_KEY` | Cliente (pública restringida) | Mapa interactivo de Google Maps (opcional). |
+
+---
+
+## 6. Referencia de API pública, editorial y MCP
+
+Todas las rutas viven bajo `/api/` y devuelven JSON salvo los feeds `.lnd`, `LICENSE` y `DOCUMENTACION_COLABORADORES.md`.
+
+### 6.1 Salud, contratos y documentación
+- `GET /api/health` — estado básico del servicio.
+- `GET /api/v1/openapi.json` — contrato OpenAPI 3.1 autodescubrible.
+- `GET /api/v1/agent-playbook.json` — reglas humanas, roles y conectores para agentes MCP.
+- `GET /docs/DOCUMENTACION_COLABORADORES.md` — descarga directa de esta guía extensa.
+- `GET /LICENSE` — texto completo de la licencia MITNC-1.0.
+
+### 6.2 Directorio abierto, GeoJSON y LANDDY (`.lnd`)
+- `GET /api/public/centers` — centros verificados sin PII (filtro opcional `?province=`).
+- `GET /api/v1/public/centers.geojson` — capa RFC 7946 lista para QGIS / ArcGIS / My Maps.
+- `GET /api/v1/public/centers.lnd` — exportación compacta LANDDY `.lnd 1.1` para indexación verificable.
+- `GET /api/public/lopdp/policy` — marco de privacidad LOPDP (`lopdp-ec-2026.1`).
+- `POST /api/public/lopdp/arco-requests` — registro de solicitudes ARCO+.
+- `POST /api/public/validate-ecuador-id` — verificación de estructura Módulo 10/11 (cédula/RUC).
+
+### 6.3 Donaciones y seguimiento QR
+- `POST /api/v1/donations/match` — priorizador automático según provincia, categorías y emergencias validadas.
+- `GET /api/v1/donations` — listado de lotes registrados.
+- `POST /api/v1/donations` — crear lote y generar folio `DON-EC-...`.
+- `PATCH /api/v1/donations/:folio/status` — actualizar estado logístico del lote.
+- `GET /api/v1/donations/:folio/qr` — generación de QR SVG/enlace de seguimiento.
+
+### 6.4 Emergencias validadas, verificación periodística e inteligencia táctica
+- `GET /api/v1/emergencies` — lista de emergencias (`?only_active=true`, `?status=`, `?category=`, `?province=`).
+- `POST /api/v1/emergencies` — registrar emergencia (exige enlace HTTPS público; público entra en `pendiente_validacion`).
+- `PATCH /api/v1/emergencies/:id/status` — validar, monitorear, cerrar o rechazar (solo `official_media` o `super_admin`).
+- `GET /api/v1/factcheck` — buscar verificaciones (`?verdict=`, `?media_kind=`, `?q=`).
+- `POST /api/v1/factcheck` — enviar URL, imagen (JPG/PNG/WebP), documento (PDF/TXT) o texto (máx. 3 MB; calcula SHA-256 y alerta duplicados).
+- `POST /api/v1/factcheck/analyze` — análisis IA opcional de señales (nunca publica).
+- `PATCH /api/v1/factcheck/:id/review` — emitir o actualizar veredicto público (solo `official_media` o `super_admin`).
+- `GET /api/v1/intelligence/feeds` — panel abierto unificado: RSS oficial en vivo + emergencias validadas + verificaciones publicadas.
+
+### 6.5 Integraciones opcionales (Fase 1)
+- `POST /api/integrations/test-hmac` — prueba de firma HMAC-SHA256 para webhooks (`X-AyudaEC-Signature`).
+- `POST /api/integrations/export-lnd` — serializador personalizado `.lnd 1.1`.
+- `GET /api/integrations/redir/center-qr/:slug` — enlace/QR dinámico de centro vía `redir.page`.
+- `GET /api/integrations/paquidermus/status` — estado de conexión al índice Paquidermus.
+- `POST /api/integrations/paquidermus/sync` — sincronización manual Fase 1.
+- `POST /api/integrations/paquidermus/search` — búsqueda híbrida en documentos `.lnd`.
+
+### 6.6 Fase 2 aislada — Personas y mascotas
+- `GET /api/v2/reunification/cases` — listado saneado sin teléfonos ni direcciones exactas.
+- `POST /api/v2/reunification/cases` — alta de reporte con foto opcional y descripción estructurada.
+- `POST /api/v2/reunification/analyze-photo` — apoyo visual para describir ropa, señas o collar.
+- `POST /api/v2/reunification/cases/:id/claims` — reclamo de identidad sujeto a validación humana.
+- `POST /api/v2/reunification/claims/:id/review` — revisión editorial/verificadora de reclamo.
+- `POST /api/v2/reunification/cases/:id/moderate` — moderación de caso.
+- `POST /api/v2/reunification/ai-match` — sugerencia de coincidencias para revisión humana.
+
+---
+
+## 7. Garantías de seguridad e invariantes obligatorios
+
+Todo *Pull Request* debe respetar estas reglas sin excepciones:
+
+1. **Humano en el circuito (*Human-in-the-loop*)**: ninguna llamada IA ni conector externo puede aprobar un centro, validar una emergencia, publicar un veredicto periodístico o entregar una persona/mascota sin aprobación humana explícita.
+2. **Validación anti-SSRF**: toda URL externa aportada por usuarios o feeds pasa por `validateSafeExternalUrlWithDns` (HTTPS obligatorio y bloqueo de IPs privadas/loopback/metadata).
+3. **Subida segura de archivos**: `parseVerifiedAttachment` permite únicamente `image/jpeg`, `image/png`, `image/webp`, `application/pdf` y `text/plain` (máx. 3 MB). Se rechazan `SVG` y `HTML` para prevenir XSS.
+4. **Minimización de datos y LOPDP**: nunca exponer cédulas, RUC, correos, teléfonos personales ni IPs sin procesar en rutas públicas, GeoJSON o `.lnd`. En el navegador se eliminan metadatos EXIF de fotografías enviadas a **Verificación**.
+5. **Aislamiento de Fase 2**: nunca conectar `/api/v2/reunification/*` con `redir.page`, `paquidermus`, donaciones ni feeds públicos.
+6. **Cero secretos en cliente**: `GEMINI_API_KEY`, `REDIR_API_KEY`, `PAQUIDERMUS_API_KEY` y cualquier credencial viven únicamente en `process.env` del servidor.
+
+---
+
+## 8. Roles y permisos
+
+| Rol | Alcance principal |
+| :--- | :--- |
+| `public` (Ciudadano) | Consultar mapa/directorio, donar con QR, leer RSS/verificaciones, enviar reportes `en_revision` y solicitudes de emergencia `pendiente_validacion`. |
+| `reporter` (Voluntario / Enlace) | Registrar recepción en terreno, proponer actualizaciones y reportes de campo para revisión. |
+| `coordinator` (Coordinador) | Gestionar necesidades e inventarios del centro y emitir lotes QR de salida/recepción. |
+| `center_admin` (Administrador de centro) | Administrar perfil del centro, horarios y validaciones internas del equipo. |
+| `official_media` (Periodista / Medio verificado) | Validar o cerrar emergencias con fuente HTTPS y publicar veredictos en **Verificación**. |
+| `super_admin` (Administración general) | Aprobación final de centros, gobernanza editorial, auditoría y gestión de integraciones. |
+
+---
+
+## 9. Cómo enviar cambios y colaborar (flujo de contribución)
+
+1. Haz un *fork* o crea una rama descriptiva (`feat/...`, `fix/...`, `docs/...`, `a11y/...`).
+2. Implementa cambios pequeños, legibles y respetando el diseño cívico existente (sin etiquetas *pill* decorativas, sin bordes `border-l-4`, contraste AA, números en `tabular-nums`, textos en español claro).
+3. Antes de abrir tu *Pull Request*, ejecuta:
+   - `npm run lint` (sin errores TypeScript).
+   - `npm run build` (compilación limpia).
+   - Prueba manual del flujo afectado y verifica que no se incluyeron claves ni datos personales reales.
+4. Incluye en la descripción del PR: problema que resuelve, qué cambia para el usuario final y cómo probarlo.
+5. Confirma que tu aporte se entrega bajo la licencia **[MITNC-1.0](https://github.com/the-shop/mitnc)** respetando las atribuciones de **entusideas.com**.
+
+### Ideas prioritarias donde buscamos ayuda
+
+- **Persistencia en base de datos productiva**: migración opcional de los almacenes en memoria (`donationsStore.ts`, `editorialStore.ts`) a MariaDB/PostgreSQL manteniendo la misma interfaz limpia.
+- **Modo sin conexión (PWA)**: caché local de solo lectura para consultar centros y números clave con conectividad intermitente.
+- **Accesibilidad y lenguas del Ecuador**: mejora continua con lectores de pantalla y futuras traducciones comunitarias (ej. kichwa).
+- **Conectores comunitarios**: plantillas listas para importar en n8n, Telegram bots informativos de solo lectura y capas GIS cantonales.
+- **Pruebas automatizadas**: cobertura E2E de los flujos de donación, verificación periodística, duplicados SHA-256 y permisos editoriales.
+
+---
+
+## 10. Código de conducta cívico y contacto
+
+- Prioriza la exactitud sobre la velocidad: en una emergencia, un rumor confirmado hace más daño que un silencio temporal.
+- Trata con respeto a ciudadanos, voluntarios, periodistas y desarrolladores; critica ideas y código, nunca personas.
+- Nunca subas fotos de menores, víctimas ni documentos de identidad reales a entornos de prueba o repositorios públicos.
+- Para consultas, alianzas con medios/universidades, reportes de seguridad o solicitudes ARCO+: **`info@ayudaecuador.online`**.
+- Proyecto impulsado y compartido por **[entusideas.com](https://entusideas.com)** bajo licencia **[MIT + NO CLAUDE License (MITNC-1.0)](https://github.com/the-shop/mitnc)**.
