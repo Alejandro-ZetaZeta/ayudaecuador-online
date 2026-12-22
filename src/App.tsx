@@ -41,6 +41,7 @@ import LopdpPrivacyModal from './components/LopdpPrivacyModal';
 import { OntologyAtlasHub } from './components/OntologyAtlasHub';
 import { PaquidermusAppManager } from './components/PaquidermusAppManager';
 import { OfflineBanner, PWAInstallButton } from './components/PWAInstallButton';
+import DataSaverToggle from './components/DataSaverToggle';
 import QuickHelpCompass from './components/QuickHelpCompass';
 import { QuickIntakeHub } from './components/QuickIntakeHub';
 import ReunificationPhase2Deck from './components/ReunificationPhase2Deck';
@@ -397,9 +398,6 @@ export default function App() {
 
       {!compact && (
         <div className="p-3 border-t border-[var(--border-hairline)] space-y-2 text-[11px] text-[var(--ink-muted)]">
-          <p className="leading-snug">
-            Home público estático en <strong>Instatic</strong> (Easypanel). Esta interfaz gestiona datos abiertos y verificación.
-          </p>
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <a
               href="/api/v1/public/offline-pack.lnd"
@@ -477,6 +475,7 @@ export default function App() {
             <div className="hidden xl:block">
               <PWAInstallButton />
             </div>
+            <DataSaverToggle compact />
             <label className="hidden sm:flex items-center gap-1.5 text-xs text-[var(--ink-muted)]">
               <span className="sr-only">Rol activo</span>
               <select
@@ -520,13 +519,13 @@ export default function App() {
               <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 border-b border-[var(--border-hairline)] pb-6">
                 <div className="max-w-2xl space-y-2.5">
                   <p className="text-xs font-medium text-[var(--accent)]">
-                    Backend y panel de gestión · Red ciudadana complementaria al ECU 911
+                    Red ciudadana complementaria al ECU 911
                   </p>
                   <h2 className="fluid-display font-bold tracking-tight text-[var(--ink-primary)]">
                     Coordina ayuda verificada y datos abiertos en Ecuador
                   </h2>
                   <p className="text-sm sm:text-base text-[var(--ink-secondary)] leading-relaxed">
-                    Gestiona centros de acopio, vías cerradas, voluntarios, tokens Paquidermus y reportes A2A. Los contactos operativos publicados por entidades verificadas son públicos sin registro; el home estático se despliega aparte con Instatic en Easypanel.
+                    Consulta centros de acopio, vías cerradas y voluntarios. Los contactos operativos publicados por entidades verificadas son públicos y no piden registro.
                   </p>
                   <div className="flex flex-wrap items-center gap-2.5 pt-2">
                     <button

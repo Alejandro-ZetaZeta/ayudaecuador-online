@@ -9,6 +9,7 @@ import {
   type IntelligenceFeedEntry,
 } from '../types/sitedeck';
 import type { TacticalRoleId } from '../data/tacticalCatalog';
+import RichDetailPopover from './RichDetailPopover';
 
 interface TacticalNewsPanelProps {
   activeRole?: TacticalRoleId;
@@ -536,7 +537,22 @@ export default function TacticalNewsPanel({
                       </>
                     )}
                   </div>
-                  <span className="text-slate-400">{entry.published_at}</span>
+                  <span className="inline-flex items-center gap-2">
+                    <span className="text-slate-400">{entry.published_at}</span>
+                    <RichDetailPopover
+                      label={`Datos completos de ${entry.title}`}
+                      title={entry.title}
+                      align="right"
+                      fields={[
+                        { label: 'Provincia', value: entry.province },
+                        { label: 'Cantón', value: '' },
+                        { label: 'Verificación', value: badge.label },
+                        { label: 'Fuente', value: entry.source_name },
+                        { label: 'Actualización', value: entry.published_at },
+                        { label: 'Necesidades', value: entry.summary },
+                      ]}
+                    />
+                  </span>
                 </div>
 
                 <h3 className="text-base font-semibold text-slate-900 leading-snug">

@@ -47,9 +47,9 @@ export async function openCuratorSession(token: string): Promise<{ ok: boolean; 
   }
 }
 
-export async function readCuratorSession(): Promise<{ authenticated: boolean; role: string }> {
+export async function readCuratorSession(signal?: AbortSignal): Promise<{ authenticated: boolean; role: string }> {
   try {
-    const res = await fetch('/api/v1/auth/me', { headers: curatorAuthHeaders() });
+    const res = await fetch('/api/v1/auth/me', { headers: curatorAuthHeaders(), signal });
     if (!res.ok) return { authenticated: false, role: 'public' };
     const body = await res.json();
     return { authenticated: Boolean(body.authenticated), role: String(body.role || 'public') };

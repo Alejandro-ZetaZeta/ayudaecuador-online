@@ -1,5 +1,6 @@
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
+import ToastHost from './components/ToastHost.tsx';
 import {UiPreferencesProvider} from './context/UiPreferencesContext.tsx';
 import './index.css';
 
@@ -19,5 +20,6 @@ console.error = (...args: unknown[]) => {
 createRoot(document.getElementById('root')!).render(
   <UiPreferencesProvider>
     <App />
+    <ToastHost />
   </UiPreferencesProvider>
 );

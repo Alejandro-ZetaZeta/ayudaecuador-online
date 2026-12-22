@@ -101,6 +101,7 @@ export const OFFICIAL_MTDH_CENTERS: PreviewCenter[] = MTDH_ROWS.map((row) => ({
     { category: 'agua', item_name: 'Agua embotellada sellada', urgency: 'alta', quantity_needed: 'Según demanda distrital' },
     { category: 'alimentos', item_name: 'Alimentos no perecibles (kits familiares)', urgency: 'alta', quantity_needed: 'Según demanda distrital' },
     { category: 'saneamiento', item_name: 'Artículos de aseo, pañales y repelentes', urgency: 'media', quantity_needed: 'Recepción abierta' },
+    { category: 'ropa', item_name: 'Calzado, botas de caucho y zapatos', urgency: 'media', quantity_needed: 'Recepción abierta' },
   ],
   updates: [
     {

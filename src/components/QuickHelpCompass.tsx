@@ -9,6 +9,7 @@ import {
   Users,
 } from 'lucide-react';
 import { ECUADOR_PROVINCES, type NeedCategory, type PreviewCenter } from '../types/sitedeck';
+import RichDetailPopover from './RichDetailPopover';
 
 export type HelpModeId = 'donate' | 'volunteer' | 'compute' | 'verify';
 
@@ -139,7 +140,8 @@ export default function QuickHelpCompass({
             hits?: SemanticHit[];
             expanded_concepts?: string[];
           };
-          setSearchHits(Array.isArray(data.hits) ? data.hits : []);
+          const hits = Array.isArray(data.hits) ? data.hits : [];
+          setSearchHits(hits);
           setConcepts(Array.isArray(data.expanded_concepts) ? data.expanded_concepts : []);
         }
       } catch {
@@ -272,7 +274,9 @@ export default function QuickHelpCompass({
             </p>
           ) : (
             <ul className="divide-y divide-[var(--border-hairline)]">
-              {searchHits.map((hit) => (
+              {searchHits.map((hit) => {
+                const center = hit.kind === 'center' ? centers.find((c) => c.slug === hit.id) : undefined;
+                return (
                 <li key={`${hit.kind}:${hit.id}`} className="py-2.5 flex items-center justify-between gap-4">
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-[var(--ink-primary)] truncate">
@@ -282,6 +286,24 @@ export default function QuickHelpCompass({
                       {hit.sector_or_tier} · {hit.province} · {hit.subtitle}
                     </p>
                   </div>
+                  <RichDetailPopover
+                    label={`Datos completos de ${hit.title}`}
+                    title={hit.title}
+                    media={center?.media}
+                    photos={center?.photos}
+                    align="right"
+                    fields={[
+                      { label: 'Provincia', value: hit.province },
+                      { label: 'Cantón', value: center?.canton || '' },
+                      { label: 'Verificación', value: center?.verification_tier || hit.sector_or_tier },
+                      { label: 'Fuente', value: center?.source_label || center?.official_source_url || hit.subtitle },
+                      { label: 'Actualización', value: center?.last_confirmed_at || '' },
+                      {
+                        label: 'Necesidades',
+                        value: center?.needs.map((n) => `${n.item_name} (${n.urgency})`).join('; ') || '',
+                      },
+                    ]}
+                  />
                   {hit.kind === 'center' && (
                     <button
                       type="button"
@@ -301,7 +323,8 @@ export default function QuickHelpCompass({
                     </button>
                   )}
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
         </div>
