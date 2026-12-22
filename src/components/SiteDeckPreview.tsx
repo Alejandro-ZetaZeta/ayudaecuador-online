@@ -485,7 +485,7 @@ export default function SiteDeckPreview({
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-stone-200 pb-5">
         <div className="space-y-1.5 max-w-2xl">
           <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500">
-            <span>SiteDeck Espacial con Google Maps Platform + Routes API</span>
+            <span>Mapa de centros verificados (Google Maps u OpenStreetMap)</span>
             <span aria-hidden="true">·</span>
             <span>Complementaria al ECU 911</span>
             <span aria-hidden="true">·</span>
@@ -532,7 +532,7 @@ export default function SiteDeckPreview({
             <TacticalTooltip
               label="Detalles de política de verificación"
               title="Solo Centros Verificados en Portal Público"
-              summary="Únicamente centros aprobados por super_admin aparecen en Google Maps, GeoJSON y .lnd. Los documentos de respaldo nunca se exponen."
+              summary="Únicamente centros aprobados por super_admin aparecen en el mapa, GeoJSON y .lnd. Los documentos de respaldo nunca se exponen."
               specCode="verification_status = 'verified'"
               guardrail="Caché APCu L1 + Redis L2 (45s) con invalidación inmediata al aprobar."
             />
@@ -761,7 +761,7 @@ export default function SiteDeckPreview({
                   : 'text-stone-600 hover:text-stone-950'
               }`}
             >
-              Mapa Google + Directorio
+              Mapa + Directorio
             </button>
             <button
               type="button"
