@@ -651,8 +651,9 @@ export function QuickIntakeHub({
 
   function reviewNextItem() {
     if (queueItems.length === 0) return;
-    const idx = Math.max(0, queueItems.findIndex((item) => item.id === selectedItem?.id));
-    const next = queueItems[(idx + 1) % queueItems.length];
+    const currentId = selectedItemId || selectedItem?.id || queueItems[0].id;
+    const idx = queueItems.findIndex((item) => item.id === currentId);
+    const next = queueItems[(idx >= 0 ? idx + 1 : 0) % queueItems.length];
     setSelectedItemId(next.id);
     setPendingAction(null);
   }
