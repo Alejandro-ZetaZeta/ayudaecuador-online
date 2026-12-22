@@ -4,7 +4,8 @@
     "experimentalDecorators": true,
     "useDefineForClassFields": false,
     "module": "ESNext",
-    "types": ["vite/client", "vite-plugin-pwa/client", "google.maps"],
+    "types": ["node", "vite/client", "vite-plugin-pwa/client", "google.maps"],
+    "resolveJsonModule": true,
     "lib": [
       "ES2022",
       "DOM",

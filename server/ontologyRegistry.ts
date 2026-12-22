@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { compactTerm, normalizeTerm, termsEqual, termsMatch } from './naming.ts';
 
 export type OntologyFlow = 'centros' | 'necesidades' | 'vias_alertas';
 export type OntologySeverity =
@@ -16,6 +17,9 @@ export type OntologyRelation =
   | 'afecta_a'
   | 'depende_de'
   | 'ubicado_en';
+
+export type OntologyLifecycleState = 'idea' | 'candidate' | 'published' | 'retired';
+export type DataVerificationStatus = 'verified' | 'weak' | 'rejected' | 'unchecked';
 
 export interface OntologyStateDef {
   id: string;
@@ -45,6 +49,9 @@ export interface OntologyEntityTypeDef {
   initial_state: string;
   is_builtin: boolean;
   description: string;
+  aliases: string[];
+  evidence_refs: string[];
+  lifecycle_state: OntologyLifecycleState;
   states: OntologyStateDef[];
   actions: OntologyActionDef[];
   updated_at: string;
@@ -57,8 +64,24 @@ export interface OntologyEdge {
   relation: OntologyRelation;
   source: 'curador' | 'auto_regla' | 'atlas' | 'ontology_mcp';
   verified_by_human: boolean;
+  data_verification: DataVerificationStatus;
+  match_rate: number | null;
   note: string | null;
   created_at: string;
+}
+
+export interface OntologyVersionRecord {
+  version: number;
+  published_at: string;
+  content_hash: string;
+  types: OntologyEntityTypeDef[];
+}
+
+export interface OntologyCandidateRecord {
+  created_at: string;
+  parent_version: number;
+  content_hash: string;
+  types: OntologyEntityTypeDef[];
 }
 
 export interface ImpactPreviewItem {
@@ -101,6 +124,9 @@ const DEFAULT_TYPES: OntologyEntityTypeDef[] = [
     initial_state: 'activo',
     is_builtin: true,
     description: 'Punto físico que recibe y clasifica donaciones.',
+    aliases: ['centro de acopio', 'punto de acopio', 'recibe donaciones', 'acopio'],
+    evidence_refs: ['fase1.intake.acopio'],
+    lifecycle_state: 'published',
     updated_at: '2026-12-22T09:30:00-05:00',
     states: [
       { id: 'activo', label: 'Activo', tone: 'normal' },
@@ -143,6 +169,9 @@ const DEFAULT_TYPES: OntologyEntityTypeDef[] = [
     initial_state: 'activo',
     is_builtin: true,
     description: 'Refugio temporal para familias evacuadas.',
+    aliases: ['albergue', 'refugio', 'refugio temporal', 'albergue temporal'],
+    evidence_refs: ['fase1.intake.albergue'],
+    lifecycle_state: 'published',
     updated_at: '2026-12-22T09:30:00-05:00',
     states: [
       { id: 'activo', label: 'Con cupos', tone: 'normal' },
@@ -195,6 +224,9 @@ const DEFAULT_TYPES: OntologyEntityTypeDef[] = [
     initial_state: 'activo',
     is_builtin: true,
     description: 'Colectivo, ONG o brigada comunitaria activa.',
+    aliases: ['organizacion', 'brigada', 'ong', 'colectivo', 'brigada comunitaria'],
+    evidence_refs: ['fase1.intake.organizacion'],
+    lifecycle_state: 'published',
     updated_at: '2026-12-22T09:30:00-05:00',
     states: [
       { id: 'activo', label: 'Operativa', tone: 'normal' },
@@ -233,6 +265,9 @@ const DEFAULT_TYPES: OntologyEntityTypeDef[] = [
     initial_state: 'abierta',
     is_builtin: true,
     description: 'Faltante puntual de agua, insumos, salud o apoyo logístico.',
+    aliases: ['necesidad', 'necesidad urgente', 'faltante', 'pedido urgente'],
+    evidence_refs: ['fase1.intake.necesidad'],
+    lifecycle_state: 'published',
     updated_at: '2026-12-22T09:30:00-05:00',
     states: [
       { id: 'abierta', label: 'Abierta', tone: 'critical' },
@@ -280,6 +315,9 @@ const DEFAULT_TYPES: OntologyEntityTypeDef[] = [
     initial_state: 'en_evaluacion',
     is_builtin: true,
     description: 'Estado transitable de carreteras, puentes y accesos críticos.',
+    aliases: ['via', 'vía', 'puente', 'carretera', 'acceso', 'via cerrada'],
+    evidence_refs: ['fase1.intake.via'],
+    lifecycle_state: 'published',
     updated_at: '2026-12-22T09:30:00-05:00',
     states: [
       { id: 'habilitada', label: 'Habilitada', tone: 'normal' },
@@ -320,6 +358,9 @@ const DEFAULT_TYPES: OntologyEntityTypeDef[] = [
     initial_state: 'vigente',
     is_builtin: true,
     description: 'Advertencia meteorológica, evacuación o riesgo activo.',
+    aliases: ['alerta', 'alerta climatica', 'evacuacion', 'advertencia', 'inamhi'],
+    evidence_refs: ['fase1.intake.alerta'],
+    lifecycle_state: 'published',
     updated_at: '2026-12-22T09:30:00-05:00',
     states: [
       { id: 'vigente', label: 'Vigente', tone: 'warning' },
@@ -354,27 +395,103 @@ const DEFAULT_TYPES: OntologyEntityTypeDef[] = [
   },
 ];
 
+function cloneTypes(types: OntologyEntityTypeDef[]): OntologyEntityTypeDef[] {
+  return types.map((t) => ({
+    ...t,
+    aliases: [...(t.aliases || [])],
+    evidence_refs: [...(t.evidence_refs || [])],
+    states: t.states.map((s) => ({ ...s })),
+    actions: t.actions.map((a) => ({ ...a, allowed_from: a.allowed_from ? [...a.allowed_from] : undefined })),
+  }));
+}
+
+function hashTypes(types: OntologyEntityTypeDef[]): string {
+  const canonical = cloneTypes(types)
+    .map((t) => ({
+      id: t.id,
+      label: t.label,
+      flow: t.flow,
+      default_ttl_hours: t.default_ttl_hours,
+      default_severity: t.default_severity,
+      initial_state: t.initial_state,
+      description: t.description,
+      aliases: [...t.aliases].sort(),
+      states: t.states,
+      actions: t.actions,
+    }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  return crypto.createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
+}
+
+const publishedVersions: OntologyVersionRecord[] = [
+  {
+    version: 1,
+    published_at: '2026-12-22T09:30:00-05:00',
+    content_hash: hashTypes(DEFAULT_TYPES),
+    types: cloneTypes(DEFAULT_TYPES),
+  },
+];
+
+let activeVersionNumber = 1;
+let candidateVersion: OntologyCandidateRecord | null = null;
+
 const entityTypesMap = new Map<string, OntologyEntityTypeDef>(
-  DEFAULT_TYPES.map((t) => [t.id, t])
+  DEFAULT_TYPES.map((t) => [t.id, cloneTypes([t])[0]])
 );
 
 const edgesStore = new Map<string, OntologyEdge>();
+
+function rebuildLiveMap(types: OntologyEntityTypeDef[]): void {
+  entityTypesMap.clear();
+  for (const t of cloneTypes(types)) entityTypesMap.set(t.id, t);
+}
 
 export function listEntityTypes(): OntologyEntityTypeDef[] {
   return Array.from(entityTypesMap.values());
 }
 
-export function getEntityTypeDef(categoryId: string): OntologyEntityTypeDef {
-  const exact = entityTypesMap.get(categoryId.trim().toLowerCase());
+export function isKnownCategory(categoryId: string): boolean {
+  return entityTypesMap.has(String(categoryId || '').trim().toLowerCase());
+}
+
+export function getEntityTypeDef(categoryId: string): OntologyEntityTypeDef | null {
+  const exact = entityTypesMap.get(String(categoryId || '').trim().toLowerCase());
+  return exact || null;
+}
+
+export function resolveEntityTypeByTerm(query: string): OntologyEntityTypeDef | null {
+  const q = String(query || '').trim();
+  if (!q) return null;
+  const exact = getEntityTypeDef(q);
   if (exact) return exact;
-  return entityTypesMap.get('acopio')!;
+  const nq = normalizeTerm(q);
+  const cq = compactTerm(q);
+  for (const t of entityTypesMap.values()) {
+    if (normalizeTerm(t.id) === nq || compactTerm(t.id) === cq) return t;
+    if (normalizeTerm(t.label) === nq || compactTerm(t.label) === cq) return t;
+    if ((t.aliases || []).some((alias) => termsEqual(q, alias) || compactTerm(alias) === cq)) return t;
+  }
+  return null;
+}
+
+export function suggestEntityTypes(query: string, limit = 5): Array<{ term: string; label: string }> {
+  const q = normalizeTerm(query);
+  const scored = listEntityTypes()
+    .map((t) => {
+      const hay = [t.id, t.label, ...(t.aliases || [])].map(normalizeTerm).join(' ');
+      const hit = q && (hay.includes(q) || q.includes(normalizeTerm(t.id)));
+      return { term: t.id, label: t.label, hit: Boolean(hit) };
+    })
+    .filter((row) => row.hit || !q)
+    .slice(0, limit)
+    .map(({ term, label }) => ({ term, label }));
+  return scored;
 }
 
 export function getStateLabel(categoryId: string, stateId: string): string {
   const def = getEntityTypeDef(categoryId);
-  const found = def.states.find((s) => s.id === stateId);
+  const found = def?.states.find((s) => s.id === stateId);
   if (found) return found.label;
-  // Friendly fallback for legacy labels
   const legacy: Record<string, string> = {
     activo: 'Activo',
     casi_lleno: 'Casi lleno',
@@ -386,19 +503,51 @@ export function getStateLabel(categoryId: string, stateId: string): string {
 }
 
 export function getDefaultSeverity(categoryId: string): OntologySeverity {
-  return getEntityTypeDef(categoryId).default_severity;
+  return getEntityTypeDef(categoryId)?.default_severity || 'P5_insumos';
 }
 
 export function getDefaultTtl(categoryId: string): number {
-  return getEntityTypeDef(categoryId).default_ttl_hours;
+  return getEntityTypeDef(categoryId)?.default_ttl_hours || 24;
 }
 
 export function getFlowForCategory(categoryId: string): OntologyFlow {
-  return getEntityTypeDef(categoryId).flow;
+  return getEntityTypeDef(categoryId)?.flow || 'centros';
 }
 
 export function getInitialStateForCategory(categoryId: string): string {
-  return getEntityTypeDef(categoryId).initial_state;
+  return getEntityTypeDef(categoryId)?.initial_state || 'activo';
+}
+
+export function getActiveOntologyVersion(): OntologyVersionRecord {
+  return publishedVersions.find((v) => v.version === activeVersionNumber) || publishedVersions[0];
+}
+
+export function listOntologyVersions(): {
+  active: number;
+  published: Array<{ version: number; published_at: string; content_hash: string; type_count: number }>;
+  candidate: { created_at: string; parent_version: number; content_hash: string; type_count: number } | null;
+} {
+  return {
+    active: activeVersionNumber,
+    published: publishedVersions.map((v) => ({
+      version: v.version,
+      published_at: v.published_at,
+      content_hash: v.content_hash,
+      type_count: v.types.length,
+    })),
+    candidate: candidateVersion
+      ? {
+          created_at: candidateVersion.created_at,
+          parent_version: candidateVersion.parent_version,
+          content_hash: candidateVersion.content_hash,
+          type_count: candidateVersion.types.length,
+        }
+      : null,
+  };
+}
+
+export function getCandidateTypes(): OntologyEntityTypeDef[] | null {
+  return candidateVersion ? cloneTypes(candidateVersion.types) : null;
 }
 
 function sanitizeSlugId(raw: string): string {
@@ -419,6 +568,8 @@ export function upsertEntityType(input: {
   default_severity: OntologySeverity;
   initial_state: string;
   description?: string;
+  aliases?: string[];
+  evidence_refs?: string[];
   states: OntologyStateDef[];
   actions: OntologyActionDef[];
 }): OntologyEntityTypeDef {
@@ -464,7 +615,12 @@ export function upsertEntityType(input: {
     throw new Error('Define al menos 1 acción contextual apuntando a un estado válido.');
   }
 
-  const existing = entityTypesMap.get(id);
+  const published = getActiveOntologyVersion();
+  const working = candidateVersion ? cloneTypes(candidateVersion.types) : cloneTypes(published.types);
+  const existing = working.find((t) => t.id === id) || entityTypesMap.get(id);
+  const aliases = Array.isArray(input.aliases)
+    ? input.aliases.map((a) => a.trim()).filter(Boolean).slice(0, 12)
+    : existing?.aliases || [input.label.trim()];
   const record: OntologyEntityTypeDef = {
     id,
     label: input.label.trim().slice(0, 48),
@@ -474,13 +630,55 @@ export function upsertEntityType(input: {
     initial_state: initialState,
     is_builtin: existing ? existing.is_builtin : false,
     description: (input.description || existing?.description || 'Tipo operativo personalizado.').trim().slice(0, 160),
+    aliases,
+    evidence_refs: Array.isArray(input.evidence_refs)
+      ? input.evidence_refs.map((e) => e.trim()).filter(Boolean).slice(0, 12)
+      : existing?.evidence_refs || [`candidate.${id}`],
+    lifecycle_state: 'candidate',
     states: cleanStates,
     actions: cleanActions,
     updated_at: new Date().toISOString(),
   };
 
-  entityTypesMap.set(id, record);
+  const nextTypes = working.filter((t) => t.id !== id);
+  nextTypes.push(record);
+  candidateVersion = {
+    created_at: new Date().toISOString(),
+    parent_version: activeVersionNumber,
+    content_hash: hashTypes(nextTypes),
+    types: nextTypes,
+  };
   return record;
+}
+
+export function publishOntologyCandidate(): {
+  idempotent: boolean;
+  version: OntologyVersionRecord;
+} {
+  const sourceTypes = candidateVersion ? candidateVersion.types : getActiveOntologyVersion().types;
+  const contentHash = hashTypes(sourceTypes);
+  const active = getActiveOntologyVersion();
+  if (active.content_hash === contentHash) {
+    candidateVersion = null;
+    return { idempotent: true, version: active };
+  }
+  const already = publishedVersions.find((v) => v.content_hash === contentHash);
+  if (already && already.version === activeVersionNumber) {
+    candidateVersion = null;
+    return { idempotent: true, version: already };
+  }
+
+  const nextVersion: OntologyVersionRecord = {
+    version: Math.max(...publishedVersions.map((v) => v.version)) + 1,
+    published_at: new Date().toISOString(),
+    content_hash: contentHash,
+    types: cloneTypes(sourceTypes).map((t) => ({ ...t, lifecycle_state: 'published' })),
+  };
+  publishedVersions.push(nextVersion);
+  activeVersionNumber = nextVersion.version;
+  rebuildLiveMap(nextVersion.types);
+  candidateVersion = null;
+  return { idempotent: false, version: nextVersion };
 }
 
 export function listOntologyEdges(itemCode?: string): OntologyEdge[] {
@@ -496,6 +694,8 @@ export function addOntologyEdge(input: {
   relation: OntologyRelation;
   source?: OntologyEdge['source'];
   verified_by_human?: boolean;
+  data_verification?: DataVerificationStatus;
+  match_rate?: number | null;
   note?: string | null;
 }): OntologyEdge {
   const from = input.from_code.trim();
@@ -518,6 +718,8 @@ export function addOntologyEdge(input: {
     relation: input.relation,
     source: input.source || 'curador',
     verified_by_human: Boolean(input.verified_by_human),
+    data_verification: input.data_verification || (input.verified_by_human ? 'verified' : 'unchecked'),
+    match_rate: input.match_rate ?? null,
     note: input.note?.trim().slice(0, 160) || null,
     created_at: new Date().toISOString(),
   };
@@ -527,6 +729,27 @@ export function addOntologyEdge(input: {
 
 export function deleteOntologyEdge(edgeId: string): boolean {
   return edgesStore.delete(edgeId.trim());
+}
+
+export function confirmOntologyEdgeByHuman(edgeId: string): OntologyEdge | null {
+  const edge = edgesStore.get(edgeId.trim());
+  if (!edge) return null;
+  if (edge.data_verification === 'rejected') {
+    throw new Error('No se puede marcar como verificada una relación rechazada por los datos (<50% de coincidencia).');
+  }
+  edge.verified_by_human = true;
+  return edge;
+}
+
+export function updateEdgeDataVerification(
+  edgeId: string,
+  status: DataVerificationStatus,
+  matchRate: number | null
+): void {
+  const edge = edgesStore.get(edgeId);
+  if (!edge) return;
+  edge.data_verification = status;
+  edge.match_rate = matchRate;
 }
 
 /**
@@ -603,8 +826,16 @@ export function validateActionForItem(
   categoryId: string,
   currentState: string,
   targetState: string
-): { valid: boolean; action: OntologyActionDef | null; typeDef: OntologyEntityTypeDef; error?: string } {
+): { valid: boolean; action: OntologyActionDef | null; typeDef: OntologyEntityTypeDef | null; error?: string } {
   const typeDef = getEntityTypeDef(categoryId);
+  if (!typeDef) {
+    return {
+      valid: false,
+      action: null,
+      typeDef: null,
+      error: `Categoría desconocida «${categoryId}». No se trata como centro de acopio.`,
+    };
+  }
   const stateExists = typeDef.states.some((s) => s.id === targetState);
   if (!stateExists) {
     return {
@@ -632,6 +863,18 @@ export function computeImpactPreview(
   allItems: Array<{ code: string; title: string; category: string; province: string; city: string; operational_status: string }>
 ): ImpactPreviewResult {
   const typeDef = getEntityTypeDef(item.category);
+  if (!typeDef) {
+    return {
+      item_code: item.code,
+      target_state: targetState,
+      severity: 'P5_insumos',
+      requires_double_confirm: true,
+      confirm_reason: `Categoría desconocida «${item.category}».`,
+      affected_items: [],
+      recommended_field: 'none',
+      recommended_placeholder: null,
+    };
+  }
   const action = typeDef.actions.find((a) => a.to_state === targetState) || null;
   const targetDef = typeDef.states.find((s) => s.id === targetState);
   const severity = typeDef.default_severity;
@@ -702,5 +945,42 @@ export function getCertifiedOntologyTerms() {
     states: t.states.map((s) => s.id),
     allowed_actions: t.actions.map((a) => `${a.label} -> ${a.to_state}`),
     description: t.description,
+    aliases: t.aliases || [],
+    lifecycle_state: t.lifecycle_state,
   }));
+}
+
+export function exportOntologyJson() {
+  const active = getActiveOntologyVersion();
+  return {
+    format: 'ayudaec-ontology-export/v1',
+    generated_at: new Date().toISOString(),
+    active_version: active.version,
+    content_hash: active.content_hash,
+    terms: getCertifiedOntologyTerms(),
+    relations: listOntologyEdges().map((e) => ({
+      id: e.id,
+      from: e.from_code,
+      to: e.to_code,
+      relation: e.relation,
+      source: e.source,
+      verified_by_human: e.verified_by_human,
+      data_verification: e.data_verification,
+      match_rate: e.match_rate,
+    })),
+    versions: listOntologyVersions(),
+  };
+}
+
+export function exportOntologyMermaid(): string {
+  const lines = ['graph LR'];
+  for (const t of listEntityTypes()) {
+    lines.push(`  ${t.id}["${t.label.replace(/"/g, '')}"]`);
+  }
+  for (const e of listOntologyEdges().slice(0, 80)) {
+    const from = e.from_code.replace(/[^A-Za-z0-9_]/g, '_');
+    const to = e.to_code.replace(/[^A-Za-z0-9_]/g, '_');
+    lines.push(`  ${from} -->|${e.relation}| ${to}`);
+  }
+  return lines.join('\n');
 }

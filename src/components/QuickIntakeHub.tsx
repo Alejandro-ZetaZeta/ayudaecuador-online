@@ -16,6 +16,8 @@ import {
   Trash2,
   WifiOff,
 } from 'lucide-react';
+import { CuratorTokenBar } from './CuratorTokenBar';
+import { curatorAuthHeaders } from '../lib/curatorSession';
 
 type IntakeFlow = 'centros' | 'necesidades' | 'vias_alertas';
 type VerificationTier = 'oficial' | 'centro' | 'medio' | 'ciudadano' | 'por_confirmar';
@@ -248,7 +250,9 @@ export function QuickIntakeHub({
   onGoPhase2?: () => void;
   onOpenOntology?: () => void;
 }) {
-  const canCurate = ['super_admin', 'coordinator', 'official_media', 'field_reporter'].includes(actorRole);
+  const [sessionRole, setSessionRole] = useState('public');
+  const canCurate = ['super_admin', 'coordinator', 'official_media', 'field_reporter'].includes(actorRole)
+    || ['super_admin', 'coordinator', 'official_media', 'field_reporter'].includes(sessionRole);
 
   const [rawInput, setRawInput] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
@@ -282,6 +286,8 @@ export function QuickIntakeHub({
   const [stateFilter, setStateFilter] = useState<string>('all');
   const [loading, setLoading] = useState(true);
   const [pendingAction, setPendingAction] = useState<PendingActionModal | null>(null);
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [queueQuery, setQueueQuery] = useState('');
 
   const typesById = useMemo(() => {
     const map = new Map<string, OntologyEntityTypeDef>();
@@ -291,7 +297,7 @@ export function QuickIntakeHub({
 
   const getTypeDef = useCallback(
     (category: string): OntologyEntityTypeDef | null => {
-      return typesById.get(category) || typesById.get('acopio') || null;
+      return typesById.get(category) || null;
     },
     [typesById]
   );
@@ -493,8 +499,8 @@ export function QuickIntakeHub({
     setFeedback(null);
     const res = await fetch(`/api/v1/intake/${id}/action`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ actor_role: actorRole, ...body }),
+      headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(body),
     });
     const d = await res.json();
     if (res.status === 409 && d.requires_double_confirm && fallbackContext) {
@@ -629,9 +635,34 @@ export function QuickIntakeHub({
   }
 
   const visibleCount = useMemo(() => items.length, [items]);
+  const queueItems = useMemo(() => {
+    const q = queueQuery.trim().toLowerCase();
+    return items.filter((item) => {
+      const pending = item.curation_state === 'en_cola' || item.curation_state === 'por_confirmar';
+      if (stateFilter === 'all' && !pending) return false;
+      if (stateFilter !== 'all' && item.curation_state !== stateFilter) return false;
+      if (!q) return true;
+      return `${item.title} ${item.code} ${item.province} ${item.city} ${item.summary}`.toLowerCase().includes(q);
+    });
+  }, [items, queueQuery, stateFilter]);
+  const selectedItem = queueItems.find((item) => item.id === selectedItemId) || queueItems[0] || null;
+  const approvedDirectory = useMemo(
+    () => items.filter((item) => item.curation_state === 'aprobado'),
+    [items]
+  );
+
+  function reviewNextItem() {
+    if (queueItems.length === 0) return;
+    const currentId = selectedItemId || selectedItem?.id || queueItems[0].id;
+    const idx = queueItems.findIndex((item) => item.id === currentId);
+    const next = queueItems[(idx >= 0 ? idx + 1 : 0) % queueItems.length];
+    setSelectedItemId(next.id);
+    setPendingAction(null);
+  }
 
   return (
     <section className="space-y-6">
+      <CuratorTokenBar onSessionChange={(session) => setSessionRole(session.authenticated ? session.role : 'public')} />
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between border-b border-[var(--border-hairline)] pb-4">
         <div className="space-y-1 max-w-3xl">
           <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--ink-primary)]">
@@ -641,12 +672,12 @@ export function QuickIntakeHub({
             Pega un enlace (X, Facebook, WhatsApp), un texto suelto o la foto de un flyer. Sin cédula, sin RUC y sin coordenadas obligatorias.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
           {onOpenOntology && (
             <button
               type="button"
               onClick={onOpenOntology}
-              className="font-medium text-[var(--ink-secondary)] hover:text-[var(--accent)] hover:underline whitespace-nowrap cursor-pointer"
+              className="min-h-[44px] inline-flex items-center font-medium text-[var(--ink-secondary)] hover:text-[var(--accent)] hover:underline whitespace-nowrap cursor-pointer"
             >
               Configurar tipos y acciones →
             </button>
@@ -655,7 +686,7 @@ export function QuickIntakeHub({
             <button
               type="button"
               onClick={onGoPhase2}
-              className="font-medium text-[var(--accent)] hover:underline whitespace-nowrap cursor-pointer"
+              className="min-h-[44px] inline-flex items-center font-medium text-[var(--accent)] hover:underline whitespace-nowrap cursor-pointer"
             >
               ¿Personas desaparecidas? Fase 2 →
             </button>
@@ -673,7 +704,7 @@ export function QuickIntakeHub({
             Enlace, texto o referencia barrial
           </label>
           {!isOnline && (
-            <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-300">
+            <span className="inline-flex items-center gap-1 text-sm font-medium text-amber-700 dark:text-amber-300">
               <WifiOff className="w-3.5 h-3.5" /> Modo offline
             </span>
           )}
@@ -696,8 +727,8 @@ export function QuickIntakeHub({
               className="w-20 h-20 object-cover rounded-md shrink-0"
             />
             <div className="flex-1 min-w-0 space-y-1">
-              <p className="text-xs font-medium text-[var(--ink-primary)]">Flyer adjunto (comprimido para mala señal)</p>
-              <p className="text-[11px] text-[var(--ink-secondary)]">
+              <p className="text-sm font-medium text-[var(--ink-primary)]">Flyer adjunto (comprimido para mala señal)</p>
+              <p className="text-sm text-[var(--ink-secondary)]">
                 Opcionalmente transcribe abajo datos clave si el OCR automático aún no está activo en el servidor.
               </p>
               <button
@@ -706,7 +737,7 @@ export function QuickIntakeHub({
                   setFlyerPreview(null);
                   if (fileRef.current) fileRef.current.value = '';
                 }}
-                className="text-xs text-rose-700 dark:text-rose-300 underline cursor-pointer"
+                className="text-sm text-rose-700 dark:text-rose-300 underline cursor-pointer"
               >
                 Quitar imagen
               </button>
@@ -721,7 +752,7 @@ export function QuickIntakeHub({
                 value={selectedCategory}
                 onChange={(e) => setSelectedCategory(e.target.value)}
                 aria-label="Tipo operativo opcional"
-                className="min-h-[42px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)] sm:col-span-2"
+                className="min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)] sm:col-span-2"
               >
                 <option value="">Detectar tipo automáticamente</option>
                 {entityTypes.map((t) => (
@@ -735,13 +766,13 @@ export function QuickIntakeHub({
               value={addressRef}
               onChange={(e) => setAddressRef(e.target.value)}
               placeholder='Referencia exacta (ej. "detrás de Latitud Cero")'
-              className="min-h-[42px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
+              className="min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
             />
             <input
               value={publicContact}
               onChange={(e) => setPublicContact(e.target.value)}
               placeholder="WhatsApp / teléfono público del centro (opcional)"
-              className="min-h-[42px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
+              className="min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
             />
             <textarea
               rows={2}
@@ -772,7 +803,7 @@ export function QuickIntakeHub({
             />
             <label
               htmlFor="flyer-upload-input"
-              className="min-h-[42px] px-3.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs font-medium text-[var(--ink-primary)] inline-flex items-center gap-1.5 cursor-pointer hover:bg-[var(--surface-subtle)]"
+              className="min-h-[44px] px-3.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm font-medium text-[var(--ink-primary)] inline-flex items-center gap-1.5 cursor-pointer hover:bg-[var(--surface-subtle)]"
             >
               <ImageIcon className="w-4 h-4 text-[var(--accent)]" />
               Subir flyer
@@ -780,7 +811,7 @@ export function QuickIntakeHub({
             <button
               type="button"
               onClick={() => setShowExtras((s) => !s)}
-              className="min-h-[42px] px-3 text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
+              className="min-h-[44px] px-3 text-sm font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
             >
               {showExtras ? 'Ocultar campos opcionales' : '+ Detalles opcionales'}
             </button>
@@ -795,13 +826,13 @@ export function QuickIntakeHub({
           </button>
         </div>
 
-        <p className="text-[11px] text-[var(--ink-muted)]">
+        <p className="text-sm text-[var(--ink-muted)]">
           Si falta la ciudad o provincia se guarda como «Por confirmar». Los números bancarios personales y cédulas se omiten automáticamente.
         </p>
       </form>
 
       {offlineQueue.length > 0 && (
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-800 dark:text-amber-200">
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 flex flex-wrap items-center justify-between gap-2 text-sm text-amber-800 dark:text-amber-200">
           <span>Tienes {offlineQueue.length} reporte(s) guardados en el dispositivo pendientes de enviar.</span>
           <button
             type="button"
@@ -846,9 +877,9 @@ export function QuickIntakeHub({
                   : 'border-[var(--border-hairline)] bg-[var(--surface-panel)] hover:bg-[var(--surface-subtle)]'
               }`}
             >
-              <p className="text-xs font-medium text-[var(--ink-secondary)]">{card.label}</p>
+              <p className="text-sm font-medium text-[var(--ink-secondary)]">{card.label}</p>
               <p className="mt-1 text-2xl font-semibold text-[var(--ink-primary)] tabular-nums">{card.count}</p>
-              <p className="text-[11px] text-[var(--ink-muted)]">{card.sub}</p>
+              <p className="text-sm text-[var(--ink-muted)]">{card.sub}</p>
             </button>
           );
         })}
@@ -869,7 +900,7 @@ export function QuickIntakeHub({
               key={st.id}
               type="button"
               onClick={() => setStateFilter(st.id)}
-              className={`min-h-[36px] px-3 rounded-lg border text-xs font-medium cursor-pointer whitespace-nowrap ${
+              className={`min-h-[44px] px-3 rounded-lg border text-sm font-medium cursor-pointer whitespace-nowrap ${
                 stateFilter === st.id
                   ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)]'
                   : 'border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[var(--ink-secondary)]'
@@ -882,9 +913,9 @@ export function QuickIntakeHub({
         <button
           type="button"
           onClick={loadItems}
-          className="text-xs font-medium text-[var(--accent)] inline-flex items-center gap-1 cursor-pointer"
+          className="min-h-[44px] px-3 text-sm font-medium text-[var(--accent)] inline-flex items-center gap-1 cursor-pointer"
         >
-          <RefreshCw className="w-3.5 h-3.5" /> Actualizar
+          <RefreshCw className="w-4 h-4" /> Actualizar
         </button>
       </div>
 
@@ -893,8 +924,69 @@ export function QuickIntakeHub({
           Cargando cola operativa...
         </div>
       ) : (
-        <div className="space-y-3">
-          {items.map((item) => {
+        <div className="space-y-4">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+            <label className="flex-1 space-y-1 text-sm text-[var(--ink-secondary)]">
+              <span>Buscar en la cola</span>
+              <input
+                value={queueQuery}
+                onChange={(e) => setQueueQuery(e.target.value)}
+                placeholder="Título, código, provincia o cantón"
+                className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-sm text-[var(--ink-primary)]"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={reviewNextItem}
+              className="min-h-[44px] px-4 rounded-lg bg-[var(--accent)] text-white text-sm font-semibold cursor-pointer"
+            >
+              Revisar siguiente
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div className="lg:col-span-5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] overflow-hidden">
+              <div className="px-4 py-3 border-b border-[var(--border-hairline)] flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-[var(--ink-primary)]">Cola de revisión</h3>
+                <span className="text-sm text-[var(--ink-muted)] tabular-nums">{queueItems.length} registros</span>
+              </div>
+              <ul className="divide-y divide-[var(--border-hairline)] max-h-[70vh] overflow-auto">
+                {queueItems.map((queueItem) => {
+                  const typeDef = getTypeDef(queueItem.category);
+                  const sev = typeDef ? SEVERITY_SHORT[typeDef.default_severity] : 'P?';
+                  const active = selectedItem?.id === queueItem.id;
+                  return (
+                    <li key={queueItem.id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedItemId(queueItem.id);
+                          setPendingAction(null);
+                        }}
+                        className={`w-full text-left px-4 py-3 min-h-[44px] cursor-pointer ${
+                          active ? 'bg-[var(--accent-soft)]' : 'hover:bg-[var(--surface-subtle)]'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-sm font-semibold text-[var(--ink-primary)]">{queueItem.title}</p>
+                          <span className="inline-flex items-center rounded-md border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-2 py-1 text-sm font-semibold text-[var(--ink-primary)] whitespace-nowrap">
+                            {sev} · {queueItem.curation_state === 'en_cola' ? 'En cola' : queueItem.curation_state === 'por_confirmar' ? 'Por confirmar' : 'Aprobado'}
+                          </span>
+                        </div>
+                        <p className="text-sm text-[var(--ink-secondary)] mt-1">
+                          {queueItem.province} • {queueItem.city}
+                        </p>
+                        <p className="text-sm text-[var(--ink-muted)] mt-1 line-clamp-1">{queueItem.summary}</p>
+                        <p className="text-sm text-[var(--ink-muted)] mt-1">{formatUtc5(queueItem.last_confirmed_at)} UTC-5</p>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+
+            <div className="lg:col-span-7 space-y-3">
+          {(selectedItem ? [selectedItem] : []).map((item) => {
             const typeDef = getTypeDef(item.category);
             const stateLabel = getStateLabelFor(item.category, item.operational_status);
             const sevLabel = typeDef ? SEVERITY_SHORT[typeDef.default_severity] : null;
@@ -925,7 +1017,7 @@ export function QuickIntakeHub({
               }`}
             >
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm">
                   <span className="font-mono text-[var(--ink-muted)]">{item.code}</span>
                   <span className="font-medium text-[var(--ink-primary)]">
                     {typeDef?.label || item.category}
@@ -939,7 +1031,7 @@ export function QuickIntakeHub({
                   <span className="text-[var(--ink-secondary)]">Estado: {stateLabel}</span>
                 </div>
                 <span
-                  className={`inline-flex items-center gap-1 text-xs tabular-nums ${
+                  className={`inline-flex items-center gap-1 text-sm tabular-nums ${
                     item.is_stale
                       ? 'font-medium text-amber-700 dark:text-amber-300'
                       : 'text-[var(--ink-muted)]'
@@ -961,7 +1053,7 @@ export function QuickIntakeHub({
                 <div className="space-y-1.5 min-w-0 flex-1">
                   <h3 className="text-base font-semibold text-[var(--ink-primary)]">{item.title}</h3>
                   <p className="text-sm text-[var(--ink-secondary)] leading-relaxed">{item.summary}</p>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--ink-secondary)]">
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-[var(--ink-secondary)]">
                     <span className="inline-flex items-center gap-1">
                       <MapPin className="w-3.5 h-3.5 text-[var(--ink-muted)]" />
                       {item.province} · {item.city}
@@ -979,7 +1071,7 @@ export function QuickIntakeHub({
                     </span>
                   </div>
                   {item.alternate_route && (
-                    <p className="text-xs text-[var(--ink-primary)] bg-[var(--surface-subtle)] rounded-lg px-2.5 py-1.5">
+                    <p className="text-sm text-[var(--ink-primary)] bg-[var(--surface-subtle)] rounded-lg px-2.5 py-1.5">
                       Ruta alterna / restricción: {item.alternate_route}
                     </p>
                   )}
@@ -987,14 +1079,14 @@ export function QuickIntakeHub({
               </div>
 
               {item.text_incomplete && (
-                <p className="inline-flex items-center gap-1.5 text-xs text-amber-800 dark:text-amber-200 bg-amber-500/10 rounded-lg px-2.5 py-1">
+                <p className="inline-flex items-center gap-1.5 text-sm text-amber-800 dark:text-amber-200 bg-amber-500/10 rounded-lg px-2.5 py-1">
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                   Texto incompleto (posible recorte de 280 caracteres): abrir publicación original antes de aprobar.
                 </p>
               )}
 
               {item.possible_duplicate_of && (
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-sky-800 dark:text-sky-200 bg-sky-500/10 rounded-lg px-2.5 py-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-sky-800 dark:text-sky-200 bg-sky-500/10 rounded-lg px-2.5 py-1.5">
                   <span className="inline-flex items-center gap-1.5">
                     <Merge className="w-3.5 h-3.5 shrink-0" />
                     Posible duplicado de <strong>{item.possible_duplicate_of}</strong> (no fusionado automáticamente).
@@ -1018,7 +1110,7 @@ export function QuickIntakeHub({
               )}
 
               {item.relocation_history.length > 0 && (
-                <div className="text-xs text-[var(--ink-secondary)] bg-[var(--surface-subtle)] rounded-lg p-2.5 space-y-1">
+                <div className="text-sm text-[var(--ink-secondary)] bg-[var(--surface-subtle)] rounded-lg p-2.5 space-y-1">
                   <p className="font-semibold inline-flex items-center gap-1 text-[var(--ink-primary)]">
                     <ArrowRightLeft className="w-3.5 h-3.5" /> Historial de reubicaciones
                   </p>
@@ -1031,7 +1123,7 @@ export function QuickIntakeHub({
               )}
 
               {item.curator_note && (
-                <p className="inline-flex items-start gap-1.5 text-xs text-[var(--ink-muted)]">
+                <p className="inline-flex items-start gap-1.5 text-sm text-[var(--ink-muted)]">
                   <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                   {item.curator_note}
                 </p>
@@ -1039,7 +1131,7 @@ export function QuickIntakeHub({
 
               {/* Sources & Quick Actions */}
               <div className="pt-2 border-t border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-3 text-xs">
+                <div className="flex flex-wrap items-center gap-3 text-sm">
                   {item.sources.length === 0 ? (
                     <span className="text-amber-700 dark:text-amber-300">Sin enlace de fuente (requerido para aprobar)</span>
                   ) : (
@@ -1066,7 +1158,7 @@ export function QuickIntakeHub({
                         key={act.id}
                         type="button"
                         onClick={() => handleActionClick(item, act)}
-                        className={`min-h-[36px] px-2.5 rounded-lg border text-xs cursor-pointer transition-colors ${
+                        className={`min-h-[44px] px-3 rounded-lg border text-sm cursor-pointer transition-colors ${
                           isOpen
                             ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)] font-semibold'
                             : isCurrent
@@ -1090,7 +1182,7 @@ export function QuickIntakeHub({
                           `${item.code} aprobado y publicado.`
                         )
                       }
-                      className="min-h-[36px] px-2.5 rounded-lg bg-emerald-700 text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                      className="min-h-[44px] px-3 rounded-lg bg-emerald-700 text-white text-sm font-medium inline-flex items-center gap-1 cursor-pointer"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" /> Aprobar
                     </button>
@@ -1100,7 +1192,7 @@ export function QuickIntakeHub({
                       type="button"
                       onClick={() => runAction(item.id, { action: 'discard' }, `${item.code} descartado.`)}
                       aria-label={`Descartar ${item.code}`}
-                      className="min-h-[36px] px-2 rounded-lg border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs inline-flex items-center cursor-pointer"
+                      className="min-h-[44px] px-3 rounded-lg border border-rose-500/30 text-rose-700 dark:text-rose-300 text-sm inline-flex items-center cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -1109,7 +1201,7 @@ export function QuickIntakeHub({
               </div>
 
               {activePanel && (
-                <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3 space-y-2.5 text-xs">
+                <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3 space-y-2.5 text-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="font-semibold text-[var(--ink-primary)]">
                       Confirmar cambio: {activePanel.action.label} → {getStateLabelFor(item.category, activePanel.action.to_state)}
@@ -1160,7 +1252,7 @@ export function QuickIntakeHub({
                             ? 'Ruta alterna o restricción (obligatorio)'
                             : 'Nota o evidencia que respalda el cambio')
                       }
-                      className="w-full min-h-[40px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs text-[var(--ink-primary)]"
+                      className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
                     />
                   )}
 
@@ -1192,14 +1284,14 @@ export function QuickIntakeHub({
                       type="button"
                       disabled={activePanel.submitting}
                       onClick={confirmPendingAction}
-                      className="min-h-[42px] px-4 rounded-lg bg-[var(--accent)] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+                      className="min-h-[44px] px-4 rounded-lg bg-[var(--accent)] text-white text-sm font-semibold cursor-pointer disabled:opacity-60"
                     >
                       {activePanel.submitting ? 'Guardando...' : `Confirmar «${activePanel.action.label}»`}
                     </button>
                     <button
                       type="button"
                       onClick={() => setPendingAction(null)}
-                      className="min-h-[42px] px-3.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs text-[var(--ink-secondary)] cursor-pointer"
+                      className="min-h-[44px] px-3.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-secondary)] cursor-pointer"
                     >
                       Cancelar
                     </button>
@@ -1209,6 +1301,48 @@ export function QuickIntakeHub({
             </article>
             );
           })}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] overflow-hidden">
+            <div className="px-4 py-3 border-b border-[var(--border-hairline)]">
+              <h3 className="text-sm font-semibold text-[var(--ink-primary)]">Directorio de registros aprobados</h3>
+              <p className="text-sm text-[var(--ink-secondary)]">Tabla filtrable por el flujo y estado actuales. En pantallas pequeñas se apila como tarjetas.</p>
+            </div>
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-[var(--surface-subtle)] text-[var(--ink-secondary)]">
+                  <tr>
+                    <th className="text-left font-medium px-4 py-3">Código</th>
+                    <th className="text-left font-medium px-4 py-3">Título</th>
+                    <th className="text-left font-medium px-4 py-3">Territorio</th>
+                    <th className="text-left font-medium px-4 py-3">Estado</th>
+                    <th className="text-left font-medium px-4 py-3">Frescura</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {approvedDirectory.map((row) => (
+                    <tr key={row.id} className="border-t border-[var(--border-hairline)]">
+                      <td className="px-4 py-3 font-mono">{row.code}</td>
+                      <td className="px-4 py-3">{row.title}</td>
+                      <td className="px-4 py-3">{row.province} • {row.city}</td>
+                      <td className="px-4 py-3">{getStateLabelFor(row.category, row.operational_status)}</td>
+                      <td className="px-4 py-3">{row.freshness_label}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="md:hidden divide-y divide-[var(--border-hairline)]">
+              {approvedDirectory.map((row) => (
+                <article key={row.id} className="p-4 space-y-1">
+                  <p className="text-sm font-semibold text-[var(--ink-primary)]">{row.title}</p>
+                  <p className="text-sm text-[var(--ink-secondary)]">{row.code} · {row.province} • {row.city}</p>
+                  <p className="text-sm text-[var(--ink-muted)]">{getStateLabelFor(row.category, row.operational_status)} · {row.freshness_label}</p>
+                </article>
+              ))}
+            </div>
+          </div>
         </div>
       )}
     </section>

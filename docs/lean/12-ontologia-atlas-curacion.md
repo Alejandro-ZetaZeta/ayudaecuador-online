@@ -15,3 +15,5 @@ Cada tipo operativo define sus propios estados, acciones permitidas, campos requ
 - **`auto-ontology-mcp`:** `AUTO_ONTOLOGY_MCP_URL`, `AUTO_ONTOLOGY_MCP_TOKEN`. Lista blanca segura de consulta: `check_readiness`, `search_terms`, `get_term`, `get_term_sql_attributes`, `describe_table`, `ask_question`, `fetch`.
 - **`Atlas`:** `ATLAS_API_URL`, `ATLAS_API_KEY`. Sincronización bajo demanda (`POST /api/v1/ontology/atlas/sync`) estrictamente limitada a nodos Fase 1 sin datos personales ni Fase 2.
 - Si los servidores externos no responden o no están configurados, el sistema degrada al grafo y ontología local sin interrumpir la curación.
+- Atlas embebido de solo lectura: `GET /api/v1/atlas/objects/:type`, `POST /api/v1/atlas/objectSets/load`. Solo sirve ítems `aprobado` de Fase 1.
+- Autorización: `Authorization: Bearer <token>` cuyo hash esté en `CURATOR_TOKENS`. El `actor_role` del cliente se ignora.

@@ -522,6 +522,32 @@ export const ENV_VARIABLES_CATALOG: EnvVariableDoc[] = [
     manual: 'Genera una clave exclusiva de escritura para `ayudaecuador` con rotación trimestral.',
     testHint: 'Revisa el HTTP status devuelto tras pulsar sincronizar.',
   },
+  {
+    name: 'CURATOR_TOKENS',
+    group: 'Ontología y Atlas',
+    service: 'Autorización de curación',
+    required: 'Recomendada',
+    scope: 'Servidor',
+    phase2Policy: 'Transversal',
+    defaultValue: '(sin credenciales: rol public)',
+    example: 'coordinator:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    description: 'Hashes SHA-256 de tokens de curador/coordinador. El servidor ignora actor_role enviado por el cliente.',
+    manual: 'Formato rol:hash separado por comas. Listo para sustituirse por Authentik. Nunca guardes el token en claro en el repositorio.',
+    testHint: 'POST /api/v1/ontology/types sin Bearer debe responder 401/403 aunque el body declare super_admin.',
+  },
+  {
+    name: 'SESSION_SECRET',
+    group: 'Ontología y Atlas',
+    service: 'Autorización de curación',
+    required: 'Opcional',
+    scope: 'Servidor',
+    phase2Policy: 'Transversal',
+    defaultValue: '(solo Bearer si falta)',
+    example: 'cambia_este_secreto_largo',
+    description: 'Firma cookies HttpOnly de sesión de curador hasta integrar Authentik.',
+    manual: 'Usa un secreto largo. Si falta, la API sigue aceptando Authorization Bearer con el token cuyo hash está en CURATOR_TOKENS.',
+    testHint: 'POST /api/v1/auth/curator-session con un token válido.',
+  },
 
   // --- Bridges y Agentes ---
   {

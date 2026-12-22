@@ -1,0 +1,58 @@
+{
+  "id": "ayudaec-fase1",
+  "version": 1,
+  "primary_key": "code",
+  "title_property": "title",
+  "object_types": [
+    {
+      "id": "Centro",
+      "backing_categories": ["acopio", "albergue"],
+      "primary_key": "code",
+      "title_property": "title",
+      "properties": ["code", "title", "category", "province", "city", "status", "verification_tier", "last_confirmed_at", "address_or_ref"]
+    },
+    {
+      "id": "Necesidad",
+      "backing_categories": ["necesidad"],
+      "primary_key": "code",
+      "title_property": "title",
+      "properties": ["code", "title", "category", "province", "city", "status", "verification_tier", "last_confirmed_at"]
+    },
+    {
+      "id": "Via",
+      "backing_categories": ["via"],
+      "primary_key": "code",
+      "title_property": "title",
+      "properties": ["code", "title", "category", "province", "city", "status", "verification_tier", "last_confirmed_at", "alternate_route"]
+    },
+    {
+      "id": "Alerta",
+      "backing_categories": ["alerta"],
+      "primary_key": "code",
+      "title_property": "title",
+      "properties": ["code", "title", "category", "province", "city", "status", "verification_tier", "last_confirmed_at"]
+    },
+    {
+      "id": "Organizacion",
+      "backing_categories": ["organizacion"],
+      "primary_key": "code",
+      "title_property": "title",
+      "properties": ["code", "title", "category", "province", "city", "status", "verification_tier", "last_confirmed_at"]
+    },
+    {
+      "id": "Territorio",
+      "backing_categories": [],
+      "primary_key": "code",
+      "title_property": "title",
+      "properties": ["code", "title", "province", "city", "kind"]
+    }
+  ],
+  "links": [
+    { "name": "ubicado_en", "from": ["Centro", "Necesidad", "Via", "Alerta", "Organizacion"], "to": "Territorio", "cardinality": "many_to_one", "inverse": "contiene" },
+    { "name": "contiene", "from": "Territorio", "to": ["Centro", "Necesidad", "Via", "Alerta", "Organizacion"], "cardinality": "one_to_many", "inverse": "ubicado_en" },
+    { "name": "conecta_a", "from": "Via", "to": ["Centro", "Necesidad"], "cardinality": "many_to_many", "inverse": "conectado_desde" },
+    { "name": "abastece_a", "from": "Centro", "to": "Necesidad", "cardinality": "many_to_many", "inverse": "abastecido_por" },
+    { "name": "afecta_a", "from": "Alerta", "to": ["Via", "Centro"], "cardinality": "many_to_many", "inverse": "afectado_por" },
+    { "name": "depende_de", "from": ["Centro", "Necesidad"], "to": ["Via", "Organizacion"], "cardinality": "many_to_many", "inverse": "sostiene_a" }
+  ]
+}

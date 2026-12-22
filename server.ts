@@ -178,7 +178,6 @@ import {
 import {
   createIntakeReport,
   getPublicIntakeForFeeds,
-  listAllIntakeItemsRaw,
   listIntakeItems,
   performIntakeAction,
   previewIntakeTransitionImpact,
@@ -189,13 +188,38 @@ import {
 import {
   ALLOWED_RELATIONS,
   addOntologyEdge,
+  confirmOntologyEdgeByHuman,
   deleteOntologyEdge,
+  exportOntologyJson,
+  exportOntologyMermaid,
+  getCandidateTypes,
+  isKnownCategory,
   listEntityTypes,
   listOntologyEdges,
+  listOntologyVersions,
+  publishOntologyCandidate,
   upsertEntityType,
   type OntologyEntityTypeDef,
   type OntologyRelation,
 } from './server/ontologyRegistry.ts';
+import {
+  clearCuratorSessionCookie,
+  issueCuratorSessionCookie,
+  requireCurator,
+  requireOntologyAdmin,
+  resolveActor,
+  resolveRoleFromToken,
+} from './server/auth/actor.ts';
+import {
+  getAtlasOntologyDocument,
+  getAtlasObject,
+  listAtlasLinks,
+  listAtlasObjects,
+  listAtlasSyncRuns,
+  loadAtlasObjectSet,
+  type AtlasPublicItem,
+} from './server/atlasLocal.ts';
+import { verifyOntologyEdgesAgainstData } from './server/graphVerify.ts';
 import {
   AUTO_ONTOLOGY_ALLOWED_TOOLS,
   getExternalConnectorsStatus,
@@ -468,9 +492,26 @@ function validateSafePublicHttpsUrl(rawUrl: string): { valid: boolean; reason: s
   }
 }
 
+function isTestLoopbackUrl(rawUrl: string): { valid: boolean; reason: string; host?: string } | null {
+  if (process.env.NODE_ENV !== 'test') return null;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    const host = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    const loopback = host === '127.0.0.1' || host === 'localhost' || host === '::1';
+    if (loopback && (parsed.protocol === 'http:' || parsed.protocol === 'https:')) {
+      return { valid: true, reason: 'Loopback permitido solo en NODE_ENV=test', host };
+    }
+  } catch {
+    return { valid: false, reason: 'Formato de URL inválido.' };
+  }
+  return null;
+}
+
 async function validateSafeExternalUrlWithDns(
   rawUrl: string
 ): Promise<{ valid: boolean; reason: string; host?: string }> {
+  const testLoopback = isTestLoopbackUrl(rawUrl);
+  if (testLoopback) return testLoopback;
   const basic = validateSafePublicHttpsUrl(rawUrl);
   if (!basic.valid || !basic.host) {
     return basic;
@@ -5823,11 +5864,16 @@ app.post('/api/v1/intake', (req, res) => {
   const idemHeader = req.get('Idempotency-Key') || (typeof body.idempotency_key === 'string' ? body.idempotency_key : '');
   const catRaw = typeof body.category === 'string' ? body.category.trim().toLowerCase() : '';
   const dynamicTypeIds = new Set(listEntityTypes().map((t) => t.id));
+  if (catRaw && !INTAKE_VALID_CATEGORIES.has(catRaw as IntakeCategory) && !dynamicTypeIds.has(catRaw) && !isKnownCategory(catRaw)) {
+    res.status(422).json({ error: `Categoría desconocida «${catRaw}». No se trata como centro de acopio.` });
+    return;
+  }
   const category =
-    catRaw && (INTAKE_VALID_CATEGORIES.has(catRaw as IntakeCategory) || dynamicTypeIds.has(catRaw))
+    catRaw && (INTAKE_VALID_CATEGORIES.has(catRaw as IntakeCategory) || dynamicTypeIds.has(catRaw) || isKnownCategory(catRaw))
       ? (catRaw as IntakeCategory)
       : undefined;
 
+  try {
   const created = createIntakeReport({
     raw_input: rawInput,
     source_url: sourceUrl || null,
@@ -5844,11 +5890,15 @@ app.post('/api/v1/intake', (req, res) => {
   });
 
   res.status(created.deduplicated ? 200 : 201).json(created);
+  } catch (err) {
+    res.status(422).json({ error: (err as Error).message });
+  }
 });
 
 app.post('/api/v1/intake/:id/action', (req, res) => {
   const body = req.body ?? {};
-  const actorRole = typeof body.actor_role === 'string' ? body.actor_role.trim() : 'public';
+  const actor = resolveActor(req);
+  const actorRole = actor.role;
   const action = typeof body.action === 'string' ? body.action.trim() : '';
 
   const allowedActions = new Set([
@@ -5866,10 +5916,10 @@ app.post('/api/v1/intake/:id/action', (req, res) => {
     return;
   }
 
-  // Only curators can approve, merge, or discard. Anyone can suggest "confirm_active" or "mark_needs_verification".
-  if ((action === 'approve' || action === 'merge_into' || action === 'discard') && !INTAKE_CURATOR_ROLES.has(actorRole)) {
-    res.status(403).json({
-      error: 'Cambia tu rol superior a Coordinador, Medio Oficial, Reportero o Super Admin para aprobar, fusionar o descartar.',
+  const privilegedCuration = new Set(['approve', 'merge_into', 'discard', 'edit_fields', 'update_status', 'transition_state']);
+  if (privilegedCuration.has(action) && (!actor.authenticated || !INTAKE_CURATOR_ROLES.has(actorRole))) {
+    res.status(actor.authenticated ? 403 : 401).json({
+      error: 'Se requiere credencial de curación válida para esta acción. El rol declarado por el cliente no autoriza.',
     });
     return;
   }
@@ -5937,41 +5987,102 @@ app.post('/api/v1/intake/:id/action', (req, res) => {
 // 13. Adaptive Ontology, Configurable Operational Types, Impact Graph,
 //     auto-ontology-mcp (allow-listed read tools) & Atlas External Connector
 // ---------------------------------------------------------------------------
-const ONTOLOGY_ADMIN_ROLES = new Set(['super_admin', 'coordinator']);
+function toAtlasPublicItems(): AtlasPublicItem[] {
+  return getPublicIntakeForFeeds().map((i) => ({
+    code: i.code,
+    category: i.category,
+    title: i.title,
+    province: i.province,
+    city: i.city,
+    address_or_ref: i.address_or_ref,
+    alternate_route: i.alternate_route,
+    operational_status: i.operational_status,
+    verification_tier: i.verification_tier,
+    last_confirmed_at: i.last_confirmed_at,
+    flow: i.flow,
+  }));
+}
+
+app.post('/api/v1/auth/curator-session', (req, res) => {
+  const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+  const role = token ? resolveRoleFromToken(token) : null;
+  if (!role) {
+    res.status(401).json({ error: 'Token de curador inválido.' });
+    return;
+  }
+  const cookieSet = issueCuratorSessionCookie(res, role, token);
+  res.json({ ok: true, role, cookie: cookieSet, source: cookieSet ? 'cookie' : 'bearer_only' });
+});
+
+app.post('/api/v1/auth/logout', (_req, res) => {
+  clearCuratorSessionCookie(res);
+  res.json({ ok: true });
+});
+
+app.get('/api/v1/auth/me', (req, res) => {
+  const actor = resolveActor(req);
+  res.json({ role: actor.role, authenticated: actor.authenticated, source: actor.source });
+});
 
 app.get('/api/v1/ontology/schema', (_req, res) => {
+  const items = listIntakeItems({ include_discarded: true }).items;
+  const verification = verifyOntologyEdgesAgainstData(items);
   res.json({
     types: listEntityTypes(),
+    candidate_types: getCandidateTypes(),
+    versions: listOntologyVersions(),
     edges: listOntologyEdges(),
     relations: Array.from(ALLOWED_RELATIONS),
     connectors: getExternalConnectorsStatus(),
+    verification,
   });
 });
 
+app.get('/api/v1/ontology/versions', (_req, res) => {
+  res.json(listOntologyVersions());
+});
+
+app.post('/api/v1/ontology/versions/publish', (req, res) => {
+  if (!requireOntologyAdmin(req, res)) return;
+  const published = publishOntologyCandidate();
+  res.json({
+    idempotent: published.idempotent,
+    version: published.version.version,
+    content_hash: published.version.content_hash,
+    types: listEntityTypes(),
+    versions: listOntologyVersions(),
+  });
+});
+
+app.get('/api/v1/ontology/export.json', (_req, res) => {
+  res.json(exportOntologyJson());
+});
+
+app.get('/api/v1/ontology/graph.mmd', (_req, res) => {
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.send(exportOntologyMermaid());
+});
+
 app.post('/api/v1/ontology/types', (req, res) => {
+  if (!requireOntologyAdmin(req, res)) return;
   const body = req.body ?? {};
-  const actorRole = typeof body.actor_role === 'string' ? body.actor_role.trim() : 'public';
-  if (!ONTOLOGY_ADMIN_ROLES.has(actorRole)) {
-    res.status(403).json({
-      error: 'Cambia tu rol superior a Coordinador o Super Admin para crear o editar tipos operativos.',
-    });
-    return;
-  }
   try {
     const saved = upsertEntityType(body as OntologyEntityTypeDef);
-    res.status(201).json({ type: saved, types: listEntityTypes() });
+    res.status(201).json({
+      type: saved,
+      candidate: true,
+      types: listEntityTypes(),
+      candidate_types: getCandidateTypes(),
+      versions: listOntologyVersions(),
+    });
   } catch (err) {
     res.status(422).json({ error: (err as Error).message });
   }
 });
 
 app.post('/api/v1/ontology/edges', (req, res) => {
+  if (!requireCurator(req, res)) return;
   const body = req.body ?? {};
-  const actorRole = typeof body.actor_role === 'string' ? body.actor_role.trim() : 'public';
-  if (!INTAKE_CURATOR_ROLES.has(actorRole)) {
-    res.status(403).json({ error: 'Se requiere rol de curación para vincular nodos.' });
-    return;
-  }
   try {
     const edge = addOntologyEdge({
       from_code: String(body.from_code || ''),
@@ -5987,17 +6098,22 @@ app.post('/api/v1/ontology/edges', (req, res) => {
   }
 });
 
-app.delete('/api/v1/ontology/edges/:edgeId', (req, res) => {
-  const actorRole =
-    typeof req.query.actor_role === 'string'
-      ? req.query.actor_role.trim()
-      : typeof req.body?.actor_role === 'string'
-        ? req.body.actor_role.trim()
-        : 'public';
-  if (!INTAKE_CURATOR_ROLES.has(actorRole)) {
-    res.status(403).json({ error: 'Se requiere rol de curación para quitar relaciones.' });
-    return;
+app.post('/api/v1/ontology/edges/:edgeId/verify', (req, res) => {
+  if (!requireCurator(req, res)) return;
+  try {
+    const edge = confirmOntologyEdgeByHuman(req.params.edgeId);
+    if (!edge) {
+      res.status(404).json({ error: 'Relación no encontrada.' });
+      return;
+    }
+    res.json({ edge, edges: listOntologyEdges() });
+  } catch (err) {
+    res.status(422).json({ error: (err as Error).message });
   }
+});
+
+app.delete('/api/v1/ontology/edges/:edgeId', (req, res) => {
+  if (!requireCurator(req, res)) return;
   const removed = deleteOntologyEdge(req.params.edgeId);
   if (!removed) {
     res.status(404).json({ error: 'Relación no encontrada.' });
@@ -6049,14 +6165,66 @@ app.get('/api/v1/ontology/atlas/status', (_req, res) => {
 });
 
 app.post('/api/v1/ontology/atlas/sync', async (req, res) => {
-  const actorRole = typeof req.body?.actor_role === 'string' ? req.body.actor_role.trim() : 'public';
-  if (!INTAKE_CURATOR_ROLES.has(actorRole)) {
-    res.status(403).json({ error: 'Solo curadores/coordinadores pueden sincronizar el grafo con Atlas.' });
-    return;
-  }
-  const publicItems = getPublicIntakeForFeeds().length > 0 ? getPublicIntakeForFeeds() : listAllIntakeItemsRaw();
+  if (!requireCurator(req, res)) return;
+  const publicItems = getPublicIntakeForFeeds();
   const result = await syncGraphToAtlas(publicItems, validateSafeExternalUrlWithDns);
   res.status(result.ok ? 200 : 502).json(result);
+});
+
+app.get('/api/v1/atlas/ontology', (_req, res) => {
+  res.json(getAtlasOntologyDocument());
+});
+
+app.get('/api/v1/atlas/objects/:type', (req, res) => {
+  const listed = listAtlasObjects(req.params.type, req.query as Record<string, unknown>, toAtlasPublicItems());
+  if ('error' in listed) {
+    res.status(422).json(listed);
+    return;
+  }
+  res.json({ ...listed, phase2_excluded: true, source: 'atlas_local' });
+});
+
+app.get('/api/v1/atlas/objects/:type/:id', (req, res) => {
+  const obj = getAtlasObject(req.params.type, req.params.id, toAtlasPublicItems());
+  if (!obj) {
+    res.status(404).json({ error: 'Objeto Atlas no encontrado o no publicado.' });
+    return;
+  }
+  res.json({ object: obj, phase2_excluded: true });
+});
+
+app.get('/api/v1/atlas/objects/:type/:id/links/:linkName', (req, res) => {
+  const linked = listAtlasLinks(req.params.type, req.params.id, req.params.linkName, toAtlasPublicItems());
+  if ('error' in linked) {
+    res.status(linked.status).json({ error: linked.error });
+    return;
+  }
+  res.json({ ...linked, phase2_excluded: true });
+});
+
+app.get('/api/v1/atlas/links/:name', (req, res) => {
+  const approved = toAtlasPublicItems();
+  const type = typeof req.query.type === 'string' ? req.query.type : 'Centro';
+  const id = typeof req.query.id === 'string' ? req.query.id : '';
+  if (!id) {
+    res.status(422).json({ error: 'Indica ?id=CODIGO del objeto origen.' });
+    return;
+  }
+  const linked = listAtlasLinks(type, id, req.params.name, approved);
+  if ('error' in linked) {
+    res.status(linked.status).json({ error: linked.error });
+    return;
+  }
+  res.json({ ...linked, phase2_excluded: true });
+});
+
+app.post('/api/v1/atlas/objectSets/load', (req, res) => {
+  const loaded = loadAtlasObjectSet(req.body ?? {}, toAtlasPublicItems());
+  res.json({ ...loaded, phase2_excluded: true, source: 'atlas_local' });
+});
+
+app.get('/api/v1/atlas/sync-runs', (_req, res) => {
+  res.json({ runs: listAtlasSyncRuns(), phase2_excluded: true });
 });
 
 // Dynamic cross-ontology report aggregation (Fase 1 only, zero PII, zero Fase 2)
@@ -6722,6 +6890,10 @@ async function startServer() {
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
+    });
+  } else if (process.env.NODE_ENV === 'test') {
+    app.get('*', (_req, res) => {
+      res.status(404).json({ error: 'Ruta no encontrada en modo prueba API.' });
     });
   } else {
     const hmrEnabled = process.env.DISABLE_HMR !== 'true';
