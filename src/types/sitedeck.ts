@@ -165,6 +165,8 @@ export interface PreviewCenter {
   capacity_level: 'alta' | 'media' | 'limitada';
   latitude: number;
   longitude: number;
+  /** 'verificada': enlace oficial del Ministerio, código de ubicación o cruce de calles en OpenStreetMap. */
+  location_precision?: 'verificada' | 'aproximada';
   public_phone?: string;
   official_source_url?: string;
   source_label?: string;

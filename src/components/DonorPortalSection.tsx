@@ -1,19 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ArrowRight,
-  Check,
-  Download,
-  Lock,
-  Printer,
-  QrCode,
-  Search,
-  X,
-} from 'lucide-react';
+import { Printer, QrCode } from 'lucide-react';
 import QrDeliveryScanner from './QrDeliveryScanner';
 import {
   DONATION_STATUS_LABELS,
   DONOR_INTENTS,
   EMERGENCY_CATEGORIES,
+  ECUADOR_PROVINCES,
   ENTITY_SECTOR_LABELS,
   NEED_CATEGORIES,
   NEED_CATEGORY_LABEL,
@@ -26,12 +18,18 @@ import {
   type PreviewCenter,
   type PriorityMatchItem,
 } from '../types/sitedeck';
+import {
+  Actions, Button, Choices, CopyButton, Dialog, Empty, Facts, Fields, List, LoadError, More, Notice, Page, Row, Section, SelectField, Skeleton,
+  Status, Tabs, TextField, Toolbar, type Tone,
+} from './ui/admin';
 
 interface DonorPortalSectionProps {
   centers: PreviewCenter[];
   initialProvince?: string;
   initialEmergencyType?: EmergencyTypeId | '';
   onFocusCenter?: (centerSlug: string) => void;
+  /** Folio de un enlace o QR (#lote-…). Vacío abre el seguimiento. */
+  lot?: { folio: string; nonce: number } | null;
 }
 
 interface QrLabelPayload {
@@ -54,6 +52,14 @@ const NEXT_STATUS_MAP: Record<DonationTrackingStatus, { next: DonationTrackingSt
   verificado: null,
 };
 
+const LOT_TONE: Record<DonationTrackingStatus, Tone> = {
+  comprometido: 'neutral', almacenado: 'neutral', en_transito: 'warn', recibido_en_destino: 'info', entregado: 'info', verificado: 'success',
+};
+const BAND: Record<PriorityMatchItem['priority_band'], [string, Tone]> = {
+  critica: ['Urgencia crítica', 'danger'], alta: ['Urgencia alta', 'warn'], media: ['Urgencia media', 'neutral'],
+};
+const when = (iso: string) => new Date(iso).toLocaleString('es-EC', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Guayaquil' });
+
 function sanitizeSvgMarkup(svg: string): string {
   // Defensive check: server generates clean QRCode SVG; strip any script/event attributes
   return svg
@@ -66,8 +72,13 @@ export default function DonorPortalSection({
   initialProvince = '',
   initialEmergencyType = '',
   onFocusCenter,
+  lot: linkedLot = null,
 }: DonorPortalSectionProps) {
-  const [subTab, setSubTab] = useState<'donate' | 'track'>('donate');
+  const [subTab, setSubTab] = useState<'donate' | 'track' | 'confirm'>(linkedLot ? (linkedLot.folio ? 'confirm' : 'track') : 'donate');
+
+  useEffect(() => {
+    if (linkedLot) setSubTab(linkedLot.folio ? 'confirm' : 'track');
+  }, [linkedLot]);
 
   // Donor intent & prioritizer state
   const [actorType, setActorType] = useState<DonorActorType>('empresa');
@@ -75,6 +86,7 @@ export default function DonorPortalSection({
   const [category, setCategory] = useState<NeedCategory>('agua');
   const [emergencyType, setEmergencyType] = useState<EmergencyTypeId | ''>(initialEmergencyType);
   const [province, setProvince] = useState<string>(initialProvince);
+  const [originProvince, setOriginProvince] = useState('');
 
   // Commitment registration form
   const [donorName, setDonorName] = useState('');
@@ -86,6 +98,7 @@ export default function DonorPortalSection({
   // Server responses
   const [matches, setMatches] = useState<PriorityMatchItem[]>([]);
   const [matchesLoading, setMatchesLoading] = useState(false);
+  const [matchesError, setMatchesError] = useState(false);
   const [submitLoading, setSubmitLoading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [createdLot, setCreatedLot] = useState<DonationLot | null>(null);
@@ -102,7 +115,6 @@ export default function DonorPortalSection({
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [qrLoading, setQrLoading] = useState(false);
   const [qrData, setQrData] = useState<QrLabelPayload | null>(null);
-  const [copiedUrl, setCopiedUrl] = useState(false);
 
   const provinces = useMemo(
     () => Array.from(new Set(centers.map((c) => c.province))).sort(),
@@ -129,6 +141,7 @@ export default function DonorPortalSection({
 
   const loadMatches = useCallback(async () => {
     setMatchesLoading(true);
+    setMatchesError(false);
     try {
       const res = await fetch('/api/v1/donations/match', {
         method: 'POST',
@@ -148,7 +161,9 @@ export default function DonorPortalSection({
             ? prev
             : json.matches[0]?.center_slug || ''
         );
-      }
+      } else setMatchesError(true);
+    } catch {
+      setMatchesError(true);
     } finally {
       setMatchesLoading(false);
     }
@@ -187,7 +202,6 @@ export default function DonorPortalSection({
     setQrModalOpen(true);
     setQrLoading(true);
     setQrData(null);
-    setCopiedUrl(false);
     try {
       const res = await fetch(`/api/v1/donations/${encodeURIComponent(folio)}/qr`);
       const json = await res.json();
@@ -204,7 +218,7 @@ export default function DonorPortalSection({
     setFormError(null);
     setCreatedLot(null);
     if (!selectedMatch) {
-      setFormError('Selecciona una entidad verificada en la lista priorizada.');
+      setFormError('Elige el centro que recibe la donación.');
       return;
     }
 
@@ -221,13 +235,13 @@ export default function DonorPortalSection({
           category,
           item_description: itemDescription,
           quantity,
-          origin_province: province || 'Pichincha',
+          origin_province: originProvince,
           target_center_slug: selectedMatch.center_slug,
         }),
       });
       const json = await res.json();
       if (!res.ok) {
-        setFormError(json.error || 'No se pudo registrar el compromiso.');
+        setFormError(json.error || 'No se pudo registrar la donación.');
         return;
       }
       setCreatedLot(json.donation as DonationLot);
@@ -276,640 +290,179 @@ export default function DonorPortalSection({
     URL.revokeObjectURL(url);
   };
 
-  const handleCopyShortUrl = async () => {
-    if (!qrData) return;
-    await navigator.clipboard.writeText(qrData.short_url);
-    setCopiedUrl(true);
-    window.setTimeout(() => setCopiedUrl(false), 1600);
-  };
-
-  const activeCounts = useMemo(() => {
-    const inTransit = lots.filter((l) => l.status === 'en_transito').length;
-    const verified = lots.filter((l) => l.status === 'verificado').length;
-    return { total: lots.length, inTransit, verified };
-  }, [lots]);
+  const donorLabel = actorType === 'empresa' ? 'Nombre de la empresa' : actorType === 'organizacion' ? 'Nombre de la organización' : 'Nombre de la persona';
 
   return (
-    <div className="space-y-6">
-      {/* Sub-navigation bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-4">
-        <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg self-start">
-          <button
-            type="button"
-            onClick={() => setSubTab('donate')}
-            className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-              subTab === 'donate'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Donar con priorizador
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('track')}
-            className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-              subTab === 'track'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Rastrear y verificar QR ({lots.length})
-          </button>
-        </div>
+    <Page>
+      <Tabs
+        label="Donaciones"
+        value={subTab}
+        onChange={setSubTab}
+        tabs={[{ id: 'donate', label: 'Registrar' }, { id: 'track', label: 'Seguimiento', count: lots.length }, { id: 'confirm', label: 'Confirmar entrega' }]}
+      />
 
-        <div className="flex items-center gap-6 text-xs text-slate-500">
-          <span>
-            <strong className="text-slate-900 tabular-nums">{activeCounts.total}</strong> lotes registrados
-          </span>
-          <span>
-            <strong className="text-slate-900 tabular-nums">{activeCounts.inTransit}</strong> en tránsito
-          </span>
-          <span>
-            <strong className="text-emerald-700 tabular-nums">{activeCounts.verified}</strong> verificados
-          </span>
-        </div>
-      </div>
+      {subTab === 'donate' && createdLot && (
+        <Section>
+          <Notice tone="success" title={`Donación registrada: ${createdLot.folio}`} live="status">
+            <p>Va a {createdLot.target_center_name}, {createdLot.target_province}. Imprime la etiqueta y pégala en la carga.</p>
+            <Actions>
+              <Button icon={QrCode} onClick={() => void openQrLabel(createdLot.folio)}>Ver etiqueta QR</Button>
+              <Button variant="quiet" onClick={() => setCreatedLot(null)}>Registrar otra</Button>
+            </Actions>
+          </Notice>
+        </Section>
+      )}
 
-      {subTab === 'donate' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left: Donor profile & intent controls */}
-          <div className="lg:col-span-5 space-y-5">
-            <div className="surface-panel p-5 space-y-5">
-              <div>
-                <h2 className="text-base font-semibold text-slate-900">
-                  1. ¿Quién dona y qué deseas aportar?
-                </h2>
-                <p className="text-xs text-slate-500 mt-1">
-                  El sistema ordena automáticamente las entidades verificadas que realmente aceptan y necesitan tu aporte.
-                </p>
-              </div>
+      {subTab === 'donate' && !createdLot && (
+        <form onSubmit={handleRegisterDonation} className="adm-page">
+          <Section title="1. Qué se dona">
+            <Fields two>
+              <SelectField label="Tipo de ayuda" hint={DONOR_INTENTS.find((i) => i.id === intent)?.description} value={intent} onChange={(e) => handleSelectIntent(e.target.value as DonorIntentType)}>
+                {DONOR_INTENTS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </SelectField>
+              <SelectField label="Categoría" hint={NEED_CATEGORIES.find((c) => c.id === category)?.examples} value={category} onChange={(e) => setCategory(e.target.value as NeedCategory)}>
+                {NEED_CATEGORIES.map((cat) => <option key={cat.id} value={cat.id}>{cat.label}</option>)}
+              </SelectField>
+              <TextField label="Detalle" required value={itemDescription} onChange={(e) => setItemDescription(e.target.value)} placeholder="Bidones de agua de 20 litros, sellados" />
+              <TextField label="Cantidad" required value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="30 bidones" />
+            </Fields>
+          </Section>
 
-              {/* Actor type */}
-              <div className="space-y-1.5">
-                <span className="text-xs font-medium text-slate-600">Participo como</span>
-                <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg">
-                  {([
-                    { id: 'empresa', label: 'Empresa' },
-                    { id: 'persona', label: 'Persona' },
-                    { id: 'organizacion', label: 'Organización' },
-                  ] as const).map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setActorType(item.id)}
-                      className={`py-1.5 text-xs font-medium rounded-md cursor-pointer transition-colors ${
-                        actorType === item.id
-                          ? 'bg-white text-slate-900 shadow-sm'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Intent */}
-              <div className="space-y-1.5">
-                <label htmlFor="donor-intent" className="text-xs font-medium text-slate-600 block">
-                  Intención principal
-                </label>
-                <select
-                  id="donor-intent"
-                  value={intent}
-                  onChange={(e) => handleSelectIntent(e.target.value as DonorIntentType)}
-                  className="nb-input w-full px-3 py-2 text-sm"
-                >
-                  {DONOR_INTENTS.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.label}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-xs text-slate-500">
-                  {DONOR_INTENTS.find((i) => i.id === intent)?.description}
-                </p>
-              </div>
-
-              {/* Category (all 13) */}
-              <div className="space-y-1.5">
-                <label htmlFor="donor-category" className="text-xs font-medium text-slate-600 block">
-                  Tipo de donación o apoyo
-                </label>
-                <select
-                  id="donor-category"
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value as NeedCategory)}
-                  className="nb-input w-full px-3 py-2 text-sm"
-                >
-                  {NEED_CATEGORIES.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.label} — {cat.examples}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Emergency & Province filters */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label htmlFor="donor-emergency" className="text-xs font-medium text-slate-600 block">
-                    Emergencia (opcional)
-                  </label>
-                  <select
-                    id="donor-emergency"
-                    value={emergencyType}
-                    onChange={(e) => setEmergencyType(e.target.value as EmergencyTypeId | '')}
-                    className="nb-input w-full px-3 py-2 text-xs"
-                  >
-                    <option value="">Tipo de evento: todos</option>
-                    {EMERGENCY_CATEGORIES.map((em) => (
-                      <option key={em.id} value={em.id}>
-                        {em.shortLabel}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label htmlFor="donor-province" className="text-xs font-medium text-slate-600 block">
-                    Tu provincia o destino
-                  </label>
-                  <select
-                    id="donor-province"
-                    value={province}
-                    onChange={(e) => setProvince(e.target.value)}
-                    className="nb-input w-full px-3 py-2 text-xs"
-                  >
-                    <option value="">Todo Ecuador</option>
-                    {provinces.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            {/* Step 3: Commit & generate QR */}
-            <form onSubmit={handleRegisterDonation} className="surface-panel p-5 space-y-4">
-              <div>
-                <h2 className="text-base font-semibold text-slate-900">
-                  3. Registrar compromiso y QR de seguimiento
-                </h2>
-                <p className="text-xs text-slate-500 mt-1">
-                  Tu teléfono o correo se guarda cifrado y nunca aparece en el listado público.
-                </p>
-              </div>
-
-              {selectedMatch ? (
-                <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2.5 text-xs">
-                  <span className="text-slate-500">Entidad elegida:</span>{' '}
-                  <strong className="text-slate-900">{selectedMatch.center_name}</strong>
-                  <span className="text-slate-500"> · {selectedMatch.canton}, {selectedMatch.province}</span>
-                </div>
-              ) : (
-                <p className="text-xs text-amber-700">
-                  Selecciona una entidad en la columna derecha para continuar.
-                </p>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label htmlFor="donor-name" className="text-xs font-medium text-slate-600 block">
-                    {actorType === 'empresa' ? 'Nombre de la empresa' : actorType === 'organizacion' ? 'Nombre de la organización' : 'Tu nombre'}
-                  </label>
-                  <input
-                    id="donor-name"
-                    type="text"
-                    required
-                    value={donorName}
-                    onChange={(e) => setDonorName(e.target.value)}
-                    placeholder={actorType === 'empresa' ? 'Ej: Alimentos del Pacífico S.A.' : 'Ej: María Fernanda Torres'}
-                    className="nb-input w-full px-3 py-2 text-sm"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label htmlFor="donor-contact" className="text-xs font-medium text-slate-600 block">
-                    Correo o teléfono (privado)
-                  </label>
-                  <input
-                    id="donor-contact"
-                    type="text"
-                    required
-                    value={donorContact}
-                    onChange={(e) => setDonorContact(e.target.value)}
-                    placeholder="Ej: 099-000-0000 o correo"
-                    className="nb-input w-full px-3 py-2 text-sm"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="sm:col-span-2 space-y-1">
-                  <label htmlFor="item-desc" className="text-xs font-medium text-slate-600 block">
-                    Detalle del aporte
-                  </label>
-                  <input
-                    id="item-desc"
-                    type="text"
-                    required
-                    value={itemDescription}
-                    onChange={(e) => setItemDescription(e.target.value)}
-                    placeholder="Ej: Bidones de 20L sellados o generador 5 kVA"
-                    className="nb-input w-full px-3 py-2 text-sm"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label htmlFor="item-qty" className="text-xs font-medium text-slate-600 block">
-                    Cantidad
-                  </label>
-                  <input
-                    id="item-qty"
-                    type="text"
-                    required
-                    value={quantity}
-                    onChange={(e) => setQuantity(e.target.value)}
-                    placeholder="Ej: 30 bidones"
-                    className="nb-input w-full px-3 py-2 text-sm"
-                  />
-                </div>
-              </div>
-
-              {formError && <p className="text-xs text-red-700">{formError}</p>}
-
-              {createdLot && (
-                <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3.5 space-y-2">
-                  <p className="text-xs font-semibold text-emerald-900">
-                    Compromiso registrado: <span className="font-mono">{createdLot.folio}</span>
-                  </p>
-                  <p className="text-xs text-emerald-800">
-                    Destino: {createdLot.target_center_name} ({createdLot.target_province}).
-                  </p>
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => openQrLabel(createdLot.folio)}
-                      className="nb-btn nb-btn-primary px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <QrCode className="w-3.5 h-3.5" />
-                      Imprimir etiqueta QR
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSubTab('track')}
-                      className="nb-btn px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      Ver en seguimiento
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={submitLoading || !selectedMatch}
-                className="nb-btn nb-btn-primary w-full py-2.5 text-xs inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-              >
-                <QrCode className="w-4 h-4" />
-                {submitLoading ? 'Registrando...' : 'Generar compromiso y código QR'}
-              </button>
-            </form>
-          </div>
-
-          {/* Right: Automatic Prioritizer Results */}
-          <div className="lg:col-span-7 space-y-4">
-            <div className="flex items-baseline justify-between gap-4">
-              <div>
-                <h2 className="text-base font-semibold text-slate-900">
-                  2. Entidades verificadas priorizadas automáticamente
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Ordenadas por urgencia real, tipo aceptado, nivel de alerta oficial y capacidad disponible.
-                </p>
-              </div>
-              <span className="text-xs text-slate-500 tabular-nums shrink-0">
-                {matchesLoading ? 'Calculando...' : `${matches.length} coincidencias`}
-              </span>
-            </div>
-
-            {matches.length === 0 && !matchesLoading ? (
-              <div className="surface-panel p-8 text-center space-y-2">
-                <p className="text-sm font-medium text-slate-800">
-                  Ninguna entidad registró esta categoría exacta en la provincia seleccionada.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setProvince('')}
-                  className="nb-btn px-4 py-2 text-xs cursor-pointer"
-                >
-                  Buscar en todo Ecuador
-                </button>
-              </div>
-            ) : (
-              <div className="surface-panel divide-y divide-slate-100">
-                {matches.map((item, idx) => {
-                  const isSelected = selectedMatch?.center_slug === item.center_slug;
-                  const scoreTone =
-                    item.priority_band === 'critica'
-                      ? 'text-red-700'
-                      : item.priority_band === 'alta'
-                        ? 'text-amber-700'
-                        : 'text-slate-700';
-
-                  return (
-                    <div
-                      key={item.center_slug}
-                      onClick={() => setSelectedMatchSlug(item.center_slug)}
-                      className={`p-5 transition-colors cursor-pointer ${
-                        isSelected ? 'bg-emerald-50/40' : 'hover:bg-slate-50'
-                      }`}
-                    >
-                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                        <div className="space-y-1.5 min-w-0">
-                          <div className="flex flex-wrap items-baseline gap-2">
-                            <span className="text-xs font-mono text-slate-400 tabular-nums">
-                              #{idx + 1}
-                            </span>
-                            <h3 className="text-sm font-semibold text-slate-900">
-                              {item.center_name}
-                            </h3>
-                          </div>
-                          <p className="text-xs text-slate-500">
-                            {ENTITY_SECTOR_LABELS[item.sector]} · {item.canton}, {item.province} · {item.address_line}
-                          </p>
-                          <p className="text-xs text-slate-600 leading-relaxed">
-                            {item.reasons.join(' · ')}
-                          </p>
-                          {item.matched_need && (
-                            <p className="text-xs text-slate-800">
-                              <span className="font-medium">Necesita:</span>{' '}
-                              {item.matched_need.item_name} ({item.matched_need.quantity_needed})
-                            </p>
-                          )}
-                        </div>
-
-                        <div className="flex sm:flex-col items-center sm:items-end gap-2 shrink-0">
-                          <div className="text-right">
-                            <p className={`text-xl font-bold tabular-nums leading-none ${scoreTone}`}>
-                              {item.priority_score}
-                            </p>
-                            <p className="text-[11px] text-slate-500 mt-0.5">Prioridad / 100</p>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-[11px] text-slate-600 inline-flex items-center gap-1 whitespace-nowrap">
-                              <Lock className="w-3 h-3" aria-hidden="true" />
-                              Canal interno verificado
-                            </span>
-                            {onFocusCenter && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onFocusCenter(item.center_slug);
-                                }}
-                                className="text-xs text-emerald-700 hover:text-emerald-900 font-medium cursor-pointer whitespace-nowrap"
-                              >
-                                Abrir ficha
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+          <Section title="2. A qué centro va" hint="Primero salen los que más necesitan esta categoría y pueden recibirla.">
+            <Toolbar>
+              <SelectField label="Provincia de destino" value={province} onChange={(e) => setProvince(e.target.value)}>
+                <option value="">Todo el país</option>
+                {provinces.map((p) => <option key={p} value={p}>{p}</option>)}
+              </SelectField>
+              <SelectField label="Emergencia" value={emergencyType} onChange={(e) => setEmergencyType(e.target.value as EmergencyTypeId | '')}>
+                <option value="">Todas</option>
+                {EMERGENCY_CATEGORIES.map((em) => <option key={em.id} value={em.id}>{em.shortLabel}</option>)}
+              </SelectField>
+            </Toolbar>
+            {matchesLoading && matches.length === 0 && <Skeleton rows={3} />}
+            {matchesError && <LoadError what="los centros" onRetry={() => void loadMatches()} />}
+            {!matchesLoading && !matchesError && matches.length === 0 && (
+              <Empty title="Ningún centro pide esto en esa provincia" action={province && <div><Button variant="quiet" onClick={() => setProvince('')}>Buscar en todo el país</Button></div>} />
             )}
-          </div>
-        </div>
+            {matches.length > 0 && (
+              <ul className="adm-list" role="radiogroup" aria-label="Centro que recibe la donación">
+                {matches.map((item) => (
+                  <li key={item.center_slug} className="adm-row">
+                    <label className="adm-pick">
+                      <input type="radio" name="destino" checked={selectedMatch?.center_slug === item.center_slug} onChange={() => setSelectedMatchSlug(item.center_slug)} />
+                      <span className="adm-row__text">
+                        <span className="adm-row__title">{item.center_name}</span>
+                        <span className="adm-row__meta">{item.address_line}. {item.canton}, {item.province}</span>
+                        {item.matched_need && <span>Necesita {item.matched_need.item_name} ({item.matched_need.quantity_needed})</span>}
+                      </span>
+                      <Status tone={BAND[item.priority_band][1]}>{BAND[item.priority_band][0]}</Status>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {selectedMatch && (
+              <More summary="Por qué se sugiere el centro elegido">
+                <p>{selectedMatch.reasons.join('. ')}.</p>
+                <Facts items={[['Tipo de entidad', ENTITY_SECTOR_LABELS[selectedMatch.sector]], ['Puntaje', `${selectedMatch.priority_score} de 100`]]} />
+                {onFocusCenter && <div><Button variant="quiet" compact onClick={() => onFocusCenter(selectedMatch.center_slug)}>Ver la ficha del centro</Button></div>}
+              </More>
+            )}
+          </Section>
+
+          <Section title="3. Quién dona">
+            <Choices label="Quién dona" value={actorType} onChange={setActorType} options={[{ id: 'empresa', label: 'Empresa' }, { id: 'persona', label: 'Persona' }, { id: 'organizacion', label: 'Organización' }]} />
+            <Fields two>
+              <TextField label={donorLabel} hint="Aparece en el seguimiento." required value={donorName} onChange={(e) => setDonorName(e.target.value)} />
+              <TextField label="Correo o teléfono" hint="Privado: se guarda cifrado y no se publica." required value={donorContact} onChange={(e) => setDonorContact(e.target.value)} />
+              <SelectField label="Provincia de donde sale" required value={originProvince} onChange={(e) => setOriginProvince(e.target.value)}>
+                <option value="">Elige una</option>
+                {ECUADOR_PROVINCES.map((p) => <option key={p} value={p}>{p}</option>)}
+              </SelectField>
+            </Fields>
+            {formError && <Notice tone="danger" title={formError} live="alert" />}
+            <Actions><Button type="submit" busy={submitLoading}>{submitLoading ? 'Registrando…' : 'Registrar donación'}</Button></Actions>
+          </Section>
+        </form>
       )}
 
       {subTab === 'track' && (
-        <div className="space-y-5">
-          <QrDeliveryScanner onConfirmed={() => void loadLots()} />
-
-          <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
-            <div className="flex flex-col sm:flex-row gap-2.5 flex-1 max-w-2xl">
-              <div className="relative flex-1">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={trackSearch}
-                  onChange={(e) => setTrackSearch(e.target.value)}
-                  placeholder="Buscar por folio, donante, entidad o provincia"
-                  className="nb-input w-full pl-9 pr-3 py-2 text-xs"
-                />
-              </div>
-              <select
-                value={trackStatusFilter}
-                onChange={(e) => setTrackStatusFilter(e.target.value)}
-                aria-label="Filtrar por estado de seguimiento"
-                className="nb-input px-3 py-2 text-xs"
-              >
-                <option value="">Todos los estados</option>
-                <option value="comprometido">Comprometido</option>
-                <option value="almacenado">Almacenado</option>
-                <option value="en_transito">En tránsito</option>
-                <option value="recibido_en_destino">Recibido en destino</option>
-                <option value="entregado">Entregado</option>
-                <option value="verificado">Verificado</option>
-              </select>
-            </div>
-            <p className="text-xs text-slate-500">
-              Contactos privados cifrados (no visibles públicamente).
-            </p>
-          </div>
-
-          {trackError && <p className="text-xs text-red-700">{trackError}</p>}
-
-          <div className="surface-panel overflow-x-auto">
-            {lotsLoading && lots.length === 0 ? (
-              <p className="p-6 text-xs text-slate-500">Cargando seguimiento de lotes...</p>
-            ) : lots.length === 0 ? (
-              <p className="p-6 text-xs text-slate-500">No se encontraron lotes con esos filtros.</p>
-            ) : (
-              <table className="w-full text-sm border-collapse min-w-[780px]">
-                <thead>
-                  <tr className="border-b border-slate-200 text-left text-xs font-medium text-slate-500 bg-slate-50/60">
-                    <th className="py-3 px-4">Folio / Donante</th>
-                    <th className="py-3 px-3">Aporte</th>
-                    <th className="py-3 px-3">Entidad destino</th>
-                    <th className="py-3 px-3 text-right">Prioridad</th>
-                    <th className="py-3 px-3">Estado</th>
-                    <th className="py-3 px-4 text-right">Acciones</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {lots.map((lot) => {
-                    const nextAction = NEXT_STATUS_MAP[lot.status];
-                    const statusColor =
-                      lot.status === 'verificado'
-                        ? 'text-emerald-700'
-                        : lot.status === 'recibido_en_destino'
-                          ? 'text-slate-900'
-                          : lot.status === 'en_transito'
-                            ? 'text-amber-700'
-                            : 'text-slate-600';
-
-                    return (
-                      <tr key={lot.folio} className="hover:bg-slate-50">
-                        <td className="py-3.5 px-4 align-top">
-                          <p className="font-mono text-xs font-semibold text-slate-900">{lot.folio}</p>
-                          <p className="text-xs text-slate-600 mt-0.5">{lot.donor_name}</p>
-                        </td>
-                        <td className="py-3.5 px-3 align-top">
-                          <p className="text-xs font-medium text-slate-900">
-                            {NEED_CATEGORY_LABEL[lot.category] || lot.category} · {lot.quantity}
-                          </p>
-                          <p className="text-xs text-slate-500 mt-0.5 max-w-[240px]">
-                            {lot.item_description}
-                          </p>
-                        </td>
-                        <td className="py-3.5 px-3 align-top">
-                          <p className="text-xs font-medium text-slate-900">{lot.target_center_name}</p>
-                          <p className="text-xs text-slate-500 mt-0.5">{lot.target_province}</p>
-                        </td>
-                        <td className="py-3.5 px-3 align-top text-right tabular-nums text-xs font-semibold text-slate-900">
-                          {lot.priority_score}
-                        </td>
-                        <td className={`py-3.5 px-3 align-top text-xs font-medium whitespace-nowrap ${statusColor}`}>
-                          {DONATION_STATUS_LABELS[lot.status]}
-                        </td>
-                        <td className="py-3.5 px-4 align-top text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-2">
-                            {nextAction && (
-                              <button
-                                type="button"
-                                disabled={updatingFolio === lot.folio}
-                                onClick={() => handleAdvanceStatus(lot.folio, nextAction.next)}
-                                className="nb-btn px-2.5 py-1 text-xs cursor-pointer disabled:opacity-60"
-                              >
-                                {updatingFolio === lot.folio ? '...' : nextAction.label}
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => openQrLabel(lot.folio)}
-                              className="nb-btn nb-btn-primary px-2.5 py-1 text-xs inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <QrCode className="w-3.5 h-3.5" />
-                              QR
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
-          </div>
-        </div>
+        <Section>
+          <Toolbar>
+            <TextField label="Buscar" type="search" value={trackSearch} onChange={(e) => setTrackSearch(e.target.value)} placeholder="Folio, donante, centro o provincia" />
+            <SelectField label="Estado" value={trackStatusFilter} onChange={(e) => setTrackStatusFilter(e.target.value)}>
+              <option value="">Todos</option>
+              {(Object.keys(DONATION_STATUS_LABELS) as DonationTrackingStatus[]).map((k) => <option key={k} value={k}>{DONATION_STATUS_LABELS[k]}</option>)}
+            </SelectField>
+          </Toolbar>
+          {trackError && <Notice tone="danger" title={trackError} live="alert" />}
+          {lotsLoading && lots.length === 0 && <Skeleton rows={4} />}
+          {!lotsLoading && !trackError && lots.length === 0 && (
+            <Empty title={trackSearch || trackStatusFilter ? 'Ninguna donación coincide' : 'Todavía no hay donaciones'} action={<div><Button variant="quiet" onClick={() => setSubTab('donate')}>Registrar una donación</Button></div>} />
+          )}
+          {lots.length > 0 && (
+            <List label="Donaciones">
+              {lots.map((lot) => {
+                const next = NEXT_STATUS_MAP[lot.status];
+                return (
+                  <Row
+                    key={lot.folio}
+                    title={`${lot.quantity}, ${lot.item_description}`}
+                    meta={`De ${lot.donor_name} para ${lot.target_center_name}, ${lot.target_province}`}
+                    aside={<Status tone={LOT_TONE[lot.status]}>{DONATION_STATUS_LABELS[lot.status]}</Status>}
+                    actions={(
+                      <>
+                        {next && <Button variant="quiet" compact busy={updatingFolio === lot.folio} onClick={() => void handleAdvanceStatus(lot.folio, next.next)}>{updatingFolio === lot.folio ? 'Guardando…' : next.label}</Button>}
+                        <button type="button" className="pub-link" onClick={() => void openQrLabel(lot.folio)}>Etiqueta QR</button>
+                      </>
+                    )}
+                  >
+                    <Facts items={[
+                      ['Folio', lot.folio],
+                      ['Categoría', NEED_CATEGORY_LABEL[lot.category] || lot.category],
+                      ['Sale de', lot.origin_province],
+                      ['Prioridad', `${lot.priority_score} de 100. ${lot.priority_reason}`],
+                      ['Recibió', lot.qr_confirmation && `${lot.qr_confirmation.receiver_name}, ${when(lot.qr_confirmation.confirmed_at)}`],
+                      ['Nota de entrega', lot.qr_confirmation?.receiver_note],
+                    ]} />
+                    {lot.history?.length > 0 && <ol className="grid gap-1">{lot.history.map((h) => <li key={h.timestamp + h.status}>{DONATION_STATUS_LABELS[h.status]}: {when(h.timestamp)}</li>)}</ol>}
+                  </Row>
+                );
+              })}
+            </List>
+          )}
+        </Section>
       )}
 
-      {/* Printable Tracking QR Label Modal */}
-      {qrModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Etiqueta QR de seguimiento de donación"
-        >
-          <div className="bg-white rounded-xl border border-slate-200 max-w-md w-full p-6 space-y-5 shadow-xl">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="text-xs font-medium text-emerald-700">Etiqueta logística imprimible</p>
-                <h3 className="text-lg font-bold text-slate-900 mt-0.5">
-                  {qrData?.folio || 'Generando código QR...'}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setQrModalOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-900 cursor-pointer"
-                aria-label="Cerrar ventana"
-              >
-                <X className="w-5 h-5" />
-              </button>
+      {subTab === 'confirm' && <QrDeliveryScanner defaultFolio={linkedLot?.folio ?? ''} onConfirmed={() => void loadLots()} />}
+
+      <Dialog
+        open={qrModalOpen}
+        onClose={() => setQrModalOpen(false)}
+        title="Etiqueta de la donación"
+        width="32rem"
+        footer={qrData && <Button icon={Printer} onClick={() => window.print()}>Imprimir</Button>}
+      >
+        {qrLoading && <p role="status">Preparando la etiqueta…</p>}
+        {!qrLoading && !qrData && <Notice tone="danger" title="No se pudo crear la etiqueta" live="alert"><p>Cierra e inténtalo otra vez.</p></Notice>}
+        {qrData && (
+          <>
+            <div data-print className="grid justify-items-center gap-2 rounded-lg border border-[#5f6b7d] p-5 text-center" style={{ background: '#fff', color: '#0e1726' }}>
+              <div role="img" aria-label={`Código QR de ${qrData.folio}`} className="w-52 h-52 [&>svg]:w-full [&>svg]:h-full" dangerouslySetInnerHTML={{ __html: sanitizeSvgMarkup(qrData.qr_svg) }} />
+              <p className="text-xl font-bold">{qrData.folio}</p>
+              <p className="font-bold">{qrData.donation.target_center_name}, {qrData.donation.target_province}</p>
+              <p>{NEED_CATEGORY_LABEL[qrData.donation.category]}. {qrData.donation.quantity}</p>
+              {qrData.barcode_svg && <div aria-hidden="true" className="max-w-full overflow-hidden [&>svg]:h-11 [&>svg]:w-auto [&>svg]:max-w-full" dangerouslySetInnerHTML={{ __html: sanitizeSvgMarkup(qrData.barcode_svg) }} />}
+              <p className="break-all">{qrData.short_url}</p>
+              {qrData.external_redir_url && <p className="break-all">{qrData.external_redir_url}</p>}
             </div>
-
-            {qrLoading || !qrData ? (
-              <div className="py-10 text-center text-xs text-slate-500">
-                Preparando código QR escaneable...
-              </div>
-            ) : (
-              <>
-                <div className="border border-slate-200 rounded-lg p-5 flex flex-col items-center text-center space-y-3 bg-white">
-                  <div
-                    className="w-48 h-48 flex items-center justify-center [&>svg]:w-full [&>svg]:h-full"
-                    dangerouslySetInnerHTML={{ __html: sanitizeSvgMarkup(qrData.qr_svg) }}
-                  />
-                  <div className="space-y-1">
-                    <p className="font-mono text-sm font-bold text-slate-900">{qrData.folio}</p>
-                    <p className="text-xs font-medium text-slate-800">
-                      {qrData.donation.target_center_name} ({qrData.donation.target_province})
-                    </p>
-                    <p className="text-xs text-slate-600">
-                      {NEED_CATEGORY_LABEL[qrData.donation.category]} · {qrData.donation.quantity}
-                    </p>
-                    {qrData.barcode_svg && (
-                      <div
-                        className="pt-1 flex justify-center overflow-hidden [&>svg]:h-11 [&>svg]:w-auto"
-                        dangerouslySetInnerHTML={{ __html: sanitizeSvgMarkup(qrData.barcode_svg) }}
-                      />
-                    )}
-                    <p className="font-mono text-[11px] text-slate-600 break-all pt-1">
-                      {qrData.short_url}
-                    </p>
-                    {qrData.external_redir_url && (
-                      <p className="font-mono text-[10px] text-emerald-700 break-all">
-                        Alias redir.page: {qrData.external_redir_url}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  {qrData.source === 'internal_plus_redir'
-                    ? 'Enlace interno activo (/r/) con alias adicional en redir.page. Pega esta etiqueta en la caja o guía de entrega.'
-                    : 'Enlace interno propio (/r/) y código de barras Code128 listos para imprimir sin depender de servicios externos.'}
-                </p>
-
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={handleCopyShortUrl}
-                    className="nb-btn px-3 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    {copiedUrl ? <Check className="w-3.5 h-3.5" /> : null}
-                    {copiedUrl ? 'Enlace copiado' : 'Copiar enlace'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleDownloadQrSvg}
-                    className="nb-btn px-3 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    SVG
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => window.print()}
-                    className="nb-btn nb-btn-primary px-4 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Printer className="w-3.5 h-3.5" />
-                    Imprimir
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
-    </div>
+            <Actions>
+              <CopyButton value={qrData.short_url}>Copiar enlace</CopyButton>
+              <button type="button" className="pub-link" onClick={handleDownloadQrSvg}>Descargar QR</button>
+            </Actions>
+          </>
+        )}
+      </Dialog>
+    </Page>
   );
 }

@@ -1,0 +1,250 @@
+import { useCallback, useEffect, useState } from 'react';
+import { MapPin, Phone } from 'lucide-react';
+import { curatorAuthHeaders } from '../lib/curatorSession';
+import { Actions, Button, Choices, Empty, Facts, List, LoadError, Row, Section, Skeleton, Status, type Tone } from './ui/admin';
+import { topicLabel, type QuickReport, type QuickReportStatus } from '../types/quickReports';
+
+const API = '/api/v1/quick-reports';
+const PAGE = 20;
+const STATUS_LABEL: Record<QuickReportStatus, string> = {
+  nuevo: 'Nuevo',
+  en_atencion: 'En atención',
+  resuelto: 'Resuelto',
+};
+const STATUSES = Object.keys(STATUS_LABEL) as QuickReportStatus[];
+
+const when = new Intl.DateTimeFormat('es-EC', {
+  timeZone: 'America/Guayaquil', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+
+const STATUS_TONE: Record<QuickReportStatus, Tone> = { nuevo: 'danger', en_atencion: 'warn', resuelto: 'success' };
+
+async function call(path: string, init: { method?: string; body?: unknown } = {}): Promise<any> {
+  let res: Response;
+  try {
+    res = await fetch(API + path, {
+      method: init.method,
+      headers: curatorAuthHeaders(init.body ? { 'Content-Type': 'application/json' } : undefined),
+      body: init.body ? JSON.stringify(init.body) : undefined,
+    });
+  } catch {
+    throw new Error('No hay conexión. Intenta otra vez.');
+  }
+  const body = res.status === 204 ? {} : await res.json().catch(() => ({}));
+  if (res.status === 401 || res.status === 403) throw new Error('Tu credencial ya no permite ver estos reportes. Actívala de nuevo.');
+  if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : 'No se pudo completar la acción.');
+  return body;
+}
+
+/** La foto es privada: se pide con la credencial y se olvida al salir. */
+function PrivatePhoto({ id, index }: { id: string; index: number }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    let made: string | null = null;
+    fetch(`${API}/${id}/photos/${index}`, { headers: curatorAuthHeaders() })
+      .then((res) => (res.ok ? res.blob() : Promise.reject(new Error())))
+      .then((blob) => {
+        if (!alive) return;
+        made = URL.createObjectURL(blob);
+        setUrl(made);
+      })
+      .catch(() => alive && setFailed(true));
+    return () => {
+      alive = false;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [id, index]);
+
+  const box = 'w-24 h-24 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)]';
+  if (failed) return <span className={`${box} p-2 text-sm text-[var(--pub-ink-2)]`}>No se pudo cargar la foto {index + 1}</span>;
+  if (!url) return <span className={box} role="status" aria-label={`Cargando foto ${index + 1}`} />;
+  return (
+    <a href={url} target="_blank" rel="noreferrer" title="Abrir en grande">
+      <img src={url} alt={`Foto ${index + 1} del reporte ${id}`} className={`${box} object-cover`} />
+    </a>
+  );
+}
+
+function ReportItem({
+  report: r, onChange, onDeleted, defaultOpen,
+}: { report: QuickReport; defaultOpen?: boolean; onChange: (r: QuickReport) => void; onDeleted: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+      return;
+    }
+    setBusy(false);
+  };
+
+  const hasPoint = r.latitude !== null && r.longitude !== null;
+  const where = [r.place, r.province].filter(Boolean).join(', ');
+  const mapQuery = hasPoint ? `${r.latitude},${r.longitude}` : `${where}, Ecuador`;
+
+  const setStatus = (status: QuickReportStatus) => {
+    if (!busy && r.status !== status) void run(async () => onChange((await call(`/${r.id}`, { method: 'PATCH', body: { status } })).report));
+  };
+
+  return (
+    <Row
+      title={topicLabel(r.kind, r.topic)}
+      meta={`${r.kind === 'ayuda' ? 'Pide ayuda' : 'Reporta'} · ${where || 'Ubicación del teléfono'} · ${when.format(new Date(r.created_at))}`}
+      aside={<Status tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</Status>}
+      defaultOpen={defaultOpen}
+    >
+      {r.details && <p className="pub-prose whitespace-pre-wrap">{r.details}</p>}
+
+      <Actions>
+        {r.phone && (
+          <a href={`tel:${r.phone.replace(/[^\d+]/g, '')}`} className="pub-btn pub-btn--primary">
+            <Phone aria-hidden="true" /> Llamar al {r.phone}
+          </a>
+        )}
+        <a
+          href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}`}
+          target="_blank"
+          rel="noreferrer"
+          className="pub-btn pub-btn--quiet"
+        >
+          <MapPin aria-hidden="true" /> Ver en el mapa{hasPoint ? '' : ' (aproximado)'}
+        </a>
+      </Actions>
+
+      {r.photos.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {r.photos.map((p, i) => <PrivatePhoto key={p.key} id={r.id} index={i} />)}
+        </div>
+      )}
+
+      <Facts items={[['Código', r.id], ['Revisión pública', r.kind === 'reporte' && r.published_code ? r.published_code : null]]} />
+
+      <div className="pub-field">
+        <p className="pub-label">Estado</p>
+        <Choices label={`Estado del reporte ${r.id}`} options={STATUSES.map((id) => ({ id, label: STATUS_LABEL[id] }))} value={r.status} onChange={setStatus} />
+      </div>
+
+      {confirming ? (
+        <div className="pub-field">
+          <p>¿Borrar el reporte y sus fotos? No se puede deshacer.</p>
+          <Actions>
+            <Button
+              variant="danger"
+              autoFocus
+              busy={busy}
+              onClick={() => !busy && run(async () => {
+                await call(`/${r.id}`, { method: 'DELETE' });
+                onDeleted();
+              })}
+            >
+              Sí, borrar
+            </Button>
+            <Button variant="quiet" onClick={() => setConfirming(false)}>Cancelar</Button>
+          </Actions>
+        </div>
+      ) : (
+        <Actions>
+          {r.kind === 'reporte' && !r.published_code && (
+            <Button
+              variant="quiet"
+              busy={busy}
+              onClick={() => !busy && run(async () => onChange((await call(`/${r.id}/publish`, { method: 'POST' })).report))}
+              title="Envía solo el texto y el lugar. No incluye teléfono, fotos ni coordenadas."
+            >
+              Pasar a revisión pública
+            </Button>
+          )}
+          <Button variant="quiet" onClick={() => setConfirming(true)}>Borrar</Button>
+        </Actions>
+      )}
+      {error && <p role="alert" className="pub-error">{error}</p>}
+    </Row>
+  );
+}
+
+/** Pedidos y reportes enviados desde el sitio público. Solo los pide con sesión de coordinación. */
+export default function QuickReportsInbox({ role }: { role: string }) {
+  if (role === 'coordinator' || role === 'super_admin') return <Inbox />;
+  return (
+    <Empty title="Los pedidos son privados">
+      Traen teléfonos, fotos y ubicaciones de familias. Entra con una credencial de coordinación para verlos.
+    </Empty>
+  );
+}
+
+function Inbox() {
+  const [reports, setReports] = useState<QuickReport[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [filter, setFilter] = useState<'pendientes' | 'resueltos'>('pendientes');
+  const [limit, setLimit] = useState(PAGE);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      setReports((await call('')).reports);
+      setError(null);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+    const timer = window.setInterval(() => document.hidden || void load(), 60_000);
+    return () => window.clearInterval(timer);
+  }, [load]);
+
+  const inFilter = (f: typeof filter) => reports?.filter((r) => (r.status === 'resuelto') === (f === 'resueltos')) ?? [];
+  const visible = inFilter(filter);
+  const label = (f: typeof filter, name: string) => (reports ? `${name} (${inFilter(f).length})` : name);
+
+  return (
+    <Section
+      hint="Llegan desde el sitio público. Solo los ve coordinación."
+      actions={<Button variant="quiet" compact busy={loading} onClick={() => !loading && void load()}>{loading ? 'Actualizando…' : 'Actualizar'}</Button>}
+    >
+      <Choices
+        label="Filtrar reportes"
+        options={[{ id: 'pendientes', label: label('pendientes', 'Pendientes') }, { id: 'resueltos', label: label('resueltos', 'Resueltos') }]}
+        value={filter}
+        onChange={(f) => {
+          setFilter(f);
+          setLimit(PAGE);
+        }}
+      />
+      {error && (reports ? <p role="alert" className="pub-error">{error}</p> : <LoadError what="los pedidos" onRetry={() => void load()} />)}
+      {!reports && !error && <Skeleton />}
+      {reports && !visible.length && (
+        <Empty title={filter === 'pendientes' ? 'No hay pedidos pendientes' : 'Todavía no hay pedidos resueltos'} />
+      )}
+      {visible.length > 0 && (
+        <List label="Pedidos y reportes">
+          {visible.slice(0, limit).map((r, i) => (
+            <ReportItem
+              key={r.id}
+              report={r}
+              defaultOpen={i === 0 && filter === 'pendientes'}
+              onChange={(next) => setReports((old) => old?.map((x) => (x.id === next.id ? next : x)) ?? null)}
+              onDeleted={() => setReports((old) => old?.filter((x) => x.id !== r.id) ?? null)}
+            />
+          ))}
+        </List>
+      )}
+      {visible.length > limit && (
+        <div><Button variant="quiet" onClick={() => setLimit(limit + PAGE)}>Ver más ({visible.length - limit})</Button></div>
+      )}
+    </Section>
+  );
+}

@@ -419,6 +419,50 @@ export function toPublicCase(rec: InternalReunificationRecord): PublicReunificat
   };
 }
 
+const VISITOR_STATUSES = new Set<ReunificationStatus>(['active', 'potential_match']);
+export const isVisitorVisible = (rec: InternalReunificationRecord) => VISITOR_STATUSES.has(rec.status);
+
+/** «Ana María Pérez López» → «Ana P.»: basta para reconocer, no para suplantar. */
+function shortName(name: string): string {
+  const [first, ...rest] = name.replace(/\(.*?\)/g, '').trim().split(/\s+/).filter(Boolean);
+  const last = rest.length > 2 ? rest[rest.length - 2] : rest[rest.length - 1];
+  return last ? `${first} ${last[0].toUpperCase()}.` : first || 'Sin nombre';
+}
+
+/** Lo que ve cualquiera: casos ya revisados, sin notas internas ni fotos pendientes de proteger. */
+export function listVisitorCases(filters: Parameters<typeof listPublicCases>[0]): PublicReunificationCase[] {
+  const q = filters.q?.trim().toLowerCase();
+  return listPublicCases({ ...filters, q: undefined })
+    .filter((c) => VISITOR_STATUSES.has(c.status))
+    .map((c) => ({
+      ...c,
+      public_display_name:
+        c.subject_kind === 'person' && !c.is_minor && !c.is_synthetic_demo ? shortName(c.public_display_name) : c.public_display_name,
+      photo_preview_url: c.photo_public_mode === 'visible' ? c.photo_preview_url : null,
+      review_note: null,
+      reviewed_by_role: null,
+    }))
+    // Se busca sobre lo ya recortado: así no se puede adivinar un apellido probando
+    .filter((c) => !q || [
+      c.case_code, c.public_display_name, c.species_or_profile, c.physical_description, c.distinctive_marks,
+      c.clothing_or_collar, c.province, c.canton, c.last_seen_zone,
+    ].join(' ').toLowerCase().includes(q));
+}
+
+/** Borra los casos cuyo plazo de conservación terminó, con sus reclamos y coincidencias. */
+export function purgeExpiredCases(now = Date.now()): number {
+  const gone = new Set(records.filter((r) => Date.parse(r.expires_at) <= now).map((r) => r.id));
+  if (!gone.size) return 0;
+  const drop = <T>(list: T[], expired: (item: T) => boolean) => {
+    for (let i = list.length - 1; i >= 0; i -= 1) if (expired(list[i])) list.splice(i, 1);
+  };
+  drop(records, (r) => gone.has(r.id));
+  drop(claims, (c) => gone.has(c.case_id));
+  drop(matches, (m) => gone.has(m.source_case_id) || gone.has(m.candidate_case_id));
+  return gone.size;
+}
+setInterval(() => purgeExpiredCases(), 3_600_000).unref();
+
 export function getSummary(): ReunificationSummary {
   return {
     total_cases: records.length,

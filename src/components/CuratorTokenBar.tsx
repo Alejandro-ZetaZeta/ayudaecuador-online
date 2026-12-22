@@ -1,6 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { KeyRound } from 'lucide-react';
 import { openCuratorSession, readCuratorSession, readCuratorToken } from '../lib/curatorSession';
+import { Button, Status, TextField, Toolbar } from './ui/admin';
+
+export const ROLE_NAMES: Record<string, string> = {
+  super_admin: 'Administración',
+  coordinator: 'Coordinación',
+  official_media: 'Medio oficial',
+  field_reporter: 'Reportero de campo',
+  public: 'Público',
+};
 
 export function CuratorTokenBar({
   onSessionChange,
@@ -8,63 +16,68 @@ export function CuratorTokenBar({
   onSessionChange?: (session: { authenticated: boolean; role: string }) => void;
 }) {
   const [token, setToken] = useState(() => readCuratorToken());
-  const [status, setStatus] = useState<string | null>(
-    readCuratorToken() ? 'Credencial de curación cargada en esta sesión.' : null
-  );
+  const [active, setActive] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     void readCuratorSession().then((session) => {
       onSessionChange?.(session);
-      if (session.authenticated) setStatus(`Sesión de curación activa (${session.role}).`);
+      if (session.authenticated) setActive(session.role);
     });
   }, [onSessionChange]);
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
+  async function open(next: string) {
+    if (busy) return;
     setBusy(true);
+    setError(undefined);
+    setMessage(null);
     try {
-      const result = await openCuratorSession(token);
+      const result = await openCuratorSession(next);
       if (!result.ok) {
-        setStatus(result.error || 'No se pudo validar el token.');
+        setError(result.error || 'No pudimos comprobar la credencial.');
+        setActive(null);
         onSessionChange?.({ authenticated: false, role: 'public' });
         return;
       }
       const session = await readCuratorSession();
       onSessionChange?.(session);
-      setStatus(token.trim() ? `Sesión de curación activa (${result.role || session.role}).` : 'Sesión de curación cerrada.');
+      setActive(next.trim() ? result.role || session.role : null);
+      setMessage(next.trim() ? null : 'Cerraste la sesión.');
     } finally {
       setBusy(false);
     }
   }
 
+  if (active) {
+    return (
+      <div className="adm-section__head">
+        <Status tone="success">Sesión activa: {ROLE_NAMES[active] || active}</Status>
+        <Button variant="quiet" compact busy={busy} onClick={() => { setToken(''); void open(''); }}>Cerrar sesión</Button>
+      </div>
+    );
+  }
+
   return (
     <form
-      onSubmit={handleSubmit}
-      className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3.5 flex flex-col sm:flex-row sm:flex-wrap gap-2.5 sm:items-end"
+      onSubmit={(e: FormEvent) => {
+        e.preventDefault();
+        void open(token);
+      }}
     >
-      <label className="flex-1 min-w-[16rem] space-y-1 text-sm text-[var(--ink-secondary)]">
-        <span className="inline-flex items-center gap-1.5 font-medium text-[var(--ink-primary)]">
-          <KeyRound className="w-4 h-4 text-[var(--accent)]" aria-hidden="true" />
-          Token de curador
-        </span>
-        <input
+      <Toolbar>
+        <TextField
+          label="Credencial del equipo"
           type="password"
           autoComplete="off"
           value={token}
           onChange={(e) => setToken(e.target.value)}
-          placeholder="Pega el token; el rol del selector visual ya no autoriza"
-          className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
+          error={error}
         />
-      </label>
-      <button
-        type="submit"
-        disabled={busy}
-        className="min-h-[44px] px-4 rounded-lg bg-[var(--accent)] text-white text-sm font-semibold cursor-pointer disabled:opacity-60 whitespace-nowrap"
-      >
-        {busy ? 'Validando...' : 'Activar credencial'}
-      </button>
-      {status && <p className="text-sm text-[var(--ink-secondary)] sm:basis-full">{status}</p>}
+        <Button type="submit" busy={busy}>{busy ? 'Comprobando…' : 'Entrar'}</Button>
+      </Toolbar>
+      {message && <p role="status" className="pub-hint">{message}</p>}
     </form>
   );
 }

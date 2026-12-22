@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { CloudOff, Download } from 'lucide-react';
+import { CloudOff } from 'lucide-react';
+import { Button, Dialog } from './ui/admin';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -71,10 +72,9 @@ export function PWAInstallButton() {
             setDeferredPrompt(null);
           }
         }}
-        className="nb-btn nb-btn-soft px-3 py-1.5 text-xs inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+        className="pub-link"
       >
-        <Download className="w-3.5 h-3.5" aria-hidden="true" />
-        <span>Instalar app offline</span>
+        Instalar en este equipo
       </button>
     );
   }
@@ -82,41 +82,14 @@ export function PWAInstallButton() {
   if (isIOS) {
     return (
       <>
-        <button
-          type="button"
-          onClick={() => setShowIOSGuide(true)}
-          className="nb-btn nb-btn-soft px-3 py-1.5 text-xs inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-        >
-          <Download className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Instalar en iOS</span>
-        </button>
-
-        {showIOSGuide && (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="ios-install-title"
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
-          >
-            <div className="surface-panel max-w-sm w-full p-6 space-y-4">
-              <h3 id="ios-install-title" className="text-base font-bold text-[var(--ink-primary)]">
-                Instalar en iPhone o iPad
-              </h3>
-              <ol className="text-sm text-[var(--ink-secondary)] space-y-2 list-decimal pl-5">
-                <li>Pulsa el botón <strong>Compartir</strong> en Safari.</li>
-                <li>Elige <strong>Agregar a pantalla de inicio</strong>.</li>
-                <li>La app guardará los datos verificados para usarla sin señal.</li>
-              </ol>
-              <button
-                type="button"
-                onClick={() => setShowIOSGuide(false)}
-                className="nb-btn nb-btn-primary w-full py-2 text-xs cursor-pointer"
-              >
-                Entendido
-              </button>
-            </div>
-          </div>
-        )}
+        <button type="button" className="pub-link" onClick={() => setShowIOSGuide(true)}>Instalar en este equipo</button>
+        <Dialog open={showIOSGuide} onClose={() => setShowIOSGuide(false)} title="Instalar en iPhone o iPad" width="28rem" footer={<Button onClick={() => setShowIOSGuide(false)}>Entendido</Button>}>
+          <ol className="grid gap-3 list-decimal pl-6">
+            <li>Toca <strong>Compartir</strong> en Safari.</li>
+            <li>Elige <strong>Agregar a pantalla de inicio</strong>.</li>
+            <li>Los datos verificados quedan guardados para usarlos sin señal.</li>
+          </ol>
+        </Dialog>
       </>
     );
   }
@@ -129,13 +102,9 @@ export function OfflineBanner() {
   if (isOnline) return null;
 
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      className="fixed bottom-4 left-4 right-4 sm:right-auto z-50 rounded-lg border border-[#c9a96e] bg-[#f3e5c6] dark:bg-[#342c1d] dark:border-[#5c4b2d] text-[#4a320d] dark:text-[#ecd29c] px-4 py-2.5 text-xs font-medium shadow-md flex items-center gap-2"
-    >
-      <CloudOff className="w-4 h-4 shrink-0" aria-hidden="true" />
-      <span>Sin conexión — Mostrando datos guardados en este dispositivo. Los envíos se sincronizarán al volver la red.</span>
-    </div>
+    <p role="status" className="adm-offline">
+      <CloudOff size={22} aria-hidden="true" />
+      <span>Sin conexión. Ves los datos guardados en este equipo; lo que envíes saldrá al volver la señal.</span>
+    </p>
   );
 }

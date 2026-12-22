@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Lock, ShieldCheck, X } from 'lucide-react';
+import { Actions, Button, Check, Dialog, Fields, Notice, Section, SelectField, TextAreaField, TextField } from './ui/admin';
 
 interface LopdpPrivacyModalProps {
   open: boolean;
@@ -88,207 +88,63 @@ export default function LopdpPrivacyModal({ open, onClose }: LopdpPrivacyModalPr
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-stone-950/50 backdrop-blur-[1px] flex items-center justify-center p-4"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="bg-white border border-stone-200 rounded-xl shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-5 text-xs">
-        <div className="flex items-start justify-between gap-3 border-b border-stone-200 pb-3">
-          <div>
-            <div className="flex items-center gap-1.5 text-emerald-800 font-semibold">
-              <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-              <span>Cumplimiento LOPDP del Ecuador · Versión {policy?.consent_version || 'lopdp-ec-2026.1'}</span>
-            </div>
-            <h2 className="text-lg font-bold text-stone-950 mt-0.5">
-              Privacidad, Seguridad de Datos y Derechos ARCO+
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar aviso LOPDP"
-            className="p-2 rounded-lg border border-stone-300 text-stone-700 hover:bg-stone-100 cursor-pointer"
-          >
-            <X className="w-4 h-4" aria-hidden="true" />
-          </button>
+    <Dialog open onClose={onClose} title="Privacidad de datos" width="46rem">
+      <Section hint={`Cumplimiento LOPDP del Ecuador. Versión ${policy?.consent_version || 'lopdp-ec-2026.1'}.`}>
+        <div className="grid gap-2">
+          <h3 className="pub-h3">Qué se publica</h3>
+          <p>Los feeds públicos, GeoJSON y LANDDY (.lnd) solo exponen datos de puntos de acopio verificados. Jamás publican cédulas, RUC, correos, teléfonos personales ni IPs.</p>
         </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-stone-700">
-          <div className="rounded-lg border border-stone-200 bg-stone-50 p-3.5 space-y-1.5">
-            <div className="font-bold text-stone-950">Minimización y Cero-PII en Feeds</div>
-            <p className="leading-relaxed">
-              Los feeds públicos, GeoJSON y LANDDY (<code className="font-mono">.lnd</code>) solo exponen datos de puntos de acopio verificados. Jamás publican cédulas, RUC, correos, teléfonos personales ni IPs.
-            </p>
-          </div>
-          <div className="rounded-lg border border-stone-200 bg-stone-50 p-3.5 space-y-1.5">
-            <div className="font-bold text-stone-950 flex items-center gap-1.5">
-              <Lock className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
-              <span>Cifrado, Bóveda y Retención (90 días)</span>
-            </div>
-            <p className="leading-relaxed">
-              Cifrado AES-256 en reposo, registros IP con resumen HMAC-SHA256, remoción de metadatos EXIF en fotografías y anonimización automática programada tras 90 días.
-            </p>
-          </div>
+        <div className="grid gap-2">
+          <h3 className="pub-h3">Cifrado y retención de 90 días</h3>
+          <p>Cifrado AES-256 en reposo, registros IP con resumen HMAC-SHA256, remoción de metadatos EXIF en fotografías y anonimización automática programada tras 90 días.</p>
         </div>
-
         {policy?.safeguards && (
-          <div className="rounded-lg border border-stone-200 bg-white p-3.5 space-y-1.5">
-            <div className="font-semibold text-stone-900">
-              Delegado / Contacto de Privacidad: <span className="font-mono text-emerald-800">{policy.dpo_contact}</span>
-            </div>
-            <ul className="list-disc pl-4 space-y-1 text-stone-600">
-              {policy.safeguards.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
+          <div className="grid gap-2">
+            <h3 className="pub-h3">Garantías</h3>
+            <ul className="grid gap-2 list-disc pl-6">{policy.safeguards.map((item) => <li key={item}>{item}</li>)}</ul>
+            <p>Delegado o contacto de privacidad: <strong className="break-all">{policy.dpo_contact}</strong></p>
           </div>
         )}
+      </Section>
 
-        <form onSubmit={handleSubmit} className="space-y-3 border-t border-stone-200 pt-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-bold text-stone-950">
-              Formulario Oficial de Derechos ARCO+ (LOPDP Ecuador)
-            </h3>
-            <span className="text-stone-500 font-mono">Plazo legal: 15 días hábiles</span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="arco-right" className="block font-medium text-stone-700 mb-1">
-                Derecho a ejercer
-              </label>
-              <select
-                id="arco-right"
-                value={rightType}
-                onChange={(e) => setRightType(e.target.value)}
-                className="w-full rounded-lg border border-stone-300 px-3 py-2 bg-white"
-              >
+      <Section title="Ejercer tus derechos (ARCO+)" hint={`Formulario oficial de la LOPDP Ecuador. Plazo legal: ${policy?.arco_sla_business_days ?? 15} días hábiles.`}>
+        {receipt ? (
+          <Notice tone="success" title={`Solicitud registrada: ${receipt.folio}`} live="status"><p>{receipt.message}</p></Notice>
+        ) : (
+          <form onSubmit={handleSubmit} className="adm-section">
+            <Fields two>
+              <SelectField label="Derecho" value={rightType} onChange={(e) => setRightType(e.target.value)}>
                 <option value="acceso">Acceso a mis datos</option>
                 <option value="rectificacion">Rectificación</option>
                 <option value="actualizacion">Actualización</option>
-                <option value="eliminacion">Eliminación / Supresión</option>
+                <option value="eliminacion">Eliminación o supresión</option>
                 <option value="oposicion">Oposición al tratamiento</option>
                 <option value="portabilidad">Portabilidad</option>
                 <option value="revocatoria">Revocatoria del consentimiento</option>
-              </select>
-            </div>
-            <div>
-              <label htmlFor="arco-scope" className="block font-medium text-stone-700 mb-1">
-                Ámbito de registro
-              </label>
-              <select
-                id="arco-scope"
-                value={subjectScope}
-                onChange={(e) => setSubjectScope(e.target.value)}
-                className="w-full rounded-lg border border-stone-300 px-3 py-2 bg-white"
-              >
+              </SelectField>
+              <SelectField label="Sobre qué registro" value={subjectScope} onChange={(e) => setSubjectScope(e.target.value)}>
                 <option value="center_application">Postulación de centro</option>
                 <option value="citizen_report">Reporte ciudadano</option>
                 <option value="center_staff">Personal de centro verificado</option>
                 <option value="general">Consulta general</option>
-              </select>
-            </div>
-            <div>
-              <label htmlFor="arco-name" className="block font-medium text-stone-700 mb-1">
-                Nombre completo del titular
-              </label>
-              <input
-                id="arco-name"
-                required
-                minLength={3}
-                maxLength={150}
-                value={requesterName}
-                onChange={(e) => setRequesterName(e.target.value)}
-                placeholder="Nombre y apellido"
-                className="w-full rounded-lg border border-stone-300 px-3 py-2"
-              />
-            </div>
-            <div>
-              <label htmlFor="arco-email" className="block font-medium text-stone-700 mb-1">
-                Correo electrónico de respuesta
-              </label>
-              <input
-                id="arco-email"
-                type="email"
-                required
-                maxLength={190}
-                value={requesterEmail}
-                onChange={(e) => setRequesterEmail(e.target.value)}
-                placeholder="titular@dominio.ec"
-                className="w-full rounded-lg border border-stone-300 px-3 py-2"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="arco-uuid" className="block font-medium text-stone-700 mb-1">
-              UUID o folio de referencia (opcional)
-            </label>
-            <input
-              id="arco-uuid"
-              maxLength={36}
-              value={referenceUuid}
-              onChange={(e) => setReferenceUuid(e.target.value)}
-              placeholder="Ej: 550e8400-e29b-41d4-a716-446655440000"
-              className="w-full rounded-lg border border-stone-300 px-3 py-2 font-mono"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="arco-details" className="block font-medium text-stone-700 mb-1">
-              Detalle de la solicitud
-            </label>
-            <textarea
-              id="arco-details"
-              required
-              minLength={10}
-              maxLength={2000}
-              rows={3}
-              value={details}
-              onChange={(e) => setDetails(e.target.value)}
-              placeholder="Especifica qué datos deseas consultar, rectificar o suprimir conforme a la LOPDP."
-              className="w-full rounded-lg border border-stone-300 px-3 py-2"
-            />
-          </div>
-
-          <label className="flex items-start gap-2 rounded-lg border border-stone-200 bg-stone-50 p-3 text-stone-700 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={consentAccepted}
-              onChange={(e) => setConsentAccepted(e.target.checked)}
-              className="mt-0.5 rounded border-stone-300 text-emerald-700"
-            />
-            <span>
-              Confirmo ser el titular o representante autorizado de los datos y acepto el tratamiento exclusivamente para tramitar esta solicitud ARCO+.
-            </span>
-          </label>
-
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full py-2.5 rounded-lg bg-stone-900 text-white font-semibold hover:bg-stone-800 disabled:opacity-50 cursor-pointer"
-          >
-            {submitting ? 'Registrando solicitud...' : 'Registrar Solicitud ARCO+'}
-          </button>
-
-          {errorMsg && (
-            <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-red-800 font-medium">
-              {errorMsg}
-            </div>
-          )}
-
-          {receipt && (
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-950 space-y-1">
-              <div className="font-bold">
-                Solicitud registrada · Folio <span className="font-mono">{receipt.folio}</span>
+              </SelectField>
+              <TextField label="Nombre completo del titular" required minLength={3} maxLength={150} autoComplete="name" value={requesterName} onChange={(e) => setRequesterName(e.target.value)} />
+              <TextField label="Correo para responderte" type="email" required maxLength={190} autoComplete="email" value={requesterEmail} onChange={(e) => setRequesterEmail(e.target.value)} />
+              <div className="adm-wide"><TextAreaField label="Detalle de la solicitud" hint="Qué datos quieres consultar, rectificar o suprimir." required minLength={10} maxLength={2000} value={details} onChange={(e) => setDetails(e.target.value)} /></div>
+              <div className="adm-wide"><TextField label="Folio o código de referencia (opcional)" maxLength={36} value={referenceUuid} onChange={(e) => setReferenceUuid(e.target.value)} /></div>
+              <div className="adm-wide">
+                <Check
+                  checked={consentAccepted}
+                  onChange={(e) => setConsentAccepted(e.target.checked)}
+                  label="Confirmo ser el titular o representante autorizado de los datos y acepto el tratamiento exclusivamente para tramitar esta solicitud ARCO+."
+                />
               </div>
-              <div>{receipt.message}</div>
-            </div>
-          )}
-        </form>
-      </div>
-    </div>
+            </Fields>
+            {errorMsg && <Notice tone="danger" title={errorMsg} live="alert" />}
+            <Actions><Button type="submit" busy={submitting}>{submitting ? 'Registrando…' : 'Enviar solicitud'}</Button></Actions>
+          </form>
+        )}
+      </Section>
+    </Dialog>
   );
 }

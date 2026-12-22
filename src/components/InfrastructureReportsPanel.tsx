@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { CloudOff, LocateFixed, RefreshCw, Wifi } from 'lucide-react';
+import { LocateFixed, Plus, RefreshCw, TriangleAlert } from 'lucide-react';
 import type { TacticalRoleId } from '../data/tacticalCatalog';
 import { ECUADOR_PROVINCES } from '../types/sitedeck';
+import { place } from './centerWords';
+import {
+  Actions, Button, Dialog, Empty, Facts, Fields, List, LoadError, Notice, OutLink, Page, Row, Section, SelectField, Skeleton, Status,
+  TextAreaField, TextField, type Tone,
+} from './ui/admin';
 
 export type InfraCategory =
   | 'dano_estructural'
@@ -43,6 +48,14 @@ export const INFRA_CATEGORY_LABELS: Record<InfraCategory, string> = {
   apoyo_aereo: 'Apoyo aéreo (helicóptero)',
 };
 
+const URGENCY: Record<InfraUrgency, [string, Tone]> = {
+  critica: ['Crítica', 'danger'], alta: ['Alta', 'warn'], media: ['Media', 'neutral'], baja: ['Baja', 'neutral'],
+};
+const STATUS: Record<InfraStatus, [string, Tone]> = {
+  reportado: ['Sin revisar', 'warn'], en_evaluacion: ['En evaluación', 'info'], atendido: ['Atendido', 'success'], cerrado: ['Cerrado', 'neutral'],
+};
+const when = (iso: string) => new Date(iso).toLocaleString('es-EC', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Guayaquil' });
+
 const INFRA_QUEUE_KEY = 'ayudaec_offline_infra_queue';
 const MODERATOR_ROLES = new Set<TacticalRoleId>(['super_admin', 'coordinator', 'official_media', 'center_admin']);
 
@@ -78,17 +91,20 @@ export default function InfrastructureReportsPanel({
   const [reports, setReports] = useState<InfrastructureReport[]>([]);
   const [isOnline, setIsOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
   const [queue, setQueue] = useState<QueuedInfra[]>(() => (typeof window === 'undefined' ? [] : readQueue()));
-  const [notice, setNotice] = useState<string>('');
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [formNotice, setFormNotice] = useState('');
+  const [formOpen, setFormOpen] = useState(false);
+  const [load, setLoad] = useState<'loading' | 'ready' | 'error'>('loading');
   const [syncing, setSyncing] = useState(false);
 
   const [category, setCategory] = useState<InfraCategory>('via_colapsada');
   const [urgency, setUrgency] = useState<InfraUrgency>('critica');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [province, setProvince] = useState('Manabí');
+  const [province, setProvince] = useState('');
   const [canton, setCanton] = useState('');
-  const [lat, setLat] = useState('-1.0546');
-  const [lng, setLng] = useState('-80.4545');
+  const [lat, setLat] = useState('');
+  const [lng, setLng] = useState('');
   const [evidenceUrl, setEvidenceUrl] = useState('');
 
   const canManage = MODERATOR_ROLES.has(activeRole);
@@ -96,13 +112,15 @@ export default function InfrastructureReportsPanel({
   const loadReports = useCallback(async () => {
     try {
       const res = await fetch('/api/v1/infrastructure');
-      if (!res.ok) return;
+      if (!res.ok) throw new Error('infra');
       const d = (await res.json()) as { reports?: InfrastructureReport[] };
       const list = d.reports || [];
       setReports(list);
+      setLoad('ready');
       onReportsUpdated?.(list);
     } catch {
-      // Offline mode keeps existing state
+      // Sin conexión se conserva lo que ya estaba en pantalla
+      setLoad((prev) => (prev === 'ready' ? prev : 'error'));
     }
   }, [onReportsUpdated]);
 
@@ -112,6 +130,7 @@ export default function InfrastructureReportsPanel({
     setSyncing(true);
     const left: QueuedInfra[] = [];
     let sent = 0;
+    let refused = 0;
     for (const item of pending) {
       try {
         const res = await fetch('/api/v1/infrastructure', {
@@ -120,7 +139,10 @@ export default function InfrastructureReportsPanel({
           body: JSON.stringify({ ...item.payload, source_mode: 'offline_sync' }),
         });
         if (res.ok) sent += 1;
-        else if (res.status >= 500) left.push(item);
+        else {
+          left.push(item);
+          if (res.status < 500 && res.status !== 429) refused += 1;
+        }
       } catch {
         left.push(item);
       }
@@ -128,10 +150,9 @@ export default function InfrastructureReportsPanel({
     saveQueue(left);
     setQueue(left);
     setSyncing(false);
-    if (sent > 0) {
-      setNotice(`Sincronizados ${sent} reportes de infraestructura sin duplicados.`);
-      void loadReports();
-    }
+    if (refused > 0) setNotice({ ok: false, text: `El servidor no aceptó ${refused} de los reportes guardados. Siguen en este equipo.` });
+    else if (sent > 0) setNotice({ ok: true, text: sent === 1 ? 'Se envió el reporte que estaba guardado.' : `Se enviaron ${sent} reportes que estaban guardados.` });
+    if (sent > 0) void loadReports();
   }, [loadReports]);
 
   useEffect(() => {
@@ -154,21 +175,22 @@ export default function InfrastructureReportsPanel({
 
   const captureGps = () => {
     if (!navigator.geolocation) {
-      setNotice('Tu navegador no permite geolocalización automática.');
+      setFormNotice('Tu navegador no permite geolocalización automática.');
       return;
     }
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setLat(pos.coords.latitude.toFixed(5));
         setLng(pos.coords.longitude.toFixed(5));
-        setNotice('Coordenadas GPS capturadas.');
+        setFormNotice('');
       },
-      () => setNotice('No se pudo obtener GPS; puedes escribir las coordenadas manualmente.')
+      () => setFormNotice('No pudimos leer tu ubicación. Escribe las coordenadas a mano.')
     );
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    setFormNotice('');
     const idempotencyKey = `inf-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const payload = {
       category,
@@ -190,7 +212,8 @@ export default function InfrastructureReportsPanel({
       setQueue(next);
       setTitle('');
       setDescription('');
-      setNotice('Sin señal: reporte guardado localmente y listo para sincronizar automáticamente.');
+      setFormOpen(false);
+      setNotice({ ok: true, text: 'Sin señal: el reporte quedó guardado en este equipo y se enviará al volver la conexión.' });
       return;
     }
 
@@ -202,19 +225,21 @@ export default function InfrastructureReportsPanel({
       });
       const d = (await res.json()) as { report?: InfrastructureReport; error?: string };
       if (!res.ok) {
-        setNotice(d.error || 'Verifica los campos del reporte.');
+        setFormNotice(d.error || 'Revisa los datos del reporte.');
         return;
       }
       setTitle('');
       setDescription('');
       setEvidenceUrl('');
-      setNotice(`Reporte ${d.report?.folio} registrado y publicado en el mapa operativo.`);
+      setFormOpen(false);
+      setNotice({ ok: true, text: `Reporte ${d.report?.folio} recibido. Saldrá en el mapa cuando el equipo lo revise.` });
       void loadReports();
     } catch {
       const next = [...readQueue(), { idempotency_key: idempotencyKey, payload }];
       saveQueue(next);
       setQueue(next);
-      setNotice('Sin respuesta del servidor: reporte guardado en cola local.');
+      setFormOpen(false);
+      setNotice({ ok: true, text: 'El servidor no respondió: el reporte quedó guardado en este equipo y se enviará después.' });
     }
   };
 
@@ -229,148 +254,85 @@ export default function InfrastructureReportsPanel({
       }),
     });
     if (res.ok) {
-      setNotice(`Estado actualizado a ${status.replace(/_/g, ' ')}.`);
+      setNotice({ ok: true, text: `Estado: ${STATUS[status][0].toLowerCase()}.` });
       void loadReports();
+    } else {
+      const d = (await res.json().catch(() => ({}))) as { error?: string };
+      setNotice({ ok: false, text: d.error || 'No se pudo cambiar el estado.' });
     }
   };
 
   return (
-    <section aria-labelledby="infra-heading" className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
-        <div className="space-y-1">
-          <p className="text-xs font-medium text-[var(--accent-ink)]">
-            Emergencias e infraestructura crítica · Offline-first
-          </p>
-          <h2 id="infra-heading" className="text-2xl font-bold text-[var(--ink-primary)]">
-            Daños estructurales, vías, rescate y apoyo aéreo
-          </h2>
-        </div>
-        <div className="flex items-center gap-3 text-xs text-[var(--ink-muted)]">
-          {isOnline ? <Wifi className="w-4 h-4 text-[var(--accent)]" aria-hidden="true" /> : <CloudOff className="w-4 h-4 text-amber-700" aria-hidden="true" />}
-          <span>{queue.length} en cola local</span>
-          {queue.length > 0 && (
-            <button type="button" onClick={() => void flushQueue()} disabled={syncing} className="nb-btn px-2.5 py-1.5 text-xs inline-flex items-center gap-1 cursor-pointer">
-              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />
-              Sincronizar
-            </button>
-          )}
-        </div>
-      </div>
-
-      {notice && (
-        <div role="status" aria-live="polite" className="surface-tinted px-4 py-3 text-sm">
-          {notice}
-        </div>
+    <Page>
+      {notice && <Notice tone={notice.ok ? 'success' : 'danger'} title={notice.text} live="status" />}
+      {queue.length > 0 && (
+        <Notice tone="warn" title={`${queue.length} ${queue.length === 1 ? 'reporte guardado' : 'reportes guardados'} en este equipo, sin enviar`}>
+          <div><Button variant="quiet" compact icon={RefreshCw} busy={syncing} onClick={() => { if (!syncing) void flushQueue(); }}>{syncing ? 'Enviando…' : 'Enviar ahora'}</Button></div>
+        </Notice>
       )}
+      <Section
+        hint="Daños, vías cerradas y pedidos de rescate. Un reporte nuevo sale en el mapa cuando el equipo lo revisa."
+        actions={<Button icon={Plus} onClick={() => { setFormNotice(''); setFormOpen(true); }}>Reportar un daño</Button>}
+      >
+        {load === 'loading' && <Skeleton rows={3} />}
+        {load === 'error' && <LoadError what="los reportes de vías y daños" onRetry={() => { setLoad('loading'); void loadReports(); }} />}
+        {load === 'ready' && reports.length === 0 && <Empty title="No hay daños reportados">Cuando el equipo registre uno, aparecerá aquí y en el mapa.</Empty>}
+        {reports.length > 0 && (
+          <List label="Reportes de vías y daños">
+            {reports.map((rep) => (
+              <Row
+                key={rep.id}
+                title={rep.title}
+                meta={`${INFRA_CATEGORY_LABELS[rep.category]}. ${place(rep.canton, rep.province)}. ${when(rep.created_at)}`}
+                aside={<><Status tone={URGENCY[rep.urgency][1]} icon={rep.urgency === 'alta' ? TriangleAlert : undefined}>{URGENCY[rep.urgency][0]}</Status><Status tone={STATUS[rep.status][1]}>{STATUS[rep.status][0]}</Status></>}
+                actions={canManage && rep.status !== 'cerrado' && rep.status !== 'atendido' && (
+                  <>
+                    {rep.status === 'reportado' && <Button variant="quiet" compact onClick={() => void handleAdvanceStatus(rep.id, 'en_evaluacion')}>Pasar a evaluación</Button>}
+                    <Button variant="quiet" compact onClick={() => void handleAdvanceStatus(rep.id, 'atendido')}>Marcar atendido</Button>
+                  </>
+                )}
+              >
+                <p>{rep.description}</p>
+                <Facts items={[
+                  ['A cargo de', rep.assigned_entity],
+                  ['Coordenadas', `${rep.latitude.toFixed(4)}, ${rep.longitude.toFixed(4)}`],
+                  ['Código', rep.folio],
+                  ['Prueba', rep.evidence_url && <OutLink href={rep.evidence_url} about={rep.title}>Abrir enlace</OutLink>],
+                ]} />
+              </Row>
+            ))}
+          </List>
+        )}
+      </Section>
 
-      <form onSubmit={handleSubmit} className="surface-panel p-6 space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <label className="block space-y-1 text-xs font-medium text-[var(--ink-secondary)]">
-            <span>Categoría crítica</span>
-            <select value={category} onChange={(e) => setCategory(e.target.value as InfraCategory)} className="nb-input w-full px-3 py-2 text-sm font-normal">
-              {(Object.keys(INFRA_CATEGORY_LABELS) as InfraCategory[]).map((k) => (
-                <option key={k} value={k}>{INFRA_CATEGORY_LABELS[k]}</option>
-              ))}
-            </select>
-          </label>
-          <label className="block space-y-1 text-xs font-medium text-[var(--ink-secondary)]">
-            <span>Nivel de urgencia</span>
-            <select value={urgency} onChange={(e) => setUrgency(e.target.value as InfraUrgency)} className="nb-input w-full px-3 py-2 text-sm font-normal">
-              <option value="critica">Crítica (riesgo vital / aislamiento)</option>
+      <Dialog open={formOpen} onClose={() => setFormOpen(false)} title="Reportar un daño" width="44rem">
+        <form onSubmit={handleSubmit} className="adm-section">
+          <Fields two>
+            <SelectField label="Qué pasó" value={category} onChange={(e) => setCategory(e.target.value as InfraCategory)}>
+              {(Object.keys(INFRA_CATEGORY_LABELS) as InfraCategory[]).map((k) => <option key={k} value={k}>{INFRA_CATEGORY_LABELS[k]}</option>)}
+            </SelectField>
+            <SelectField label="Urgencia" value={urgency} onChange={(e) => setUrgency(e.target.value as InfraUrgency)}>
+              <option value="critica">Crítica: hay vidas en riesgo o gente aislada</option>
               <option value="alta">Alta</option>
               <option value="media">Media</option>
               <option value="baja">Baja</option>
-            </select>
-          </label>
-          <label className="block space-y-1 text-xs font-medium text-[var(--ink-secondary)]">
-            <span>Provincia</span>
-            <select value={province} onChange={(e) => setProvince(e.target.value)} className="nb-input w-full px-3 py-2 text-sm font-normal">
+            </SelectField>
+            <div className="adm-wide"><TextField label="Título" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Puente caído, no pasan ambulancias" /></div>
+            <div className="adm-wide"><TextAreaField label="Detalle" hint="Personas aisladas, por dónde se puede llegar y qué hace falta." required value={description} onChange={(e) => setDescription(e.target.value)} /></div>
+            <SelectField label="Provincia" required value={province} onChange={(e) => setProvince(e.target.value)}>
+              <option value="">Elige una</option>
               {ECUADOR_PROVINCES.map((p) => <option key={p} value={p}>{p}</option>)}
-            </select>
-          </label>
-          <label className="block space-y-1 text-xs font-medium text-[var(--ink-secondary)]">
-            <span>Cantón / vía / km</span>
-            <input value={canton} onChange={(e) => setCanton(e.target.value)} placeholder="Ej. Alóag–Santo Domingo km 42" className="nb-input w-full px-3 py-2 text-sm font-normal" />
-          </label>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <label className="lg:col-span-2 block space-y-1 text-xs font-medium text-[var(--ink-secondary)]">
-            <span>Título breve del incidente *</span>
-            <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ej. Puente colapsado impide paso de ambulancias" className="nb-input w-full px-3 py-2 text-sm font-normal" />
-          </label>
-          <div className="flex items-end gap-2">
-            <label className="flex-1 block space-y-1 text-xs font-medium text-[var(--ink-secondary)]">
-              <span>Latitud</span>
-              <input value={lat} onChange={(e) => setLat(e.target.value)} className="nb-input w-full px-2.5 py-2 text-xs font-mono" />
-            </label>
-            <label className="flex-1 block space-y-1 text-xs font-medium text-[var(--ink-secondary)]">
-              <span>Longitud</span>
-              <input value={lng} onChange={(e) => setLng(e.target.value)} className="nb-input w-full px-2.5 py-2 text-xs font-mono" />
-            </label>
-            <button type="button" onClick={captureGps} aria-label="Usar mi ubicación GPS" className="nb-btn p-2.5 cursor-pointer shrink-0">
-              <LocateFixed className="w-4 h-4" aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <label className="lg:col-span-2 block space-y-1 text-xs font-medium text-[var(--ink-secondary)]">
-            <span>Descripción operativa y recursos requeridos *</span>
-            <textarea required rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Detalla afectación, personas aisladas, acceso posible para maquinaria pesada o helicóptero..." className="nb-input w-full px-3 py-2 text-sm font-normal" />
-          </label>
-          <label className="block space-y-1 text-xs font-medium text-[var(--ink-secondary)]">
-            <span>Enlace HTTPS de evidencia (opcional)</span>
-            <input type="url" value={evidenceUrl} onChange={(e) => setEvidenceUrl(e.target.value)} placeholder="https://..." className="nb-input w-full px-3 py-2 text-xs font-normal" />
-          </label>
-        </div>
-
-        <div className="flex justify-end">
-          <button type="submit" className="nb-btn nb-btn-primary px-5 py-2.5 text-xs cursor-pointer">
-            {isOnline ? 'Publicar reporte de emergencia' : 'Guardar reporte offline'}
-          </button>
-        </div>
-      </form>
-
-      {reports.length === 0 ? (
-        <div className="surface-panel p-8 text-center text-sm text-[var(--ink-muted)]">
-          No hay reportes activos de infraestructura. Todos los incidentes reportados aquí aparecen automáticamente como marcadores diferenciados en el mapa principal.
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {reports.map((rep) => (
-            <article key={rep.id} className="surface-panel p-5 space-y-2.5">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="font-mono text-xs text-[var(--ink-muted)]">
-                    {rep.folio} · {INFRA_CATEGORY_LABELS[rep.category]}
-                  </p>
-                  <h3 className="text-sm font-semibold text-[var(--ink-primary)] mt-0.5">{rep.title}</h3>
-                </div>
-                <span className="text-xs font-semibold text-red-700 dark:text-red-400 shrink-0 uppercase">
-                  {rep.urgency}
-                </span>
-              </div>
-              <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">{rep.description}</p>
-              <p className="text-[11px] text-[var(--ink-muted)] font-mono">
-                {rep.canton}, {rep.province} · {rep.latitude.toFixed(4)}, {rep.longitude.toFixed(4)} · Estado: {rep.status}
-              </p>
-              {canManage && rep.status !== 'cerrado' && (
-                <div className="pt-2 border-t border-[var(--border-hairline)] flex flex-wrap gap-2">
-                  {rep.status === 'reportado' && (
-                    <button type="button" onClick={() => void handleAdvanceStatus(rep.id, 'en_evaluacion')} className="nb-btn px-2.5 py-1 text-xs cursor-pointer">
-                      En evaluación
-                    </button>
-                  )}
-                  <button type="button" onClick={() => void handleAdvanceStatus(rep.id, 'atendido')} className="nb-btn nb-btn-soft px-2.5 py-1 text-xs cursor-pointer">
-                    Marcar atendido
-                  </button>
-                </div>
-              )}
-            </article>
-          ))}
-        </div>
-      )}
-    </section>
+            </SelectField>
+            <TextField label="Cantón, vía o kilómetro (opcional)" value={canton} onChange={(e) => setCanton(e.target.value)} />
+            <TextField label="Latitud" required inputMode="text" pattern="-?[0-9]+([.][0-9]+)?" value={lat} onChange={(e) => setLat(e.target.value)} />
+            <TextField label="Longitud" required inputMode="text" pattern="-?[0-9]+([.][0-9]+)?" value={lng} onChange={(e) => setLng(e.target.value)} />
+            <div className="adm-wide"><Button variant="quiet" compact icon={LocateFixed} onClick={captureGps}>Usar mi ubicación</Button></div>
+            <div className="adm-wide"><TextField label="Enlace a una foto o noticia (opcional)" type="url" value={evidenceUrl} onChange={(e) => setEvidenceUrl(e.target.value)} placeholder="https://" /></div>
+          </Fields>
+          {formNotice && <Notice tone="danger" title={formNotice} live="alert" />}
+          <Actions><Button type="submit">{isOnline ? 'Publicar reporte' : 'Guardar sin conexión'}</Button></Actions>
+        </form>
+      </Dialog>
+    </Page>
   );
 }

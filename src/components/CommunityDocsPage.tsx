@@ -1,5 +1,8 @@
 import { useState } from 'react';
-import { Check, Copy, Download, ExternalLink, FileText, ShieldCheck, Terminal, Users } from 'lucide-react';
+import { Copy, Download } from 'lucide-react';
+import {
+  Actions, Button, ButtonLink, DataTable, List, More, OutLink, Page, Row, Section,
+} from './ui/admin';
 
 interface CommunityDocsPageProps {
   onOpenApiTab: () => void;
@@ -7,11 +10,10 @@ interface CommunityDocsPageProps {
   onOpenPrivacy: () => void;
 }
 
-type AudienceFilter = 'todos' | 'ciudadania' | 'periodistas' | 'empresas' | 'dev';
+const PRE = 'bg-[var(--pub-sunken)] p-4 rounded-lg overflow-auto text-sm';
 
 const CONTRIBUTION_TRACKS: Array<{
   id: string;
-  audience: Exclude<AudienceFilter, 'todos'>;
   role: string;
   title: string;
   summary: string;
@@ -21,7 +23,6 @@ const CONTRIBUTION_TRACKS: Array<{
 }> = [
   {
     id: 'ciudadania',
-    audience: 'ciudadania',
     role: 'Ciudadanos y voluntarios',
     title: 'Reporta datos reales y ayuda en terreno',
     summary:
@@ -36,7 +37,6 @@ const CONTRIBUTION_TRACKS: Array<{
   },
   {
     id: 'periodistas',
-    audience: 'periodistas',
     role: 'Periodistas y verificadores',
     title: 'Protege a la población contra la desinformación',
     summary:
@@ -51,7 +51,6 @@ const CONTRIBUTION_TRACKS: Array<{
   },
   {
     id: 'empresas',
-    audience: 'empresas',
     role: 'Empresas y donantes',
     title: 'Canaliza aportes con trazabilidad y monitoreo abierto',
     summary:
@@ -66,7 +65,6 @@ const CONTRIBUTION_TRACKS: Array<{
   },
   {
     id: 'dev',
-    audience: 'dev',
     role: 'Desarrolladores y DevOps',
     title: 'Mejora el código, la seguridad y los conectores',
     summary:
@@ -81,15 +79,51 @@ const CONTRIBUTION_TRACKS: Array<{
   },
 ];
 
-const TOC_ITEMS = [
-  { id: 'invitacion', label: '01. Invitación abierta' },
-  { id: 'participar', label: '02. Cómo participar' },
-  { id: 'uso-ciudadano', label: '03. Guía para ciudadanía' },
-  { id: 'arquitectura', label: '04. Arquitectura y arranque' },
-  { id: 'endpoints', label: '05. API, feeds y archivos' },
-  { id: 'seguridad', label: '06. Seguridad y privacidad' },
-  { id: 'contribucion', label: '07. Flujo de contribución' },
-  { id: 'licencia', label: '08. Licencia MITNC-1.0' },
+const GUIDE = [
+  {
+    title: 'Ayuda y directorio verificado',
+    text: 'Filtra centros activos por provincia e insumo aceptado. Antes de movilizar donaciones pesadas, confirma horarios y urgencias en la ficha de la entidad. En riesgo vital inmediato llama siempre al ECU 911.',
+  },
+  {
+    title: 'Donaciones con priorizador y QR de seguimiento',
+    text: 'Registra tu aporte indicando si donas como persona, empresa u organización. El sistema prioriza automáticamente según la urgencia local y las emergencias validadas, generando un folio DON-EC y un QR imprimible para pegar en cada caja.',
+  },
+  {
+    title: 'Verificación anti-desinformación (periodistas)',
+    text: 'Cualquier persona puede enviar un enlace de redes sociales, foto (JPG, PNG, WebP), PDF o texto sospechoso. El servidor genera una huella digital SHA-256 para alertar si el archivo ya circuló antes. Solo periodistas verificados u operadores autorizados publican veredictos finales.',
+  },
+  {
+    title: 'Registro y validación de emergencias',
+    text: 'Para incorporar una emergencia al monitor y al constructor de informes, es obligatorio incluir una fuente HTTPS pública. El envío ciudadano queda en espera de validación editorial antes de afectar prioridades.',
+  },
+  {
+    title: 'Personas y mascotas (privacidad reforzada)',
+    text: 'Usa descripciones o fotografías para encontrar coincidencias por ropa, señas, pelaje o collar. Nunca se muestran teléfonos ni direcciones exactas; toda entrega exige verificación humana de identidad.',
+  },
+  {
+    title: 'Informes a la medida (.lnd y JSON)',
+    text: 'Selecciona solo los campos que necesitas (entidades activas, necesidades críticas, emergencias validadas o feed verificable) y exporta en formato legible, JSON o LANDDY .lnd 1.1.',
+  },
+
+];
+
+const MAIN_ENV: [string, string, string][] = [
+  ['GEMINI_API_KEY', 'Servidor', 'Opcional. Ayuda a ordenar notas y a describir fotos en Personas y mascotas.'],
+  ['REDIR_API_KEY', 'Servidor', 'Opcional. Códigos QR y enlaces cortos de centros y cargas.'],
+  ['PAQUIDERMUS_BASE_URL', 'Servidor', 'Opcional. Dirección del índice .lnd propio.'],
+  ['PAQUIDERMUS_API_KEY', 'Servidor', 'Opcional. Clave de ese índice.'],
+  ['LOPDP_DPO_EMAIL', 'Servidor', 'Correo público para solicitudes de derechos ARCO+.'],
+  ['VITE_GOOGLE_MAPS_API_KEY', 'Navegador (restringida)', 'Opcional. Mapa de Google.'],
+];
+
+const DOC_LINKS: [string, string][] = [
+  ['/docs/DOCUMENTACION_COLABORADORES.md', 'Guía para colaboradores'],
+  ['/docs/ESPECIFICACION_INTEGRACIONES_OFFLINE_SYNC.md', 'Integraciones y uso sin conexión'],
+  ['/docs/ARQUITECTURA_PLUGINS_MCP_RBAC.md', 'Extensiones, MCP y roles'],
+  ['/api/v1/openapi.json', 'Contrato de la API (OpenAPI 3.1)'],
+  ['/api/v1/sync/manifest.json', 'Manifiesto de sincronización'],
+  ['/api/v1/portable/manifest.json', 'Kit portable para municipios'],
+  ['/LICENSE', 'Licencia'],
 ];
 
 const API_GROUPS: Array<{
@@ -213,15 +247,9 @@ export default function CommunityDocsPage({
   onJumpToView,
   onOpenPrivacy,
 }: CommunityDocsPageProps) {
-  const [audience, setAudience] = useState<AudienceFilter>('todos');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [licensePreview, setLicensePreview] = useState<string | null>(null);
   const [licenseLoading, setLicenseLoading] = useState(false);
-
-  const filteredTracks =
-    audience === 'todos'
-      ? CONTRIBUTION_TRACKS
-      : CONTRIBUTION_TRACKS.filter((track) => track.audience === audience);
 
   const handleCopy = async (id: string, text: string) => {
     try {
@@ -251,595 +279,108 @@ export default function CommunityDocsPage({
     }
   };
 
-  const scrollToSection = (id: string) => {
-    const el = document.getElementById(id);
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
   return (
-    <div className="space-y-10">
-      {/* Inviting Hero */}
-      <section className="border-b border-slate-200 pb-8 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-        <div className="max-w-3xl space-y-3">
-          <p className="text-xs font-medium text-emerald-700">
-            Código abierto cívico · Licencia MITNC-1.0
+    <Page>
+      <Section title="Cómo puedes ayudar" hint="No necesitas saber programar.">
+        <List label="Formas de ayudar">
+          {CONTRIBUTION_TRACKS.map((track) => (
+            <Row key={track.id} title={track.role} meta={track.title}>
+              <p>{track.summary}</p>
+              <ul className="list-disc pl-5 space-y-1">{track.actions.map((a) => <li key={a}>{a}</li>)}</ul>
+              <div>
+                <Button variant="quiet" onClick={() => (track.targetView === 'api' ? onOpenApiTab() : onJumpToView(track.targetView))}>{track.ctaLabel}</Button>
+              </div>
+            </Row>
+          ))}
+        </List>
+        <p>Dudas o problemas de seguridad: <a className="pub-link" href="mailto:info@ayudaecuador.online">info@ayudaecuador.online</a></p>
+      </Section>
+
+      <Section title="Guía" actions={<ButtonLink variant="quiet" icon={Download} href="/docs/DOCUMENTACION_COLABORADORES.md" download="DOCUMENTACION_COLABORADORES.md">Descargar guía completa</ButtonLink>}>
+        <List label="Guía de uso">
+          {GUIDE.map((g) => <Row key={g.title} title={g.title}><p>{g.text}</p></Row>)}
+        </List>
+      </Section>
+
+      <Section
+        title="Reglas que siempre se cumplen"
+        hint="Todo cambio debe respetarlas."
+        actions={<Button variant="quiet" onClick={onOpenPrivacy}>Privacidad y tus derechos</Button>}
+      >
+        <List label="Reglas">
+          {SECURITY_INVARIANTS.map((inv) => <Row key={inv.title} title={inv.title}><p>{inv.detail}</p></Row>)}
+        </List>
+      </Section>
+
+      <Section title="Para programadores">
+        <More summary="Empezar en tu computadora">
+          <p>Necesitas Node.js 20 o más. Usa React 19, TypeScript, Vite 8, Tailwind v4 y Express. La versión en PHP 8.4 y Laravel está en <code>/cpanel_deploy</code>, y los esquemas SQL en <code>/database</code>.</p>
+          <pre className={PRE}>{QUICKSTART_CMD}</pre>
+          <div><Button variant="quiet" icon={Copy} onClick={() => handleCopy('quickstart', QUICKSTART_CMD)}><span aria-live="polite">{copiedId === 'quickstart' ? 'Copiado' : 'Copiar comandos'}</span></Button></div>
+        </More>
+        <More summary="Enviar un cambio">
+          <ol className="list-decimal pl-5 space-y-2">
+            <li>Crea una rama con un solo cambio (<code>feat/</code>, <code>fix/</code>, <code>docs/</code> o <code>a11y/</code>).</li>
+            <li>Escribe en español claro. Nunca uses datos reales de personas ni fotos de menores o víctimas en las pruebas.</li>
+            <li>Ejecuta <code>npm run lint</code> y <code>npm run build</code>.</li>
+            <li>Explica qué problema resuelve y cómo probarlo. Conserva la licencia <strong>MITNC-1.0</strong> y los créditos.</li>
+          </ol>
+          <p>Lo que más falta: guardar datos en MariaDB o PostgreSQL, uso sin conexión, pruebas completas y traducciones.</p>
+        </More>
+        <More summary="Carpetas del proyecto"><pre className={PRE}>{REPO_TREE}</pre></More>
+        <More summary="Variables principales">
+          <DataTable
+            label="Variables principales"
+            rows={MAIN_ENV}
+            rowKey={(r) => r[0]}
+            columns={[
+              { head: 'Variable', cell: (r) => <code>{r[0]}</code> },
+              { head: 'Dónde', cell: (r) => r[1] },
+              { head: 'Para qué', cell: (r) => r[2] },
+            ]}
+          />
+        </More>
+        <More summary="Direcciones de la API">
+          {API_GROUPS.map((group) => (
+            <div key={group.title} className="adm-fields">
+              <h3 className="pub-h3">{group.title}</h3>
+              <DataTable
+                label={group.title}
+                rows={group.routes}
+                rowKey={(r) => `${r.method}-${r.path}`}
+                columns={[
+                  { head: 'Dirección', cell: (r) => <code style={{ overflowWrap: 'anywhere' }}>{r.method} {r.path}</code> },
+                  { head: 'Para qué', cell: (r) => r.note },
+                ]}
+              />
+            </div>
+          ))}
+          <div><Button variant="quiet" onClick={onOpenApiTab}>Probar en API y MCP</Button></div>
+        </More>
+        <More summary="Documentos y archivos">
+          <ul className="adm-list" aria-label="Documentos">
+            {DOC_LINKS.map(([href, label]) => <li key={href} className="adm-row" style={{ paddingBlock: 'var(--pub-s2)' }}><OutLink href={href}>{label}</OutLink></li>)}
+          </ul>
+          <p>Para trabajar sin internet: <code>portable/docker-compose.portable.yml</code> y <code>portable/start-portable.sh</code>.</p>
+        </More>
+      </Section>
+
+      <Section title="Licencia MITNC-1.0">
+        <p>
+          <strong>ayudaecuador.online</strong> es un aporte abierto de <OutLink href="https://entusideas.com">entusideas.com</OutLink> publicado bajo la licencia{' '}
+          <OutLink href="https://github.com/the-shop/mitnc">MIT + NO CLAUDE License (MITNC-1.0)</OutLink> (<code>LicenseRef-MITNC-1.0</code>).
+        </p>
+        <More summary="Qué permite y qué excluye">
+          <p>
+            Resumen informativo (no sustituye el texto legal): permite usar, estudiar, modificar, redistribuir y desplegar el proyecto de forma gratuita a personas, universidades, comunidades, ONGs, gobiernos y empresas no excluidas, conservando los avisos de copyright y la Sección 2. La Sección 2 excluye expresamente a Anthropic, PBC, sus afiliadas y sus sistemas automatizados (incluido Claude) de acceder, raspar, entrenar o reutilizar la obra, y añade una reserva expresa de derechos frente a minería de texto y datos (TDM). El software se entrega sin garantía (&ldquo;AS IS&rdquo;).
           </p>
-          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 leading-tight">
-            Construye con nosotros ayuda verificada y abierta para Ecuador
-          </h1>
-          <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-2xl">
-            ayudaecuador.online es un proyecto colaborativo creado para complementar al ECU 911 con datos transparentes, trazabilidad de donaciones y lucha contra la desinformación. Invitamos a desarrolladores, periodistas, organizaciones, empresas y ciudadanos a auditarlo, mejorarlo y sumarse.
-          </p>
-          <div className="flex flex-wrap items-center gap-3 pt-2">
-            <a
-              href="/docs/DOCUMENTACION_COLABORADORES.md"
-              download="DOCUMENTACION_COLABORADORES.md"
-              className="nb-btn nb-btn-primary px-4 py-2.5 text-xs inline-flex items-center gap-2 whitespace-nowrap"
-            >
-              <Download className="w-3.5 h-3.5" aria-hidden="true" />
-              Descargar guía completa (.md)
-            </a>
-            <a
-              href="https://github.com/the-shop/mitnc"
-              target="_blank"
-              rel="noreferrer"
-              className="nb-btn px-4 py-2.5 text-xs inline-flex items-center gap-2 whitespace-nowrap"
-            >
-              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-              Licencia MITNC-1.0
-            </a>
-            <button
-              type="button"
-              onClick={onOpenApiTab}
-              className="text-xs font-medium text-slate-700 hover:text-slate-900 underline underline-offset-4 px-2 py-2 cursor-pointer whitespace-nowrap"
-            >
-              Explorar API y MCP
-            </button>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-8 shrink-0">
-          <div>
-            <p className="text-2xl font-bold text-slate-900 tabular-nums">100%</p>
-            <p className="text-xs text-slate-500">Auditable</p>
-          </div>
-          <div>
-            <p className="text-2xl font-bold text-slate-900 tabular-nums">6</p>
-            <p className="text-xs text-slate-500">Roles claros</p>
-          </div>
-          <div>
-            <p className="text-2xl font-bold text-slate-900 tabular-nums">MITNC</p>
-            <p className="text-xs text-slate-500">Versión 1.0</p>
-          </div>
-        </div>
-      </section>
-
-      {/* Main 2-column reading layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Sticky Table of Contents */}
-        <aside className="lg:col-span-3 lg:sticky lg:top-24 space-y-6">
-          <div className="border border-slate-200 bg-white rounded-xl p-4 space-y-3">
-            <p className="text-xs font-semibold text-slate-900">Contenido de esta guía</p>
-            <nav aria-label="Índice de documentación" className="flex flex-col gap-1">
-              {TOC_ITEMS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => scrollToSection(item.id)}
-                  className="text-left text-xs text-slate-600 hover:text-slate-900 py-1 px-2 rounded-md hover:bg-slate-50 transition-colors cursor-pointer"
-                >
-                  {item.label}
-                </button>
-              ))}
-            </nav>
-          </div>
-
-          <div className="border border-slate-200 bg-white rounded-xl p-4 space-y-2.5 text-xs text-slate-600">
-            <p className="font-semibold text-slate-900">Documentos en el repositorio</p>
-            <a
-              href="/docs/DOCUMENTACION_COLABORADORES.md"
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-2 hover:text-emerald-800 underline underline-offset-2"
-            >
-              <FileText className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>DOCUMENTACION_COLABORADORES.md</span>
-            </a>
-            <a
-              href="/docs/ESPECIFICACION_INTEGRACIONES_OFFLINE_SYNC.md"
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-2 hover:text-emerald-800 underline underline-offset-2"
-            >
-              <FileText className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>ESPECIFICACION_INTEGRACIONES_OFFLINE_SYNC.md</span>
-            </a>
-            <a
-              href="/docs/ARQUITECTURA_PLUGINS_MCP_RBAC.md"
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-2 hover:text-emerald-800 underline underline-offset-2"
-            >
-              <FileText className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>ARQUITECTURA_PLUGINS_MCP_RBAC.md</span>
-            </a>
-            <a
-              href="/api/v1/sync/manifest.json"
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-2 hover:text-emerald-800 underline underline-offset-2"
-            >
-              <Terminal className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>sync/manifest.json</span>
-            </a>
-            <a
-              href="/LICENSE"
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-2 hover:text-emerald-800 underline underline-offset-2"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>LICENSE (MITNC-1.0)</span>
-            </a>
-            <a
-              href="/api/v1/openapi.json"
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-2 hover:text-emerald-800 underline underline-offset-2"
-            >
-              <Terminal className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>openapi.json (OpenAPI 3.1)</span>
-            </a>
-            <a
-              href="/api/v1/portable/manifest.json"
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-2 hover:text-emerald-800 underline underline-offset-2"
-            >
-              <Terminal className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>portable/manifest.json (Kit GAD)</span>
-            </a>
-            <p className="pt-2 border-t border-slate-100 text-slate-500">
-              Kit portable para emergencias sin internet: <code className="font-mono">portable/docker-compose.portable.yml</code> y <code className="font-mono">portable/start-portable.sh</code>.
-            </p>
-            <p className="pt-2 border-t border-slate-100 text-slate-500">
-              Contacto cívico y seguridad:{' '}
-              <a
-                href="mailto:info@ayudaecuador.online"
-                className="text-slate-800 underline underline-offset-2"
-              >
-                info@ayudaecuador.online
-              </a>
-            </p>
-          </div>
-        </aside>
-
-        {/* Extensive documentation body */}
-        <article className="lg:col-span-9 space-y-12 min-w-0">
-          {/* 01. Invitación abierta */}
-          <section id="invitacion" className="scroll-mt-24 space-y-4">
-            <h2 className="text-2xl font-bold tracking-tight text-slate-900">
-              01. Por qué abrimos este proyecto
-            </h2>
-            <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-3xl">
-              En emergencias climáticas, volcánicas, sísmicas o humanitarias, el ruido en redes sociales y la duplicación de pedidos dificultan que la ayuda llegue donde más se necesita. Esta iniciativa nace como una infraestructura cívica abierta que cualquier comunidad, municipio, universidad, medio de comunicación o equipo de ingeniería puede estudiar y adaptar.
-            </p>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
-              <div className="border-t border-slate-200 pt-4 space-y-1.5">
-                <p className="text-sm font-semibold text-slate-900">Sin emergencias inventadas</p>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Toda emergencia debe registrarse y validarse con al menos una fuente HTTPS pública. No se reciclan decretos antiguos ni ejemplos ficticios.
-                </p>
-              </div>
-              <div className="border-t border-slate-200 pt-4 space-y-1.5">
-                <p className="text-sm font-semibold text-slate-900">Control humano siempre</p>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Las herramientas de IA ayudan a ordenar notas, detectar señales o comparar fotos, pero nunca publican ni aprueban entregas por su cuenta.
-                </p>
-              </div>
-              <div className="border-t border-slate-200 pt-4 space-y-1.5">
-                <p className="text-sm font-semibold text-slate-900">Privacidad protegida</p>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Alineado a la LOPDP Ecuador: datos públicos minimizados y aislamiento absoluto del módulo de búsqueda de personas y mascotas.
-                </p>
-              </div>
-            </div>
-          </section>
-
-          {/* 02. Cómo participar */}
-          <section id="participar" className="scroll-mt-24 space-y-5 border-t border-slate-200 pt-10">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-              <div className="space-y-1">
-                <h2 className="text-2xl font-bold tracking-tight text-slate-900">
-                  02. Cómo puedes participar
-                </h2>
-                <p className="text-sm text-slate-600">
-                  No necesitas saber programar para ayudar. Filtra según tu perfil:
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg w-fit">
-                {(
-                  [
-                    { id: 'todos', label: 'Todos' },
-                    { id: 'ciudadania', label: 'Ciudadanía' },
-                    { id: 'periodistas', label: 'Periodistas' },
-                    { id: 'empresas', label: 'Empresas' },
-                    { id: 'dev', label: 'Dev' },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setAudience(tab.id)}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                      audience === tab.id
-                        ? 'bg-white text-slate-900 shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {filteredTracks.map((track) => (
-                <div
-                  key={track.id}
-                  className="border border-slate-200 bg-white rounded-xl p-5 flex flex-col justify-between gap-4"
-                >
-                  <div className="space-y-2.5">
-                    <p className="text-xs font-medium text-emerald-700">{track.role}</p>
-                    <h3 className="text-base font-bold text-slate-900">{track.title}</h3>
-                    <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                      {track.summary}
-                    </p>
-                    <ul className="space-y-1.5 pt-1 text-xs text-slate-700 list-disc pl-4">
-                      {track.actions.map((action) => (
-                        <li key={action}>{action}</li>
-                      ))}
-                    </ul>
-                  </div>
-                  <div className="pt-2 border-t border-slate-100">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        track.targetView === 'api'
-                          ? onOpenApiTab()
-                          : onJumpToView(track.targetView)
-                      }
-                      className="text-xs font-semibold text-emerald-800 hover:text-emerald-950 underline underline-offset-4 cursor-pointer"
-                    >
-                      {track.ctaLabel}
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* 03. Guía para ciudadanía y periodistas */}
-          <section id="uso-ciudadano" className="scroll-mt-24 space-y-5 border-t border-slate-200 pt-10">
-            <h2 className="text-2xl font-bold tracking-tight text-slate-900">
-              03. Guía práctica para ciudadanos, empresas y periodistas
-            </h2>
-            <div className="divide-y divide-slate-200 border border-slate-200 bg-white rounded-xl">
-              {[
-                {
-                  title: 'Ayuda y directorio verificado',
-                  text: 'Filtra centros activos por provincia e insumo aceptado. Antes de movilizar donaciones pesadas, confirma horarios y urgencias en la ficha de la entidad. En riesgo vital inmediato llama siempre al ECU 911.',
-                },
-                {
-                  title: 'Donaciones con priorizador y QR de seguimiento',
-                  text: 'Registra tu aporte indicando si donas como persona, empresa u organización. El sistema prioriza automáticamente según la urgencia local y las emergencias validadas, generando un folio DON-EC y un QR imprimible para pegar en cada caja.',
-                },
-                {
-                  title: 'Verificación anti-desinformación (periodistas)',
-                  text: 'Cualquier persona puede enviar un enlace de redes sociales, foto (JPG, PNG, WebP), PDF o texto sospechoso. El servidor genera una huella digital SHA-256 para alertar si el archivo ya circuló antes. Solo periodistas verificados u operadores autorizados publican veredictos finales.',
-                },
-                {
-                  title: 'Registro y validación de emergencias',
-                  text: 'Para incorporar una emergencia al monitor y al constructor de informes, es obligatorio incluir una fuente HTTPS pública. El envío ciudadano queda en espera de validación editorial antes de afectar prioridades.',
-                },
-                {
-                  title: 'Personas y mascotas (privacidad reforzada)',
-                  text: 'Usa descripciones o fotografías para encontrar coincidencias por ropa, señas, pelaje o collar. Nunca se muestran teléfonos ni direcciones exactas; toda entrega exige verificación humana de identidad.',
-                },
-                {
-                  title: 'Informes a la medida (.lnd y JSON)',
-                  text: 'Selecciona solo los campos que necesitas (entidades activas, necesidades críticas, emergencias validadas o feed verificable) y exporta en formato legible, JSON o LANDDY .lnd 1.1.',
-                },
-              ].map((item) => (
-                <div key={item.title} className="p-5 flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-8">
-                  <h3 className="text-sm font-semibold text-slate-900 sm:w-64 shrink-0">
-                    {item.title}
-                  </h3>
-                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed flex-1">
-                    {item.text}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* 04. Arquitectura y arranque local */}
-          <section id="arquitectura" className="scroll-mt-24 space-y-5 border-t border-slate-200 pt-10">
-            <h2 className="text-2xl font-bold tracking-tight text-slate-900">
-              04. Arquitectura técnica y arranque local
-            </h2>
-            <p className="text-sm text-slate-600 leading-relaxed max-w-3xl">
-              La aplicación activa funciona con React 19, TypeScript, Vite 8, Tailwind CSS v4 y un servidor Node.js con Express que expone la API REST, los feeds públicos, los contratos OpenAPI/MCP y los guardias de seguridad. El repositorio conserva además contratos de referencia en PHP 8.4/Laravel y esquemas SQL en <code className="font-mono text-slate-900">/cpanel_deploy</code> y <code className="font-mono text-slate-900">/database</code>.
-            </p>
-
-            <div className="border border-slate-200 bg-white rounded-xl overflow-hidden">
-              <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-4 bg-slate-50">
-                <span className="text-xs font-semibold text-slate-900">
-                  Arranque rápido en local (Node.js 20+)
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleCopy('quickstart', QUICKSTART_CMD)}
-                  className="nb-btn px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                >
-                  {copiedId === 'quickstart' ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
-                      Copiado
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                      Copiar comandos
-                    </>
-                  )}
-                </button>
-              </div>
-              <pre className="p-4 text-xs font-mono text-slate-800 overflow-x-auto leading-relaxed bg-white">
-                {QUICKSTART_CMD}
-              </pre>
-            </div>
-
-            <div className="border border-slate-200 bg-white rounded-xl overflow-hidden">
-              <div className="px-4 py-3 border-b border-slate-200 bg-slate-50">
-                <span className="text-xs font-semibold text-slate-900">
-                  Estructura principal del repositorio
-                </span>
-              </div>
-              <pre className="p-4 text-xs font-mono text-slate-700 overflow-x-auto leading-relaxed bg-white">
-                {REPO_TREE}
-              </pre>
-            </div>
-
-            <div className="overflow-x-auto border border-slate-200 bg-white rounded-xl">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-700">
-                  <tr>
-                    <th className="py-2.5 px-4 font-semibold">Variable de entorno</th>
-                    <th className="py-2.5 px-4 font-semibold">Ámbito</th>
-                    <th className="py-2.5 px-4 font-semibold">Función</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-slate-600">
-                  <tr>
-                    <td className="py-2.5 px-4 font-mono text-slate-900">GEMINI_API_KEY</td>
-                    <td className="py-2.5 px-4">Servidor</td>
-                    <td className="py-2.5 px-4">Opcional. Asistencia editorial, extracción de notas y análisis visual en Fase 2.</td>
-                  </tr>
-                  <tr>
-                    <td className="py-2.5 px-4 font-mono text-slate-900">REDIR_API_KEY</td>
-                    <td className="py-2.5 px-4">Servidor</td>
-                    <td className="py-2.5 px-4">Opcional. QR dinámicos y enlaces cortos de centros y lotes (solo Fase 1).</td>
-                  </tr>
-                  <tr>
-                    <td className="py-2.5 px-4 font-mono text-slate-900">PAQUIDERMUS_BASE_URL</td>
-                    <td className="py-2.5 px-4">Servidor</td>
-                    <td className="py-2.5 px-4">Opcional. Instancia propia de indexación LANDDY .lnd (solo Fase 1).</td>
-                  </tr>
-                  <tr>
-                    <td className="py-2.5 px-4 font-mono text-slate-900">PAQUIDERMUS_API_KEY</td>
-                    <td className="py-2.5 px-4">Servidor</td>
-                    <td className="py-2.5 px-4">Opcional. Clave de autenticación hacia Paquidermus Index.</td>
-                  </tr>
-                  <tr>
-                    <td className="py-2.5 px-4 font-mono text-slate-900">LOPDP_DPO_EMAIL</td>
-                    <td className="py-2.5 px-4">Servidor</td>
-                    <td className="py-2.5 px-4">Correo público para atención de solicitudes de derechos ARCO+.</td>
-                  </tr>
-                  <tr>
-                    <td className="py-2.5 px-4 font-mono text-slate-900">VITE_GOOGLE_MAPS_API_KEY</td>
-                    <td className="py-2.5 px-4">Cliente restringida</td>
-                    <td className="py-2.5 px-4">Opcional. Habilita vista cartográfica interactiva con Google Maps.</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          {/* 05. Referencia resumida de API */}
-          <section id="endpoints" className="scroll-mt-24 space-y-5 border-t border-slate-200 pt-10">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-              <div className="space-y-1">
-                <h2 className="text-2xl font-bold tracking-tight text-slate-900">
-                  05. API, feeds abiertos y contratos MCP
-                </h2>
-                <p className="text-sm text-slate-600">
-                  Principales rutas disponibles en este servidor. Para probar webhooks y herramientas MCP abre la pestaña API y MCP.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={onOpenApiTab}
-                className="nb-btn px-4 py-2 text-xs cursor-pointer whitespace-nowrap shrink-0"
-              >
-                Abrir consola API y MCP
-              </button>
-            </div>
-
-            <div className="space-y-5">
-              {API_GROUPS.map((group) => (
-                <div key={group.title} className="border border-slate-200 bg-white rounded-xl overflow-hidden">
-                  <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-900">
-                    {group.title}
-                  </div>
-                  <div className="divide-y divide-slate-100">
-                    {group.routes.map((route) => (
-                      <div
-                        key={`${route.method}-${route.path}`}
-                        className="px-4 py-2.5 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4 text-xs"
-                      >
-                        <span className="font-mono font-semibold text-emerald-800 w-14 shrink-0">
-                          {route.method}
-                        </span>
-                        <code className="font-mono text-slate-900 sm:w-80 shrink-0 break-all">
-                          {route.path}
-                        </code>
-                        <span className="text-slate-600 flex-1">{route.note}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* 06. Seguridad y privacidad */}
-          <section id="seguridad" className="scroll-mt-24 space-y-5 border-t border-slate-200 pt-10">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-              <div className="space-y-1">
-                <h2 className="text-2xl font-bold tracking-tight text-slate-900">
-                  06. Reglas de seguridad e invariantes obligatorios
-                </h2>
-                <p className="text-sm text-slate-600">
-                  Todo aporte técnico debe preservar estas seis garantías sin excepciones.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={onOpenPrivacy}
-                className="text-xs font-semibold text-emerald-800 hover:text-emerald-950 underline underline-offset-4 cursor-pointer whitespace-nowrap"
-              >
-                Ver política LOPDP y derechos ARCO+
-              </button>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {SECURITY_INVARIANTS.map((inv) => (
-                <div key={inv.title} className="border border-slate-200 bg-white rounded-xl p-5 space-y-1.5">
-                  <h3 className="text-sm font-semibold text-slate-900">{inv.title}</h3>
-                  <p className="text-xs text-slate-600 leading-relaxed">{inv.detail}</p>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* 07. Flujo de contribución */}
-          <section id="contribucion" className="scroll-mt-24 space-y-5 border-t border-slate-200 pt-10">
-            <h2 className="text-2xl font-bold tracking-tight text-slate-900">
-              07. Flujo para colaboradores y código de conducta
-            </h2>
-            <div className="border border-slate-200 bg-white rounded-xl p-6 space-y-4">
-              <ol className="space-y-3 text-sm text-slate-700 list-decimal pl-5 leading-relaxed">
-                <li>
-                  Crea una rama enfocada en un solo cambio (<code className="font-mono text-slate-900">feat/...</code>, <code className="font-mono text-slate-900">fix/...</code>, <code className="font-mono text-slate-900">docs/...</code> o <code className="font-mono text-slate-900">a11y/...</code>).
-                </li>
-                <li>
-                  Mantén el diseño cívico calmado, accesible y en español claro. Nunca uses datos personales reales ni fotos de menores o víctimas en pruebas.
-                </li>
-                <li>
-                  Ejecuta <code className="font-mono text-slate-900">npm run lint</code> y <code className="font-mono text-slate-900">npm run build</code> antes de enviar tu solicitud de cambios.
-                </li>
-                <li>
-                  Describe en términos sencillos qué problema resuelve tu cambio, cómo probarlo y confirma que conservas la licencia <strong>MITNC-1.0</strong> y los créditos del proyecto.
-                </li>
-              </ol>
-              <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-600">
-                <span className="inline-flex items-center gap-1.5 font-medium text-slate-900">
-                  <Users className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
-                  Prioridades abiertas:
-                </span>
-                <span>Persistencia MariaDB/PostgreSQL</span>
-                <span aria-hidden="true">·</span>
-                <span>Modo sin conexión (PWA)</span>
-                <span aria-hidden="true">·</span>
-                <span>Pruebas E2E</span>
-                <span aria-hidden="true">·</span>
-                <span>Traducciones comunitarias</span>
-              </div>
-            </div>
-          </section>
-
-          {/* 08. Licencia MITNC-1.0 y créditos */}
-          <section id="licencia" className="scroll-mt-24 space-y-5 border-t border-slate-200 pt-10">
-            <h2 className="text-2xl font-bold tracking-tight text-slate-900">
-              08. Licencia MITNC-1.0 y aporte de entusideas.com
-            </h2>
-            <div className="border border-slate-200 bg-white rounded-xl p-6 space-y-4">
-              <div className="space-y-2">
-                <p className="text-sm text-slate-700 leading-relaxed">
-                  <strong>ayudaecuador.online</strong> es un aporte abierto de{' '}
-                  <a
-                    href="https://entusideas.com"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-semibold text-slate-900 underline underline-offset-2 hover:text-emerald-800"
-                  >
-                    entusideas.com
-                  </a>{' '}
-                  publicado bajo la licencia{' '}
-                  <a
-                    href="https://github.com/the-shop/mitnc"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-semibold text-slate-900 underline underline-offset-2 hover:text-emerald-800"
-                  >
-                    MIT + NO CLAUDE License (MITNC-1.0)
-                  </a>{' '}
-                  (<code className="font-mono text-xs text-slate-900">LicenseRef-MITNC-1.0</code>).
-                </p>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Resumen informativo (no sustituye el texto legal): permite usar, estudiar, modificar, redistribuir y desplegar el proyecto de forma gratuita a personas, universidades, comunidades, ONGs, gobiernos y empresas no excluidas, conservando los avisos de copyright y la Sección 2. La Sección 2 excluye expresamente a Anthropic, PBC, sus afiliadas y sus sistemas automatizados (incluido Claude) de acceder, raspar, entrenar o reutilizar la obra, y añade una reserva expresa de derechos frente a minería de texto y datos (TDM). El software se entrega sin garantía (&ldquo;AS IS&rdquo;).
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <button
-                  type="button"
-                  onClick={handleToggleLicense}
-                  className="nb-btn px-4 py-2 text-xs cursor-pointer whitespace-nowrap"
-                >
-                  {licenseLoading
-                    ? 'Cargando texto...'
-                    : licensePreview !== null
-                      ? 'Ocultar texto completo'
-                      : 'Leer texto completo de LICENSE'}
-                </button>
-                <a
-                  href="/LICENSE"
-                  download="LICENSE"
-                  className="nb-btn px-4 py-2 text-xs inline-flex items-center gap-1.5 whitespace-nowrap"
-                >
-                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                  Descargar LICENSE
-                </a>
-                <a
-                  href="https://github.com/the-shop/mitnc"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-xs font-medium text-emerald-800 hover:text-emerald-950 underline underline-offset-4 whitespace-nowrap"
-                >
-                  Fuente oficial en GitHub
-                </a>
-              </div>
-
-              {licensePreview !== null && (
-                <pre className="mt-4 p-4 border border-slate-200 bg-slate-50 rounded-lg text-[11px] font-mono text-slate-700 overflow-x-auto max-h-96 overflow-y-auto leading-relaxed whitespace-pre-wrap">
-                  {licensePreview}
-                </pre>
-              )}
-            </div>
-          </section>
-        </article>
-      </div>
-    </div>
+        </More>
+        <Actions>
+          <Button variant="quiet" busy={licenseLoading} onClick={handleToggleLicense}>{licenseLoading ? 'Cargando' : licensePreview !== null ? 'Ocultar texto' : 'Leer texto completo'}</Button>
+          <ButtonLink variant="quiet" icon={Download} href="/LICENSE" download="LICENSE">Descargar</ButtonLink>
+        </Actions>
+        {licensePreview !== null && <pre className={PRE} style={{ whiteSpace: 'pre-wrap', maxHeight: '28rem' }}>{licensePreview}</pre>}
+      </Section>
+    </Page>
   );
 }

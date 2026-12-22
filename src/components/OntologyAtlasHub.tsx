@@ -1,16 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { CircleAlert, CircleCheck, Info, Plus } from 'lucide-react';
 import {
-  AlertTriangle,
-  ArrowRight,
-  GitBranch,
-  Link2,
-  Network,
-  Plus,
-  RefreshCw,
-  Server,
-  ShieldCheck,
-  Trash2,
-} from 'lucide-react';
+  Button, Check, DataTable, Dialog, Empty, Facts, Fields, List, More, Notice, Page, Row, Section, SelectField, Skeleton, Status, Tabs, TextField, Toolbar,
+} from './ui/admin';
 import { CuratorTokenBar } from './CuratorTokenBar';
 import { curatorAuthHeaders } from '../lib/curatorSession';
 
@@ -127,26 +119,39 @@ const FLOW_LABELS: Record<OntologyFlow, string> = {
 };
 
 const SEVERITY_LABELS: Record<OntologySeverity, string> = {
-  P1_vida_rescate: 'P1 · Vida / rescate',
-  P2_puentes_vias: 'P2 · Puentes / vías',
-  P3_agua_salud: 'P3 · Agua / salud',
-  P4_refugio: 'P4 · Refugio',
-  P5_insumos: 'P5 · Insumos',
+  P1_vida_rescate: '1. Vida y rescate',
+  P2_puentes_vias: '2. Puentes y vías',
+  P3_agua_salud: '3. Agua y salud',
+  P4_refugio: '4. Refugio',
+  P5_insumos: '5. Insumos',
 };
 
 const RELATION_LABELS: Record<OntologyRelation, string> = {
-  conecta_a: 'conecta a',
+  conecta_a: 'conecta con',
   abastece_a: 'abastece a',
   afecta_a: 'afecta a',
   depende_de: 'depende de',
-  ubicado_en: 'ubicado en',
+  ubicado_en: 'está en',
 };
 
 const EXTRA_FIELD_LABELS: Record<OntologyExtraField, string> = {
   none: 'Ninguno',
-  new_address: 'Nueva dirección / sede',
-  alternate_route: 'Ruta alterna / restricción',
-  note: 'Nota / evidencia',
+  new_address: 'Nueva dirección',
+  alternate_route: 'Ruta alterna',
+  note: 'Nota',
+};
+
+const PRE = 'bg-[var(--pub-sunken)] p-4 rounded-lg overflow-auto text-sm';
+
+const DATA_CHECK: Record<NonNullable<OntologyEdge['data_verification']>, string> = {
+  verified: 'Coinciden',
+  weak: 'Coinciden poco',
+  rejected: 'No coinciden',
+  unchecked: 'Sin revisar',
+};
+
+const ATLAS_TYPES: Record<string, string> = {
+  Centro: 'Centros', Necesidad: 'Necesidades', Via: 'Vías', Alerta: 'Alertas', Organizacion: 'Organizaciones', Territorio: 'Territorios',
 };
 
 function slugifyId(input: string): string {
@@ -176,6 +181,8 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
     || ['super_admin', 'coordinator', 'official_media', 'field_reporter'].includes(sessionRole);
 
   const [tab, setTab] = useState<HubTab>('types');
+  const [editing, setEditing] = useState(false);
+  const [atlasLoaded, setAtlasLoaded] = useState(false);
   const [types, setTypes] = useState<OntologyEntityTypeDef[]>([]);
   const [candidateTypes, setCandidateTypes] = useState<OntologyEntityTypeDef[] | null>(null);
   const [edges, setEdges] = useState<OntologyEdge[]>([]);
@@ -256,7 +263,7 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
         if (Array.isArray(s.relations) && s.relations.length > 0) setRelations(s.relations);
         if (s.connectors) setConnectors(s.connectors);
       } else {
-        setError('No se pudo cargar el esquema de ontología.');
+        setError('No se pudieron cargar los tipos.');
       }
       if (intakeRes.ok) {
         const d = await intakeRes.json();
@@ -274,7 +281,7 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
         if (!previewItemId && lite[0]) setPreviewItemId(lite[0].id);
       }
     } catch {
-      setError('Sin conexión con el servidor para consultar ontología.');
+      setError('Sin conexión con el servidor.');
     } finally {
       setLoading(false);
     }
@@ -329,7 +336,6 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
         impact_check: Boolean(a.impact_check),
       }))
     );
-    setFeedback(`Editando «${t.label}». Al guardar se actualizarán las acciones de la cola.`);
   }
 
   async function handleSaveType(e: FormEvent) {
@@ -337,12 +343,12 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
     setError(null);
     setFeedback(null);
     if (!isAdmin) {
-      setError('Cambia tu rol superior a Coordinador o Super Admin para crear o editar tipos.');
+      setError('Solo un coordinador o administrador puede crear o cambiar tipos.');
       return;
     }
     const cleanId = slugifyId(typeId || typeLabel);
     if (!cleanId || parsedStatesPreview.length < 2) {
-      setError('Define un nombre/id y al menos 2 estados separados por coma.');
+      setError('Escribe un nombre y al menos 2 estados separados por comas.');
       return;
     }
 
@@ -397,7 +403,8 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
       }
       setTypes(d.types || []);
       setCandidateTypes(Array.isArray(d.candidate_types) ? d.candidate_types : null);
-      setFeedback(`Tipo «${d.type?.label}» (${d.type?.id}) guardado como candidato. Publícalo para activarlo en la cola.`);
+      setFeedback(`«${d.type?.label}» guardado. Publícalo para que lo use el equipo.`);
+      setEditing(false);
     } catch {
       setError('Error de red al guardar el tipo operativo.');
     } finally {
@@ -427,7 +434,7 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
       }
       setEdges(d.edges || []);
       setEdgeNote('');
-      setFeedback(`Vínculo verificado guardado (${edgeFrom} ${RELATION_LABELS[edgeRelation]} ${edgeTo}).`);
+      setFeedback(`Conexión guardada: ${edgeFrom} ${RELATION_LABELS[edgeRelation]} ${edgeTo}.`);
     } catch {
       setError('Error de red al crear el vínculo.');
     }
@@ -448,7 +455,7 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
         return;
       }
       setEdges(d.edges || []);
-      setFeedback('Relación confirmada por curador.');
+      setFeedback('Conexión confirmada.');
     } catch {
       setError('Error de red al confirmar la relación.');
     }
@@ -468,7 +475,7 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
         return;
       }
       setEdges(d.edges || []);
-      setFeedback('Relación eliminada del grafo de impacto.');
+      setFeedback('Conexión quitada.');
     } catch {
       setError('Error de red al eliminar la relación.');
     }
@@ -590,762 +597,294 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
         return;
       }
       setAtlasObjects(d.objects || []);
+      setAtlasLoaded(true);
     } catch {
       setError('Sin conexión con el Atlas local.');
     }
   }
 
+  const shownTypes = candidateTypes && candidateTypes.length > 0 ? candidateTypes : types;
+  const patchAction = (idx: number, patch: Partial<DraftActionRow>) =>
+    setDraftActions((prev) => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
+  const nameOf = (code: string) => intakeItems.find((i) => i.code === code)?.title ?? code;
+  const itemOptions = intakeItems.map((it) => <option key={it.id} value={it.code}>{it.code}: {it.title.slice(0, 48)}</option>);
+
   return (
-    <section className="space-y-6">
+    <Page>
       <CuratorTokenBar onSessionChange={(session) => setSessionRole(session.authenticated ? session.role : 'public')} />
-      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between border-b border-[var(--border-hairline)] pb-4">
-        <div className="space-y-1 max-w-3xl">
-          <p className="text-sm font-medium text-[var(--accent)]">
-            Máquinas de estado adaptativas · Grafo Fase 1 · Sin datos Fase 2
-          </p>
-          <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--ink-primary)]">
-            Ontología operativa y conectores Atlas / MCP
-          </h2>
-          <p className="text-sm text-[var(--ink-secondary)]">
-            Define qué acciones y estados existen para cada tipo de registro en la cola de curación, vincula dependencias entre vías, alertas y centros, y conecta servidores externos opcionales.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={loadAll}
-          className="min-h-[44px] px-3.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-sm font-medium text-[var(--ink-primary)] inline-flex items-center gap-1.5 cursor-pointer hover:bg-[var(--surface-subtle)] self-start"
-        >
-          <RefreshCw className="w-3.5 h-3.5" /> Actualizar
-        </button>
-      </div>
+      <Tabs
+        label="Herramientas de tipos de datos"
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { id: 'types', label: 'Tipos', count: types.length },
+          { id: 'graph', label: 'Conexiones', count: edges.length },
+          { id: 'atlas', label: 'Explorar datos' },
+          { id: 'connectors', label: 'Servicios externos' },
+        ]}
+      />
 
-      {/* Compact operational summary metrics */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3.5">
-          <p className="text-sm text-[var(--ink-muted)]">Tipos operativos</p>
-          <p className="mt-1 text-2xl font-semibold text-[var(--ink-primary)] tabular-nums">{types.length}</p>
-          <p className="text-sm text-[var(--ink-secondary)]">
-            {types.filter((t) => !t.is_builtin).length} personalizados
-          </p>
-        </div>
-        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3.5">
-          <p className="text-sm text-[var(--ink-muted)]">Vínculos de impacto</p>
-          <p className="mt-1 text-2xl font-semibold text-[var(--ink-primary)] tabular-nums">{edges.length}</p>
-          <p className="text-sm text-[var(--ink-secondary)]">
-            {edges.filter((e) => e.verified_by_human).length} verificados por curador
-          </p>
-        </div>
-        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3.5">
-          <p className="text-sm text-[var(--ink-muted)]">auto-ontology-mcp</p>
-          <p className="mt-1 text-sm font-semibold text-[var(--ink-primary)]">
-            {connectors?.auto_ontology_mcp.configured ? 'Conectado (externo)' : 'Respaldo local'}
-          </p>
-          <p className="text-sm text-[var(--ink-secondary)]">7 herramientas de lectura</p>
-        </div>
-        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3.5">
-          <p className="text-sm text-[var(--ink-muted)]">Atlas externo</p>
-          <p className="mt-1 text-sm font-semibold text-[var(--ink-primary)]">
-            {connectors?.atlas.configured ? 'Conectado (REST)' : 'Exportación local'}
-          </p>
-          <p className="text-sm text-[var(--ink-secondary)]">Fase 2 siempre excluida</p>
-        </div>
-      </div>
-
-      {/* Tab selector */}
-      <div role="tablist" aria-label="Secciones de ontología y Atlas" className="seg-bar flex flex-wrap items-center gap-1 w-fit">
-        {(
-          [
-            { id: 'types', label: 'Tipos y acciones', icon: GitBranch },
-            { id: 'graph', label: 'Grafo de impacto', icon: Network },
-            { id: 'atlas', label: 'Explorador Atlas', icon: Network },
-            { id: 'connectors', label: 'Conectores (MCP / Atlas)', icon: Server },
-          ] as const
-        ).map((t) => {
-          const Icon = t.icon;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.id}
-              onClick={() => setTab(t.id)}
-              className={`min-h-[44px] px-3.5 py-1.5 text-sm font-medium rounded-md inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                tab === t.id ? 'seg-btn-active' : 'seg-btn-idle'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" aria-hidden="true" />
-              {t.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {error && (
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-700 dark:text-rose-300">
-          {error}
-        </div>
-      )}
-      {feedback && (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-800 dark:text-emerald-200">
-          {feedback}
-        </div>
-      )}
+      {error && <Notice tone="danger" icon={CircleAlert} title={error} live="alert" />}
+      {feedback && <Notice tone="success" icon={CircleCheck} title={feedback} live="status" />}
 
       {loading ? (
-        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-8 text-center text-sm text-[var(--ink-secondary)]">
-          Cargando ontología operativa...
-        </div>
+        <Skeleton rows={4} />
       ) : tab === 'types' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Existing types list */}
-          <div className="lg:col-span-7 space-y-3">
-            {(candidateTypes && candidateTypes.length > 0 ? candidateTypes : types).map((t) => (
-              <article
-                key={t.id}
-                className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 space-y-2.5"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <div className="flex flex-wrap items-baseline gap-2">
-                      <h3 className="text-sm font-semibold text-[var(--ink-primary)]">{t.label}</h3>
-                      <span className="font-mono text-sm text-[var(--ink-muted)]">{t.id}</span>
-                      {!t.is_builtin && (
-                        <span className="text-sm font-medium text-[var(--accent)]">Personalizado</span>
-                      )}
-                      {t.lifecycle_state === 'candidate' && (
-                        <span className="text-sm font-medium text-[var(--ink-secondary)]">Candidato</span>
-                      )}
-                    </div>
-                    <p className="text-sm text-[var(--ink-secondary)] mt-0.5">{t.description}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => loadTypeIntoForm(t)}
-                    className="min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] text-sm font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)] cursor-pointer"
+        <>
+          <Section
+            title="Tipos de registro"
+            hint="Cada tipo define los estados y los botones que ve el equipo al atender un reporte."
+            actions={isAdmin && !editing && <Button icon={Plus} onClick={() => setEditing(true)}>Crear tipo</Button>}
+          >
+            {candidateTypes && candidateTypes.length > 0 && (
+              <Notice tone="info" icon={Info} title="Hay cambios sin publicar">
+                <p>El equipo sigue usando la versión anterior hasta que los publiques.</p>
+                {isAdmin && <div><Button busy={publishing} onClick={() => !publishing && void handlePublishCandidate()}>{publishing ? 'Publicando' : 'Publicar cambios'}</Button></div>}
+              </Notice>
+            )}
+            {shownTypes.length === 0 ? <Empty title="No hay tipos cargados" action={<Button variant="quiet" onClick={() => void loadAll()}>Volver a cargar</Button>} /> : (
+              <List label="Tipos de registro">
+                {shownTypes.map((t) => (
+                  <Row
+                    key={t.id}
+                    title={t.label}
+                    meta={t.description}
+                    aside={t.lifecycle_state === 'candidate' ? <Status tone="warn">Sin publicar</Status> : !t.is_builtin && <Status>Propio</Status>}
                   >
-                    Cargar / editar
-                  </button>
-                </div>
+                    <Facts
+                      items={[
+                        ['Se usa en', FLOW_LABELS[t.flow]],
+                        ['Prioridad', SEVERITY_LABELS[t.default_severity]],
+                        ['El dato vale', `${t.default_ttl_hours} horas`],
+                        ['Estados', t.states.map((s) => s.label).join(', ')],
+                        ['Código', <code key="c">{t.id}</code>],
+                      ]}
+                    />
+                    <DataTable
+                      label={`Botones de ${t.label}`}
+                      rows={t.actions}
+                      rowKey={(a) => a.id}
+                      columns={[
+                        { head: 'Botón', cell: (a) => a.label },
+                        { head: 'Pasa a', cell: (a) => t.states.find((s) => s.id === a.to_state)?.label ?? a.to_state },
+                        { head: 'Antes de guardar', cell: (a) => (a.requires_double_confirm ? 'Pide confirmar dos veces' : a.impact_check ? 'Muestra a quién afecta' : 'Nada más') },
+                      ]}
+                    />
+                    {isAdmin && <div><Button variant="quiet" onClick={() => { loadTypeIntoForm(t); setEditing(true); }}>Editar</Button></div>}
+                  </Row>
+                ))}
+              </List>
+            )}
+            {!isAdmin && <p className="pub-soft">Solo un coordinador o administrador puede crear o cambiar tipos.</p>}
+          </Section>
 
-                <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-[var(--ink-muted)] tabular-nums">
-                  <span>Flujo: {FLOW_LABELS[t.flow]}</span>
-                  <span>Prioridad: {SEVERITY_LABELS[t.default_severity]}</span>
-                  <span>TTL: {t.default_ttl_hours} h</span>
-                </div>
-
-                <div className="border-t border-[var(--border-hairline)] pt-2 space-y-1.5">
-                  <p className="text-sm font-medium text-[var(--ink-muted)]">
-                    Estados válidos: {t.states.map((s) => s.label).join(' · ')}
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                    {t.actions.map((a) => (
-                      <div
-                        key={a.id}
-                        className="rounded-lg bg-[var(--surface-subtle)] px-2.5 py-1.5 text-sm text-[var(--ink-primary)] flex items-center justify-between gap-2"
+          {isAdmin && (
+            <Dialog open={editing} onClose={() => setEditing(false)} title={types.some((t) => t.id === typeId) ? 'Editar tipo' : 'Crear tipo'} side width="40rem">
+              <form onSubmit={handleSaveType}>
+                <Fields two>
+                  <TextField
+                    label="Nombre"
+                    required
+                    value={typeLabel}
+                    onChange={(e) => {
+                      setTypeLabel(e.target.value);
+                      if (!typeId || typeId === slugifyId(typeLabel)) setTypeId(slugifyId(e.target.value));
+                    }}
+                  />
+                  <TextField label="Código" hint="Se llena solo." required value={typeId} onChange={(e) => setTypeId(slugifyId(e.target.value))} />
+                  <SelectField label="Se usa en" value={typeFlow} onChange={(e) => setTypeFlow(e.target.value as OntologyFlow)}>
+                    {Object.entries(FLOW_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  </SelectField>
+                  <SelectField label="Prioridad" value={typeSeverity} onChange={(e) => setTypeSeverity(e.target.value as OntologySeverity)}>
+                    {Object.entries(SEVERITY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  </SelectField>
+                  <TextField label="Cuántas horas vale el dato" type="number" min={1} max={168} value={typeTtl} onChange={(e) => setTypeTtl(e.target.value)} />
+                  <TextField label="Cuándo usarlo" value={typeDesc} onChange={(e) => setTypeDesc(e.target.value)} />
+                  <div className="adm-wide">
+                    <TextField label="Estados" hint="Sepáralos con comas. El primero es el inicial." value={statesText} onChange={(e) => setStatesText(e.target.value)} />
+                  </div>
+                  <div className="adm-wide adm-fields">
+                    <h3 className="pub-h3">Botones</h3>
+                    {draftActions.map((row, idx) => (
+                      <fieldset key={idx} className="adm-fields" style={{ borderTop: '1px solid var(--pub-line)', paddingTop: 'var(--pub-s3)' }}>
+                        <legend className="pub-sr">Botón {idx + 1}</legend>
+                        <Fields two>
+                          <TextField label="Texto del botón" value={row.label} onChange={(e) => patchAction(idx, { label: e.target.value })} />
+                          <SelectField label="Pasa a" value={row.to_state} onChange={(e) => patchAction(idx, { to_state: e.target.value })}>
+                            {!parsedStatesPreview.some((s) => s.id === row.to_state) && <option value={row.to_state}>{row.to_state || 'Elige un estado'}</option>}
+                            {parsedStatesPreview.map((s) => <option key={s.id} value={s.id}>{s.label.replace(/_/g, ' ')}</option>)}
+                          </SelectField>
+                          <SelectField label="Dato que pide" value={row.required_field} onChange={(e) => patchAction(idx, { required_field: e.target.value as OntologyExtraField })}>
+                            {Object.entries(EXTRA_FIELD_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                          </SelectField>
+                        </Fields>
+                        <Check label="Mostrar a quién afecta" checked={row.impact_check} onChange={(e) => patchAction(idx, { impact_check: e.target.checked })} />
+                        <Check label="Pedir confirmación dos veces" checked={row.requires_double_confirm} onChange={(e) => patchAction(idx, { requires_double_confirm: e.target.checked })} />
+                        {draftActions.length > 1 && <div><Button variant="quiet" compact onClick={() => setDraftActions((prev) => prev.filter((_, i) => i !== idx))}>Quitar este botón</Button></div>}
+                      </fieldset>
+                    ))}
+                    <div>
+                      <Button
+                        variant="quiet"
+                        icon={Plus}
+                        onClick={() => setDraftActions((prev) => [...prev, { label: '', to_state: parsedStatesPreview[0]?.id || '', required_field: 'none', requires_double_confirm: false, impact_check: false }])}
                       >
-                        <span className="font-medium truncate">
-                          {a.label} <ArrowRight className="inline w-3 h-3 text-[var(--ink-muted)]" />{' '}
-                          <span className="font-normal text-[var(--ink-secondary)]">{a.to_state}</span>
-                        </span>
-                        <span className="text-sm text-[var(--ink-muted)] whitespace-nowrap">
-                          {a.requires_double_confirm ? 'Doble conf.' : a.impact_check ? 'Impacto' : 'Simple'}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </article>
-            ))}
-          </div>
-
-          {/* Dynamic custom type builder */}
-          <form
-            onSubmit={handleSaveType}
-            className="lg:col-span-5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 space-y-3 h-fit"
-          >
-            <div className="space-y-0.5">
-              <h3 className="text-sm font-semibold text-[var(--ink-primary)]">
-                Crear o editar tipo operativo
-              </h3>
-              <p className="text-sm text-[var(--ink-secondary)]">
-                Ejemplo: <span className="font-mono">puente</span>, <span className="font-mono">punto_agua</span> o <span className="font-mono">planta_luz</span>. Requiere rol Coordinador o Super Admin.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <label className="space-y-1 text-sm text-[var(--ink-secondary)]">
-                <span>Nombre visible</span>
-                <input
-                  value={typeLabel}
-                  onChange={(e) => {
-                    setTypeLabel(e.target.value);
-                    if (!typeId) setTypeId(slugifyId(e.target.value));
-                  }}
-                  placeholder="Ej. Puente vehicular"
-                  required
-                  className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
-                />
-              </label>
-              <label className="space-y-1 text-sm text-[var(--ink-secondary)]">
-                <span>Identificador (slug)</span>
-                <input
-                  value={typeId}
-                  onChange={(e) => setTypeId(slugifyId(e.target.value))}
-                  placeholder="puente_vehicular"
-                  required
-                  className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm font-mono text-[var(--ink-primary)]"
-                />
-              </label>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <label className="space-y-1 text-sm text-[var(--ink-secondary)]">
-                <span>Flujo</span>
-                <select
-                  value={typeFlow}
-                  onChange={(e) => setTypeFlow(e.target.value as OntologyFlow)}
-                  className="w-full min-h-[44px] px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
-                >
-                  <option value="centros">Centros</option>
-                  <option value="necesidades">Necesidades</option>
-                  <option value="vias_alertas">Vías y alertas</option>
-                </select>
-              </label>
-              <label className="space-y-1 text-sm text-[var(--ink-secondary)]">
-                <span>Severidad</span>
-                <select
-                  value={typeSeverity}
-                  onChange={(e) => setTypeSeverity(e.target.value as OntologySeverity)}
-                  className="w-full min-h-[44px] px-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
-                >
-                  {Object.entries(SEVERITY_LABELS).map(([k, v]) => (
-                    <option key={k} value={k}>{v}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="space-y-1 text-sm text-[var(--ink-secondary)]">
-                <span>TTL (horas)</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={168}
-                  value={typeTtl}
-                  onChange={(e) => setTypeTtl(e.target.value)}
-                  className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm tabular-nums text-[var(--ink-primary)]"
-                />
-              </label>
-            </div>
-
-            <label className="block space-y-1 text-sm text-[var(--ink-secondary)]">
-              <span>Descripción operativa</span>
-              <input
-                value={typeDesc}
-                onChange={(e) => setTypeDesc(e.target.value)}
-                placeholder="Cuándo usar este tipo en la cola de curación"
-                className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
-              />
-            </label>
-
-            <label className="block space-y-1 text-sm text-[var(--ink-secondary)]">
-              <span>Estados válidos (separados por coma)</span>
-              <input
-                value={statesText}
-                onChange={(e) => setStatesText(e.target.value)}
-                className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm font-mono text-[var(--ink-primary)]"
-              />
-            </label>
-
-            <div className="space-y-2 pt-1">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold text-[var(--ink-primary)]">
-                  Botones de acción adaptativos
-                </span>
-            <button
-              type="button"
-              onClick={() =>
-                setDraftActions((prev) => [
-                  ...prev,
-                  {
-                    label: '',
-                    to_state: parsedStatesPreview[0]?.id || '',
-                    required_field: 'none',
-                    requires_double_confirm: false,
-                    impact_check: false,
-                  },
-                ])
-              }
-              className="min-h-[44px] px-3 text-sm text-[var(--accent)] inline-flex items-center gap-1 cursor-pointer"
-            >
-              <Plus className="w-4 h-4" /> Acción
-            </button>
-              </div>
-
-              {draftActions.map((row, idx) => (
-                <div
-                  key={idx}
-                  className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-2.5 space-y-2"
-                >
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      value={row.label}
-                      onChange={(e) =>
-                        setDraftActions((prev) =>
-                          prev.map((r, i) => (i === idx ? { ...r, label: e.target.value } : r))
-                        )
-                      }
-                      placeholder="Etiqueta botón"
-                      className="min-h-[44px] px-2.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-sm text-[var(--ink-primary)]"
-                    />
-                    <input
-                      value={row.to_state}
-                      onChange={(e) =>
-                        setDraftActions((prev) =>
-                          prev.map((r, i) => (i === idx ? { ...r, to_state: slugifyId(e.target.value) } : r))
-                        )
-                      }
-                      placeholder="estado_destino"
-                      className="min-h-[44px] px-2.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-sm font-mono text-[var(--ink-primary)]"
-                    />
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                    <select
-                      value={row.required_field}
-                      onChange={(e) =>
-                        setDraftActions((prev) =>
-                          prev.map((r, i) =>
-                            i === idx ? { ...r, required_field: e.target.value as OntologyExtraField } : r
-                          )
-                        )
-                      }
-                      className="min-h-[44px] px-2 rounded border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-sm text-[var(--ink-primary)]"
-                    >
-                      {Object.entries(EXTRA_FIELD_LABELS).map(([k, v]) => (
-                        <option key={k} value={k}>Campo: {v}</option>
-                      ))}
-                    </select>
-                    <div className="flex items-center gap-3">
-                      <label className="inline-flex items-center gap-1 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={row.impact_check}
-                          onChange={(e) =>
-                            setDraftActions((prev) =>
-                              prev.map((r, i) => (i === idx ? { ...r, impact_check: e.target.checked } : r))
-                            )
-                          }
-                        />
-                        Impacto
-                      </label>
-                      <label className="inline-flex items-center gap-1 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={row.requires_double_confirm}
-                          onChange={(e) =>
-                            setDraftActions((prev) =>
-                              prev.map((r, i) =>
-                                i === idx ? { ...r, requires_double_confirm: e.target.checked } : r
-                              )
-                            )
-                          }
-                        />
-                        Doble conf.
-                      </label>
-                      {draftActions.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => setDraftActions((prev) => prev.filter((_, i) => i !== idx))}
-                          aria-label="Quitar acción"
-                          className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-rose-700 dark:text-rose-300 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
+                        Agregar botón
+                      </Button>
                     </div>
                   </div>
-                </div>
-              ))}
-            </div>
-
-            <button
-              type="submit"
-              disabled={savingType || !isAdmin}
-              className="w-full min-h-[44px] px-4 rounded-lg bg-[var(--accent)] text-white text-sm font-semibold cursor-pointer disabled:opacity-50"
-            >
-              {savingType ? 'Guardando...' : isAdmin ? 'Guardar candidato' : 'Requiere Coordinador / Super Admin'}
-            </button>
-            <button
-              type="button"
-              onClick={handlePublishCandidate}
-              disabled={publishing || !isAdmin}
-              className="w-full min-h-[44px] px-4 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm font-semibold text-[var(--ink-primary)] cursor-pointer disabled:opacity-50"
-            >
-              {publishing ? 'Publicando...' : 'Publicar versión candidata'}
-            </button>
-          </form>
-        </div>
-      ) : tab === 'atlas' ? (
-        <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row gap-3">
-            <label className="space-y-1 text-sm text-[var(--ink-secondary)]">
-              <span>Tipo de objeto</span>
-              <select
-                value={atlasType}
-                onChange={(e) => setAtlasType(e.target.value)}
-                className="min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-sm text-[var(--ink-primary)]"
-              >
-                {['Centro', 'Necesidad', 'Via', 'Alerta', 'Organizacion', 'Territorio'].map((t) => (
-                  <option key={t} value={t}>{t}</option>
-                ))}
-              </select>
-            </label>
-            <label className="flex-1 space-y-1 text-sm text-[var(--ink-secondary)]">
-              <span>Buscar</span>
-              <input
-                value={atlasFilter}
-                onChange={(e) => setAtlasFilter(e.target.value)}
-                className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-sm text-[var(--ink-primary)]"
-              />
-            </label>
-            <button
-              type="button"
-              onClick={loadAtlasObjects}
-              className="min-h-[44px] px-4 rounded-lg bg-[var(--accent)] text-white text-sm font-semibold cursor-pointer self-end"
-            >
-              Cargar objetos aprobados
-            </button>
-          </div>
-          <div className="hidden md:block overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)]">
-            <table className="w-full text-sm">
-              <thead className="bg-[var(--surface-subtle)] text-[var(--ink-secondary)]">
-                <tr>
-                  <th className="text-left font-medium px-4 py-3">Código</th>
-                  <th className="text-left font-medium px-4 py-3">Título</th>
-                  <th className="text-left font-medium px-4 py-3">Territorio</th>
-                  <th className="text-left font-medium px-4 py-3">Estado</th>
-                </tr>
-              </thead>
-              <tbody>
-                {atlasObjects.map((obj) => (
-                  <tr key={obj.code} className="border-t border-[var(--border-hairline)]">
-                    <td className="px-4 py-3 font-mono">{obj.code}</td>
-                    <td className="px-4 py-3">{obj.title}</td>
-                    <td className="px-4 py-3">{obj.province} • {obj.city}</td>
-                    <td className="px-4 py-3">{obj.status || 'Territorio'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="md:hidden space-y-2">
-            {atlasObjects.map((obj) => (
-              <article key={obj.code} className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4">
-                <p className="text-sm font-semibold text-[var(--ink-primary)]">{obj.title}</p>
-                <p className="text-sm text-[var(--ink-secondary)]">{obj.code} · {obj.province} • {obj.city}</p>
-                <p className="text-sm text-[var(--ink-muted)]">{obj.status || 'Territorio publicado'}</p>
-              </article>
-            ))}
-          </div>
-        </div>
+                  <div className="adm-wide adm-fields">
+                    {error && <Notice tone="danger" icon={CircleAlert} title={error} live="alert" />}
+                    <p className="pub-soft">Se guarda sin publicar. Después puedes publicarlo para todo el equipo.</p>
+                    <div><Button type="submit" busy={savingType}>{savingType ? 'Guardando' : 'Guardar sin publicar'}</Button></div>
+                  </div>
+                </Fields>
+              </form>
+            </Dialog>
+          )}
+        </>
       ) : tab === 'graph' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-7 space-y-3">
-            <h3 className="text-sm font-semibold text-[var(--ink-primary)]">
-              Relaciones activas ({edges.length})
-            </h3>
-            {edges.length === 0 ? (
-              <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-6 text-sm text-[var(--ink-secondary)]">
-                Aún no hay relaciones en el grafo. Crea un vínculo manual a la derecha.
-              </div>
-            ) : (
-              <div className="divide-y divide-[var(--border-hairline)] rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] overflow-hidden">
+        <>
+          <Section title="Conexiones entre registros" hint="Dicen qué depende de qué. Por ejemplo, un albergue que depende de una vía.">
+            {edges.length === 0 ? <Empty title="Aún no hay conexiones" /> : (
+              <List label="Conexiones">
                 {edges.map((ed) => (
-                  <div key={ed.id} className="p-3.5 flex flex-wrap items-center justify-between gap-2 text-sm">
-                    <div className="space-y-0.5 min-w-0">
-                      <p className="font-medium text-[var(--ink-primary)]">
-                        <span className="font-mono">{ed.from_code}</span>{' '}
-                        <span className="text-[var(--accent)] font-semibold">{RELATION_LABELS[ed.relation]}</span>{' '}
-                        <span className="font-mono">{ed.to_code}</span>
-                      </p>
-                      <p className="text-sm text-[var(--ink-muted)]">
-                        {ed.verified_by_human ? 'Confirmado por curador' : 'Sugerido por regla provincial'}
-                        {ed.data_verification ? ` · Datos: ${ed.data_verification}${typeof ed.match_rate === 'number' ? ` (${Math.round(ed.match_rate * 100)}%)` : ''}` : ''}
-                        {ed.note ? ` · ${ed.note}` : ''}
-                      </p>
-                    </div>
-                    {canCurate && (
-                      <div className="flex flex-wrap gap-2">
-                        {!ed.verified_by_human && ed.data_verification !== 'rejected' && (
-                          <button
-                            type="button"
-                            onClick={() => handleVerifyEdge(ed.id)}
-                            className="min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] text-sm font-medium text-[var(--ink-primary)] cursor-pointer"
-                          >
-                            Confirmar
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteEdge(ed.id)}
-                          aria-label={`Quitar relación ${ed.id}`}
-                          className="min-h-[44px] px-3 rounded-lg border border-rose-500/30 text-rose-700 dark:text-rose-300 inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" /> Quitar
-                        </button>
-                      </div>
+                  <Row
+                    key={ed.id}
+                    title={`${nameOf(ed.from_code)} ${RELATION_LABELS[ed.relation]} ${nameOf(ed.to_code)}`}
+                    meta={ed.note}
+                    aside={<Status tone={ed.verified_by_human ? 'success' : 'warn'}>{ed.verified_by_human ? 'Confirmada' : 'Sugerida'}</Status>}
+                    actions={canCurate && (
+                      <>
+                        {!ed.verified_by_human && ed.data_verification !== 'rejected' && <Button variant="quiet" compact onClick={() => void handleVerifyEdge(ed.id)}>Confirmar</Button>}
+                        <Button variant="quiet" compact onClick={() => { if (window.confirm(`¿Quitar la conexión ${ed.from_code} ${RELATION_LABELS[ed.relation]} ${ed.to_code}?`)) void handleDeleteEdge(ed.id); }}>Quitar</Button>
+                      </>
                     )}
-                  </div>
+                  >
+                    <Facts items={[['Códigos', `${ed.from_code}, ${ed.to_code}`], ed.data_verification && ['Revisión de los datos', `${DATA_CHECK[ed.data_verification]}${typeof ed.match_rate === 'number' ? ` (${Math.round(ed.match_rate * 100)} % de coincidencia)` : ''}`]]} />
+                  </Row>
                 ))}
+              </List>
+            )}
+          </Section>
+
+          <Section title="¿A quién afecta un cambio?" hint="Compruébalo antes de cambiar un estado. No guarda nada.">
+            <Fields two>
+              <SelectField label="Registro" value={previewItemId} onChange={(e) => { setPreviewItemId(e.target.value); setPreviewResult(null); }}>
+                {intakeItems.map((it) => <option key={it.id} value={it.id}>{it.code}: {it.title.slice(0, 40)}</option>)}
+              </SelectField>
+              <SelectField label="Pasaría a" value={previewTargetState} onChange={(e) => setPreviewTargetState(e.target.value)}>
+                {(previewTypeDef?.states || []).map((st) => <option key={st.id} value={st.id}>{st.label}</option>)}
+              </SelectField>
+              <div className="adm-wide"><Button busy={runningPreview} onClick={() => !runningPreview && void handleRunImpactPreview()}>{runningPreview ? 'Calculando' : 'Ver a quién afecta'}</Button></div>
+            </Fields>
+            {previewResult && (
+              <div className="adm-fields" role="status">
+                <Status tone={previewResult.requires_double_confirm ? 'warn' : 'info'}>
+                  {previewResult.requires_double_confirm ? 'Hay que confirmarlo dos veces' : 'Impacto moderado'}
+                </Status>
+                {previewResult.confirm_reason && <p>{previewResult.confirm_reason}</p>}
+                {previewResult.affected_items.length === 0 ? <p>No afecta a ningún otro registro.</p> : (
+                  <List label="Registros afectados">
+                    {previewResult.affected_items.map((af) => <Row key={af.code} title={af.title} meta={`${af.code}. ${af.city}, ${af.province}`} aside={RELATION_LABELS[af.relation]} />)}
+                  </List>
+                )}
               </div>
             )}
-          </div>
+          </Section>
 
-          <div className="lg:col-span-5 space-y-4">
-            <form
-              onSubmit={handleAddEdge}
-              className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 space-y-3"
-            >
-              <h3 className="text-sm font-semibold text-[var(--ink-primary)] flex items-center gap-1.5">
-                <Link2 className="w-4 h-4 text-[var(--accent)]" /> Vincular nodos
-              </h3>
-              <div className="space-y-2.5">
-                <label className="block space-y-1 text-sm text-[var(--ink-secondary)]">
-                  <span>Nodo origen</span>
-                  <select
-                    value={edgeFrom}
-                    onChange={(e) => setEdgeFrom(e.target.value)}
-                    className="w-full min-h-[44px] px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
-                  >
-                    {intakeItems.map((it) => (
-                      <option key={it.id} value={it.code}>
-                        {it.code} · {it.title.slice(0, 48)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block space-y-1 text-sm text-[var(--ink-secondary)]">
-                  <span>Relación</span>
-                  <select
-                    value={edgeRelation}
-                    onChange={(e) => setEdgeRelation(e.target.value as OntologyRelation)}
-                    className="w-full min-h-[44px] px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
-                  >
-                    {relations.map((rel) => (
-                      <option key={rel} value={rel}>{RELATION_LABELS[rel]} ({rel})</option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block space-y-1 text-sm text-[var(--ink-secondary)]">
-                  <span>Nodo destino</span>
-                  <select
-                    value={edgeTo}
-                    onChange={(e) => setEdgeTo(e.target.value)}
-                    className="w-full min-h-[44px] px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
-                  >
-                    {intakeItems.map((it) => (
-                      <option key={it.id} value={it.code}>
-                        {it.code} · {it.title.slice(0, 48)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <input
-                  value={edgeNote}
-                  onChange={(e) => setEdgeNote(e.target.value)}
-                  placeholder="Nota operativa (ej. único acceso de camiones)"
-                  className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={!canCurate}
-                className="w-full min-h-[44px] px-4 rounded-lg bg-[var(--accent)] text-white text-sm font-semibold cursor-pointer disabled:opacity-50"
-              >
-                {canCurate ? 'Guardar vínculo verificado' : 'Requiere rol de curación'}
-              </button>
-            </form>
-
-            {/* Impact ripple simulator */}
-            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 space-y-3">
-              <h3 className="text-sm font-semibold text-[var(--ink-primary)] flex items-center gap-1.5">
-                <AlertTriangle className="w-4 h-4 text-amber-600" /> Simulador de impacto
-              </h3>
-              <div className="space-y-2">
-                <select
-                  value={previewItemId}
-                  onChange={(e) => {
-                    setPreviewItemId(e.target.value);
-                    setPreviewResult(null);
-                  }}
-                  className="w-full min-h-[44px] px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
-                >
-                  {intakeItems.map((it) => (
-                    <option key={it.id} value={it.id}>
-                      {it.code} ({it.category}) · {it.title.slice(0, 40)}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={previewTargetState}
-                  onChange={(e) => setPreviewTargetState(e.target.value)}
-                  className="w-full min-h-[44px] px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
-                >
-                  {(previewTypeDef?.states || []).map((st) => (
-                    <option key={st.id} value={st.id}>Pasar a: {st.label}</option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={handleRunImpactPreview}
-                  disabled={runningPreview}
-                  className="w-full min-h-[44px] px-3.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)] cursor-pointer"
-                >
-                  {runningPreview ? 'Calculando...' : 'Ver nodos afectados'}
-                </button>
-              </div>
-              {previewResult && (
-                <div className="rounded-lg bg-[var(--surface-subtle)] p-3 space-y-2 text-sm">
-                  <p className="font-semibold text-[var(--ink-primary)]">
-                    {previewResult.requires_double_confirm
-                      ? 'Exige doble confirmación humana'
-                      : 'Cambio de impacto moderado'}
-                  </p>
-                  {previewResult.confirm_reason && (
-                    <p className="text-[var(--ink-secondary)]">{previewResult.confirm_reason}</p>
-                  )}
-                  {previewResult.affected_items.length === 0 ? (
-                    <p className="text-[var(--ink-muted)]">Sin registros ligados afectados directamente.</p>
-                  ) : (
-                    <ul className="space-y-1">
-                      {previewResult.affected_items.map((af) => (
-                        <li key={af.code} className="text-[var(--ink-secondary)]">
-                          <span className="font-mono text-[var(--ink-primary)]">{af.code}</span> · {af.title} ({RELATION_LABELS[af.relation]})
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* auto-ontology-mcp connector */}
-          <form
-            onSubmit={handleRunMcp}
-            className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 sm:p-5 space-y-3"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-semibold text-[var(--ink-primary)]">
-                  Servidor auto-ontology-mcp
-                </h3>
-                <p className="text-sm text-[var(--ink-secondary)]">
-                  {connectors?.auto_ontology_mcp.configured
-                    ? `Conectado a ${connectors.auto_ontology_mcp.endpoint_preview}`
-                    : 'Variable AUTO_ONTOLOGY_MCP_URL sin configurar: responde con respaldo local certificado.'}
-                </p>
-              </div>
-              <ShieldCheck className="w-4 h-4 text-[var(--accent)] shrink-0" />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <label className="space-y-1 text-sm text-[var(--ink-secondary)]">
-                <span>Herramienta (lista blanca)</span>
-                <select
-                  value={mcpTool}
-                  onChange={(e) => setMcpTool(e.target.value)}
-                  className="w-full min-h-[44px] px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
-                >
-                  {(connectors?.auto_ontology_mcp.allowed_tools || [
-                    'check_readiness',
-                    'search_terms',
-                    'get_term',
-                    'get_term_sql_attributes',
-                    'describe_table',
-                    'ask_question',
-                    'fetch',
-                  ]).map((tool) => (
-                    <option key={tool} value={tool}>{tool}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="space-y-1 text-sm text-[var(--ink-secondary)]">
-                <span>Término o consulta</span>
-                <input
-                  value={mcpQuery}
-                  onChange={(e) => setMcpQuery(e.target.value)}
-                  placeholder="Ej. via, albergue, necesidad"
-                  className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
-                />
-              </label>
-            </div>
-
-            <button
-              type="submit"
-              disabled={runningMcp}
-              className="min-h-[44px] px-4 rounded-lg bg-[var(--accent)] text-white text-sm font-semibold cursor-pointer disabled:opacity-60"
-            >
-              {runningMcp ? 'Consultando...' : 'Ejecutar consulta segura'}
-            </button>
-
-            {mcpOutput && (
-              <div className="rounded-lg bg-[var(--surface-subtle)] p-3 space-y-1.5 text-sm">
-                <p className="font-semibold text-[var(--ink-primary)]">
-                  Origen: {mcpOutput.source === 'auto_ontology_mcp' ? 'Servidor externo MCP' : 'Respaldo local'}
-                </p>
-                <p className="text-[var(--ink-secondary)]">{mcpOutput.note}</p>
-                <pre className="mt-2 max-h-56 overflow-auto rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-2.5 text-sm font-mono text-[var(--ink-primary)]">
-                  {JSON.stringify(mcpOutput.result, null, 2)}
-                </pre>
-              </div>
-            )}
+          {canCurate && (
+            <More summary="Agregar una conexión">
+              <form onSubmit={handleAddEdge}>
+                <Fields two>
+                  <SelectField label="Desde" value={edgeFrom} onChange={(e) => setEdgeFrom(e.target.value)}>{itemOptions}</SelectField>
+                  <SelectField label="Relación" value={edgeRelation} onChange={(e) => setEdgeRelation(e.target.value as OntologyRelation)}>
+                    {relations.map((rel) => <option key={rel} value={rel}>{RELATION_LABELS[rel]}</option>)}
+                  </SelectField>
+                  <SelectField label="Hasta" value={edgeTo} onChange={(e) => setEdgeTo(e.target.value)}>{itemOptions}</SelectField>
+                  <TextField label="Nota (opcional)" value={edgeNote} onChange={(e) => setEdgeNote(e.target.value)} />
+                  <div className="adm-wide"><Button type="submit">Guardar conexión</Button></div>
+                </Fields>
+              </form>
+            </More>
+          )}
+        </>
+      ) : tab === 'atlas' ? (
+        <Section title="Datos aprobados" hint="Lo que ven los sistemas conectados a través de Atlas, el catálogo de datos.">
+          <form onSubmit={(e) => { e.preventDefault(); void loadAtlasObjects(); }}>
+            <Toolbar>
+              <SelectField label="Tipo" value={atlasType} onChange={(e) => setAtlasType(e.target.value)}>
+                {Object.entries(ATLAS_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </SelectField>
+              <TextField label="Buscar" type="search" value={atlasFilter} onChange={(e) => setAtlasFilter(e.target.value)} />
+              <Button type="submit">Ver datos</Button>
+            </Toolbar>
           </form>
-
-          {/* Atlas external connector */}
-          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 sm:p-5 space-y-3 h-fit">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-semibold text-[var(--ink-primary)]">
-                  Conector Atlas externo
-                </h3>
-                <p className="text-sm text-[var(--ink-secondary)]">
-                  {connectors?.atlas.configured
-                    ? `Conectado a ${connectors.atlas.endpoint_preview}`
-                    : 'Variable ATLAS_API_URL sin configurar: persiste el grafo Fase 1 en el Atlas local embebido.'}
-                </p>
-              </div>
-              <Network className="w-4 h-4 text-[var(--accent)] shrink-0" />
-            </div>
-
-            <p className="text-sm text-[var(--ink-secondary)] leading-relaxed">
-              La proyección hacia Atlas excluye siempre personas y mascotas desaparecidas (Fase 2), teléfonos personales y flyers. Solo proyecta nodos públicos, estados operativos y relaciones verificadas.
-            </p>
-
-            <button
-              type="button"
-              onClick={handleSyncAtlas}
-              disabled={syncingAtlas || !canCurate}
-              className="min-h-[44px] px-4 rounded-lg bg-[var(--accent)] text-white text-sm font-semibold cursor-pointer disabled:opacity-50"
-            >
-              {syncingAtlas ? 'Sincronizando...' : canCurate ? 'Sincronizar grafo Fase 1' : 'Requiere rol de curación'}
-            </button>
-
+          {atlasObjects.length > 0 ? (
+            <DataTable
+              label="Datos aprobados"
+              rows={atlasObjects}
+              rowKey={(o) => o.code}
+              columns={[
+                { head: 'Nombre', cell: (o) => <strong>{o.title}</strong> },
+                { head: 'Lugar', cell: (o) => [o.city, o.province].filter(Boolean).join(', ') },
+                { head: 'Estado', cell: (o) => o.status || 'Publicado' },
+                { head: 'Código', cell: (o) => <code>{o.code}</code> },
+              ]}
+            />
+          ) : atlasLoaded && <Empty title="No hay datos con ese filtro" />}
+        </Section>
+      ) : (
+        <>
+          <Section
+            title="Enviar a Atlas"
+            hint="Copia los registros públicos y sus conexiones al catálogo. Nunca incluye personas ni mascotas perdidas, teléfonos ni volantes."
+          >
+            <Facts
+              items={[
+                ['Estado', connectors?.atlas.configured ? 'Conectado a un servidor externo' : 'Se guarda en este servidor'],
+                ['Dirección', connectors?.atlas.endpoint_preview],
+              ]}
+            />
+            {canCurate ? (
+              <div><Button busy={syncingAtlas} onClick={() => !syncingAtlas && void handleSyncAtlas()}>{syncingAtlas ? 'Enviando' : 'Enviar ahora'}</Button></div>
+            ) : <p className="pub-soft">Para enviar, activa tu clave de curador arriba.</p>}
             {atlasOutput && (
-              <div className="rounded-lg bg-[var(--surface-subtle)] p-3 space-y-1 text-sm">
-                <p className="font-semibold text-[var(--ink-primary)]">
-                  Origen: {atlasOutput.source === 'atlas_external' ? 'Atlas externo' : 'Exportación local validada'}
-                  {atlasOutput.upstream_status ? ` (HTTP ${atlasOutput.upstream_status})` : ''}
-                </p>
-                <p className="text-[var(--ink-secondary)]">{atlasOutput.note}</p>
-                <p className="text-[var(--ink-muted)] tabular-nums">
-                  {atlasOutput.exported_nodes} nodos · {atlasOutput.exported_edges} relaciones proyectadas
-                </p>
+              <Notice tone={atlasOutput.ok ? 'success' : 'warn'} icon={atlasOutput.ok ? CircleCheck : CircleAlert} title={`${atlasOutput.exported_nodes} registros y ${atlasOutput.exported_edges} conexiones`} live="status">
+                <p>{atlasOutput.note}{atlasOutput.upstream_status ? ` (HTTP ${atlasOutput.upstream_status})` : ''}</p>
+              </Notice>
+            )}
+          </Section>
+          <Section title="Consultar definiciones (MCP)" hint="Pregunta qué significa un término a través de auto-ontology-mcp. Solo lee, no cambia nada.">
+            <Facts
+              items={[
+                ['Estado', connectors?.auto_ontology_mcp.configured ? 'Conectado a un servidor externo' : 'Responde este servidor'],
+                ['Dirección', connectors?.auto_ontology_mcp.endpoint_preview],
+              ]}
+            />
+            <form onSubmit={handleRunMcp}>
+              <Toolbar>
+                <TextField label="Término" value={mcpQuery} onChange={(e) => setMcpQuery(e.target.value)} />
+                <SelectField label="Herramienta" value={mcpTool} onChange={(e) => setMcpTool(e.target.value)}>
+                  {(connectors?.auto_ontology_mcp.allowed_tools || ['check_readiness', 'search_terms', 'get_term', 'get_term_sql_attributes', 'describe_table', 'ask_question', 'fetch']).map((tool) => <option key={tool} value={tool}>{tool}</option>)}
+                </SelectField>
+                <Button type="submit" variant="quiet" busy={runningMcp}>{runningMcp ? 'Consultando' : 'Consultar'}</Button>
+              </Toolbar>
+            </form>
+            {mcpOutput && (
+              <div className="adm-fields" role="status">
+                <p>{mcpOutput.note}</p>
+                <pre className={PRE} style={{ maxHeight: '24rem' }}>{JSON.stringify(mcpOutput.result, null, 2)}</pre>
               </div>
             )}
-          </div>
-        </div>
+          </Section>
+          {!connectors?.atlas.configured && !connectors?.auto_ontology_mcp.configured && (
+            <More summary="Cómo conectar servidores externos">
+              <p>Define <code>ATLAS_API_URL</code> y <code>AUTO_ONTOLOGY_MCP_URL</code> en la configuración del servidor.</p>
+            </More>
+          )}
+        </>
       )}
-    </section>
+    </Page>
   );
 }

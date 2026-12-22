@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type PointerEvent } from 'react';
-import { CheckCircle2, CloudOff, Eraser, QrCode, RefreshCw, Wifi } from 'lucide-react';
+import { Camera, RefreshCw } from 'lucide-react';
 import { DONATION_STATUS_LABELS, type DonationLot } from '../types/sitedeck';
+import { Actions, Button, Fields, Notice, Section, TextField } from './ui/admin';
 
 const QR_QUEUE_KEY = 'ayudaec_offline_qr_queue';
 
@@ -75,6 +76,8 @@ export default function QrDeliveryScanner({
     setSyncing(true);
     const left: QueuedQrConfirm[] = [];
     let synced = 0;
+    let refused = 0;
+    let needsLogin = false;
     for (const item of pending) {
       try {
         const res = await fetch(`/api/v1/donations/${encodeURIComponent(item.folio)}/confirm-qr`, {
@@ -86,7 +89,11 @@ export default function QrDeliveryScanner({
           body: JSON.stringify({ ...item.payload, source_mode: 'offline_sync' }),
         });
         if (res.ok) synced += 1;
-        else if (res.status >= 500) left.push(item);
+        else {
+          left.push(item);
+          if (res.status === 401) needsLogin = true;
+          else if (res.status < 500 && res.status !== 429) refused += 1;
+        }
       } catch {
         left.push(item);
       }
@@ -94,8 +101,10 @@ export default function QrDeliveryScanner({
     saveQrQueue(left);
     setQueue(left);
     setSyncing(false);
+    if (needsLogin) setNotice({ ok: false, text: 'Entra con tu credencial para enviar las entregas guardadas. Siguen en este equipo.' });
+    else if (refused > 0) setNotice({ ok: false, text: `El servidor no aceptó ${refused} de las entregas guardadas. Siguen en este equipo: revisa el folio.` });
+    else if (synced > 0) setNotice({ ok: true, text: synced === 1 ? 'Se envió la entrega que estaba guardada.' : `Se enviaron ${synced} entregas que estaban guardadas.` });
     if (synced > 0) {
-      setNotice({ ok: true, text: `Sincronizadas ${synced} confirmaciones QR pendientes sin duplicados.` });
       onConfirmed?.();
     }
   }, [onConfirmed]);
@@ -175,7 +184,7 @@ export default function QrDeliveryScanner({
       setPhotoName(file.name);
       setPhotoSha256(digest);
     } catch {
-      setNotice({ ok: false, text: 'No se pudo sellar la foto seleccionada.' });
+      setNotice({ ok: false, text: 'No pudimos leer la foto. Prueba con otra.' });
     }
     e.target.value = '';
   };
@@ -184,7 +193,7 @@ export default function QrDeliveryScanner({
     e.preventDefault();
     const folio = extractFolio(folioInput);
     if (!folio || folio.length < 6) {
-      setNotice({ ok: false, text: 'Ingresa o escanea un folio válido (ej. DON-EC-20261222-A1B2) o enlace redir.page.' });
+      setNotice({ ok: false, text: 'Escribe el folio de la etiqueta. Empieza por DON-EC-.' });
       return;
     }
 
@@ -202,7 +211,7 @@ export default function QrDeliveryScanner({
       const next = [...readQrQueue(), { folio, idempotency_key: idempotencyKey, payload }];
       saveQrQueue(next);
       setQueue(next);
-      setNotice({ ok: true, text: `Sin señal: confirmación de ${folio} guardada offline para sincronizar al volver la red.` });
+      setNotice({ ok: true, text: `Sin señal: la entrega de ${folio} quedó guardada en este equipo y se enviará al volver la conexión.` });
       setReceiverNote('');
       clearSignature();
       setPhotoName('');
@@ -221,15 +230,15 @@ export default function QrDeliveryScanner({
       });
       const d = (await res.json()) as { donation?: DonationLot; deduplicated?: boolean; error?: string };
       if (!res.ok) {
-        setNotice({ ok: false, text: d.error || 'No se pudo confirmar la entrega por QR.' });
+        setNotice({ ok: false, text: d.error || 'No se pudo confirmar la entrega.' });
         return;
       }
       setConfirmedLot(d.donation || null);
       setNotice({
         ok: true,
         text: d.deduplicated
-          ? `Entrega ${folio} ya estaba confirmada (evitado duplicado).`
-          : `Entrega ${folio} verificada automáticamente por QR y auditada.`,
+          ? `La entrega de ${folio} ya estaba confirmada.`
+          : `Entrega de ${folio} confirmada.`,
       });
       setReceiverNote('');
       clearSignature();
@@ -240,135 +249,58 @@ export default function QrDeliveryScanner({
       const next = [...readQrQueue(), { folio, idempotency_key: idempotencyKey, payload }];
       saveQrQueue(next);
       setQueue(next);
-      setNotice({ ok: true, text: `Servidor inaccesible: confirmación de ${folio} encolada localmente.` });
+      setNotice({ ok: true, text: `El servidor no respondió: la entrega de ${folio} quedó guardada en este equipo y se enviará después.` });
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <section aria-labelledby="qr-scan-heading" className="surface-panel p-5 sm:p-6 space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-3.5">
-        <div className="space-y-0.5">
-          <h3 id="qr-scan-heading" className="text-base font-semibold text-[var(--ink-primary)] inline-flex items-center gap-2">
-            <QrCode className="w-4 h-4 text-[var(--accent-ink)]" aria-hidden="true" />
-            <span>Confirmar entrega por escaneo QR</span>
-          </h3>
-          <p className="text-xs text-[var(--ink-muted)]">
-            Pega el enlace <span className="font-mono">redir.page/qr/...</span> o escribe el folio <span className="font-mono">DON-EC-...</span>. Funciona con o sin internet.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2.5 text-xs text-[var(--ink-muted)] shrink-0">
-          {isOnline ? <Wifi className="w-4 h-4 text-[var(--accent)]" aria-hidden="true" /> : <CloudOff className="w-4 h-4 text-amber-700" aria-hidden="true" />}
-          <span className="tabular-nums">{queue.length} en cola</span>
-          {queue.length > 0 && (
-            <button type="button" onClick={() => void flushQueue()} disabled={syncing} className="nb-btn px-2.5 py-1 text-xs inline-flex items-center gap-1 cursor-pointer">
-              <RefreshCw className={`w-3 h-3 ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />
-              Sincronizar
-            </button>
-          )}
-        </div>
-      </div>
-
-      {notice && (
-        <div
-          role="status"
-          aria-live="polite"
-          className={`rounded-lg px-4 py-3 text-xs ${
-            notice.ok
-              ? 'surface-tinted'
-              : 'border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/30 text-red-800 dark:text-red-200'
-          }`}
-        >
-          <p className="font-medium inline-flex items-center gap-1.5">
-            {notice.ok && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
-            <span>{notice.text}</span>
-          </p>
-          {confirmedLot && (
-            <p className="mt-1 opacity-90">
-              Estado actual: <strong>{DONATION_STATUS_LABELS[confirmedLot.status]}</strong> · {confirmedLot.target_center_name}
-            </p>
-          )}
-        </div>
+    <Section hint="Escanea la etiqueta con la cámara del teléfono o escribe su folio. También funciona sin internet.">
+      {queue.length > 0 && (
+        <Notice tone="warn" title={`${queue.length} ${queue.length === 1 ? 'entrega guardada' : 'entregas guardadas'} en este equipo, sin enviar`}>
+          <div><Button variant="quiet" compact icon={RefreshCw} busy={syncing} onClick={() => { if (!syncing) void flushQueue(); }}>{syncing ? 'Enviando…' : 'Enviar ahora'}</Button></div>
+        </Notice>
       )}
-
-      <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-7 space-y-3.5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="block space-y-1 text-xs font-medium text-[var(--ink-secondary)]">
-              <span>Folio o enlace QR escaneado *</span>
-              <input
-                required
-                value={folioInput}
-                onChange={(e) => setFolioInput(e.target.value)}
-                placeholder="DON-EC-20261222-A1B2 o https://redir.page/qr/..."
-                className="nb-input w-full px-3 py-2 text-xs font-mono"
-              />
-            </label>
-            <label className="block space-y-1 text-xs font-medium text-[var(--ink-secondary)]">
-              <span>Nombre de quien recibe *</span>
-              <input
-                required
-                value={receiverName}
-                onChange={(e) => setReceiverName(e.target.value)}
-                placeholder="Responsable en bodega o comunidad"
-                className="nb-input w-full px-3 py-2 text-xs"
-              />
-            </label>
-          </div>
-
-          <label className="block space-y-1 text-xs font-medium text-[var(--ink-secondary)]">
-            <span>Nota breve de recepción (opcional)</span>
-            <input
-              value={receiverNote}
-              onChange={(e) => setReceiverNote(e.target.value)}
-              placeholder="Ej. Cajas selladas, conteo completo en punto de acopio."
-              className="nb-input w-full px-3 py-2 text-xs"
+      {notice && (
+        <Notice tone={notice.ok ? 'success' : 'danger'} title={notice.text} live="status">
+          {confirmedLot && <p>{confirmedLot.target_center_name}. Estado: {DONATION_STATUS_LABELS[confirmedLot.status].toLowerCase()}.</p>}
+        </Notice>
+      )}
+      <form onSubmit={handleSubmit} className="adm-section">
+        <Fields two>
+          <TextField label="Folio o enlace de la etiqueta" required autoCapitalize="characters" value={folioInput} onChange={(e) => setFolioInput(e.target.value)} placeholder="DON-EC-20261222-A1B2" />
+          <TextField label="Quién recibe" required value={receiverName} onChange={(e) => setReceiverName(e.target.value)} />
+          <div className="adm-wide"><TextField label="Nota (opcional)" value={receiverNote} onChange={(e) => setReceiverNote(e.target.value)} placeholder="Cajas selladas, conteo completo" /></div>
+          <div className="adm-wide grid gap-2">
+            <p className="pub-label" id="firma">Firma de quien recibe (opcional)</p>
+            <canvas
+              ref={canvasRef}
+              width={420}
+              height={130}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerUp}
+              className="w-full max-w-[34rem] h-[9rem] rounded-lg border-2 border-[var(--pub-control)] bg-white touch-none cursor-crosshair"
+              role="img"
+              aria-labelledby="firma"
             />
-          </label>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <label className="nb-btn nb-btn-soft px-3 py-2 text-xs cursor-pointer">
-              <span>{photoSha256 ? 'Cambiar foto de respaldo' : 'Adjuntar foto (sello SHA-256)'}</span>
-              <input type="file" accept="image/*" capture="environment" onChange={handlePhotoPick} className="sr-only" />
-            </label>
-            {photoSha256 && (
-              <span className="text-[11px] font-mono text-[var(--ink-muted)] truncate max-w-[260px]">
-                {photoName} · sha256:{photoSha256.slice(0, 10)}…
-              </span>
-            )}
+            {hasStroke && <div><button type="button" className="pub-link" onClick={clearSignature}>Borrar la firma</button></div>}
           </div>
-        </div>
-
-        <div className="lg:col-span-5 space-y-2">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-medium text-[var(--ink-secondary)]">Firma del receptor (opcional)</span>
-            <button type="button" onClick={clearSignature} className="text-[11px] text-[var(--ink-muted)] hover:text-[var(--ink-primary)] inline-flex items-center gap-1 cursor-pointer">
-              <Eraser className="w-3 h-3" aria-hidden="true" />
-              Limpiar
-            </button>
+          <div className="adm-wide grid gap-2">
+            <Actions>
+              <label className="pub-btn pub-btn--quiet">
+                <Camera size={22} aria-hidden="true" /> {photoSha256 ? 'Cambiar la foto' : 'Agregar foto (opcional)'}
+                <input type="file" accept="image/*" capture="environment" onChange={handlePhotoPick} className="pub-sr" />
+              </label>
+              {photoSha256 && <span className="break-all">{photoName}</span>}
+            </Actions>
+            <p className="pub-soft">La foto no se sube: guárdala tú. Aquí queda solo su huella digital, que prueba que no la cambiaron.</p>
           </div>
-          <canvas
-            ref={canvasRef}
-            width={420}
-            height={130}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            onPointerCancel={handlePointerUp}
-            className="w-full h-[112px] rounded-lg border border-[var(--border-strong)] bg-[#faf8f2] touch-none cursor-crosshair"
-            aria-label="Área para firmar la recepción de la donación"
-          />
-          <button
-            type="submit"
-            disabled={submitting}
-            className="nb-btn nb-btn-primary w-full py-2.5 text-xs cursor-pointer disabled:opacity-60"
-          >
-            {submitting ? 'Confirmando...' : isOnline ? 'Confirmar entrega verificada por QR' : 'Guardar confirmación offline'}
-          </button>
-        </div>
+        </Fields>
+        <Actions><Button type="submit" busy={submitting}>{submitting ? 'Confirmando…' : isOnline ? 'Confirmar entrega' : 'Guardar sin conexión'}</Button></Actions>
       </form>
-    </section>
+    </Section>
   );
 }

@@ -1,0 +1,112 @@
+/* Sistema público: ver DESIGN.md. Todo vive bajo .pub para no tocar el panel. */
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('./fonts/atkinson-hyperlegible-next-latin.woff2') format('woff2');
+}
+
+.pub {
+  /* Tipografía */
+  --pub-font: 'Atkinson Hyperlegible Next', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --pub-t-meta: 1.0625rem;
+  --pub-t-body: 1.125rem;
+  --pub-t-row: 1.25rem;
+  --pub-t-h2: 1.625rem;
+  --pub-t-h1: 2.25rem;
+  --pub-t-display: 2.75rem;
+
+  /* Espacio */
+  --pub-s1: 0.25rem;
+  --pub-s2: 0.5rem;
+  --pub-s3: 0.75rem;
+  --pub-s4: 1rem;
+  --pub-s5: 1.5rem;
+  --pub-s6: 2rem;
+  --pub-s7: 3rem;
+  --pub-s8: 4.5rem;
+
+  --pub-r-control: 0.625rem;
+  --pub-r-sign: 1rem;
+  --pub-tap: 3.25rem;
+  --pub-header: 4rem;
+
+  /* Color: día (paper) */
+  --pub-ground: #ffffff;
+  --pub-sunken: #f1f4f8;
+  --pub-ink: #0e1726;
+  --pub-ink-2: #3a4658;
+  --pub-line: #d3d9e2;
+  --pub-control: #5f6b7d;
+
+  --pub-yellow: #ffc91f;
+  --pub-yellow-hover: #ffd454;
+  --pub-on-yellow: #0e1726;
+
+  --pub-blue: #0a4a9e;
+  --pub-blue-fill: #0a4a9e;
+  --pub-blue-fill-hover: #083b80;
+  --pub-blue-tint: #e6eefa;
+
+  --pub-danger: #b3131a;
+  --pub-danger-fill: #c4161c;
+  --pub-danger-fill-hover: #a01016;
+  --pub-danger-tint: #fdebeb;
+  --pub-success: #0b6638;
+  --pub-success-tint: #e4f4ea;
+  --pub-warn: #7a4b00;
+  --pub-warn-tint: #fff3cf;
+  --pub-on-fill: #ffffff;
+}
+
+html[data-theme='sepia'] .pub {
+  --pub-ground: #fbf4e4;
+  --pub-sunken: #f2e8d1;
+  --pub-ink: #231b10;
+  --pub-ink-2: #4b3f2e;
+  --pub-line: #dccdae;
+  --pub-control: #75664e;
+  --pub-blue-tint: #e2e9ee;
+  --pub-danger-tint: #fae3da;
+  --pub-success-tint: #e3eeda;
+  --pub-warn-tint: #fce9b8;
+}
+
+html[data-theme='dark'] .pub {
+  --pub-ground: #0d131d;
+  --pub-sunken: #172030;
+  --pub-ink: #f2f5f9;
+  --pub-ink-2: #c2cbd8;
+  --pub-line: #2e3a4d;
+  --pub-control: #8895a9;
+  --pub-blue: #9cc4ff;
+  --pub-blue-fill: #1f5fbf;
+  --pub-blue-fill-hover: #2a6fd6;
+  --pub-blue-tint: #18294a;
+  --pub-danger: #ffa39d;
+  --pub-danger-fill: #cc2229;
+  --pub-danger-fill-hover: #dc343b;
+  --pub-danger-tint: #37191d;
+  --pub-success: #7fdba4;
+  --pub-success-tint: #12301f;
+  --pub-warn: #ffd66b;
+  --pub-warn-tint: #33290f;
+}
+
+html[data-contrast='high'] .pub {
+  --pub-line: var(--pub-ink);
+  --pub-control: var(--pub-ink);
+  --pub-ink-2: var(--pub-ink);
+}
+
+@media (min-width: 900px) {
+  .pub {
+    --pub-t-h1: 2.75rem;
+    --pub-t-display: 4rem;
+    --pub-header: 4.75rem;
+  }
+}
+
+/* Mismos tamaños que usa el panel, sin cargar su hoja de estilos. */
+html[data-font-scale='large'] { font-size: 18px; }
+html[data-font-scale='xlarge'] { font-size: 20px; }

@@ -1,0 +1,124 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { ChevronRight } from 'lucide-react';
+import { curatorAuthHeaders } from '../lib/curatorSession';
+import type { QuickReport } from '../types/quickReports';
+import type { IntakeTab } from './QuickIntakeHub';
+import { Button, Empty, Page, Section, Skeleton } from './ui/admin';
+
+type Target = 'intake' | 'infra' | 'verification';
+interface Task { title: string; meta: string; count?: number; urgent?: boolean; target: Target; tab?: IntakeTab }
+
+const getJson = async (url: string) => {
+  const res = await fetch(url, { headers: curatorAuthHeaders() });
+  if (!res.ok) throw new Error(String(res.status));
+  return res.json();
+};
+
+const ago = (iso: string) => {
+  const h = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 3_600_000));
+  return h < 1 ? 'hace menos de una hora' : h < 48 ? `hace ${h} h` : `hace ${Math.floor(h / 24)} días`;
+};
+
+/** Portada del equipo: solo lo que espera una decisión, con cantidades leídas de los datos. */
+export default function TeamHome({
+  canSeePrivate, onOpenSession, onGo, children,
+}: {
+  canSeePrivate: boolean;
+  onOpenSession: () => void;
+  onGo: (view: Target, tab?: IntakeTab) => void;
+  children: ReactNode;
+}) {
+  const [tasks, setTasks] = useState<Task[] | null>(null);
+  const [failed, setFailed] = useState(0);
+  const [nonce, setNonce] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      const [quick, intake, infra, sources] = await Promise.allSettled([
+        canSeePrivate ? getJson('/api/v1/quick-reports') : Promise.resolve(null),
+        getJson('/api/v1/intake'),
+        getJson('/api/v1/infrastructure'),
+        getJson('/api/v1/sources'),
+      ]);
+      if (!alive) return;
+      const next: Task[] = [];
+      if (quick.status === 'fulfilled' && quick.value) {
+        const reports = quick.value.reports as QuickReport[];
+        const fresh = reports.filter((r) => r.status === 'nuevo');
+        const help = fresh.filter((r) => r.kind === 'ayuda');
+        const doing = reports.filter((r) => r.status === 'en_atencion').length;
+        const oldest = fresh.map((r) => r.created_at).sort()[0];
+        const rest = [oldest && `El más antiguo llegó ${ago(oldest)}`, doing > 0 && `${doing} en atención`].filter(Boolean).join('. ');
+        if (fresh.length + doing > 0) {
+          next.push({ title: 'Pedidos y reportes nuevos', meta: [`${help.length} piden ayuda`, rest].filter(Boolean).join('. '), count: fresh.length, urgent: help.length > 0, target: 'intake' });
+        }
+      }
+      if (intake.status === 'fulfilled') {
+        const c = intake.value.counts;
+        const pending = c.en_cola + c.por_confirmar;
+        if (pending > 0) next.push({ title: 'Información por revisar', meta: 'Comprueba la fuente antes de publicarla', count: pending, target: 'intake', tab: 'revisar' });
+        if (c.stale > 0) next.push({ title: 'Datos vencidos', meta: 'Pasó su plazo sin que nadie los confirme', count: c.stale, target: 'intake', tab: 'publicados' });
+      }
+      if (infra.status === 'fulfilled') {
+        const open = (infra.value.reports as { status: string; urgency: string }[]).filter((r) => !['resuelto', 'descartado', 'falso_reporte'].includes(r.status));
+        const critical = open.filter((r) => r.urgency === 'critica').length;
+        if (open.length > 0) next.push({ title: 'Vías y daños sin resolver', meta: critical ? `${critical} ${critical === 1 ? 'es crítico' : 'son críticos'}` : 'Ninguno es crítico', count: open.length, target: 'infra' });
+      }
+      if (sources.status === 'fulfilled' && sources.value.counts.quarantined > 0) {
+        next.push({ title: 'Fuentes por verificar', meta: 'No se muestran como confiables hasta que alguien las revise', count: sources.value.counts.quarantined, target: 'verification' });
+      }
+      setTasks(next);
+      setFailed([quick, intake, infra, sources].filter((r) => r.status === 'rejected').length);
+    };
+    void load();
+    const timer = window.setInterval(() => document.hidden || void load(), 60_000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [canSeePrivate, nonce]);
+
+  return (
+    <Page>
+      <Section>
+        {!tasks ? <Skeleton rows={4} /> : (
+          <ul className="adm-list" aria-label="Por atender">
+            {!canSeePrivate && (
+              <li className="adm-row">
+                <button type="button" className="adm-row__head" onClick={onOpenSession}>
+                  <span className="adm-row__text">
+                    <span className="adm-row__title">Entra para ver los pedidos de ayuda</span>
+                    <span className="adm-row__meta">Son privados: necesitas una credencial de coordinación</span>
+                  </span>
+                  <ChevronRight size={22} aria-hidden="true" />
+                </button>
+              </li>
+            )}
+            {tasks.map((t) => (
+              <li className="adm-row" key={t.title}>
+                <button type="button" className="adm-row__head" onClick={() => onGo(t.target, t.tab)}>
+                  <span className={`adm-task__count${t.urgent ? ' adm-task__count--urgent' : ''}`}>{t.count}</span>
+                  <span className="adm-row__text">
+                    <span className="adm-row__title">{t.title}</span>
+                    <span className="adm-row__meta">{t.meta}</span>
+                  </span>
+                  <ChevronRight size={22} aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {tasks && tasks.length === 0 && failed === 0 && canSeePrivate && <Empty title="No hay nada pendiente ahora" />}
+        {failed > 0 && (
+          <div className="adm-actions">
+            <p role="status" className="pub-error">No pudimos cargar todo. Puede faltar algo en esta lista.</p>
+            <Button variant="quiet" compact onClick={() => setNonce(nonce + 1)}>Volver a intentar</Button>
+          </div>
+        )}
+      </Section>
+      {children}
+    </Page>
+  );
+}
+

@@ -11,6 +11,8 @@ services:
     environment:
       NODE_ENV: production
       PORT: "3000"
+    volumes:
+      - private_uploads:/app/data/uploads
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/v1/health >/dev/null 2>&1 || exit 1"]
       interval: 30s
@@ -53,6 +55,7 @@ services:
       - instatic
 
 volumes:
+  private_uploads:
   instatic_storage:
   caddy_data:
   caddy_config:

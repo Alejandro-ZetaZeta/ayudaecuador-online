@@ -1,13 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Check as CheckIcon, Copy, Download } from 'lucide-react';
 import {
-  Check,
-  Copy,
-  Download,
-  ExternalLink,
-  RefreshCw,
-  Search,
-  SlidersHorizontal,
-} from 'lucide-react';
+  Actions, Button, Check, DataTable, Empty, Facts, Fields, List, More, OutLink, Page, Row, Section, SelectField, Status, TextField, Toolbar,
+} from './ui/admin';
 import {
   EMERGENCY_ALERT_LABELS,
   EMERGENCY_CATEGORIES,
@@ -26,6 +21,8 @@ interface LndReportBuilderProps {
   centers: PreviewCenter[];
   onOpenVerification?: () => void;
 }
+
+const PRE = 'bg-[var(--pub-sunken)] p-4 rounded-lg overflow-auto text-sm';
 
 type ReportScope = 'centers' | 'needs' | 'provinces' | 'emergencies';
 type OutputFormat = 'readable' | 'lnd' | 'json' | 'geojson' | 'markdown' | 'csv';
@@ -48,20 +45,20 @@ type SelectableField =
   | 'anchor_hash';
 
 const FIELD_OPTIONS: { id: SelectableField; label: string; group: 'identidad' | 'ubicacion' | 'operacion' }[] = [
-  { id: 'name', label: 'Nombre de la entidad', group: 'identidad' },
-  { id: 'slug', label: 'Identificador (slug)', group: 'identidad' },
-  { id: 'sector', label: 'Sector (público/privado/ONG)', group: 'identidad' },
-  { id: 'entity_type', label: 'Tipo de entidad', group: 'identidad' },
+  { id: 'name', label: 'Nombre', group: 'identidad' },
+  { id: 'slug', label: 'Código', group: 'identidad' },
+  { id: 'sector', label: 'Quién lo administra', group: 'identidad' },
+  { id: 'entity_type', label: 'Tipo de lugar', group: 'identidad' },
   { id: 'province', label: 'Provincia', group: 'ubicacion' },
   { id: 'canton', label: 'Cantón', group: 'ubicacion' },
   { id: 'address_line', label: 'Dirección', group: 'ubicacion' },
-  { id: 'coords', label: 'Coordenadas GPS', group: 'ubicacion' },
-  { id: 'operational_status', label: 'Estado operativo', group: 'operacion' },
-  { id: 'operating_hours', label: 'Horario de atención', group: 'operacion' },
+  { id: 'coords', label: 'Coordenadas', group: 'ubicacion' },
+  { id: 'operational_status', label: 'Estado', group: 'operacion' },
+  { id: 'operating_hours', label: 'Horario', group: 'operacion' },
   { id: 'emergency_types', label: 'Emergencias que atiende', group: 'operacion' },
-  { id: 'accepted_types', label: 'Tipos de donación aceptados', group: 'operacion' },
-  { id: 'needs', label: 'Necesidades activas', group: 'operacion' },
-  { id: 'anchor_hash', label: 'Hash verificable (.lnd)', group: 'operacion' },
+  { id: 'accepted_types', label: 'Qué recibe', group: 'operacion' },
+  { id: 'needs', label: 'Qué necesita', group: 'operacion' },
+  { id: 'anchor_hash', label: 'Huella verificable', group: 'operacion' },
 ];
 
 interface ReportPreset {
@@ -83,7 +80,7 @@ interface ReportPreset {
 const REPORT_PRESETS: ReportPreset[] = [
   {
     id: 'active-entities',
-    label: 'Entidades activas',
+    label: 'Centros abiertos',
     description: 'Directorio verificado actualmente operativo para recepción',
     scope: 'centers',
     province: '',
@@ -97,7 +94,7 @@ const REPORT_PRESETS: ReportPreset[] = [
   },
   {
     id: 'priority-needs',
-    label: 'Necesidades críticas',
+    label: 'Lo más urgente',
     description: 'Solo insumos marcados con urgencia crítica en entidades verificadas',
     scope: 'needs',
     province: '',
@@ -111,7 +108,7 @@ const REPORT_PRESETS: ReportPreset[] = [
   },
   {
     id: 'validated-emergencies',
-    label: 'Emergencias validadas',
+    label: 'Emergencias',
     description: 'Registro dinámico de eventos confirmados con fuentes oficiales',
     scope: 'emergencies',
     province: '',
@@ -125,7 +122,7 @@ const REPORT_PRESETS: ReportPreset[] = [
   },
   {
     id: 'lnd-audit',
-    label: 'Feed verificable .lnd',
+    label: 'Archivo .lnd',
     description: 'Bloques LANDDY 1.1 listos para Paquidermus MCP y QGIS/GeoJSON',
     scope: 'centers',
     province: '',
@@ -182,8 +179,8 @@ function urgencyLabel(urgency: string): string {
 
 function statusLabel(status: string): string {
   if (status === 'activo') return 'Activo';
-  if (status === 'saturado') return 'Saturado';
-  return 'Cerrado temporal';
+  if (status === 'saturado') return 'Lleno';
+  return 'Cerrado por ahora';
 }
 
 interface PaquidermusHit {
@@ -473,6 +470,29 @@ export default function LndReportBuilder({ centers, onOpenVerification }: LndRep
       return lines.join('\n');
     }
 
+    if (scope === 'emergencies') {
+      if (format === 'json') return JSON.stringify({ scope, generated_at: now, data: filteredEmergencies }, null, 2);
+      if (format === 'csv') {
+        return [
+          ['codigo', 'titulo', 'tipo', 'alerta', 'estado', 'provincias', 'entidad', 'fecha', 'fuente'].join(','),
+          ...filteredEmergencies.map((em) =>
+            [em.code, em.title, em.category, em.alert_level, em.status, em.provinces.join('; '), em.issuing_org, em.event_date, em.sources[0]?.url].map(csvCell).join(',')
+          ),
+        ].join('\n');
+      }
+      return [
+        '# Emergencias activas, ayudaecuador.online',
+        ...filteredEmergencies.map((em) =>
+          [
+            `\n## ${em.title}`,
+            `- ${EMERGENCY_ALERT_LABELS[em.alert_level]}. ${em.provinces.join(', ')}. ${em.issuing_org}, ${em.event_date}`,
+            `- ${em.summary}`,
+            ...em.sources.map((s) => `- Fuente: ${s.label} ${s.url}`),
+          ].join('\n')
+        ),
+      ].join('\n');
+    }
+
     if (format === 'geojson') {
       return JSON.stringify(
         {
@@ -561,7 +581,7 @@ export default function LndReportBuilder({ centers, onOpenVerification }: LndRep
       );
     }
 
-    if (format === 'markdown') {
+    if (format === 'markdown' || format === 'readable') {
       const header = [
         `# Informe ayudaecuador.online`,
         `Generado: ${new Date().toLocaleString('es-EC', { timeZone: 'America/Guayaquil' })} · Solo centros verificados (sin PII)`,
@@ -628,7 +648,7 @@ export default function LndReportBuilder({ centers, onOpenVerification }: LndRep
     }
 
     return '';
-  }, [format, scope, filteredCenters, flatNeeds, provinceStats, selectedFields, urgencyFilter, categoryFilter]);
+  }, [format, scope, filteredCenters, flatNeeds, provinceStats, selectedFields, urgencyFilter, categoryFilter, filteredEmergencies]);
 
   const handleRunPaquidermus = async () => {
     const q = mcpQuery.trim();
@@ -699,7 +719,7 @@ export default function LndReportBuilder({ centers, onOpenVerification }: LndRep
       csv: { ext: 'csv', mime: 'text/csv;charset=utf-8' },
     };
     const meta = extMap[format];
-    const content = format === 'readable' ? JSON.stringify(filteredCenters, null, 2) : serializedOutput;
+    const content = serializedOutput;
     const blob = new Blob([content], { type: meta.mime });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -723,571 +743,207 @@ export default function LndReportBuilder({ centers, onOpenVerification }: LndRep
     setMcpError(null);
   };
 
+  const pickScope = (id: ReportScope) => {
+    setScope(id);
+    if (id !== 'centers' && format === 'geojson') setFormat('readable');
+  };
+  const count = scope === 'centers' ? filteredCenters.length : scope === 'needs' ? flatNeeds.length : scope === 'provinces' ? provinceStats.length : filteredEmergencies.length;
+  const nothing = <Empty title="Nada coincide con esos filtros" action={<Button variant="quiet" onClick={resetFilters}>Quitar filtros</Button>} />;
+  const readableField = (f: SelectableField) => scope === 'centers' ? hasField(f) : f === 'name' || f === 'canton' ? hasField(f) : true;
+
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-slate-200 pb-6">
-        <div className="max-w-2xl">
-          <p className="text-xs font-medium text-emerald-700 mb-2">
-            LANDDY .lnd 1.1 · Paquidermus Index MCP · Sin datos personales
-          </p>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">
-            Constructor de informes a la medida
-          </h1>
-          <p className="mt-2 text-sm sm:text-base text-slate-600 leading-relaxed">
-            Elige exactamente qué datos necesitas, filtra por provincia o urgencia y obtén un informe listo para leer, compartir o consumir por agentes IA y herramientas GIS.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            onClick={handleSyncIndex}
-            disabled={syncLoading}
-            className="nb-btn px-4 py-2 text-xs inline-flex items-center gap-2 cursor-pointer whitespace-nowrap disabled:opacity-60"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${syncLoading ? 'animate-spin' : ''}`} />
-            {syncLoading ? 'Sincronizando...' : 'Sincronizar índice'}
-          </button>
-          <button
-            type="button"
-            onClick={handleDownload}
-            className="nb-btn nb-btn-primary px-4 py-2 text-xs inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Descargar informe
-          </button>
-        </div>
-      </div>
+    <Page>
+      <Section title="Elige qué quieres" hint="Solo usa datos públicos ya verificados, sin datos personales.">
+        <Actions>
+          {REPORT_PRESETS.map((p) => (
+            <Button key={p.id} variant="quiet" compact onClick={() => applyPreset(p)}>{p.label}</Button>
+          ))}
+        </Actions>
+        <Fields two>
+          <SelectField label="Informe de" value={scope} onChange={(e) => pickScope(e.target.value as ReportScope)}>
+            <option value="centers">Centros</option>
+            <option value="needs">Lo que se necesita</option>
+            <option value="provinces">Resumen por provincia</option>
+            <option value="emergencies">Emergencias activas</option>
+          </SelectField>
+          <SelectField label="Provincia" value={provinceFilter} onChange={(e) => setProvinceFilter(e.target.value)}>
+            <option value="">Todas</option>
+            {provinces.map((p) => <option key={p} value={p}>{p}</option>)}
+          </SelectField>
+        </Fields>
+        <More summary="Más filtros">
+          <Fields two>
+            <SelectField label="Tipo de emergencia" value={emergencyFilter} onChange={(e) => setEmergencyFilter(e.target.value as EmergencyTypeId | '')}>
+              <option value="">Todos</option>
+              {EMERGENCY_CATEGORIES.map((em) => <option key={em.id} value={em.id}>{em.shortLabel}</option>)}
+            </SelectField>
+            <SelectField label="Quién lo administra" value={sectorFilter} onChange={(e) => setSectorFilter(e.target.value as EntitySector | '')}>
+              <option value="">Todos</option>
+              {(Object.keys(ENTITY_SECTOR_LABELS) as EntitySector[]).map((s) => <option key={s} value={s}>{ENTITY_SECTOR_LABELS[s]}</option>)}
+            </SelectField>
+            <SelectField label="Estado del centro" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+              <option value="">Todos</option>
+              <option value="activo">Activo</option>
+              <option value="saturado">Lleno</option>
+              <option value="cerrado_temporal">Cerrado por ahora</option>
+            </SelectField>
+            <SelectField label="Urgencia" value={urgencyFilter} onChange={(e) => setUrgencyFilter(e.target.value)}>
+              <option value="">Todas</option>
+              <option value="critica">Crítica</option>
+              <option value="alta">Alta</option>
+              <option value="media">Media</option>
+            </SelectField>
+            <SelectField label="Qué se necesita" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
+              <option value="">Todo</option>
+              {NEED_CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+            </SelectField>
+          </Fields>
+          <div><Button variant="quiet" onClick={resetFilters}>Quitar filtros</Button></div>
+        </More>
+        {scope !== 'provinces' && scope !== 'emergencies' && (
+          <More summary={`Datos que incluye (${selectedFields.length} de ${FIELD_OPTIONS.length})`}>
+            <Fields two>
+              {FIELD_OPTIONS.map((o) => <Check key={o.id} label={o.label} checked={selectedFields.includes(o.id)} onChange={() => toggleField(o.id)} />)}
+            </Fields>
+          </More>
+        )}
+      </Section>
 
-      {syncMessage && (
-        <div className="text-xs text-slate-700 bg-slate-100 border border-slate-200 rounded-lg px-4 py-2.5">
-          {syncMessage}
-        </div>
-      )}
+      <Section title={`Tu informe (${count})`}>
+        <Toolbar>
+          <SelectField label="Formato" value={format} onChange={(e) => setFormat(e.target.value as OutputFormat)}>
+            <option value="readable">Para leer</option>
+            <option value="csv">Hoja de cálculo (CSV)</option>
+            <option value="markdown">Texto (Markdown)</option>
+            <option value="json">Datos (JSON)</option>
+            {scope === 'centers' && <option value="geojson">Mapa (GeoJSON)</option>}
+            <option value="lnd">Verificable (.lnd)</option>
+          </SelectField>
+          <Button icon={Download} onClick={handleDownload}>Descargar</Button>
+          <Button variant="quiet" icon={copiedKey === 'output' ? CheckIcon : Copy} onClick={() => void handleCopy('output', serializedOutput)}>
+            <span aria-live="polite">{copiedKey === 'output' ? 'Copiado' : 'Copiar'}</span>
+          </Button>
+        </Toolbar>
 
-      {/* Neutral structural presets — never guess or hardcode stale crises */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        {REPORT_PRESETS.map((preset) => (
-          <button
-            key={preset.id}
-            type="button"
-            onClick={() => applyPreset(preset)}
-            className="text-left p-4 rounded-xl bg-white border border-slate-200 hover:border-emerald-600 transition-colors cursor-pointer"
-          >
-            <p className="text-sm font-semibold text-slate-900">{preset.label}</p>
-            <p className="text-xs text-slate-500 mt-1 leading-relaxed">{preset.description}</p>
-          </button>
-        ))}
-      </div>
-
-      {/* Main Split Builder */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left: Visual Query Composer */}
-        <aside className="lg:col-span-4 surface-panel p-5 space-y-6">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-              <SlidersHorizontal className="w-4 h-4 text-emerald-700" />
-              <span>Configurar consulta</span>
-            </div>
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="text-xs text-slate-500 hover:text-slate-900 cursor-pointer"
+        {format !== 'readable' ? (
+          <pre className={PRE} style={{ maxHeight: '34rem' }}>{serializedOutput}</pre>
+        ) : scope === 'emergencies' ? (
+          filteredEmergencies.length === 0 ? (
+            <Empty
+              title="No hay emergencias activas comprobadas"
+              action={onOpenVerification && <Button variant="quiet" onClick={onOpenVerification}>Ir a Verificación</Button>}
             >
-              Limpiar
-            </button>
-          </div>
-
-          {/* Scope selector */}
-          <div className="space-y-2">
-            <p className="text-xs font-medium text-slate-600">Tipo de informe</p>
-            <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg">
-              {([
-                { id: 'centers', label: 'Centros' },
-                { id: 'needs', label: 'Insumos' },
-                { id: 'provinces', label: 'Provincias' },
-                { id: 'emergencies', label: `Emergencias (${validatedEmergencies.length})` },
-              ] as const).map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setScope(item.id)}
-                  className={`py-1.5 px-2 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                    scope === item.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {item.label}
-                </button>
+              Aparecen aquí cuando alguien las registra con su fuente oficial.
+            </Empty>
+          ) : (
+            <List label="Emergencias">
+              {filteredEmergencies.map((em) => (
+                <Row key={em.id} title={em.title} meta={`${em.provinces.join(', ')}. ${em.issuing_org}, ${em.event_date}`} aside={<Status tone="warn">{EMERGENCY_ALERT_LABELS[em.alert_level]}</Status>}>
+                  <p>{em.summary}</p>
+                  <Facts items={[['Tipo', EMERGENCY_CATEGORY_LABELS[em.category]], ['Estado', EMERGENCY_STATUS_LABELS[em.status]], ['Código', em.code]]} />
+                  <Actions>{em.sources.map((s, i) => <OutLink key={`${em.id}-${i}`} href={s.url}>{s.label}</OutLink>)}</Actions>
+                </Row>
               ))}
-            </div>
-          </div>
-
-          {/* Filters */}
-          <div className="space-y-3 border-t border-slate-100 pt-5">
-            <p className="text-xs font-medium text-slate-600">Filtros</p>
-            <div className="space-y-2.5">
-              <select
-                value={emergencyFilter}
-                onChange={(e) => setEmergencyFilter(e.target.value as EmergencyTypeId | '')}
-                aria-label="Filtrar por tipo de evento"
-                className="nb-input w-full px-3 py-2 text-xs"
-              >
-                <option value="">Tipo de evento: todos</option>
-                {EMERGENCY_CATEGORIES.map((em) => (
-                  <option key={em.id} value={em.id}>{em.shortLabel}</option>
-                ))}
-              </select>
-
-              <select
-                value={sectorFilter}
-                onChange={(e) => setSectorFilter(e.target.value as EntitySector | '')}
-                aria-label="Filtrar por sector"
-                className="nb-input w-full px-3 py-2 text-xs"
-              >
-                <option value="">Todos los sectores</option>
-                {(Object.keys(ENTITY_SECTOR_LABELS) as EntitySector[]).map((sec) => (
-                  <option key={sec} value={sec}>{ENTITY_SECTOR_LABELS[sec]}</option>
-                ))}
-              </select>
-
-              <select
-                value={provinceFilter}
-                onChange={(e) => setProvinceFilter(e.target.value)}
-                aria-label="Filtrar por provincia"
-                className="nb-input w-full px-3 py-2 text-sm"
-              >
-                <option value="">Todas las provincias</option>
-                {provinces.map((p) => (
-                  <option key={p} value={p}>{p}</option>
-                ))}
-              </select>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  aria-label="Filtrar por estado"
-                  className="nb-input w-full px-3 py-2 text-xs"
+            </List>
+          )
+        ) : count === 0 ? nothing : scope === 'provinces' ? (
+          <DataTable
+            label="Resumen por provincia"
+            rows={provinceStats}
+            rowKey={(r) => r.province}
+            columns={[
+              { head: 'Provincia', cell: (r) => <strong>{r.province}</strong> },
+              { head: 'Centros', cell: (r) => r.centers },
+              { head: 'Activos', cell: (r) => r.active },
+              { head: 'Llenos', cell: (r) => r.saturated },
+              { head: 'Necesidades críticas', cell: (r) => r.criticalNeeds },
+              { head: 'Necesidades en total', cell: (r) => r.totalActiveNeeds },
+            ]}
+          />
+        ) : scope === 'needs' ? (
+          <DataTable
+            label="Lo que se necesita"
+            rows={flatNeeds}
+            rowKey={(r, i) => `${r.anchor}-${i}`}
+            columns={[
+              { head: 'Qué', cell: (r) => <strong>{r.need.item_name}</strong> },
+              { head: 'Urgencia', cell: (r) => urgencyLabel(r.need.urgency) },
+              { head: 'Cantidad', cell: (r) => r.need.quantity_needed },
+              ...(readableField('name') ? [{ head: 'Centro', cell: (r: (typeof flatNeeds)[number]) => r.center.name }] : []),
+              ...(readableField('canton') ? [{ head: 'Lugar', cell: (r: (typeof flatNeeds)[number]) => `${r.center.canton}, ${r.center.province}` }] : []),
+            ]}
+          />
+        ) : (
+          <List label="Centros">
+            {filteredCenters.map((c) => {
+              const needs = c.needs.filter((n) => n.urgency !== 'cubierta');
+              return (
+                <Row
+                  key={c.slug}
+                  title={hasField('name') ? c.name : c.slug}
+                  meta={[hasField('canton') && c.canton, hasField('province') && c.province].filter(Boolean).join(', ')}
+                  aside={hasField('operational_status') && (
+                    <Status tone={c.operational_status === 'activo' ? 'success' : 'warn'}>{statusLabel(c.operational_status)}</Status>
+                  )}
                 >
-                  <option value="">Estado: todos</option>
-                  <option value="activo">Activo</option>
-                  <option value="saturado">Saturado</option>
-                  <option value="cerrado_temporal">Cerrado</option>
-                </select>
+                  <Facts
+                    items={[
+                      hasField('address_line') && ['Dirección', c.address_line],
+                      hasField('operating_hours') && ['Horario', c.operating_hours],
+                      hasField('needs') && ['Necesita', needs.map((n) => `${n.item_name} (${urgencyLabel(n.urgency).toLowerCase()}, ${n.quantity_needed})`).join('; ')],
+                      hasField('accepted_types') && ['Recibe', c.accepted_types.map((t) => NEED_CATEGORY_LABEL[t] || t).join(', ')],
+                      hasField('emergency_types') && ['Emergencias', c.emergency_types.map((t) => EMERGENCY_CATEGORY_LABELS[t] || t).join(', ')],
+                      hasField('sector') && ['Lo administra', ENTITY_SECTOR_LABELS[c.sector]],
+                      hasField('entity_type') && ['Tipo', c.entity_type],
+                      hasField('slug') && ['Código', c.slug],
+                      hasField('coords') && ['Coordenadas', `${c.latitude.toFixed(5)}, ${c.longitude.toFixed(5)}`],
+                      hasField('anchor_hash') && ['Huella', <code key="h">{shortHash(`${c.slug}|${c.operational_status}`)}</code>],
+                    ]}
+                  />
+                </Row>
+              );
+            })}
+          </List>
+        )}
+      </Section>
 
-                <select
-                  value={urgencyFilter}
-                  onChange={(e) => setUrgencyFilter(e.target.value)}
-                  aria-label="Filtrar por urgencia"
-                  className="nb-input w-full px-3 py-2 text-xs"
-                >
-                  <option value="">Urgencia: todas</option>
-                  <option value="critica">Crítica</option>
-                  <option value="alta">Alta</option>
-                  <option value="media">Media</option>
-                </select>
-              </div>
-
-              <select
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-                aria-label="Filtrar por categoría"
-                className="nb-input w-full px-3 py-2 text-xs"
-              >
-                <option value="">Categoría: todas</option>
-                {NEED_CATEGORIES.map((cat) => (
-                  <option key={cat.id} value={cat.id}>{cat.label}</option>
+      <Section title="Para programadores">
+        <More summary="Ver esta consulta como código">
+          <pre className={PRE}>{queryPreview}</pre>
+          <div><Button variant="quiet" onClick={() => void handleCopy('query', queryPreview)}>{copiedKey === 'query' ? 'Copiado' : 'Copiar consulta'}</Button></div>
+        </More>
+        <More summary="Buscar en el índice Paquidermus">
+          <form onSubmit={(e) => { e.preventDefault(); if (!mcpLoading) void handleRunPaquidermus(); }}>
+            <Toolbar>
+              <TextField label="Qué buscas" type="search" error={mcpError ?? undefined} value={mcpQuery} onChange={(e) => setMcpQuery(e.target.value)} />
+              <SelectField label="Modo" value={mcpMode} onChange={(e) => setMcpMode(e.target.value as PaquidermusMode)}>
+                <option value="search">Búsqueda</option>
+                <option value="context">Con contexto</option>
+                <option value="recall">Recuperar (recall)</option>
+              </SelectField>
+              <Button type="submit" variant="quiet" busy={mcpLoading}>{mcpLoading ? 'Buscando' : 'Buscar'}</Button>
+            </Toolbar>
+          </form>
+          {mcpHits !== null && (mcpHits.length === 0 ? (
+            <Empty title="Sin resultados">Prueba otra palabra o actualiza el índice.</Empty>
+          ) : (
+            <>
+              <p role="status">{mcpHits.length} resultados en {mcpMeta?.namespace || 'ayudaecuador'}.</p>
+              <List label="Resultados del índice">
+                {mcpHits.map((h, i) => (
+                  <Row key={`${h.anchor || h.id || ''}-${i}`} title={h.title || h.id || h.ref || 'Registro'} meta={h.excerpt || h.content}>
+                    <code style={{ overflowWrap: 'anywhere' }}>{h.anchor || h.ref || h.path}</code>
+                  </Row>
                 ))}
-              </select>
-            </div>
+              </List>
+            </>
+          ))}
+          <div>
+            <Button variant="quiet" busy={syncLoading} onClick={() => !syncLoading && void handleSyncIndex()}>{syncLoading ? 'Actualizando' : 'Actualizar el índice'}</Button>
           </div>
-
-          {/* GraphQL-style field toggles */}
-          {scope !== 'provinces' && (
-            <div className="space-y-2.5 border-t border-slate-100 pt-5">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-medium text-slate-600">Campos a incluir</p>
-                <span className="text-xs text-slate-400 tabular-nums">{selectedFields.length} seleccionados</span>
-              </div>
-              <div className="grid grid-cols-1 gap-1.5">
-                {FIELD_OPTIONS.map((opt) => {
-                  const active = selectedFields.includes(opt.id);
-                  return (
-                    <label
-                      key={opt.id}
-                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md hover:bg-slate-50 cursor-pointer text-xs"
-                    >
-                      <span className="flex items-center gap-2 text-slate-700">
-                        <input
-                          type="checkbox"
-                          checked={active}
-                          onChange={() => toggleField(opt.id)}
-                          className="accent-emerald-700 rounded"
-                        />
-                        <span>{opt.label}</span>
-                      </span>
-                      <span className="font-mono text-[11px] text-slate-400">{opt.id}</span>
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Optional live Paquidermus Index MCP search */}
-          <div className="space-y-2.5 border-t border-slate-100 pt-5">
-            <p className="text-xs font-medium text-slate-600">Consulta verificable en Paquidermus</p>
-            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
-              {([
-                { id: 'search', label: 'Búsqueda' },
-                { id: 'context', label: 'Contexto' },
-                { id: 'recall', label: 'Recall' },
-              ] as const).map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => setMcpMode(m.id)}
-                  className={`flex-1 py-1 text-xs font-medium rounded-md cursor-pointer transition-colors ${
-                    mcpMode === m.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={mcpQuery}
-                onChange={(e) => setMcpQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleRunPaquidermus();
-                }}
-                placeholder="Ej: agua Portoviejo"
-                className="nb-input flex-1 px-3 py-2 text-xs"
-              />
-              <button
-                type="button"
-                onClick={handleRunPaquidermus}
-                disabled={mcpLoading}
-                className="nb-btn nb-btn-primary px-3 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-60"
-              >
-                <Search className="w-3.5 h-3.5" />
-                {mcpLoading ? '...' : 'Buscar'}
-              </button>
-            </div>
-            {mcpError && <p className="text-xs text-red-700">{mcpError}</p>}
-          </div>
-        </aside>
-
-        {/* Right: Query preview + Output studio */}
-        <div className="lg:col-span-8 space-y-5 min-w-0">
-          {/* Declarative GraphQL-style query preview */}
-          <div className="rounded-xl bg-slate-900 text-slate-100 p-4">
-            <div className="flex items-center justify-between gap-4 mb-3">
-              <span className="text-xs font-medium text-slate-400">
-                Consulta declarativa · {filteredCenters.length} centros · {flatNeeds.length} insumos activos
-              </span>
-              <button
-                type="button"
-                onClick={() => handleCopy('query', queryPreview)}
-                className="text-xs text-slate-300 hover:text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                {copiedKey === 'query' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                {copiedKey === 'query' ? 'Copiado' : 'Copiar consulta'}
-              </button>
-            </div>
-            <pre className="font-mono text-xs leading-relaxed text-emerald-300 overflow-x-auto">
-              {queryPreview}
-            </pre>
-          </div>
-
-          {/* Live Paquidermus MCP Citations (when executed) */}
-          {mcpHits !== null && (
-            <div className="surface-panel p-5 space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-sm font-semibold text-slate-900">
-                  Citas verificadas desde Paquidermus Index
-                </p>
-                <span className="text-xs text-slate-500 tabular-nums">
-                  {mcpMeta?.namespace || 'ayudaecuador'} · {mcpMeta?.mode || mcpMode} · {mcpHits.length} resultados
-                </span>
-              </div>
-              {mcpHits.length === 0 ? (
-                <p className="text-sm text-slate-500">
-                  No se encontraron bloques para esa consulta. Prueba con otra palabra clave o sincroniza el índice.
-                </p>
-              ) : (
-                <div className="divide-y divide-slate-100">
-                  {mcpHits.map((hit, idx) => (
-                    <div key={`${hit.anchor || hit.id || idx}`} className="py-3 first:pt-0 last:pb-0 space-y-1">
-                      <p className="text-sm font-medium text-slate-900">
-                        {hit.title || hit.id || hit.ref || 'Bloque verificado'}
-                      </p>
-                      {(hit.excerpt || hit.content) && (
-                        <p className="text-xs text-slate-600 leading-relaxed">
-                          {hit.excerpt || hit.content}
-                        </p>
-                      )}
-                      <p className="font-mono text-[11px] text-slate-400 break-all">
-                        {hit.anchor || hit.ref || hit.path}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Output Format Switcher + Viewer */}
-          <div className="surface-panel overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-slate-200 bg-slate-50/70">
-              <div className="flex flex-wrap items-center gap-1">
-                {([
-                  { id: 'readable', label: 'Vista legible' },
-                  { id: 'lnd', label: 'LANDDY .lnd' },
-                  { id: 'json', label: 'JSON' },
-                  { id: 'geojson', label: 'GeoJSON' },
-                  { id: 'markdown', label: 'Markdown' },
-                  { id: 'csv', label: 'CSV' },
-                ] as const).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setFormat(tab.id)}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                      format === tab.id
-                        ? 'bg-white text-slate-900 border border-slate-200 shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-              {format !== 'readable' && (
-                <button
-                  type="button"
-                  onClick={() => handleCopy('output', serializedOutput)}
-                  className="text-xs font-medium text-slate-700 hover:text-slate-900 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                >
-                  {copiedKey === 'output' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  {copiedKey === 'output' ? 'Copiado' : 'Copiar salida'}
-                </button>
-              )}
-            </div>
-
-            {format === 'readable' ? (
-              <div className="p-5 overflow-x-auto">
-                {scope === 'emergencies' ? (
-                  filteredEmergencies.length === 0 ? (
-                    <div className="py-10 text-center space-y-3">
-                      <p className="text-sm font-medium text-slate-800">
-                        No hay emergencias activas validadas registradas todavía.
-                      </p>
-                      <p className="text-xs text-slate-500 max-w-md mx-auto">
-                        Este constructor no inventa ni precarga emergencias antiguas. Regístralas con su fuente oficial en la mesa de Verificación para incluirlas aquí.
-                      </p>
-                      {onOpenVerification && (
-                        <button
-                          type="button"
-                          onClick={onOpenVerification}
-                          className="nb-btn nb-btn-primary px-4 py-2 text-xs cursor-pointer"
-                        >
-                          Ir a Verificación y emergencias
-                        </button>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-slate-100">
-                      {filteredEmergencies.map((em) => (
-                        <div key={em.id} className="py-4 first:pt-0 last:pb-0 space-y-1.5">
-                          <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-                            <span className="font-semibold text-emerald-700">
-                              {EMERGENCY_STATUS_LABELS[em.status]} · {EMERGENCY_ALERT_LABELS[em.alert_level]}
-                            </span>
-                            <span className="font-mono text-slate-400">{em.code} · {em.event_date}</span>
-                          </div>
-                          <h3 className="text-sm font-semibold text-slate-900">{em.title}</h3>
-                          <p className="text-xs text-slate-500">
-                            {EMERGENCY_CATEGORY_LABELS[em.category]} · {em.provinces.join(', ')} · {em.issuing_org}
-                          </p>
-                          <p className="text-xs text-slate-600 leading-relaxed">{em.summary}</p>
-                          <div className="flex flex-wrap gap-3 text-xs pt-0.5">
-                            {em.sources.map((src, i) => (
-                              <a
-                                key={`${em.id}-s-${i}`}
-                                href={src.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="text-emerald-700 underline underline-offset-2 inline-flex items-center gap-1"
-                              >
-                                {src.label}
-                                <ExternalLink className="w-3 h-3" />
-                              </a>
-                            ))}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )
-                ) : scope === 'provinces' ? (
-                  provinceStats.length === 0 ? (
-                    <EmptyReportState onReset={resetFilters} />
-                  ) : (
-                    <table className="w-full text-sm border-collapse">
-                      <thead>
-                        <tr className="border-b border-slate-200 text-left text-xs font-medium text-slate-500">
-                          <th className="py-2.5 pr-4">Provincia</th>
-                          <th className="py-2.5 px-3 text-right">Centros</th>
-                          <th className="py-2.5 px-3 text-right">Activos</th>
-                          <th className="py-2.5 px-3 text-right">Saturados</th>
-                          <th className="py-2.5 px-3 text-right">Críticas</th>
-                          <th className="py-2.5 pl-3 text-right">Total insumos</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {provinceStats.map((r) => (
-                          <tr key={r.province} className="hover:bg-slate-50">
-                            <td className="py-2.5 pr-4 font-medium text-slate-900">{r.province}</td>
-                            <td className="py-2.5 px-3 text-right tabular-nums text-slate-700">{r.centers}</td>
-                            <td className="py-2.5 px-3 text-right tabular-nums text-emerald-700">{r.active}</td>
-                            <td className="py-2.5 px-3 text-right tabular-nums text-amber-700">{r.saturated}</td>
-                            <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-red-700">{r.criticalNeeds}</td>
-                            <td className="py-2.5 pl-3 text-right tabular-nums text-slate-700">{r.totalActiveNeeds}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  )
-                ) : scope === 'needs' ? (
-                  flatNeeds.length === 0 ? (
-                    <EmptyReportState onReset={resetFilters} />
-                  ) : (
-                    <table className="w-full text-sm border-collapse">
-                      <thead>
-                        <tr className="border-b border-slate-200 text-left text-xs font-medium text-slate-500">
-                          <th className="py-2.5 pr-4">Insumo</th>
-                          <th className="py-2.5 px-3">Urgencia</th>
-                          <th className="py-2.5 px-3">Cantidad</th>
-                          {hasField('name') && <th className="py-2.5 px-3">Centro</th>}
-                          {hasField('canton') && <th className="py-2.5 pl-3">Ubicación</th>}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {flatNeeds.map(({ center, need, anchor }) => (
-                          <tr key={anchor} className="hover:bg-slate-50">
-                            <td className="py-2.5 pr-4">
-                              <p className="font-medium text-slate-900">{need.item_name}</p>
-                              <p className="text-xs text-slate-500 capitalize">{need.category}</p>
-                            </td>
-                            <td className={`py-2.5 px-3 text-xs font-semibold whitespace-nowrap ${
-                              need.urgency === 'critica' ? 'text-red-700' : need.urgency === 'alta' ? 'text-amber-700' : 'text-slate-600'
-                            }`}>
-                              {urgencyLabel(need.urgency)}
-                            </td>
-                            <td className="py-2.5 px-3 text-xs text-slate-700 tabular-nums whitespace-nowrap">{need.quantity_needed}</td>
-                            {hasField('name') && <td className="py-2.5 px-3 text-xs text-slate-700">{center.name}</td>}
-                            {hasField('canton') && (
-                              <td className="py-2.5 pl-3 text-xs text-slate-500 whitespace-nowrap">
-                                {center.province} / {center.canton}
-                              </td>
-                            )}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  )
-                ) : filteredCenters.length === 0 ? (
-                  <EmptyReportState onReset={resetFilters} />
-                ) : (
-                  <div className="divide-y divide-slate-100">
-                    {filteredCenters.map((c) => {
-                      const activeNeeds = c.needs.filter((n) => n.urgency !== 'cubierta');
-                      const hash = shortHash(`${c.slug}|${c.operational_status}`);
-                      return (
-                        <div key={c.slug} className="py-4 first:pt-0 last:pb-0 space-y-1.5">
-                          <div className="flex flex-wrap items-baseline justify-between gap-2">
-                            <h3 className="text-sm font-semibold text-slate-900">
-                              {hasField('name') ? c.name : c.slug}
-                            </h3>
-                            {hasField('operational_status') && (
-                              <span className={`text-xs font-medium ${
-                                c.operational_status === 'activo'
-                                  ? 'text-emerald-700'
-                                  : c.operational_status === 'saturado'
-                                    ? 'text-amber-700'
-                                    : 'text-slate-500'
-                              }`}>
-                                {statusLabel(c.operational_status)}
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-xs text-slate-500">
-                            {[
-                              hasField('province') && hasField('canton')
-                                ? `${c.province} / ${c.canton}`
-                                : hasField('province')
-                                  ? c.province
-                                  : hasField('canton')
-                                    ? c.canton
-                                    : null,
-                              hasField('address_line') ? c.address_line : null,
-                              hasField('operating_hours') ? c.operating_hours : null,
-                              hasField('sector') ? ENTITY_SECTOR_LABELS[c.sector] : null,
-                              hasField('entity_type') ? c.entity_type : null,
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </p>
-                          {hasField('accepted_types') && (
-                            <p className="text-xs text-slate-500">
-                              <span className="font-medium text-slate-700">Acepta:</span>{' '}
-                              {c.accepted_types.map((t) => NEED_CATEGORY_LABEL[t] || t).join(', ')}
-                            </p>
-                          )}
-                          {hasField('needs') && activeNeeds.length > 0 && (
-                            <p className="text-xs text-slate-700 leading-relaxed">
-                              {activeNeeds
-                                .map((n) => `${n.item_name} (${urgencyLabel(n.urgency)}, ${n.quantity_needed})`)
-                                .join(' · ')}
-                            </p>
-                          )}
-                          {(hasField('coords') || hasField('anchor_hash')) && (
-                            <p className="font-mono text-[11px] text-slate-400">
-                              {[
-                                hasField('coords') ? `${c.latitude.toFixed(5)}, ${c.longitude.toFixed(5)}` : null,
-                                hasField('anchor_hash') ? `h:${hash}` : null,
-                              ]
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </p>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            ) : (
-              <pre className="p-5 font-mono text-xs leading-relaxed text-slate-800 bg-white overflow-x-auto max-h-[540px] overflow-y-auto">
-                {serializedOutput}
-              </pre>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function EmptyReportState({ onReset }: { onReset: () => void }) {
-  return (
-    <div className="py-10 text-center space-y-3">
-      <p className="text-sm text-slate-600">No hay registros que coincidan con los filtros actuales.</p>
-      <button type="button" onClick={onReset} className="nb-btn px-4 py-2 text-xs cursor-pointer">
-        Restablecer filtros
-      </button>
-    </div>
+          {syncMessage && <p role="status">{syncMessage}</p>}
+        </More>
+      </Section>
+    </Page>
   );
 }

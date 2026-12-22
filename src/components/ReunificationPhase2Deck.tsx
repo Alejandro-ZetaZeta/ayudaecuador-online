@@ -1,16 +1,20 @@
-import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent } from 'react';
 import {
-  Camera,
+  ArrowLeft,
   CheckCircle2,
-  EyeOff,
-  Lock,
+  ChevronRight,
+  CircleX,
+  Clock,
+  HandHeart,
+  ImagePlus,
+  Info,
   Plus,
   Search,
   ShieldCheck,
-  Sparkles,
-  Upload,
-  X,
+  TriangleAlert,
 } from 'lucide-react';
+import { Call911, ChoiceGroup } from '../public/design/ui';
+import { Button, Check, Field, FieldError, LoadError, More, Notice, SelectField, Skeleton, Status } from './ui/admin';
 import type { TacticalRoleId } from '../data/tacticalCatalog';
 import type {
   AffinityBand,
@@ -95,59 +99,89 @@ function stripExifAndResizeImage(file: File): Promise<string> {
   });
 }
 
-function caseStatusInfo(status: PublicReunificationCase['status']): { text: string; cls: string } {
-  switch (status) {
-    case 'active':
-      return { text: 'En búsqueda / activo', cls: 'text-emerald-700' };
-    case 'pending_review':
-      return { text: 'Por revisar', cls: 'text-amber-700' };
-    case 'potential_match':
-      return { text: 'Posible coincidencia', cls: 'text-sky-700' };
-    case 'reunited':
-      return { text: 'Reunificado', cls: 'text-emerald-800' };
-    case 'rejected':
-      return { text: 'Descartado', cls: 'text-red-700' };
-    default:
-      return { text: 'Archivado', cls: 'text-slate-500' };
-  }
+type View = 'start' | 'list' | 'case' | 'report' | 'claim' | 'done' | 'status' | 'team';
+
+const DEMO = / *\(demo\)/i;
+const BULLETS: CSSProperties = { listStyle: 'disc', paddingLeft: '1.25rem', display: 'grid', gap: 'var(--pub-s2)' };
+const ENTRY: CSSProperties = { gridArea: 'auto', border: 0, textAlign: 'left', width: '100%', minHeight: '6rem' };
+const KINDS = [
+  { id: 'all', label: 'Todos' },
+  { id: 'person', label: 'Personas' },
+  { id: 'pet', label: 'Mascotas' },
+] as const;
+const RELATIONS = [
+  'Familiar directo',
+  'Representante / tutor legal',
+  'Propietario / dueño de mascota',
+  'Autoridad o refugio acreditado',
+];
+const AFFINITY: Record<AffinityBand, string> = {
+  alta: 'Se parecen mucho',
+  media: 'Se parecen en parte',
+  baja: 'Se parecen poco',
+};
+
+/** Lo que ve cualquier persona. Lo pendiente y lo descartado solo lo ve el equipo. */
+const isPublic = (c: PublicReunificationCase) =>
+  c.status === 'active' || c.status === 'potential_match' || c.status === 'reunited';
+
+const shownName = (c: PublicReunificationCase) => c.public_display_name.replace(DEMO, '');
+
+const localDay = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const today = () => localDay(new Date());
+
+function dayText(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.toLocaleDateString('es-EC', { day: 'numeric', month: 'long' })}.`;
 }
 
-function claimStatusInfo(status: ClaimStatus): { text: string; cls: string } {
-  switch (status) {
-    case 'authorized_supervised':
-      return { text: 'Autorizado para contacto supervisado', cls: 'text-emerald-700' };
-    case 'more_proof_needed':
-      return { text: 'Se requieren más pruebas', cls: 'text-amber-700' };
-    case 'rejected':
-      return { text: 'Rechazado', cls: 'text-red-700' };
-    default:
-      return { text: 'En verificación humana', cls: 'text-slate-700' };
-  }
+function CaseState({ status }: { status: PublicReunificationCase['status'] }) {
+  if (status === 'active') return <Status tone="success" icon={CheckCircle2}>Publicado</Status>;
+  if (status === 'pending_review') return <Status tone="warn" icon={Clock}>Por revisar</Status>;
+  if (status === 'potential_match') return <Status tone="warn" icon={Search}>Posible coincidencia, por comprobar</Status>;
+  if (status === 'reunited') return <Status tone="success" icon={CheckCircle2}>Ya se reunieron</Status>;
+  if (status === 'rejected') return <Status tone="danger" icon={CircleX}>Descartado</Status>;
+  return <Status tone="neutral" icon={Info}>Archivado</Status>;
 }
 
-function affinityInfo(band: AffinityBand): { text: string; cls: string } {
-  if (band === 'alta') return { text: 'Coincidencia alta', cls: 'text-emerald-700' };
-  if (band === 'media') return { text: 'Coincidencia media', cls: 'text-amber-700' };
-  return { text: 'Coincidencia baja', cls: 'text-slate-600' };
+const CASE_NEXT: Record<PublicReunificationCase['status'], string> = {
+  pending_review: 'Una persona del equipo lo tiene que revisar antes de publicarlo.',
+  active: 'Ya aparece en la lista.',
+  potential_match: 'Hay un reporte parecido. El equipo lo tiene que comprobar.',
+  reunited: 'El equipo marcó este reporte como resuelto.',
+  rejected: 'El equipo no publicó este reporte.',
+  archived: 'Este reporte ya no se muestra.',
+};
+
+function ClaimState({ status }: { status: ClaimStatus }) {
+  if (status === 'authorized_supervised') return <Status tone="success" icon={CheckCircle2}>Encuentro supervisado autorizado</Status>;
+  if (status === 'more_proof_needed') return <Status tone="warn" icon={TriangleAlert}>Faltan más pruebas</Status>;
+  if (status === 'rejected') return <Status tone="danger" icon={CircleX}>Rechazada</Status>;
+  return <Status tone="warn" icon={Clock}>En revisión</Status>;
 }
 
-function formatDate(iso: string): string {
-  try {
-    return new Date(iso).toLocaleString('es-EC', {
-      month: 'short',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return iso.slice(0, 16);
-  }
+/** El teléfono ofrece cámara o galería. */
+function FileButton({ label, onChange }: { label: string; onChange: (e: ChangeEvent<HTMLInputElement>) => void }) {
+  const id = useId();
+  return (
+    <div>
+      <input id={id} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={onChange} />
+      <Button variant="quiet" icon={ImagePlus} onClick={() => (document.getElementById(id) as HTMLInputElement).click()}>{label}</Button>
+    </div>
+  );
 }
 
 export default function ReunificationPhase2Deck({ activeRole }: ReunificationPhase2DeckProps) {
   const canModerate = activeRole === 'super_admin' || activeRole === 'official_media';
 
-  const [subTab, setSubTab] = useState<'cases' | 'matches' | 'claims'>('cases');
+  const topRef = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState<View>('start');
+  const [caseFrom, setCaseFrom] = useState<View>('list');
+  const [done, setDone] = useState<{ kind: 'case' | 'claim'; code: string } | null>(null);
+  const [lookup, setLookup] = useState('');
+  const [lookedUp, setLookedUp] = useState('');
   const [kindFilter, setKindFilter] = useState<'all' | ReunificationKind>('all');
   const [directionFilter, setDirectionFilter] = useState<'all' | ReunificationDirection>('all');
   const [provinceFilter, setProvinceFilter] = useState('');
@@ -169,23 +203,23 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
   const [queryPhotoUrl, setQueryPhotoUrl] = useState<string | null>(null);
   const [queryPhotoName, setQueryPhotoName] = useState<string | null>(null);
 
-  // New report modal
-  const [formOpen, setFormOpen] = useState(false);
+  // New report
   const [formSubmitting, setFormSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [photoAnalyzing, setPhotoAnalyzing] = useState(false);
   const [photoTip, setPhotoTip] = useState<string | null>(null);
-  const [formKind, setFormKind] = useState<ReunificationKind>('pet');
+  const [formKind, setFormKind] = useState<ReunificationKind | ''>('');
   const [formDirection, setFormDirection] = useState<ReunificationDirection>('missing');
   const [formIsMinor, setFormIsMinor] = useState(false);
   const [formName, setFormName] = useState('');
   const [formAge, setFormAge] = useState('');
-  const [formProfile, setFormProfile] = useState('Perro mestizo');
+  const [formProfile, setFormProfile] = useState('');
   const [formDesc, setFormDesc] = useState('');
   const [formMarks, setFormMarks] = useState('');
   const [formClothing, setFormClothing] = useState('');
   const [formSecret, setFormSecret] = useState('');
-  const [formProvince, setFormProvince] = useState('Manabí');
+  const [formProvince, setFormProvince] = useState('');
+  const [formSeen, setFormSeen] = useState(today);
   const [formCanton, setFormCanton] = useState('');
   const [formZone, setFormZone] = useState('');
   const [formReporterName, setFormReporterName] = useState('');
@@ -195,7 +229,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
   const [formConsent, setFormConsent] = useState(false);
   const [formGuardianAuth, setFormGuardianAuth] = useState(false);
 
-  // Anti-impersonation claim modal
+  // Solicitud de entrega
   const [claimTarget, setClaimTarget] = useState<PublicReunificationCase | null>(null);
   const [claimSubmitting, setClaimSubmitting] = useState(false);
   const [claimError, setClaimError] = useState<string | null>(null);
@@ -205,6 +239,8 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
   const [claimProof, setClaimProof] = useState('');
   const [claimIdAgreed, setClaimIdAgreed] = useState(false);
   const [claimConsent, setClaimConsent] = useState(false);
+
+  const [aiEnabled, setAiEnabled] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -222,14 +258,11 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
         setLoadError(data.error || 'No se pudieron cargar los reportes.');
         return;
       }
+      setAiEnabled(data.ai_enabled === true);
       setSummary(data.summary);
       setCases(data.cases || []);
       setMatches(data.matches || []);
       setClaims(data.claims || []);
-      setSelectedCaseId((prev) => {
-        if (prev && (data.cases || []).some((c: PublicReunificationCase) => c.id === prev)) return prev;
-        return data.cases?.[0]?.id ?? null;
-      });
     } catch {
       setLoadError('No se pudo conectar con el servidor.');
     } finally {
@@ -305,6 +338,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
 
   const handleCreateCase = async (e: FormEvent) => {
     e.preventDefault();
+    if (formSubmitting) return;
     setFormSubmitting(true);
     setFormError(null);
     try {
@@ -325,7 +359,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
           province: formProvince,
           canton: formCanton,
           last_seen_zone: formZone,
-          last_seen_at: new Date().toISOString(),
+          last_seen_at: (formSeen === today() ? new Date() : new Date(`${formSeen}T12:00`)).toISOString(),
           reporter_name: formReporterName,
           reporter_contact: formReporterContact,
           photo_data_url: formPhotoUrl,
@@ -344,7 +378,10 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
         setFormError(data.error || 'No se pudo guardar el reporte.');
         return;
       }
-      setFormOpen(false);
+      setFormKind('');
+      setFormIsMinor(false);
+      setFormProfile('');
+      setFormSeen(today());
       setFormName('');
       setFormAge('');
       setFormDesc('');
@@ -360,12 +397,9 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
       setPhotoTip(null);
       setFormConsent(false);
       setFormGuardianAuth(false);
-      setFeedback({
-        type: 'ok',
-        text: `Reporte ${data.case.case_code} recibido. Queda en revisión humana y tu contacto y detalle secreto están protegidos.`,
-      });
+      setDone({ kind: 'case', code: data.case.case_code });
+      go('done');
       await loadData();
-      setSelectedCaseId(data.case.id);
     } catch {
       setFormError('No se pudo conectar con el servidor.');
     } finally {
@@ -405,7 +439,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
 
   const handleSubmitClaim = async (e: FormEvent) => {
     e.preventDefault();
-    if (!claimTarget) return;
+    if (!claimTarget || claimSubmitting) return;
     setClaimSubmitting(true);
     setClaimError(null);
     try {
@@ -432,8 +466,8 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
       setClaimProof('');
       setClaimIdAgreed(false);
       setClaimConsent(false);
-      setFeedback({ type: 'ok', text: data.message });
-      setSubTab('claims');
+      setDone({ kind: 'claim', code: data.claim.claim_code });
+      go('done');
       await loadData();
     } catch {
       setClaimError('Error de conexión al enviar tu solicitud.');
@@ -524,991 +558,702 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
         setFeedback({ type: 'err', text: data.error || 'Acción no permitida.' });
         return;
       }
-      setFeedback({ type: 'ok', text: `Reclamo ${data.claim.claim_code} actualizado.` });
+      setFeedback({ type: 'ok', text: `Solicitud ${data.claim.claim_code} actualizado.` });
       await loadData();
     } catch {
       setFeedback({ type: 'err', text: 'Error de conexión.' });
     }
   };
 
-  return (
-    <div className="space-y-6">
-      {/* Simple 3-step explainer for everyday families */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="surface-panel p-5 space-y-1.5">
-          <p className="text-xs font-medium text-emerald-700">01. Sube o toma una foto</p>
-          <p className="text-sm font-semibold text-slate-900">Detecta rasgos visibles</p>
-          <p className="text-xs text-slate-600 leading-relaxed">
-            La IA ayuda a describir ropa, tatuajes, cicatrices, pelaje o collar. Los datos GPS ocultos de la foto se eliminan automáticamente.
-          </p>
-        </div>
-        <div className="surface-panel p-5 space-y-1.5">
-          <p className="text-xs font-medium text-emerald-700">02. Busca coincidencias</p>
-          <p className="text-sm font-semibold text-slate-900">Cruza reportes opuestos</p>
-          <p className="text-xs text-slate-600 leading-relaxed">
-            Compara casos extraviados con encontrados (tanto personas como mascotas) y muestra similitudes y diferencias claras.
-          </p>
-        </div>
-        <div className="surface-panel p-5 space-y-1.5">
-          <p className="text-xs font-medium text-emerald-700">03. Protege la entrega</p>
-          <p className="text-sm font-semibold text-slate-900">Evita reclamos falsos</p>
-          <p className="text-xs text-slate-600 leading-relaxed">
-            Nunca mostramos teléfonos ni direcciones exactas. Quien reclame debe demostrar un detalle privado y validar su identidad en persona (con DINAPEN si es menor).
-          </p>
-        </div>
-      </section>
+  const go = (next: View) => {
+    setView(next);
+    setFeedback(null);
+    requestAnimationFrame(() => {
+      topRef.current?.scrollIntoView({ block: 'start' });
+      topRef.current?.querySelector('h2')?.focus({ preventScroll: true });
+    });
+  };
 
-      {/* Primary Action & Quiet Counters */}
-      <section className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-8">
-          <div>
-            <p className="text-2xl font-bold text-slate-900 tabular-nums">{summary?.active_persons ?? 0}</p>
-            <p className="text-xs text-slate-500">Personas activas</p>
-          </div>
-          <div>
-            <p className="text-2xl font-bold text-slate-900 tabular-nums">{summary?.active_pets ?? 0}</p>
-            <p className="text-xs text-slate-500">Mascotas activas</p>
-          </div>
-          <div>
-            <p className="text-2xl font-bold text-slate-900 tabular-nums">{summary?.pending_review ?? 0}</p>
-            <p className="text-xs text-slate-500">Por revisar</p>
-          </div>
-          <div>
-            <p className="text-2xl font-bold text-slate-900 tabular-nums">{summary?.pending_claims ?? 0}</p>
-            <p className="text-xs text-slate-500">Reclamos por verificar</p>
-          </div>
-        </div>
+  const browse = (direction: ReunificationDirection) => {
+    setDirectionFilter(direction);
+    setKindFilter('all');
+    setProvinceFilter('');
+    setSearchQuery('');
+    go('list');
+  };
 
-        <button
-          type="button"
-          onClick={() => setFormOpen(true)}
-          className="nb-btn nb-btn-primary px-4 py-2.5 text-xs inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 w-fit"
-        >
-          <Plus className="w-4 h-4" />
-          Reportar persona o mascota
-        </button>
-      </section>
+  /** El estado y la revisión necesitan ver todos los casos, no los filtrados. */
+  const openUnfiltered = (next: 'status' | 'team') => {
+    setDirectionFilter('all');
+    setKindFilter('all');
+    setProvinceFilter('');
+    setSearchQuery('');
+    setLookup('');
+    setLookedUp('');
+    go(next);
+  };
 
-      {feedback && (
-        <div
-          className={`p-3.5 rounded-lg border text-xs flex items-center justify-between gap-3 ${
-            feedback.type === 'ok'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-              : 'bg-red-50 border-red-200 text-red-900'
-          }`}
-        >
-          <span>{feedback.text}</span>
-          <button
-            type="button"
-            onClick={() => setFeedback(null)}
-            className="text-xs font-medium underline cursor-pointer shrink-0"
-          >
-            Cerrar
-          </button>
-        </div>
-      )}
+  const openCase = (id: string, from: View) => {
+    setSelectedCaseId(id);
+    setCaseFrom(from);
+    setMatchSummaryText(null);
+    setMatchError(null);
+    setQueryPhotoUrl(null);
+    setQueryPhotoName(null);
+    go('case');
+  };
 
-      {/* Sub-navigation & Filters */}
-      <section className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg w-fit">
-          {([
-            { id: 'cases', label: `Casos (${cases.length})` },
-            { id: 'matches', label: `Coincidencias (${matches.length})` },
-            { id: 'claims', label: `Reclamos seguros (${claims.length})` },
-          ] as const).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setSubTab(tab.id)}
-              className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                subTab === tab.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+  const openReport = (direction: ReunificationDirection) => {
+    setFormDirection(direction);
+    setFormError(null);
+    go('report');
+  };
 
-        {subTab === 'cases' && (
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
-              {([
-                { id: 'all', label: 'Todos' },
-                { id: 'person', label: 'Personas' },
-                { id: 'pet', label: 'Mascotas' },
-              ] as const).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setKindFilter(opt.id)}
-                  className={`px-2.5 py-1 text-xs font-medium rounded cursor-pointer whitespace-nowrap ${
-                    kindFilter === opt.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+  const pickKind = (kind: ReunificationKind) => {
+    setFormKind(kind);
+    setFormIsMinor(false);
+    setFormGuardianAuth(false);
+    setFormProfile(kind === 'person' ? 'Adulto' : '');
+  };
 
-            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
-              {([
-                { id: 'all', label: 'Todos' },
-                { id: 'missing', label: 'Extraviados' },
-                { id: 'found', label: 'Encontrados' },
-              ] as const).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setDirectionFilter(opt.id)}
-                  className={`px-2.5 py-1 text-xs font-medium rounded cursor-pointer whitespace-nowrap ${
-                    directionFilter === opt.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+  const visibleCases = canModerate ? cases : cases.filter(isPublic);
+  const pendingCases = cases.filter((c) => c.status === 'pending_review');
+  const pendingMatches = matches.filter((m) => m.human_status === 'pending_human_review');
+  const pendingClaims = claims.filter((c) => c.status === 'pending_verification');
+  const pendingTotal = pendingCases.length + pendingMatches.length + pendingClaims.length;
+  const code = lookedUp.trim().toUpperCase();
+  const foundCase = code ? cases.find((c) => c.case_code.toUpperCase() === code) : undefined;
+  const foundClaim = code ? claims.find((c) => c.claim_code.toUpperCase() === code) : undefined;
+  const searching = directionFilter === 'found';
+  const showPhoto =
+    selectedCase?.photo_preview_url &&
+    !selectedCase.is_minor &&
+    (canModerate || selectedCase.photo_public_mode === 'visible');
 
-            <select
-              aria-label="Filtrar por provincia"
-              value={provinceFilter}
-              onChange={(e) => setProvinceFilter(e.target.value)}
-              className="nb-input px-2.5 py-1.5 text-xs"
-            >
-              <option value="">Todas las provincias</option>
-              {ECUADOR_PROVINCES.map((p) => (
-                <option key={p} value={p}>{p}</option>
-              ))}
-            </select>
+  const back = (to: View, label: string) => (
+    <div>
+      <button type="button" className="pub-link" onClick={() => go(to)}>
+        <ArrowLeft size={20} aria-hidden="true" /> {label}
+      </button>
+    </div>
+  );
 
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar ropa, zona o raza..."
-                className="nb-input pl-8 pr-3 py-1.5 text-xs w-52"
-              />
-            </div>
+  const caseRow = (item: PublicReunificationCase, from: View) => (
+    <li className="pub-item" key={item.id}>
+      <button type="button" className="pub-item__head" onClick={() => openCase(item.id, from)}>
+        <span className="pub-item__text">
+          <span className="pub-item__title">{shownName(item)}</span>
+          <span className="pub-item__meta">
+            {item.is_synthetic_demo ? 'Ejemplo, no es un caso real. ' : ''}
+            {item.canton}, {item.province}. {dayText(item.last_seen_at)}
+          </span>
+          <span className="pub-item__meta">{item.clothing_or_collar || item.physical_description}</span>
+          {(canModerate || item.status !== 'active') && <CaseState status={item.status} />}
+        </span>
+        <ChevronRight size={22} aria-hidden="true" />
+      </button>
+    </li>
+  );
+
+  const matchBlock = (m: ReunificationMatchCandidate, review: boolean) => (
+    <li className="pub-item" key={m.id}>
+      <h4 className="pub-item__title" style={{ paddingTop: 'var(--pub-s4)' }}>
+        {m.source_display_name.replace(DEMO, '')} y {m.candidate_display_name.replace(DEMO, '')}
+      </h4>
+      <div className="pub-item__detail" style={{ paddingTop: 'var(--pub-s2)' }}>
+        <p>
+          <strong>{AFFINITY[m.affinity_band]}.</strong> {m.ai_rationale}
+        </p>
+        {(m.verification_checklist.length > 0 || m.divergences.length > 0) && (
+          <More summary="Qué comprobar antes de entregar">
+            <ul style={BULLETS}>
+              {m.verification_checklist.map((q) => <li key={q}>{q}</li>)}
+              {m.divergences.map((d) => <li key={d}>No coincide: {d}</li>)}
+            </ul>
+          </More>
+        )}
+        {review && canModerate && m.human_status === 'pending_human_review' && (
+          <div className="pub-item__actions">
+            <Button compact onClick={() => handleReviewMatch(m.id, 'confirm_reunion')}>Pasar a verificación en persona</Button>
+            <Button compact variant="quiet" onClick={() => handleReviewMatch(m.id, 'dismiss')}>Descartar</Button>
           </div>
         )}
-      </section>
+      </div>
+    </li>
+  );
 
-      {loadError && (
-        <div className="p-4 rounded-lg border border-red-200 bg-red-50 text-xs text-red-900">
-          {loadError}
-        </div>
-      )}
+  return (
+    <div className="pub" style={{ minHeight: 0, background: 'transparent' }}>
+      <div ref={topRef} className="pub-stack pub-stack--loose" style={{ maxWidth: '44rem', scrollMarginTop: '6rem' }}>
+        {feedback && (
+          <Notice
+            tone={feedback.type === 'ok' ? 'success' : 'danger'}
+            icon={feedback.type === 'ok' ? CheckCircle2 : TriangleAlert}
+            title={feedback.text}
+            live="status"
+          />
+        )}
 
-      {/* TAB 1: CASES */}
-      {subTab === 'cases' && (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-          {/* Cases list */}
-          <div className="xl:col-span-7 surface-panel overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between text-xs text-slate-500">
-              <span className="font-medium text-slate-700">Reportes recientes</span>
-              <span>Registros de demostración sin datos reales</span>
+        {view === 'start' && (
+          <>
+            <div className="pub-stack">
+              <h2 className="pub-h2" tabIndex={-1}>¿Buscas o encontraste a alguien?</h2>
+              <p className="pub-prose">
+                Sirve para personas y mascotas. Una persona del equipo revisa cada reporte antes de publicarlo.
+              </p>
             </div>
 
-            {loading ? (
-              <div className="p-8 text-center text-xs text-slate-500">Cargando reportes...</div>
-            ) : cases.length === 0 ? (
-              <div className="p-8 text-center text-sm text-slate-600">
-                No hay reportes con estos filtros. Prueba con otra búsqueda.
-              </div>
-            ) : (
-              <div className="divide-y divide-slate-100">
-                {cases.map((item) => {
-                  const st = caseStatusInfo(item.status);
-                  const isSelected = item.id === selectedCaseId;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedCaseId(item.id);
-                        setMatchSummaryText(null);
-                        setMatchError(null);
-                      }}
-                      className={`w-full text-left px-4 py-4 transition-colors cursor-pointer ${
-                        isSelected ? 'bg-emerald-50/60' : 'hover:bg-slate-50'
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <p className="text-sm font-semibold text-slate-900">
-                          {item.public_display_name}
-                        </p>
-                        <span className={`text-xs font-medium ${st.cls}`}>{st.text}</span>
-                      </div>
-                      <p className="text-xs text-slate-500 mt-1">
-                        {item.subject_kind === 'person' ? 'Persona' : 'Mascota'} ·{' '}
-                        {item.direction === 'missing' ? 'Extraviado' : 'Encontrado'} ·{' '}
-                        {item.province} / {item.canton} · {formatDate(item.created_at)}
-                      </p>
-                      <p className="text-xs text-slate-700 mt-1.5 line-clamp-2 leading-relaxed">
-                        {item.clothing_or_collar ? `${item.clothing_or_collar} · ` : ''}
-                        {item.physical_description}
-                      </p>
-                      {item.is_minor && (
-                        <p className="text-xs text-amber-800 mt-1.5 flex items-center gap-1.5 font-medium">
-                          <EyeOff className="w-3.5 h-3.5" />
-                          Menor protegido: foto oculta y entrega solo con DINAPEN / autoridad
-                        </p>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+            <div className="pub-signs" style={{ gridArea: 'auto', gridTemplateRows: 'none' }}>
+              <button type="button" className="pub-entry" style={ENTRY} onClick={() => browse('found')}>
+                <Search size={30} aria-hidden="true" />
+                <span>
+                  <span className="pub-entry__name">Busco a alguien</span>
+                  <span className="pub-entry__sub">Mira a quiénes han encontrado o deja tu reporte.</span>
+                </span>
+                <ChevronRight size={24} aria-hidden="true" className="pub-sign__go" />
+              </button>
+              <button type="button" className="pub-entry" style={ENTRY} onClick={() => browse('missing')}>
+                <HandHeart size={30} aria-hidden="true" />
+                <span>
+                  <span className="pub-entry__name">Encontré a alguien</span>
+                  <span className="pub-entry__sub">Mira a quiénes están buscando o avisa a quién encontraste.</span>
+                </span>
+                <ChevronRight size={24} aria-hidden="true" className="pub-sign__go" />
+              </button>
+            </div>
 
-          {/* Detail + AI photo match + Anti-fraud claim CTA */}
-          <aside className="xl:col-span-5 surface-panel p-5 space-y-5">
+            <div className="pub-stack">
+              <h3 className="pub-h2">Si alguien está en peligro o es menor de edad</h3>
+              <p className="pub-prose">
+                Llama primero al 911. Esta página no avisa a la Policía ni al ECU 911. Los casos de menores de edad se
+                tratan solo con la Dinapen, la policía que protege a niñas, niños y adolescentes.
+              </p>
+              <div><Call911 /></div>
+            </div>
+
+            <div className="pub-stack">
+              <h3 className="pub-h2">Cómo cuidamos tus datos</h3>
+              <ul style={BULLETS}>
+                <li>Tu nombre, tu teléfono y el detalle secreto se guardan cifrados. No se publican.</li>
+                <li>De los menores de edad solo se muestran las iniciales, nunca la foto.</li>
+                <li>Quitamos la ubicación escondida en las fotos antes de enviarlas.</li>
+                <li>Nadie entrega a una persona o mascota sin revisar la cédula en persona.</li>
+              </ul>
+            </div>
+
+            <div className="pub-row">
+              <button type="button" className="pub-link" onClick={() => openUnfiltered('status')}>Ver cómo va mi reporte</button>
+              {canModerate && (
+                <button type="button" className="pub-link" onClick={() => openUnfiltered('team')}>
+                  Revisión del equipo{pendingTotal > 0 ? ` (${pendingTotal} por revisar)` : ''}
+                </button>
+              )}
+            </div>
+          </>
+        )}
+
+        {view === 'list' && (
+          <>
+            {back('start', 'Volver')}
+            <div className="pub-stack">
+              <h2 className="pub-h1" tabIndex={-1}>{searching ? 'Personas y mascotas encontradas' : 'Personas y mascotas que buscan'}</h2>
+              <p className="pub-prose">
+                {searching
+                  ? 'Busca a la persona o mascota que te falta. Si no está, deja tu reporte.'
+                  : 'Busca a quien encontraste. Si no está, avisa para que su familia lo vea.'}
+              </p>
+              <div>
+                <Button icon={Plus} onClick={() => openReport(searching ? 'missing' : 'found')}>
+                  {searching ? 'Reportar a quien busco' : 'Avisar a quién encontré'}
+                </Button>
+              </div>
+            </div>
+
+            <div className="pub-stack">
+              <fieldset className="pub-layers">
+                <legend className="pub-sr">Qué quieres ver</legend>
+                {KINDS.map((k) => (
+                  <label className="pub-layer" key={k.id}>
+                    <input type="radio" name="reu-kind" className="pub-sr" checked={kindFilter === k.id} onChange={() => setKindFilter(k.id)} />
+                    {k.label}
+                  </label>
+                ))}
+              </fieldset>
+              <div className="pub-pair">
+                <SelectField label="Provincia" value={provinceFilter} onChange={(e) => setProvinceFilter(e.target.value)}>
+<option value="">Todo el país</option>
+{ECUADOR_PROVINCES.map((o) => <option key={o} value={o}>{o}</option>)}
+</SelectField>
+                <Field label="Ropa, zona, raza o nombre">
+                  {(p) => <input {...p} type="search" className="pub-input" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />}
+                </Field>
+              </div>
+            </div>
+
+            {loadError ? (
+              <LoadError what="los reportes" onRetry={loadData} />
+            ) : loading && cases.length === 0 ? (
+              <Skeleton />
+            ) : visibleCases.length === 0 ? (
+              <p className="pub-prose" role="status">
+                No hay reportes con esos datos. Prueba con otra provincia o deja tu reporte con el botón de arriba.
+              </p>
+            ) : (
+              <ul className="pub-list" aria-label="Reportes">{visibleCases.map((c) => caseRow(c, 'list'))}</ul>
+            )}
+          </>
+        )}
+
+        {view === 'case' && (
+          <>
+            {back(caseFrom, 'Volver a la lista')}
             {!selectedCase ? (
-              <p className="text-sm text-slate-500">Selecciona un caso para ver detalles y buscar coincidencias.</p>
+              <p>No encontramos este reporte.</p>
             ) : (
               <>
-                <div className="space-y-1.5 border-b border-slate-100 pb-4">
-                  <p className="text-xs text-slate-500 font-mono">{selectedCase.case_code}</p>
-                  <h2 className="text-lg font-bold text-slate-900">{selectedCase.public_display_name}</h2>
-                  <p className="text-xs text-slate-600">
-                    {selectedCase.species_or_profile} · {selectedCase.approximate_age} ·{' '}
-                    {selectedCase.province} / {selectedCase.canton}
+                <div className="pub-stack">
+                  <h2 className="pub-h1" tabIndex={-1}>{shownName(selectedCase)}</h2>
+                  <p>
+                    {selectedCase.direction === 'missing' ? 'Lo están buscando.' : 'Alguien avisó que lo encontró.'}{' '}
+                    {selectedCase.canton}, {selectedCase.province}. {dayText(selectedCase.last_seen_at)}
                   </p>
+                  {(canModerate || selectedCase.status !== 'active') && <CaseState status={selectedCase.status} />}
+                  {selectedCase.is_synthetic_demo && (
+                    <Notice tone="info" icon={Info} title="Es un ejemplo, no un caso real" />
+                  )}
                 </div>
 
-                {selectedCase.photo_preview_url && !selectedCase.is_minor && (
-                  <div className="rounded-lg overflow-hidden border border-slate-200 bg-slate-100">
-                    <img
-                      src={selectedCase.photo_preview_url}
-                      alt={`Fotografía de ${selectedCase.public_display_name}`}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-52 object-cover"
-                    />
+                {showPhoto && (
+                  <img
+                    src={selectedCase.photo_preview_url ?? undefined}
+                    alt={`Foto de ${shownName(selectedCase)}`}
+                    referrerPolicy="no-referrer"
+                    style={{ width: '100%', maxHeight: '26rem', objectFit: 'contain', background: 'var(--pub-sunken)', borderRadius: 'var(--pub-r-control)' }}
+                  />
+                )}
+                {selectedCase.is_minor && <p>Es menor de edad. Por eso no mostramos su foto ni su nombre completo.</p>}
+
+                <dl className="pub-list">
+                  {(
+                    [
+                      ['Edad aproximada', selectedCase.approximate_age],
+                      [selectedCase.subject_kind === 'pet' ? 'Animal' : 'Perfil', selectedCase.species_or_profile],
+                      ['Cómo es', selectedCase.physical_description],
+                      ['Ropa, collar o accesorios', selectedCase.clothing_or_collar],
+                      ['Señas visibles', selectedCase.distinctive_marks],
+                      ['Zona aproximada', selectedCase.last_seen_zone],
+                      ['Código del reporte', selectedCase.case_code],
+                    ] as const
+                  ).map(([term, value]) =>
+                    value ? (
+                      <div className="pub-item" key={term} style={{ paddingBlock: 'var(--pub-s3)' }}>
+                        <dt className="pub-item__meta">{term}</dt>
+                        <dd>{value}</dd>
+                      </div>
+                    ) : null
+                  )}
+                </dl>
+
+                <div className="pub-stack">
+                  <h3 className="pub-h2">{selectedCase.subject_kind === 'person' ? '¿Es tu familiar?' : '¿Es tu mascota?'}</h3>
+                  <p className="pub-prose">
+                    {selectedCase.is_minor
+                      ? 'Pide una verificación. La entrega se hace en persona, junto a la Dinapen o la Policía Nacional.'
+                      : 'Pide una verificación. No publicamos el contacto de quien hizo el reporte: una persona del equipo comprueba antes que eres tú.'}
+                  </p>
+                  <div>
+                    <Button
+                      icon={ShieldCheck}
+                      onClick={() => {
+                        setClaimTarget(selectedCase);
+                        setClaimError(null);
+                        setClaimRelation(selectedCase.subject_kind === 'pet' ? 'Propietario / dueño de mascota' : 'Familiar directo');
+                        go('claim');
+                      }}
+                    >
+                      {selectedCase.subject_kind === 'person' ? 'Creo que es mi familiar' : 'Creo que es mi mascota'}
+                    </Button>
+                  </div>
+                </div>
+
+                {selectedCaseMatches.length > 0 && (
+                  <div className="pub-stack">
+                    <h3 className="pub-h2">Reportes que se parecen</h3>
+                    <p className="pub-soft">Son sugerencias de un programa. Una persona tiene que comprobarlas.</p>
+                    <ul className="pub-list">{selectedCaseMatches.map((m) => matchBlock(m, true))}</ul>
                   </div>
                 )}
 
-                <div className="space-y-3 text-xs leading-relaxed">
-                  <div>
-                    <p className="font-medium text-slate-500">Descripción física</p>
-                    <p className="text-slate-800 mt-0.5">{selectedCase.physical_description}</p>
-                  </div>
-                  {selectedCase.clothing_or_collar && (
-                    <div>
-                      <p className="font-medium text-slate-500">Ropa, collar o accesorios</p>
-                      <p className="text-slate-800 mt-0.5">{selectedCase.clothing_or_collar}</p>
-                    </div>
-                  )}
-                  {selectedCase.distinctive_marks && (
-                    <div>
-                      <p className="font-medium text-slate-500">Señas visibles (tatuajes, cicatrices, manchas)</p>
-                      <p className="text-slate-800 mt-0.5">{selectedCase.distinctive_marks}</p>
-                    </div>
-                  )}
-                  <div>
-                    <p className="font-medium text-slate-500">Zona aproximada</p>
-                    <p className="text-slate-800 mt-0.5">{selectedCase.last_seen_zone}</p>
-                  </div>
-                </div>
-
-                {/* Safeguard against false claims */}
-                <div className="rounded-lg bg-slate-50 border border-slate-200 p-3.5 text-xs text-slate-700 space-y-1">
-                  <p className="font-semibold text-slate-900 flex items-center gap-1.5">
-                    <Lock className="w-3.5 h-3.5 text-emerald-700" />
-                    Protección contra reclamos falsos
-                  </p>
-                  <p className="leading-relaxed">
-                    {selectedCase.is_minor
-                      ? 'Por seguridad de menores, no se muestran fotos ni contactos. Toda entrega requiere verificación presencial junto a DINAPEN o Policía Nacional.'
-                      : 'Los datos de contacto nunca son públicos. Este caso guarda un detalle privado que solo el familiar o dueño real puede confirmar ante un revisor humano.'}
-                  </p>
-                </div>
-
-                {/* Primary citizen CTA: anti-impersonation claim */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setClaimTarget(selectedCase);
-                    setClaimError(null);
-                  }}
-                  className="nb-btn nb-btn-primary w-full px-4 py-2.5 text-xs inline-flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <ShieldCheck className="w-4 h-4" />
-                  {selectedCase.subject_kind === 'person'
-                    ? 'Creo que es mi familiar (verificar identidad)'
-                    : 'Creo que es mi mascota (verificar propiedad)'}
-                </button>
-
-                {/* Photo matching block */}
-                <div className="border-t border-slate-100 pt-4 space-y-3">
-                  <p className="text-xs font-semibold text-slate-900">Comparar con una foto (IA)</p>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    Sube o toma una foto de referencia para que la IA compare ropa, tatuajes, manchas o collar contra los casos opuestos.
-                  </p>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <label className="nb-btn px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer">
-                      <Camera className="w-3.5 h-3.5" />
-                      <span>Tomar o subir foto</span>
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        capture="environment"
-                        className="sr-only"
+                {aiEnabled && canModerate && (
+                <More summary="Buscar otros reportes que se parezcan">
+                  <div className="pub-stack" style={{ paddingTop: 'var(--pub-s3)' }}>
+                    <p className="pub-prose">
+                      Un programa de inteligencia artificial de Google compara las descripciones. Si agregas una foto,
+                      también se envía a Google. No uses fotos de menores de edad.
+                    </p>
+                    {!selectedCase.is_minor && (
+                      <FileButton
+                        label={queryPhotoName ? 'Cambiar foto' : 'Agregar una foto (opcional)'}
                         onChange={(e) => handlePhotoUpload(e, 'query')}
                       />
-                    </label>
-                    {queryPhotoName && (
-                      <span className="text-xs text-slate-500 truncate max-w-[160px]">{queryPhotoName}</span>
                     )}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleRunAiMatch}
-                    disabled={matchLoading}
-                    className="nb-btn w-full px-4 py-2 text-xs inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
-                    {matchLoading ? 'Comparando casos...' : 'Buscar posibles coincidencias'}
-                  </button>
-
-                  {matchError && <p className="text-xs text-red-700">{matchError}</p>}
-                  {matchSummaryText && (
-                    <p className="text-xs text-slate-700 bg-emerald-50 border border-emerald-200 rounded-lg p-3 leading-relaxed">
-                      {matchSummaryText}
-                    </p>
-                  )}
-
-                  {selectedCaseMatches.length > 0 && (
-                    <div className="space-y-2 pt-1">
-                      <p className="text-xs font-medium text-slate-500">
-                        Coincidencias sugeridas ({selectedCaseMatches.length})
-                      </p>
-                      {selectedCaseMatches.map((m) => (
-                        <div key={m.id} className="rounded-lg border border-slate-200 p-3 text-xs space-y-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-slate-900">{m.candidate_display_name}</span>
-                            <span className={`font-medium ${affinityInfo(m.affinity_band).cls}`}>
-                              {affinityInfo(m.affinity_band).text}
-                            </span>
-                          </div>
-                          <p className="text-slate-600">{m.ai_rationale}</p>
-                        </div>
-                      ))}
+                    {queryPhotoName && <p className="pub-hint">Foto elegida: {queryPhotoName}</p>}
+                    <div>
+                      <Button variant="quiet" busy={matchLoading} onClick={() => !matchLoading && handleRunAiMatch()}>
+                        {matchLoading ? 'Comparando…' : 'Comparar reportes'}
+                      </Button>
                     </div>
-                  )}
-                </div>
+                    <div aria-live="polite" className="pub-stack">
+                      <FieldError id="reu-match-error">{matchError}</FieldError>
+                      {matchSummaryText && <p>{matchSummaryText}</p>}
+                    </div>
+                  </div>
+                </More>
+                )}
 
-                {/* Authorized reviewer actions */}
                 {canModerate && (
-                  <div className="border-t border-slate-100 pt-4 space-y-2">
-                    <p className="text-xs font-medium text-slate-500">Acciones de revisor autorizado</p>
-                    <div className="flex flex-wrap gap-2">
+                  <div className="pub-stack">
+                    <h3 className="pub-h2">Decisión del equipo</h3>
+                    {selectedCase.review_note && <p>Última nota: {selectedCase.review_note}</p>}
+                    <div className="pub-row">
                       {selectedCase.status === 'pending_review' && (
-                        <button
-                          type="button"
-                          onClick={() => handleModerate(selectedCase.id, 'approve')}
-                          className="nb-btn nb-btn-primary px-3 py-1.5 text-xs cursor-pointer"
-                        >
-                          Aprobar y publicar
-                        </button>
+                        <Button variant="quiet" onClick={() => handleModerate(selectedCase.id, 'approve')}>Aprobar y publicar</Button>
                       )}
                       {selectedCase.status !== 'reunited' && (
-                        <button
-                          type="button"
-                          onClick={() => handleModerate(selectedCase.id, 'mark_reunited')}
-                          className="nb-btn px-3 py-1.5 text-xs cursor-pointer"
-                        >
-                          Marcar reunificado
-                        </button>
+                        <Button variant="quiet" onClick={() => handleModerate(selectedCase.id, 'mark_reunited')}>Marcar como reunido</Button>
                       )}
                       {selectedCase.status !== 'rejected' && (
-                        <button
-                          type="button"
-                          onClick={() => handleModerate(selectedCase.id, 'reject')}
-                          className="nb-btn px-3 py-1.5 text-xs text-red-700 cursor-pointer"
-                        >
-                          Descartar
-                        </button>
+                        <button type="button" className="pub-link" onClick={() => handleModerate(selectedCase.id, 'reject')}>Descartar reporte</button>
                       )}
                     </div>
                   </div>
                 )}
               </>
             )}
-          </aside>
-        </div>
-      )}
+          </>
+        )}
 
-      {/* TAB 2: AI MATCHES */}
-      {subTab === 'matches' && (
-        <div className="surface-panel p-5 space-y-4">
-          {matches.length === 0 ? (
-            <p className="text-sm text-slate-600 py-8 text-center">
-              Aún no hay coincidencias generadas. Selecciona un caso en la pestaña Casos y presiona «Buscar posibles coincidencias».
-            </p>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {matches.map((m) => (
-                <div key={m.id} className="py-4 first:pt-0 last:pb-0 space-y-2.5">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <p className="text-sm font-semibold text-slate-900">
-                      {m.source_display_name} ↔ {m.candidate_display_name}
-                    </p>
-                    <span className={`text-xs font-medium ${affinityInfo(m.affinity_band).cls}`}>
-                      {affinityInfo(m.affinity_band).text}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-700 leading-relaxed">{m.ai_rationale}</p>
-                  {m.verification_checklist.length > 0 && (
-                    <div className="text-xs text-slate-600 space-y-1">
-                      <p className="font-medium text-slate-800">Preguntas recomendadas antes de entregar:</p>
-                      <ul className="list-disc pl-5 space-y-0.5">
-                        {m.verification_checklist.map((q, idx) => (
-                          <li key={idx}>{q}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                  {canModerate && m.human_status === 'pending_human_review' && (
-                    <div className="flex flex-wrap gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => handleReviewMatch(m.id, 'confirm_reunion')}
-                        className="nb-btn nb-btn-primary px-3 py-1.5 text-xs cursor-pointer"
-                      >
-                        Pasar a verificación presencial
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleReviewMatch(m.id, 'dismiss')}
-                        className="nb-btn px-3 py-1.5 text-xs cursor-pointer"
-                      >
-                        Descartar coincidencia
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* TAB 3: ANTI-IMPERSONATION CLAIMS */}
-      {subTab === 'claims' && (
-        <div className="surface-panel p-5 space-y-4">
-          <div className="border-b border-slate-100 pb-3">
-            <h2 className="text-sm font-semibold text-slate-900">Solicitudes de verificación de entrega</h2>
-            <p className="text-xs text-slate-600 mt-1">
-              Los reclamos guardan la prueba privada y el contacto de forma cifrada. Ningún teléfono o dirección se libera hasta que un revisor humano confirme la identidad.
-            </p>
-          </div>
-          {claims.length === 0 ? (
-            <p className="text-sm text-slate-500 py-6 text-center">
-              Aún no hay solicitudes de entrega registradas.
-            </p>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {claims.map((clm) => {
-                const st = claimStatusInfo(clm.status);
-                return (
-                  <div key={clm.id} className="py-4 first:pt-0 last:pb-0 space-y-2">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <p className="text-sm font-semibold text-slate-900">
-                        {clm.claim_code} · {clm.case_display_name}
-                      </p>
-                      <span className={`text-xs font-medium ${st.cls}`}>{st.text}</span>
-                    </div>
-                    <p className="text-xs text-slate-600">
-                      Vínculo declarado: {clm.relationship_type} · Prueba privada cifrada · Verificación presencial aceptada
-                      {clm.is_minor ? ' · Requiere DINAPEN / autoridad' : ''}
-                    </p>
-                    {clm.reviewer_note && (
-                      <p className="text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-md px-3 py-2">
-                        {clm.reviewer_note}
-                      </p>
-                    )}
-                    {canModerate && clm.status === 'pending_verification' && (
-                      <div className="flex flex-wrap gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => handleReviewClaim(clm.id, 'authorize_supervised')}
-                          className="nb-btn nb-btn-primary px-3 py-1.5 text-xs cursor-pointer"
-                        >
-                          Autorizar encuentro supervisado
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleReviewClaim(clm.id, 'more_proof_needed')}
-                          className="nb-btn px-3 py-1.5 text-xs cursor-pointer"
-                        >
-                          Pedir más pruebas
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleReviewClaim(clm.id, 'reject')}
-                          className="nb-btn px-3 py-1.5 text-xs text-red-700 cursor-pointer"
-                        >
-                          Rechazar
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* MODAL 1: REPORT PERSON OR PET (WITH PHOTO AI TRAIT EXTRACTOR) */}
-      {formOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/55 flex items-center justify-center p-4 overflow-y-auto"
-          onClick={() => setFormOpen(false)}
-        >
-          <form
-            onSubmit={handleCreateCase}
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 space-y-5"
-          >
-            <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900">Reportar persona o mascota</h2>
-                <p className="text-xs text-slate-600 mt-0.5">
-                  Sube una foto para que la IA complete los rasgos visibles y guarda un detalle secreto para verificar la entrega.
+        {view === 'report' && (
+          <>
+            {back('list', 'Volver a la lista')}
+            <form className="pub-stack" style={{ gap: 'var(--pub-s7)' }} onSubmit={handleCreateCase}>
+              <div className="pub-stack">
+                <h2 className="pub-h1" tabIndex={-1}>{formDirection === 'missing' ? 'Reporta a quien buscas' : 'Avisa a quién encontraste'}</h2>
+                <p className="pub-prose">
+                  Si está en peligro, llama al 911: este reporte no les llega. Lo revisa una persona del equipo antes de publicarlo.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setFormOpen(false)}
-                className="p-1.5 text-slate-500 hover:text-slate-900 cursor-pointer"
-                aria-label="Cerrar formulario"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <p className="text-xs font-medium text-slate-600 mb-1.5">¿Qué reportas?</p>
-                <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFormKind('pet');
-                      setFormIsMinor(false);
-                      setFormProfile('Perro mestizo');
-                    }}
-                    className={`py-1.5 text-xs font-medium rounded-md cursor-pointer ${
-                      formKind === 'pet' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
-                    }`}
-                  >
-                    Mascota
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFormKind('person');
-                      setFormProfile('Adulto');
-                    }}
-                    className={`py-1.5 text-xs font-medium rounded-md cursor-pointer ${
-                      formKind === 'person' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
-                    }`}
-                  >
-                    Persona
-                  </button>
-                </div>
-              </div>
-              <div>
-                <p className="text-xs font-medium text-slate-600 mb-1.5">Situación</p>
-                <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg">
-                  <button
-                    type="button"
-                    onClick={() => setFormDirection('missing')}
-                    className={`py-1.5 text-xs font-medium rounded-md cursor-pointer ${
-                      formDirection === 'missing' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
-                    }`}
-                  >
-                    Extraviado
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFormDirection('found')}
-                    className={`py-1.5 text-xs font-medium rounded-md cursor-pointer ${
-                      formDirection === 'found' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
-                    }`}
-                  >
-                    Encontrado
-                  </button>
-                </div>
-              </div>
-            </div>
+              <ChoiceGroup
+                legend={formDirection === 'missing' ? '¿A quién buscas?' : '¿A quién encontraste?'}
+                name="reu-form-kind"
+                options={[{ id: 'person', label: 'Una persona' }, { id: 'pet', label: 'Una mascota' }]}
+                value={formKind}
+                onChange={(id) => pickKind(id as ReunificationKind)}
+              />
 
-            {formKind === 'person' && (
-              <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={formIsMinor}
-                  onChange={(e) => setFormIsMinor(e.target.checked)}
-                  className="accent-emerald-700"
-                />
-                <span>Es menor de 18 años (se ocultará su foto al público y solo se publicarán iniciales)</span>
-              </label>
-            )}
-
-            {/* Photo upload + AI analyzer */}
-            <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="text-xs">
-                  <p className="font-semibold text-slate-900">Fotografía (opcional, recomendada)</p>
-                  <p className="text-slate-600">Se eliminan los datos GPS antes de subirla.</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <label className="nb-btn px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer">
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>{formPhotoName ? 'Cambiar foto' : 'Subir o tomar foto'}</span>
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      capture="environment"
-                      className="sr-only"
-                      onChange={(e) => handlePhotoUpload(e, 'form')}
-                    />
-                  </label>
-                  {formPhotoUrl && (
-                    <button
-                      type="button"
-                      onClick={handleAnalyzeFormPhoto}
-                      disabled={photoAnalyzing}
-                      className="nb-btn nb-btn-primary px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              {formKind && (
+                <>
+                  <section className="pub-stack" style={{ gap: 'var(--pub-s5)' }}>
+                    <h3 className="pub-h2">Cómo es</h3>
+                    {formKind === 'person' && (
+                      <Check checked={formIsMinor} onChange={(e) => { setFormIsMinor(e.target.checked); setFormGuardianAuth(false); setFormProfile(e.target.checked ? 'Menor de edad' : 'Adulto'); }} label="Es menor de 18 años (se ocultará su foto al público y solo se publicarán iniciales)" />
+                    )}
+                    <Field
+                      label="Nombre o alias"
+                      hint={
+                        formDirection === 'found'
+                          ? 'Si no lo sabes, escribe algo que lo identifique, como «señora de blusa roja».'
+                          : formKind === 'person' && !formIsMinor
+                            ? 'Se publica cuando el equipo aprueba el reporte.'
+                            : undefined
+                      }
                     >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      {photoAnalyzing ? 'Analizando...' : 'Analizar con IA'}
-                    </button>
+                      {(p) => <input {...p} required minLength={2} maxLength={120} className="pub-input" value={formName} onChange={(e) => setFormName(e.target.value)} />}
+                    </Field>
+                    {formKind === 'pet' && (
+                      <Field label="¿Qué animal es?" hint="Por ejemplo: perro mestizo, gata siamesa.">
+                        {(p) => <input {...p} required className="pub-input" value={formProfile} onChange={(e) => setFormProfile(e.target.value)} />}
+                      </Field>
+                    )}
+                    <Field
+                      label="Descripción"
+                      hint={formKind === 'pet' ? 'Pelaje, color y tamaño.' : 'Estatura, contextura, cabello y edad aproximada.'}
+                    >
+                      {(p) => <textarea {...p} required minLength={10} maxLength={1000} className="pub-input" value={formDesc} onChange={(e) => setFormDesc(e.target.value)} />}
+                    </Field>
+
+                    <div className="pub-field">
+                      <p className="pub-label">Foto (opcional)</p>
+                      <p className="pub-hint">
+                        {formKind === 'person'
+                          ? formIsMinor
+                            ? 'Solo la ve el equipo. Quitamos la ubicación escondida antes de enviarla.'
+                            : 'No la mostramos en la lista pública. Quitamos la ubicación escondida antes de enviarla.'
+                          : 'Se muestra en el reporte. Quitamos la ubicación escondida antes de enviarla.'}
+                      </p>
+                      {formPhotoUrl && (
+                        <img src={formPhotoUrl} alt="Foto elegida" style={{ width: '10rem', aspectRatio: 1, objectFit: 'cover', borderRadius: 'var(--pub-r-control)' }} />
+                      )}
+                      <div className="pub-row">
+                        <FileButton label={formPhotoName ? 'Cambiar foto' : 'Agregar foto'} onChange={(e) => handlePhotoUpload(e, 'form')} />
+                        {formPhotoUrl && (
+                          <button type="button" className="pub-link" onClick={() => { setFormPhotoUrl(null); setFormPhotoName(null); setPhotoTip(null); }}>Quitar foto</button>
+                        )}
+                      </div>
+                      {aiEnabled && formPhotoUrl && !formIsMinor && (
+                        <More summary="Describirla con inteligencia artificial">
+                          <div className="pub-stack">
+                            <p className="pub-prose">Envía la foto a Google para que sugiera la descripción. Reemplaza lo que ya escribiste; revísalo después.</p>
+                            <div>
+                              <Button variant="quiet" busy={photoAnalyzing} onClick={() => !photoAnalyzing && handleAnalyzeFormPhoto()}>
+                                {photoAnalyzing ? 'Analizando…' : 'Enviar foto y describir'}
+                              </Button>
+                            </div>
+                          </div>
+                        </More>
+                      )}
+                      {photoTip && <p role="status">Para comprobar después: {photoTip}</p>}
+                    </div>
+
+                    <More summary="Agregar edad, ropa y señas (opcional)">
+                      <div className="pub-stack" style={{ gap: 'var(--pub-s5)', paddingTop: 'var(--pub-s3)' }}>
+                        <Field label="Edad aproximada">
+                          {(p) => <input {...p} className="pub-input" value={formAge} onChange={(e) => setFormAge(e.target.value)} />}
+                        </Field>
+                        <Field label="Ropa, collar o accesorios">
+                          {(p) => <input {...p} className="pub-input" value={formClothing} onChange={(e) => setFormClothing(e.target.value)} />}
+                        </Field>
+                        <Field label="Tatuajes, cicatrices o manchas visibles" hint="Esto se publica. Lo que quieras guardar en secreto va más abajo.">
+                          {(p) => <input {...p} className="pub-input" value={formMarks} onChange={(e) => setFormMarks(e.target.value)} />}
+                        </Field>
+                      </div>
+                    </More>
+                  </section>
+
+                  <section className="pub-stack" style={{ gap: 'var(--pub-s5)' }}>
+                    <h3 className="pub-h2">{formDirection === 'missing' ? 'Dónde se le vio por última vez' : 'Dónde le encontraste'}</h3>
+                    <div className="pub-pair">
+                      <SelectField label="Provincia" required value={formProvince} onChange={(e) => setFormProvince(e.target.value)}>
+<option value="">Elige una</option>
+{ECUADOR_PROVINCES.map((o) => <option key={o} value={o}>{o}</option>)}
+</SelectField>
+                      <Field label="Cantón">
+                        {(p) => <input {...p} required className="pub-input" value={formCanton} onChange={(e) => setFormCanton(e.target.value)} />}
+                      </Field>
+                    </div>
+                    <Field label="Zona aproximada" hint="Se publica. No escribas la dirección de una casa.">
+                      {(p) => <input {...p} required className="pub-input" value={formZone} onChange={(e) => setFormZone(e.target.value)} />}
+                    </Field>
+                    <Field label="Fecha">
+                      {(p) => <input {...p} type="date" required max={today()} className="pub-input" value={formSeen} onChange={(e) => setFormSeen(e.target.value)} />}
+                    </Field>
+                  </section>
+
+                  <section className="pub-stack" style={{ gap: 'var(--pub-s5)' }}>
+                    <h3 className="pub-h2">Solo para el equipo</h3>
+                    <p className="pub-prose">Esto se guarda cifrado y no se publica.</p>
+                    <Field
+                      label="Un detalle secreto (recomendado)"
+                      hint={
+                        formKind === 'pet'
+                          ? 'Sirve para descubrir reclamos falsos. Por ejemplo: número de microchip, veterinaria o una seña escondida.'
+                          : 'Sirve para descubrir reclamos falsos. Por ejemplo: un lunar que no se ve, un apodo familiar o un medicamento.'
+                      }
+                    >
+                      {(p) => <textarea {...p} className="pub-input" style={{ minHeight: '6rem' }} value={formSecret} onChange={(e) => setFormSecret(e.target.value)} />}
+                    </Field>
+                    <Field label="Tu nombre">
+                      {(p) => <input {...p} required minLength={3} autoComplete="name" className="pub-input" value={formReporterName} onChange={(e) => setFormReporterName(e.target.value)} />}
+                    </Field>
+                    <Field label="Tu teléfono o correo">
+                      {(p) => <input {...p} required minLength={6} className="pub-input" value={formReporterContact} onChange={(e) => setFormReporterContact(e.target.value)} />}
+                    </Field>
+                    <div className="pub-stack">
+                      {formKind === 'person' && formIsMinor && (
+                        <Check required checked={formGuardianAuth} onChange={(e) => setFormGuardianAuth(e.target.checked)} label="Confirmo que soy representante legal o autoridad autorizada para reportar a este menor." />
+                      )}
+                      <Check required checked={formConsent} onChange={(e) => setFormConsent(e.target.checked)} label="Autorizo el tratamiento privado de estos datos únicamente para ayudar a la reunificación conforme a la LOPDP Ecuador." />
+                    </div>
+                  </section>
+
+                  <div className="pub-stack">
+                    <div role="alert"><FieldError id="reu-form-error">{formError}</FieldError></div>
+                    <div>
+                      <Button type="submit" busy={formSubmitting}>{formSubmitting ? 'Enviando…' : 'Enviar para revisión'}</Button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </form>
+          </>
+        )}
+
+        {view === 'claim' && claimTarget && (
+          <>
+            {back('case', 'Volver al reporte')}
+            <form className="pub-stack" style={{ gap: 'var(--pub-s5)' }} onSubmit={handleSubmitClaim}>
+              <div className="pub-stack">
+                <h2 className="pub-h1" tabIndex={-1}>Pide una verificación</h2>
+                <p>Sobre {shownName(claimTarget)}, reporte {claimTarget.case_code}.</p>
+                <p className="pub-prose">
+                  {claimTarget.is_minor
+                    ? 'Es menor de edad: ninguna entrega se hace por mensajes. Un revisor coordina solo a través de la Dinapen o la autoridad competente, con cédula y en persona.'
+                    : 'No compartimos el teléfono ni la dirección de quien hizo el reporte. Cuéntanos algo que solo tú sepas para que una persona del equipo compruebe tu vínculo.'}
+                </p>
+              </div>
+              <SelectField label="¿Qué relación tienes?" value={claimRelation} onChange={(e) => setClaimRelation(e.target.value)}>
+{RELATIONS.map((o) => <option key={o} value={o}>{o}</option>)}
+</SelectField>
+              <Field
+                label="Un detalle que solo tú sabes"
+                hint={
+                  claimTarget.subject_kind === 'pet'
+                    ? 'Por ejemplo: número de microchip, veterinaria, una seña escondida o lo que dice la placa.'
+                    : 'Por ejemplo: una marca de nacimiento, un apodo familiar, un medicamento o su escuela.'
+                }
+              >
+                {(p) => <textarea {...p} required minLength={10} maxLength={600} className="pub-input" value={claimProof} onChange={(e) => setClaimProof(e.target.value)} />}
+              </Field>
+              <Field label="Tu nombre completo">
+                {(p) => <input {...p} required minLength={3} autoComplete="name" className="pub-input" value={claimName} onChange={(e) => setClaimName(e.target.value)} />}
+              </Field>
+              <Field label="Tu teléfono o correo">
+                {(p) => <input {...p} required minLength={6} className="pub-input" value={claimContact} onChange={(e) => setClaimContact(e.target.value)} />}
+              </Field>
+              <div className="pub-stack">
+                <Check required checked={claimIdAgreed} onChange={(e) => setClaimIdAgreed(e.target.checked)} label="Acepto presentar mi documento de identidad en persona (y respaldo legal si corresponde) antes de cualquier entrega." />
+                <Check required checked={claimConsent} onChange={(e) => setClaimConsent(e.target.checked)} label="Autorizo el uso confidencial de esta información solo para verificar mi solicitud (LOPDP Ecuador)." />
+              </div>
+              <div role="alert"><FieldError id="reu-claim-error">{claimError}</FieldError></div>
+              <div><Button type="submit" busy={claimSubmitting}>{claimSubmitting ? 'Enviando…' : 'Enviar solicitud'}</Button></div>
+            </form>
+          </>
+        )}
+
+        {view === 'done' && done && (
+          <>
+            <div className="pub-stack" role="status">
+              <h2 className="pub-h1" tabIndex={-1}>{done.kind === 'case' ? 'Guardamos tu reporte' : 'Guardamos tu solicitud'}</h2>
+              <p>Anota este código para ver cómo va:</p>
+              <p className="pub-code" style={{ fontSize: 'min(2.25rem, 7vw)' }}>{done.code}</p>
+              <p className="pub-prose">
+                {done.kind === 'case'
+                  ? 'Una persona del equipo lo revisa antes de publicarlo. Tu contacto y el detalle secreto no se publican.'
+                  : 'Una persona del equipo compara tu detalle con el del reporte. No publicamos tu contacto.'}{' '}
+                No sabemos cuánto tardará. Si hay peligro, llama al 911.
+              </p>
+            </div>
+            <div className="pub-row">
+              <Button onClick={() => { openUnfiltered('status'); setLookup(done.code); setLookedUp(done.code); }}>Ver cómo va</Button>
+              <button type="button" className="pub-link" onClick={() => go('start')}>Volver al inicio</button>
+            </div>
+          </>
+        )}
+
+        {view === 'status' && (
+          <>
+            {back('start', 'Volver')}
+            <h2 className="pub-h1" tabIndex={-1}>Cómo va mi reporte</h2>
+            <form className="pub-stack" onSubmit={(e) => { e.preventDefault(); setLookedUp(lookup); }}>
+              <Field label="Código" hint="Es el que te dimos al enviar tu reporte o solicitud. Empieza con REU o VER.">
+                {(p) => <input {...p} required autoCapitalize="characters" autoComplete="off" className="pub-input" value={lookup} onChange={(e) => setLookup(e.target.value)} />}
+              </Field>
+              <div><Button type="submit">Ver estado</Button></div>
+            </form>
+            <div aria-live="polite">
+              {code && loading && <Skeleton rows={1} />}
+              {code && !loading && loadError && <LoadError what="el estado" onRetry={loadData} />}
+              {code && !loading && !loadError && foundCase && (
+                <div className="pub-stack">
+                  <h3 className="pub-h2">{shownName(foundCase)}</h3>
+                  <CaseState status={foundCase.status} />
+                  <p>{CASE_NEXT[foundCase.status]}</p>
+                  {isPublic(foundCase) && (
+                    <div><button type="button" className="pub-link" onClick={() => openCase(foundCase.id, 'status')}>Abrir el reporte</button></div>
                   )}
                 </div>
-              </div>
-              {formPhotoUrl && (
-                <img
-                  src={formPhotoUrl}
-                  alt="Vista previa cargada"
-                  className="w-32 h-32 object-cover rounded-lg border border-slate-200"
-                />
               )}
-              {photoTip && (
-                <p className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-md p-2.5">
-                  Consejo de verificación: {photoTip}
-                </p>
+              {code && !loading && !loadError && foundClaim && (
+                <div className="pub-stack">
+                  <h3 className="pub-h2">Solicitud sobre {foundClaim.case_display_name.replace(DEMO, '')}</h3>
+                  <ClaimState status={foundClaim.status} />
+                  {foundClaim.reviewer_note && <p>{foundClaim.reviewer_note}</p>}
+                  {foundClaim.is_minor && <p>La entrega se hace solo con la Dinapen o la autoridad competente.</p>}
+                </div>
+              )}
+              {code && !loading && !loadError && !foundCase && !foundClaim && (
+                <p>No encontramos ese código. Revisa las letras y los números.</p>
               )}
             </div>
+          </>
+        )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <label className="space-y-1">
-                <span className="font-medium text-slate-700">Nombre o alias *</span>
-                <input
-                  required
-                  value={formName}
-                  onChange={(e) => setFormName(e.target.value)}
-                  className="nb-input w-full px-3 py-2"
-                  placeholder={formKind === 'pet' ? 'Ej: Canela' : 'Ej: María P.'}
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="font-medium text-slate-700">Edad aproximada</span>
-                <input
-                  value={formAge}
-                  onChange={(e) => setFormAge(e.target.value)}
-                  className="nb-input w-full px-3 py-2"
-                  placeholder={formKind === 'pet' ? 'Ej: 3 años' : 'Ej: 65 años'}
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="font-medium text-slate-700">Provincia *</span>
-                <select
-                  value={formProvince}
-                  onChange={(e) => setFormProvince(e.target.value)}
-                  className="nb-input w-full px-3 py-2"
-                >
-                  {ECUADOR_PROVINCES.map((p) => (
-                    <option key={p} value={p}>{p}</option>
+        {view === 'team' && canModerate && (
+          <>
+            {back('start', 'Volver')}
+            <div className="pub-stack">
+              <h2 className="pub-h1" tabIndex={-1}>Revisión del equipo</h2>
+              <p>{pendingTotal === 0 ? 'No hay nada por revisar.' : pendingTotal === 1 ? 'Hay 1 cosa por revisar.' : `Hay ${pendingTotal} cosas por revisar.`}</p>
+            </div>
+            {loadError && <LoadError what="la revisión" onRetry={loadData} />}
+            {loading && cases.length === 0 && <Skeleton />}
+
+            <section className="pub-stack">
+              <h3 className="pub-h2">Solicitudes de entrega</h3>
+              {claims.length === 0 ? (
+                <p className="pub-soft">Aún no hay solicitudes.</p>
+              ) : (
+                <ul className="pub-list">
+                  {[...claims].sort((a, b) => Number(b.status === 'pending_verification') - Number(a.status === 'pending_verification')).map((clm) => (
+                    <li className="pub-item" key={clm.id} style={{ paddingBlock: 'var(--pub-s4)' }}>
+                      <div className="pub-stack" style={{ gap: 'var(--pub-s2)' }}>
+                        <h4 className="pub-item__title">{clm.case_display_name.replace(DEMO, '')}</h4>
+                        <ClaimState status={clm.status} />
+                        <p className="pub-item__meta">
+                          Dice ser: {clm.relationship_type}. Solicitud {clm.claim_code}, reporte {clm.case_code}, {dayText(clm.created_at)}
+                          {clm.is_minor ? ' Requiere Dinapen o autoridad.' : ''}
+                        </p>
+                        {clm.reviewer_note && <p>{clm.reviewer_note}</p>}
+                        {clm.status === 'pending_verification' && (
+                          <div className="pub-item__actions">
+                            <Button compact onClick={() => handleReviewClaim(clm.id, 'authorize_supervised')}>Autorizar encuentro supervisado</Button>
+                            <Button compact variant="quiet" onClick={() => handleReviewClaim(clm.id, 'more_proof_needed')}>Pedir más pruebas</Button>
+                            <button type="button" className="pub-link" onClick={() => handleReviewClaim(clm.id, 'reject')}>Rechazar</button>
+                          </div>
+                        )}
+                      </div>
+                    </li>
                   ))}
-                </select>
-              </label>
-              <label className="space-y-1">
-                <span className="font-medium text-slate-700">Cantón *</span>
-                <input
-                  required
-                  value={formCanton}
-                  onChange={(e) => setFormCanton(e.target.value)}
-                  className="nb-input w-full px-3 py-2"
-                  placeholder="Ej: Portoviejo"
-                />
-              </label>
-            </div>
-
-            <label className="block space-y-1 text-xs">
-              <span className="font-medium text-slate-700">Zona aproximada donde se vio o encontró *</span>
-              <input
-                required
-                value={formZone}
-                onChange={(e) => setFormZone(e.target.value)}
-                className="nb-input w-full px-3 py-2"
-                placeholder="No escribas tu dirección exacta de domicilio"
-              />
-            </label>
-
-            <label className="block space-y-1 text-xs">
-              <span className="font-medium text-slate-700">Descripción física *</span>
-              <textarea
-                required
-                rows={2}
-                value={formDesc}
-                onChange={(e) => setFormDesc(e.target.value)}
-                className="nb-input w-full px-3 py-2"
-                placeholder="Cabello, pelaje, contextura, estatura o tamaño aproximado"
-              />
-            </label>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <label className="space-y-1">
-                <span className="font-medium text-slate-700">Ropa, collar o accesorios</span>
-                <input
-                  value={formClothing}
-                  onChange={(e) => setFormClothing(e.target.value)}
-                  className="nb-input w-full px-3 py-2"
-                  placeholder="Colores y prendas visibles"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="font-medium text-slate-700">Tatuajes, cicatrices o manchas visibles</span>
-                <input
-                  value={formMarks}
-                  onChange={(e) => setFormMarks(e.target.value)}
-                  className="nb-input w-full px-3 py-2"
-                  placeholder="Solo señales visibles públicas"
-                />
-              </label>
-            </div>
-
-            {/* Anti-fraud private secret */}
-            <label className="block space-y-1 text-xs bg-slate-50 border border-slate-200 rounded-lg p-3.5">
-              <span className="font-semibold text-slate-900 flex items-center gap-1.5">
-                <Lock className="w-3.5 h-3.5 text-emerald-700" />
-                Detalle secreto para evitar reclamos falsos (nunca se publica)
-              </span>
-              <textarea
-                rows={2}
-                value={formSecret}
-                onChange={(e) => setFormSecret(e.target.value)}
-                className="nb-input w-full px-3 py-2 mt-1.5"
-                placeholder={
-                  formKind === 'pet'
-                    ? 'Ej: número de microchip, veterinaria, seña oculta en el abdomen o truco único al llamarla.'
-                    : 'Ej: lunar oculto, apodo familiar, medicamento exacto o escuela.'
-                }
-              />
-            </label>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <label className="space-y-1">
-                <span className="font-medium text-slate-700">Tu nombre (privado) *</span>
-                <input
-                  required
-                  value={formReporterName}
-                  onChange={(e) => setFormReporterName(e.target.value)}
-                  className="nb-input w-full px-3 py-2"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="font-medium text-slate-700">Teléfono o correo (cifrado) *</span>
-                <input
-                  required
-                  value={formReporterContact}
-                  onChange={(e) => setFormReporterContact(e.target.value)}
-                  className="nb-input w-full px-3 py-2"
-                />
-              </label>
-            </div>
-
-            <div className="space-y-2 text-xs text-slate-700">
-              {formKind === 'person' && formIsMinor && (
-                <label className="flex items-start gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={formGuardianAuth}
-                    onChange={(e) => setFormGuardianAuth(e.target.checked)}
-                    className="accent-emerald-700 mt-0.5"
-                  />
-                  <span>Confirmo que soy representante legal o autoridad autorizada para reportar a este menor.</span>
-                </label>
+                </ul>
               )}
-              <label className="flex items-start gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={formConsent}
-                  onChange={(e) => setFormConsent(e.target.checked)}
-                  className="accent-emerald-700 mt-0.5"
-                />
-                <span>Autorizo el tratamiento privado de estos datos únicamente para ayudar a la reunificación conforme a la LOPDP Ecuador.</span>
-              </label>
-            </div>
+            </section>
 
-            {formError && <p className="text-xs text-red-700">{formError}</p>}
+            <section className="pub-stack">
+              <h3 className="pub-h2">Reportes nuevos</h3>
+              {pendingCases.length === 0 ? (
+                <p className="pub-soft">Ninguno por revisar.</p>
+              ) : (
+                <ul className="pub-list">{pendingCases.map((c) => caseRow(c, 'team'))}</ul>
+              )}
+            </section>
 
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setFormOpen(false)}
-                className="nb-btn px-4 py-2 text-xs cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={formSubmitting}
-                className="nb-btn nb-btn-primary px-5 py-2 text-xs cursor-pointer disabled:opacity-60"
-              >
-                {formSubmitting ? 'Enviando...' : 'Enviar para revisión'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+            <section className="pub-stack">
+              <h3 className="pub-h2">Reportes que se parecen</h3>
+              {matches.length === 0 ? (
+                <p className="pub-soft">Aún no hay. Abre un reporte y elige «Buscar otros reportes que se parezcan».</p>
+              ) : (
+                <ul className="pub-list">{matches.map((m) => matchBlock(m, true))}</ul>
+              )}
+            </section>
 
-      {/* MODAL 2: ANTI-IMPERSONATION CLAIM REQUEST */}
-      {claimTarget && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/55 flex items-center justify-center p-4 overflow-y-auto"
-          onClick={() => setClaimTarget(null)}
-        >
-          <form
-            onSubmit={handleSubmitClaim}
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-lg p-6 space-y-4"
-          >
-            <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-3">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">Solicitar verificación segura</h2>
-                <p className="text-xs text-slate-600 mt-0.5">
-                  Caso: {claimTarget.public_display_name} ({claimTarget.case_code})
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setClaimTarget(null)}
-                className="p-1 text-slate-500 hover:text-slate-900 cursor-pointer"
-                aria-label="Cerrar"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 leading-relaxed">
-              {claimTarget.is_minor
-                ? 'Importante: por tratarse de un menor de edad, ninguna entrega se hace por mensajes. Un revisor coordinará únicamente a través de DINAPEN o autoridad competente con cédula en persona.'
-                : 'No compartimos el teléfono ni la dirección de quien hizo el reporte. Describe una prueba o seña privada para que un revisor humano verifique tu vínculo.'}
-            </div>
-
-            <label className="block space-y-1 text-xs">
-              <span className="font-medium text-slate-700">Vínculo o parentesco *</span>
-              <select
-                value={claimRelation}
-                onChange={(e) => setClaimRelation(e.target.value)}
-                className="nb-input w-full px-3 py-2"
-              >
-                <option value="Familiar directo">Familiar directo</option>
-                <option value="Representante / tutor legal">Representante / tutor legal</option>
-                <option value="Propietario / dueño de mascota">Propietario / dueño de mascota</option>
-                <option value="Autoridad o refugio acreditado">Autoridad o refugio acreditado</option>
-              </select>
-            </label>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <label className="space-y-1">
-                <span className="font-medium text-slate-700">Tu nombre completo *</span>
-                <input
-                  required
-                  value={claimName}
-                  onChange={(e) => setClaimName(e.target.value)}
-                  className="nb-input w-full px-3 py-2"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="font-medium text-slate-700">Tu teléfono o correo *</span>
-                <input
-                  required
-                  value={claimContact}
-                  onChange={(e) => setClaimContact(e.target.value)}
-                  className="nb-input w-full px-3 py-2"
-                />
-              </label>
-            </div>
-
-            <label className="block space-y-1 text-xs">
-              <span className="font-medium text-slate-700">
-                Detalle privado que solo el familiar o dueño real conoce *
-              </span>
-              <textarea
-                required
-                rows={3}
-                value={claimProof}
-                onChange={(e) => setClaimProof(e.target.value)}
-                className="nb-input w-full px-3 py-2"
-                placeholder={
-                  claimTarget.subject_kind === 'pet'
-                    ? 'Número de microchip, veterinaria, seña oculta o marca en la placa...'
-                    : 'Marca de nacimiento no pública, apodo familiar, medicamento, escuela o referencia de foto previa...'
-                }
-              />
-            </label>
-
-            <div className="space-y-2 text-xs text-slate-700">
-              <label className="flex items-start gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={claimIdAgreed}
-                  onChange={(e) => setClaimIdAgreed(e.target.checked)}
-                  className="accent-emerald-700 mt-0.5"
-                />
-                <span>Acepto presentar mi documento de identidad en persona (y respaldo legal si corresponde) antes de cualquier entrega.</span>
-              </label>
-              <label className="flex items-start gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={claimConsent}
-                  onChange={(e) => setClaimConsent(e.target.checked)}
-                  className="accent-emerald-700 mt-0.5"
-                />
-                <span>Autorizo el uso confidencial de esta información solo para verificar mi solicitud (LOPDP Ecuador).</span>
-              </label>
-            </div>
-
-            {claimError && <p className="text-xs text-red-700">{claimError}</p>}
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setClaimTarget(null)}
-                className="nb-btn px-4 py-2 text-xs cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={claimSubmitting}
-                className="nb-btn nb-btn-primary px-4 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-              >
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                {claimSubmitting ? 'Enviando...' : 'Enviar solicitud segura'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+            <More summary={<>Todos los reportes ({cases.length})</>}>
+              <ul className="pub-list">{cases.map((c) => caseRow(c, 'team'))}</ul>
+            </More>
+            {summary && <p className="pub-soft">{summary.reunited} reunidos de {summary.total_cases} reportes.</p>}
+          </>
+        )}
+      </div>
     </div>
   );
 }

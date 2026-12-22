@@ -1,15 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Download, Info, QrCode, TriangleAlert } from 'lucide-react';
 import {
-  AlertTriangle,
-  Check,
-  Copy,
-  Download,
-  ExternalLink,
-  Plus,
-  QrCode,
-  ShieldCheck,
-  X,
-} from 'lucide-react';
+  Actions, Button, Choices, DataTable, Dialog, Empty, Facts, FieldError, Fields, List, LoadError, Notice, OutLink,
+  Page, Row, Section, SelectField, Skeleton, Status, TextAreaField, TextField,
+} from './ui/admin';
 import type { TacticalRoleId } from '../data/tacticalCatalog';
 import { ECUADOR_PROVINCES } from '../types/sitedeck';
 
@@ -107,7 +101,7 @@ const FLAG_LABELS: Record<string, string> = {
 
 const STATUS_LABELS: Record<SourceRecordClient['verification_status'], string> = {
   verificada: 'Verificada',
-  cuarentena_no_verificada: 'En cuarentena (no verificada)',
+  cuarentena_no_verificada: 'Sin verificar',
   duplicado_posible: 'Posible duplicado',
   revocada: 'Revocada',
 };
@@ -128,7 +122,9 @@ export default function SourceRepositoryHub({
   const [tab, setTab] = useState<'verified' | 'quarantine' | 'submit' | 'ops'>('verified');
   const [sources, setSources] = useState<SourceRecordClient[]>([]);
   const [counts, setCounts] = useState({ total: 0, verified: 0, quarantined: 0, duplicates: 0, revoked: 0 });
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -146,7 +142,7 @@ export default function SourceRepositoryHub({
   const [newTitle, setNewTitle] = useState('');
   const [newIssuer, setNewIssuer] = useState('');
   const [newKind, setNewKind] = useState('post_x');
-  const [newProvince, setNewProvince] = useState('Manabí');
+  const [newProvince, setNewProvince] = useState('');
   const [newCanton, setNewCanton] = useState('');
   const [newAddr, setNewAddr] = useState('');
   const [newItems, setNewItems] = useState('');
@@ -162,6 +158,7 @@ export default function SourceRepositoryHub({
     setLoading(true);
     try {
       const res = await fetch('/api/v1/sources');
+      setLoadFailed(!res.ok);
       if (!res.ok) return;
       const d = (await res.json()) as {
         counts: typeof counts;
@@ -169,6 +166,8 @@ export default function SourceRepositoryHub({
       };
       setCounts(d.counts);
       setSources(d.sources || []);
+    } catch {
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -252,8 +251,8 @@ export default function SourceRepositoryHub({
     setNewUrl('');
     setNotice(
       d.duplicate_detected
-        ? `Registrada como posible duplicado (${d.source?.code}). Teléfonos y cuentas fueron redactados automáticamente.`
-        : `Fuente ${d.source?.code} registrada en ${d.source?.verification_status}. Teléfonos y cuentas fueron protegidos.`
+        ? `Guardada como posible duplicada (${d.source?.code}). Ocultamos teléfonos y cuentas.`
+        : `Fuente ${d.source?.code} guardada. Ocultamos teléfonos y cuentas.`
     );
     await loadSources();
     setTab(d.source?.verification_status === 'verificada' ? 'verified' : 'quarantine');
@@ -263,6 +262,7 @@ export default function SourceRepositoryHub({
     e.preventDefault();
     if (!reviewTarget) return;
     setNotice('');
+    setReviewError(null);
     const res = await fetch(`/api/v1/sources/${encodeURIComponent(reviewTarget.code)}/review`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -275,13 +275,13 @@ export default function SourceRepositoryHub({
     });
     const d = (await res.json()) as { error?: string };
     if (!res.ok) {
-      setNotice(d.error || 'No se pudo actualizar el estado.');
+      setReviewError(d.error || 'No se pudo actualizar el estado.');
       return;
     }
     setReviewReason('');
     setReviewTarget(null);
     onClearHighlight?.();
-    setNotice('Estado actualizado y auditado. El QR verificador refleja el cambio de inmediato.');
+    setNotice('Decisión guardada. El código QR ya muestra el cambio.');
     await loadSources();
   };
 
@@ -300,512 +300,245 @@ export default function SourceRepositoryHub({
     URL.revokeObjectURL(url);
   };
 
+  const openReview = (s: SourceRecordClient) => {
+    setReviewTarget(s);
+    setReviewAction(s.verification_status === 'verificada' ? 'revoke' : 'approve');
+    setReviewTier(s.title.includes('Prefectura') ? 2 : 3);
+  };
+  const closeReview = () => {
+    setReviewTarget(null);
+    onClearHighlight?.();
+  };
+  const shown = tab === 'verified' ? verifiedList : quarantineList;
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-[var(--border-hairline)] pb-5">
-        <div className="space-y-1.5 max-w-2xl">
-          <p className="text-xs font-medium text-[var(--accent-ink)]">
-            4 niveles de confianza · Evidencia SHA-256 · QR verificador público para noticias y PDFs
-          </p>
-          <h2 className="text-2xl font-bold tracking-tight text-[var(--ink-primary)]">
-            Repositorio de fuentes oficiales y cuarentena antifraude
-          </h2>
-          <p className="text-sm text-[var(--ink-muted)] leading-relaxed">
-            Priorizamos Estado Nacional y Asamblea Nacional (Nivel 1, peso 100). Los afiches sin respaldo entran en cuarentena sin teléfonos ni cuentas bancarias públicas.
-          </p>
-        </div>
+    <Page>
+      <Choices
+        label="Fuentes"
+        value={tab}
+        onChange={setTab}
+        options={[
+          { id: 'verified', label: `Verificadas (${counts.verified})` },
+          { id: 'quarantine', label: `Por comprobar (${counts.quarantined + counts.duplicates + counts.revoked})` },
+          { id: 'submit', label: 'Agregar fuente' },
+          { id: 'ops', label: 'Uso de QR e IA' },
+        ]}
+      />
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0 text-xs">
-          <a
-            href="/api/v1/sources/export.lnd"
-            target="_blank"
-            rel="noreferrer"
-            className="nb-btn px-3 py-2 inline-flex items-center gap-1.5 whitespace-nowrap"
-          >
-            <Download className="w-3.5 h-3.5" aria-hidden="true" />
-            Exportar .lnd
-          </a>
-          <a
-            href="/api/v1/portable/schema.sql"
-            target="_blank"
-            rel="noreferrer"
-            className="nb-btn px-3 py-2 inline-flex items-center gap-1.5 whitespace-nowrap"
-          >
-            SQL portable
-          </a>
-        </div>
-      </div>
-
-      {notice && (
-        <div role="status" className="surface-tinted px-4 py-3 rounded-xl text-xs">
-          {notice}
-        </div>
-      )}
-
-      <div role="tablist" aria-label="Bandejas de fuentes" className="seg-bar flex flex-wrap gap-1 w-fit">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'verified'}
-          onClick={() => setTab('verified')}
-          className={`px-3.5 py-1.5 text-xs font-medium rounded-md cursor-pointer whitespace-nowrap ${
-            tab === 'verified' ? 'seg-btn-active' : 'seg-btn-idle'
-          }`}
-        >
-          Verificadas ({counts.verified})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'quarantine'}
-          onClick={() => setTab('quarantine')}
-          className={`px-3.5 py-1.5 text-xs font-medium rounded-md cursor-pointer whitespace-nowrap ${
-            tab === 'quarantine' ? 'seg-btn-active' : 'seg-btn-idle'
-          }`}
-        >
-          Cuarentena Manabí / redes ({counts.quarantined + counts.duplicates + counts.revoked})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'submit'}
-          onClick={() => setTab('submit')}
-          className={`px-3.5 py-1.5 text-xs font-medium rounded-md cursor-pointer whitespace-nowrap inline-flex items-center gap-1 ${
-            tab === 'submit' ? 'seg-btn-active' : 'seg-btn-idle'
-          }`}
-        >
-          <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-          Registrar fuente
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'ops'}
-          onClick={() => setTab('ops')}
-          className={`px-3.5 py-1.5 text-xs font-medium rounded-md cursor-pointer whitespace-nowrap ${
-            tab === 'ops' ? 'seg-btn-active' : 'seg-btn-idle'
-          }`}
-        >
-          Motor QR y cuota IA
-        </button>
-      </div>
-
-      {loading && !sources.length && (
-        <p className="text-xs text-[var(--ink-muted)]">Cargando repositorio de fuentes...</p>
-      )}
+      {notice && <Notice tone="info" icon={Info} title={notice} live="status" />}
 
       {(tab === 'verified' || tab === 'quarantine') && (
-        <div className="space-y-4">
+        <Section
+          title={tab === 'verified' ? 'Fuentes verificadas' : 'Fuentes por comprobar'}
+          hint={
+            tab === 'verified'
+              ? 'Cada una tiene un código QR para que cualquiera compruebe que es real.'
+              : 'No las compartas como ciertas. Ocultamos teléfonos, cédulas y cuentas bancarias.'
+          }
+        >
           {tab === 'quarantine' && (
-            <div className="surface-panel p-4 flex items-start gap-3 text-xs text-[var(--ink-secondary)]">
-              <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
-              <div className="space-y-1">
-                <p className="font-semibold text-[var(--ink-primary)]">
-                  Afiches del collage de Manabí marcados como «DATOS NO VERIFICADOS»
-                </p>
-                <p className="leading-relaxed">
-                  Todos los teléfonos personales, cédulas y cuentas bancarias fueron redactados. La alerta de <strong>San Agustín</strong> (niños con fiebre y vía cerrada) se priorizó arriba para verificación urgente con ECU 911 / MSP.
-                </p>
-              </div>
-            </div>
+            <Notice tone="warn" icon={TriangleAlert} title="San Agustín: niños con fiebre y vía cerrada">
+              <p>
+                Compruébalo primero con el ECU 911 o el Ministerio de Salud. Viene de un grupo de afiches de Manabí marcados
+                como «DATOS NO VERIFICADOS».
+              </p>
+            </Notice>
           )}
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {(tab === 'verified' ? verifiedList : quarantineList).map((s) => (
-              <article
-                key={s.code}
-                className="surface-panel p-5 flex flex-col justify-between gap-4"
-              >
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--ink-muted)]">
-                    <span className="font-mono">
-                      {s.code} · Nivel {s.trust_tier} (peso {s.trust_weight})
-                    </span>
-                    <span
-                      className={
-                        s.verification_status === 'verificada'
-                          ? 'font-semibold text-[var(--accent-ink)]'
-                          : s.verification_status === 'revocada'
-                            ? 'font-semibold text-red-700'
-                            : 'font-semibold text-amber-700'
-                      }
-                    >
+          {loadFailed ? (
+            <LoadError what="las fuentes" onRetry={() => void loadSources()} />
+          ) : loading && !sources.length ? (
+            <Skeleton />
+          ) : shown.length === 0 ? (
+            <Empty title={tab === 'verified' ? 'Aún no hay fuentes verificadas' : 'No hay nada por comprobar'} />
+          ) : (
+            <List label="Fuentes">
+              {shown.map((s) => (
+                <Row
+                  key={s.code}
+                  title={s.title}
+                  meta={`${s.issuer_name}. ${s.canton && s.canton !== s.province ? `${s.canton}, ` : ''}${s.province}`}
+                  aside={
+                    <Status tone={s.verification_status === 'verificada' ? 'success' : s.verification_status === 'revocada' ? 'danger' : 'warn'}>
                       {STATUS_LABELS[s.verification_status]}
-                    </span>
-                  </div>
-
-                  <h3 className="text-base font-semibold text-[var(--ink-primary)] leading-snug">
-                    {s.title}
-                  </h3>
-                  <p className="text-xs text-[var(--ink-muted)]">
-                    {s.issuer_name} · {s.province} ({s.canton})
-                  </p>
-                  <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
-                    {s.address_summary}
-                  </p>
-                  <p className="text-xs text-[var(--ink-muted)] leading-relaxed">
-                    {s.items_summary}
-                  </p>
-
-                  {s.redacted_flags.length > 0 && (
-                    <p className="text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed">
-                      Alertas: {s.redacted_flags.map((f) => FLAG_LABELS[f] || f).join(' · ')}
-                      {s.duplicate_of_code ? ` (ref. ${s.duplicate_of_code})` : ''}
-                    </p>
-                  )}
-
-                  <p className="font-mono text-[10px] text-[var(--ink-muted)] truncate">
-                    SHA-256: {s.evidence_sha256}
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[var(--border-hairline)] text-xs">
-                  <button
-                    type="button"
-                    onClick={() => void openQrVerifier(s.code)}
-                    className="nb-btn nb-btn-primary px-3 py-1.5 text-[11px] inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
-                    QR verificador
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setReviewTarget(s);
-                      setReviewAction(s.verification_status === 'verificada' ? 'revoke' : 'approve');
-                      setReviewTier(s.title.includes('Prefectura') ? 2 : 3);
-                    }}
-                    className="nb-btn px-3 py-1.5 text-[11px] cursor-pointer"
-                  >
-                    {canReview ? 'Revisar / dictaminar' : 'Ver auditoría'}
-                  </button>
-                  {s.media_ref && (
-                    <a
-                      href={s.media_ref}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-[11px] text-[var(--accent-ink)] underline underline-offset-2 inline-flex items-center gap-1 ml-auto"
-                    >
-                      Ver evidencia
-                      <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                    </a>
-                  )}
-                  {!s.media_ref && s.source_url && (
-                    <a
-                      href={s.source_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-[11px] text-[var(--accent-ink)] underline underline-offset-2 inline-flex items-center gap-1 ml-auto"
-                    >
-                      Abrir fuente
-                      <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                    </a>
-                  )}
-                </div>
-              </article>
-            ))}
-          </div>
-        </div>
+                    </Status>
+                  }
+                >
+                  <p>{s.address_summary}</p>
+                  {s.items_summary && <p>{s.items_summary}</p>}
+                  <Facts
+                    items={[
+                      ['Confianza', `Nivel ${s.trust_tier} de 4 (${s.tier_label})`],
+                      ['Alertas', s.redacted_flags.map((f) => FLAG_LABELS[f] || f).join(', ')],
+                      ['Se parece a', s.duplicate_of_code],
+                      ['Código', s.code],
+                    ]}
+                  />
+                  <Actions>
+                    <Button variant={canReview && s.verification_status !== 'verificada' ? 'primary' : 'quiet'} onClick={() => openReview(s)}>
+                      {canReview ? 'Revisar' : 'Ver historial'}
+                    </Button>
+                    <Button variant="quiet" icon={QrCode} onClick={() => void openQrVerifier(s.code)}>Código QR</Button>
+                    {s.media_ref ? (
+                      <OutLink href={s.media_ref} about={s.title}>Ver evidencia</OutLink>
+                    ) : (
+                      s.source_url && <OutLink href={s.source_url} about={s.title}>Abrir fuente</OutLink>
+                    )}
+                  </Actions>
+                </Row>
+              ))}
+            </List>
+          )}
+        </Section>
       )}
 
       {tab === 'submit' && (
-        <form onSubmit={handleSubmitSource} className="surface-panel p-5 sm:p-6 space-y-4">
-          <div className="space-y-1">
-            <h3 className="text-base font-semibold text-[var(--ink-primary)]">
-              Ingestar nueva fuente (post de X, imagen oficial, PDF o reporte)
-            </h3>
-            <p className="text-xs text-[var(--ink-muted)]">
-              Los teléfonos, cédulas y cuentas bancarias se redactan automáticamente antes de guardar. Todo ingreso ciudadano entra en Nivel 4 (cuarentena) hasta validación humana.
-            </p>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-            <label className="space-y-1">
-              <span>Título descriptivo *</span>
-              <input required value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="Ej. Punto oficial GAD cantonal..." className="nb-input w-full px-3 py-2" />
-            </label>
-            <label className="space-y-1">
-              <span>Institución / emisor *</span>
-              <input required value={newIssuer} onChange={(e) => setNewIssuer(e.target.value)} placeholder="Ej. Asamblea Nacional / Municipio / Cuenta X" className="nb-input w-full px-3 py-2" />
-            </label>
-            <label className="space-y-1">
-              <span>Tipo de origen</span>
-              <select value={newKind} onChange={(e) => setNewKind(e.target.value)} className="nb-input w-full px-3 py-2">
-                <option value="post_x">Post oficial en X / Twitter</option>
-                <option value="imagen_oficial">Imagen / afiche oficial</option>
+        <Section
+          title="Agregar fuente"
+          hint="Una publicación, un afiche, un PDF o un reporte. Quitamos teléfonos, cédulas y cuentas bancarias antes de guardarlo. Lo que envía la ciudadanía queda por comprobar."
+        >
+          <form onSubmit={handleSubmitSource}>
+            <Fields two>
+              <TextField label="Título" required value={newTitle} onChange={(e) => setNewTitle(e.target.value)} />
+              <TextField label="Quién lo publica" required value={newIssuer} onChange={(e) => setNewIssuer(e.target.value)} />
+              <SelectField label="Qué es" value={newKind} onChange={(e) => setNewKind(e.target.value)}>
+                <option value="post_x">Publicación oficial en X (Twitter)</option>
+                <option value="imagen_oficial">Imagen o afiche oficial</option>
                 <option value="pdf_oficial">PDF oficial (.gob.ec)</option>
-                <option value="collage_no_verificado">Collage / captura ciudadana</option>
+                <option value="collage_no_verificado">Captura o afiche ciudadano</option>
                 <option value="medio_privado">Medio de comunicación</option>
-              </select>
-            </label>
-            <label className="space-y-1">
-              <span>Provincia</span>
-              <select value={newProvince} onChange={(e) => setNewProvince(e.target.value)} className="nb-input w-full px-3 py-2">
-                <option value="Nacional">Nacional</option>
-                {ECUADOR_PROVINCES.map((p) => (
-                  <option key={p} value={p}>{p}</option>
-                ))}
-              </select>
-            </label>
-            <label className="space-y-1">
-              <span>Cantón / sector</span>
-              <input value={newCanton} onChange={(e) => setNewCanton(e.target.value)} placeholder="Ej. San Vicente / Portoviejo" className="nb-input w-full px-3 py-2" />
-            </label>
-            <label className="space-y-1">
-              <span>Enlace HTTPS de respaldo (opcional)</span>
-              <input type="url" value={newUrl} onChange={(e) => setNewUrl(e.target.value)} placeholder="https://..." className="nb-input w-full px-3 py-2" />
-            </label>
-          </div>
-          <label className="block space-y-1 text-xs">
-            <span>Dirección o resumen del reporte *</span>
-            <textarea required rows={2} value={newAddr} onChange={(e) => setNewAddr(e.target.value)} placeholder="Ubicación y horario; evita incluir teléfonos personales..." className="nb-input w-full px-3 py-2" />
-          </label>
-          <label className="block space-y-1 text-xs">
-            <span>Insumos aceptados o urgencia (opcional)</span>
-            <input value={newItems} onChange={(e) => setNewItems(e.target.value)} placeholder="Agua, alimentos, rescate..." className="nb-input w-full px-3 py-2" />
-          </label>
-          <div className="flex justify-end">
-            <button type="submit" className="nb-btn nb-btn-primary px-4 py-2 text-xs cursor-pointer">
-              Registrar y proteger evidencia
-            </button>
-          </div>
-        </form>
+              </SelectField>
+              <TextField label="Enlace (opcional)" type="url" hint="Empieza con https://" value={newUrl} onChange={(e) => setNewUrl(e.target.value)} />
+              <SelectField label="Provincia" required value={newProvince} onChange={(e) => setNewProvince(e.target.value)}>
+                <option value="">Elige una</option>
+                <option value="Nacional">Todo el país</option>
+                {ECUADOR_PROVINCES.map((p) => <option key={p} value={p}>{p}</option>)}
+              </SelectField>
+              <TextField label="Cantón o sector (opcional)" value={newCanton} onChange={(e) => setNewCanton(e.target.value)} />
+              <div className="adm-wide">
+                <TextAreaField label="Dirección o resumen" hint="Incluye el horario si lo sabes. No escribas teléfonos personales." required rows={3} value={newAddr} onChange={(e) => setNewAddr(e.target.value)} />
+              </div>
+              <div className="adm-wide">
+                <TextField label="Qué reciben o qué urge (opcional)" value={newItems} onChange={(e) => setNewItems(e.target.value)} />
+              </div>
+              <div className="adm-wide"><Button type="submit">Guardar fuente</Button></div>
+            </Fields>
+          </form>
+        </Section>
       )}
 
       {tab === 'ops' && (
-        <div className="space-y-5">
+        <>
+          <Section title="Códigos QR" hint="Cada código abre una dirección corta de este sitio y cuenta cuántas veces se escanea.">
+            {links.length === 0 ? (
+              <Empty title="Aún no hay códigos" />
+            ) : (
+              <DataTable
+                label="Códigos QR"
+                rows={links.slice(0, 25)}
+                rowKey={(l) => l.code}
+                columns={[
+                  { head: 'Destino', cell: (l) => l.label },
+                  { head: 'Escaneos', cell: (l) => l.scan_count },
+                  { head: 'Estado', cell: (l) => <Status tone={l.status === 'activo' ? 'success' : 'danger'}>{l.status === 'activo' ? 'Activo' : l.status}</Status> },
+                  { head: 'Código', cell: (l) => <code>{l.code}</code> },
+                  { head: 'redir.page', cell: (l) => (l.external_redir_url ? 'Sí' : 'No, solo aquí') },
+                ]}
+              />
+            )}
+            {links.length > 25 && <p className="pub-hint">Se muestran 25 de {links.length}.</p>}
+          </Section>
           {budget && (
-            <div className="surface-panel p-5 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-base font-semibold text-[var(--ink-primary)]">
-                  Presupuesto y ahorro de IA (reglas + .lnd primero)
-                </h3>
-                <span className="font-mono text-xs text-[var(--accent-ink)] font-semibold tabular-nums">
-                  {budget.counters.estimated_savings_pct}% llamadas ahorradas
-                </span>
-              </div>
-              <dl className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
-                <div>
-                  <dt className="text-[var(--ink-muted)]">Resueltas por reglas</dt>
-                  <dd className="text-lg font-bold tabular-nums">{budget.counters.rules_handled}</dd>
-                </div>
-                <div>
-                  <dt className="text-[var(--ink-muted)]">Aciertos de caché .lnd</dt>
-                  <dd className="text-lg font-bold tabular-nums">{budget.counters.lnd_cache_hits}</dd>
-                </div>
-                <div>
-                  <dt className="text-[var(--ink-muted)]">Llamadas IA usadas (1h)</dt>
-                  <dd className="text-lg font-bold tabular-nums">
-                    {budget.current.used_last_hour} / {budget.limits.max_per_hour}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[var(--ink-muted)]">Reserva para críticos</dt>
-                  <dd className="text-lg font-bold tabular-nums">{budget.limits.reserved_critical_pct}%</dd>
-                </div>
-              </dl>
-            </div>
+            <Section title="Uso de inteligencia artificial" hint="Primero se usan reglas y respuestas guardadas. La IA se llama solo si hace falta.">
+              <Facts
+                items={[
+                  ['Llamadas en la última hora', `${budget.current.used_last_hour} de ${budget.limits.max_per_hour}`],
+                  ['Resueltas con reglas', budget.counters.rules_handled],
+                  ['Respuestas guardadas', budget.counters.lnd_cache_hits],
+                  ['Llamadas evitadas', `${budget.counters.estimated_savings_pct} % (estimado)`],
+                  ['Reservado para urgencias', `${budget.limits.reserved_critical_pct} %`],
+                ]}
+              />
+            </Section>
           )}
-
-          <div className="surface-panel overflow-hidden">
-            <div className="px-4 py-3 border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] flex items-center justify-between gap-2 text-xs">
-              <span className="font-semibold text-[var(--ink-primary)]">
-                Motor interno de redirecciones QR (/r/:code) — sin depender de terceros
-              </span>
-              <span className="font-mono text-[var(--ink-muted)] tabular-nums">{links.length} códigos</span>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs min-w-[680px]">
-                <thead>
-                  <tr className="border-b border-[var(--border-hairline)] text-[var(--ink-muted)] font-semibold">
-                    <th className="py-2.5 px-4">Código</th>
-                    <th className="py-2.5 px-4">Destino</th>
-                    <th className="py-2.5 px-4">Estado</th>
-                    <th className="py-2.5 px-4 text-right">Escaneos</th>
-                    <th className="py-2.5 px-4 text-right">Alias redir.page</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border-hairline)]">
-                  {links.slice(0, 25).map((l) => (
-                    <tr key={l.code}>
-                      <td className="py-2.5 px-4 font-mono">{l.code}</td>
-                      <td className="py-2.5 px-4 truncate max-w-[260px]">{l.label}</td>
-                      <td className="py-2.5 px-4">
-                        <span className={l.status === 'activo' ? 'text-[var(--accent-ink)] font-medium' : 'text-red-700 font-semibold'}>
-                          {l.status}
-                        </span>
-                      </td>
-                      <td className="py-2.5 px-4 text-right font-mono tabular-nums">{l.scan_count}</td>
-                      <td className="py-2.5 px-4 text-right text-[var(--ink-muted)]">
-                        {l.external_redir_url ? 'Activo' : 'Solo interno'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
+          <Section title="Descargas">
+            <Actions>
+              <OutLink href="/api/v1/sources/export.lnd">Fuentes en formato .lnd</OutLink>
+              <OutLink href="/api/v1/portable/schema.sql">Esquema de la base de datos (SQL)</OutLink>
+            </Actions>
+          </Section>
+        </>
       )}
 
-      {/* Review / Audit Modal */}
-      {reviewTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => {
-            setReviewTarget(null);
-            onClearHighlight?.();
-          }}
-        >
-          <div
-            className="w-full max-w-xl rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-panel)] shadow-2xl p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto text-xs"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="font-mono text-[11px] text-[var(--accent-ink)]">
-                  {reviewTarget.code} · Nivel {reviewTarget.trust_tier} (peso {reviewTarget.trust_weight})
-                </p>
-                <h3 className="text-lg font-bold text-[var(--ink-primary)] mt-0.5">
-                  {reviewTarget.title}
-                </h3>
-              </div>
-              <button
-                type="button"
-                aria-label="Cerrar revisión"
-                onClick={() => {
-                  setReviewTarget(null);
-                  onClearHighlight?.();
-                }}
-                className="nb-btn p-1.5 cursor-pointer"
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-
-            <p className="text-[var(--ink-secondary)] leading-relaxed">{reviewTarget.address_summary}</p>
-            <p className="font-mono text-[11px] text-[var(--ink-muted)] break-all">
-              SHA-256: {reviewTarget.evidence_sha256}
-            </p>
-
+      <Dialog open={Boolean(reviewTarget)} onClose={closeReview} title={reviewTarget?.title ?? ''}>
+        {reviewTarget && (
+          <>
+            <p>{reviewTarget.address_summary}</p>
             {canReview ? (
-              <form onSubmit={handleConfirmReview} className="space-y-3 border-t border-[var(--border-hairline)] pt-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <label className="space-y-1">
-                    <span>Acción</span>
-                    <select value={reviewAction} onChange={(e) => setReviewAction(e.target.value as typeof reviewAction)} className="nb-input w-full px-3 py-2">
-                      <option value="approve">Aprobar / publicar fuente</option>
-                      <option value="mark_duplicate">Marcar como duplicado</option>
-                      <option value="revoke">Revocar (alerta en QR)</option>
-                    </select>
-                  </label>
+              <form onSubmit={handleConfirmReview}>
+                <Fields>
+                  <SelectField label="Decisión" value={reviewAction} onChange={(e) => setReviewAction(e.target.value as typeof reviewAction)}>
+                    <option value="approve">Aprobar y publicar</option>
+                    <option value="mark_duplicate">Marcar como duplicada</option>
+                    <option value="revoke">Revocar: su QR mostrará una alerta</option>
+                  </SelectField>
                   {reviewAction === 'approve' && (
-                    <label className="space-y-1">
-                      <span>Nivel de confianza</span>
-                      <select value={reviewTier} onChange={(e) => setReviewTier(Number(e.target.value) as 1 | 2 | 3)} className="nb-input w-full px-3 py-2">
-                        <option value={1}>Nivel 1 · Estado (peso 100)</option>
-                        <option value={2}>Nivel 2 · GAD (peso 80)</option>
-                        <option value={3}>Nivel 3 · Cámara / ONG (peso 60)</option>
-                      </select>
-                    </label>
+                    <SelectField label="Nivel de confianza" value={reviewTier} onChange={(e) => setReviewTier(Number(e.target.value) as 1 | 2 | 3)}>
+                      <option value={1}>1: Estado (peso 100)</option>
+                      <option value={2}>2: Municipio o prefectura (peso 80)</option>
+                      <option value={3}>3: Cámara u ONG (peso 60)</option>
+                    </SelectField>
                   )}
-                </div>
-                <label className="block space-y-1">
-                  <span>Motivo auditable (obligatorio)</span>
-                  <input required minLength={6} value={reviewReason} onChange={(e) => setReviewReason(e.target.value)} placeholder="Ej. Verificado en portal .gob.ec o duplicado confirmado..." className="nb-input w-full px-3 py-2" />
-                </label>
-                <div className="flex justify-end gap-2">
-                  <button type="submit" className="nb-btn nb-btn-primary px-4 py-2 cursor-pointer">
-                    Guardar dictamen
-                  </button>
-                </div>
+                  <TextField label="Motivo" hint="Queda en el historial. Mínimo 6 letras." required minLength={6} value={reviewReason} onChange={(e) => setReviewReason(e.target.value)} />
+                  <div role="alert"><FieldError id="src-review-error">{reviewError}</FieldError></div>
+                  <div><Button type="submit">Guardar decisión</Button></div>
+                </Fields>
               </form>
             ) : (
-              <p className="surface-tinted px-3.5 py-2 rounded-lg">
-                Para aprobar, fusionar duplicados o revocar fuentes, cambia la vista superior a <strong>Coordinador</strong>, <strong>Periodista verificado</strong> o <strong>Super admin</strong>.
-              </p>
+              <p>Solo coordinación, periodistas verificados y administración pueden decidir sobre una fuente.</p>
             )}
-
-            <div className="border-t border-[var(--border-hairline)] pt-3 space-y-1.5">
-              <h4 className="font-semibold text-[var(--ink-primary)]">Historial auditable</h4>
+            <h3 className="pub-item__title">Historial</h3>
+            <ul className="adm-list">
               {reviewTarget.audit_history.map((h, i) => (
-                <p key={i} className="text-[11px] text-[var(--ink-muted)] leading-relaxed">
-                  <span className="font-mono">{h.prev_status} → {h.next_status}</span> · {h.actor_role} · {h.reason}
-                </p>
+                <li className="adm-row" key={i} style={{ paddingBlock: 'var(--pub-s3)' }}>
+                  <p>{h.reason}</p>
+                  <p className="pub-hint">{h.timestamp.slice(0, 10)}, {h.actor_role}. De {h.prev_status} a {h.next_status}</p>
+                </li>
               ))}
+            </ul>
+            <p className="pub-hint" style={{ overflowWrap: 'anywhere' }}>Huella de la evidencia (SHA-256): <code>{reviewTarget.evidence_sha256}</code></p>
+          </>
+        )}
+      </Dialog>
+
+      <Dialog
+        open={qrLoading || Boolean(qrSource)}
+        onClose={() => setQrSource(null)}
+        title="Código QR"
+        width="30rem"
+        footer={
+          qrSource && (
+            <>
+              <Button variant="quiet" onClick={() => downloadSvg(`barcode-${qrSource.code}.svg`, qrSource.barcode_svg)}>Código de barras</Button>
+              <Button variant="quiet" onClick={() => void handleCopy('url', qrSource.internal_url)}>{copiedKey === 'url' ? 'Enlace copiado' : 'Copiar enlace'}</Button>
+              <Button icon={Download} onClick={() => downloadSvg(`qr-fuente-${qrSource.code}.svg`, qrSource.qr_svg)}>Descargar QR</Button>
+            </>
+          )
+        }
+      >
+        {qrLoading || !qrSource ? (
+          <Skeleton rows={2} />
+        ) : (
+          <>
+            <p>{qrSource.title}. Quien lo escanea ve si la fuente sigue siendo válida.</p>
+            <div style={{ background: '#fff', color: '#0e1726', padding: '1rem', borderRadius: 'var(--pub-r-control)', display: 'grid', justifyItems: 'center', gap: '0.75rem' }}>
+              <div className="w-44 h-44 [&>svg]:w-full [&>svg]:h-full" dangerouslySetInnerHTML={{ __html: sanitizeSvg(qrSource.qr_svg) }} />
+              <div className="max-w-full overflow-hidden [&>svg]:h-12 [&>svg]:w-auto" dangerouslySetInnerHTML={{ __html: sanitizeSvg(qrSource.barcode_svg) }} />
+              <code>{qrSource.code}</code>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* QR Verifier Modal */}
-      {(qrLoading || qrSource) && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setQrSource(null)}
-        >
-          <div
-            className="w-full max-w-md rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-panel)] shadow-2xl p-5 sm:p-6 space-y-4 text-xs"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-[var(--accent-ink)] shrink-0" aria-hidden="true" />
-                <h3 className="text-sm font-bold text-[var(--ink-primary)]">
-                  QR verificador para noticias y PDFs
-                </h3>
-              </div>
-              <button type="button" aria-label="Cerrar QR" onClick={() => setQrSource(null)} className="nb-btn p-1.5 cursor-pointer">
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-
-            {qrLoading || !qrSource ? (
-              <p className="py-8 text-center text-[var(--ink-muted)]">Generando QR verificador y código de barras...</p>
-            ) : (
-              <>
-                <div className="border border-[var(--border-hairline)] rounded-xl p-4 bg-white text-stone-900 flex flex-col items-center text-center space-y-2.5">
-                  <div className="w-44 h-44 [&>svg]:w-full [&>svg]:h-full" dangerouslySetInnerHTML={{ __html: sanitizeSvg(qrSource.qr_svg) }} />
-                  <p className="font-mono text-xs font-bold">{qrSource.code} · Nivel {qrSource.trust_tier} (peso {qrSource.trust_weight})</p>
-                  <p className="text-xs font-semibold leading-snug">{qrSource.title}</p>
-                  <div className="max-w-full overflow-hidden [&>svg]:h-12 [&>svg]:w-auto" dangerouslySetInnerHTML={{ __html: sanitizeSvg(qrSource.barcode_svg) }} />
-                  <p className="font-mono text-[10px] text-stone-500 break-all">{qrSource.internal_url}</p>
-                </div>
-
-                <div className="flex flex-wrap justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void handleCopy('url', qrSource.internal_url)}
-                    className="nb-btn px-3 py-1.5 inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    {copiedKey === 'url' ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : <Copy className="w-3.5 h-3.5" aria-hidden="true" />}
-                    {copiedKey === 'url' ? 'Copiado' : 'Copiar enlace'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => downloadSvg(`qr-fuente-${qrSource.code}.svg`, qrSource.qr_svg)}
-                    className="nb-btn px-3 py-1.5 inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                    QR SVG
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => downloadSvg(`barcode-${qrSource.code}.svg`, qrSource.barcode_svg)}
-                    className="nb-btn nb-btn-primary px-3 py-1.5 inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                    Code128 SVG
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
-    </div>
+            <p className="pub-hint" style={{ overflowWrap: 'anywhere' }}>{qrSource.internal_url}</p>
+          </>
+        )}
+      </Dialog>
+    </Page>
   );
 }

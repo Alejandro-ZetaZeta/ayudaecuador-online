@@ -22,6 +22,10 @@ COPY --from=builder /app/docs ./docs
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/LICENSE ./LICENSE
 
+# Pedidos de ayuda y fotos privadas: montar un volumen aquí para no perderlos
+ENV UPLOADS_DIR=/app/data/uploads
+RUN mkdir -p /app/data/uploads && chown -R node:node /app/data
+
 USER node
 EXPOSE 3000
 

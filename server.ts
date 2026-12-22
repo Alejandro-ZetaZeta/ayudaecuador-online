@@ -87,6 +87,8 @@ import {
   type SyncDeltaEvent,
 } from './server/federatedOpsStore.ts';
 
+import { createQuickReportsRouter } from './server/quickReports.ts';
+
 const PUBLIC_ALL_CENTERS = sortCentersByHierarchy([
   ...OFFICIAL_MTDH_CENTERS,
   ...OFFICIAL_ASAMBLEA_CENTERS,
@@ -210,6 +212,7 @@ import {
   resolveActor,
   resolveRoleFromToken,
 } from './server/auth/actor.ts';
+import { hasRole, installRouteGuards, isTeam, PHASE2_MODERATORS, trustServerRole } from './server/auth/routeGuards.ts';
 import {
   getAtlasOntologyDocument,
   getAtlasObject,
@@ -257,6 +260,8 @@ import {
 } from './server/messagingStore.ts';
 import { confirmDonationByQr } from './server/donationsStore.ts';
 import {
+  isVisitorVisible,
+  listVisitorCases,
   addAudit,
   createClaimRequest,
   createReunificationRecord,
@@ -335,6 +340,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 // Allow larger JSON payloads strictly for Phase 2 photos and journalist verification attachments
 app.use('/api/v2/reunification', express.json({ limit: '4mb' }));
 app.use('/api/v1/factcheck', express.json({ limit: '6mb' }));
+app.use('/api/v1/quick-reports', express.json({ limit: '6mb' }));
 app.use(express.json({ limit: '256kb' }));
 
 // Handle malformed JSON payloads cleanly without leaking stack traces
@@ -400,7 +406,15 @@ app.use('/api/v1/factcheck/analyze', createRateLimiter('factcheck_ai', 10, 60_00
 app.use('/api/v1/intelligence/feeds', createRateLimiter('intel_feeds', 20, 60_000));
 app.use('/api/v1/extract/clean', createRateLimiter('fast_extract', 20, 60_000));
 app.use('/api/v1/search/semantic', createRateLimiter('semantic_search', 40, 60_000));
+app.use('/api/v1/auth/curator-session', createRateLimiter('curator_login', 10, 60_000));
 app.use('/api', createRateLimiter('api_general', 120, 60_000));
+
+// El rol sale de la sesión verificada, nunca de lo que diga el navegador
+app.use('/api', trustServerRole);
+installRouteGuards(app);
+
+// Pedidos de ayuda y reportes con fotos: canal privado, separado de la cola pública de intake
+app.use('/api/v1/quick-reports', createQuickReportsRouter(createRateLimiter('quick_reports', 20, 60_000)));
 
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -3021,7 +3035,7 @@ app.get('/api/v1/factcheck', (req, res) => {
   const verdict = typeof req.query.verdict === 'string' ? req.query.verdict : undefined;
   const mediaKind = typeof req.query.media_kind === 'string' ? req.query.media_kind : undefined;
   const q = typeof req.query.q === 'string' ? req.query.q : undefined;
-  const items = listFactChecks({ verdict, media_kind: mediaKind, q });
+  const items = listFactChecks({ verdict, media_kind: mediaKind, q }).filter((f) => f.verdict !== 'en_revision' || isTeam(req));
   res.json({
     count: items.length,
     items,
@@ -4452,6 +4466,14 @@ app.get('/api/v1/infrastructure', (req, res) => {
     urgency: typeof req.query.urgency === 'string' ? req.query.urgency : undefined,
     status: typeof req.query.status === 'string' ? req.query.status : undefined,
   });
+  if (!isTeam(req)) {
+    // Un reporte ciudadano sale al público cuando el equipo lo revisa o cuando trae fuente
+    const visible = items
+      .filter((r) => r.source_uri || r.status !== 'reportado')
+      .map((r) => ({ ...r, idempotency_key: null, history: [] }));
+    res.json({ count: visible.length, reports: visible });
+    return;
+  }
   res.json({ count: items.length, reports: items });
 });
 
@@ -4821,6 +4843,12 @@ app.get('/portable/cpanel-python/:filename', (req, res) => {
 //    Strictly isolated from Phase 1 centers/needs tables and public open feeds
 // ---------------------------------------------------------------------------
 const PHASE2_MODERATOR_ROLES = new Set(['super_admin', 'official_media']);
+/** Estas funciones envían fotos y descripciones a Google Gemini: apagadas salvo decisión expresa. */
+const PHASE2_AI_ENABLED = process.env.PHASE2_AI_ENABLED?.trim() === 'true';
+app.use(['/api/v2/reunification/ai-match', '/api/v2/reunification/analyze-photo'], (_req, res, next) => {
+  if (PHASE2_AI_ENABLED) next();
+  else res.status(503).json({ error: 'Esta función está apagada para no enviar datos de personas a otra empresa.' });
+});
 const PHASE2_DECISIONS = new Set(['approve', 'reject', 'mark_reunited', 'archive']);
 
 app.get('/api/v2/reunification/cases', (req, res) => {
@@ -4830,8 +4858,24 @@ app.get('/api/v2/reunification/cases', (req, res) => {
   const status = typeof req.query.status === 'string' ? req.query.status : undefined;
   const q = typeof req.query.q === 'string' ? req.query.q : undefined;
 
+  if (!hasRole(req, PHASE2_MODERATORS)) {
+    // Sin credencial solo salen los casos ya revisados, sin notas internas ni fotos por revisar
+    res.json({
+      lopdp_policy: LOPDP_CONSENT_VERSION,
+      ai_enabled: PHASE2_AI_ENABLED,
+      summary: { ...getReunificationSummary(), pending_review: 0, pending_ai_matches: 0, pending_claims: 0 },
+      cases: listVisitorCases({ kind, direction, province, status, q }),
+      matches: [],
+      claims: [],
+      audit_logs: [],
+    });
+    return;
+  }
+
+  res.setHeader('Cache-Control', 'no-store, private');
   res.json({
     lopdp_policy: LOPDP_CONSENT_VERSION,
+    ai_enabled: PHASE2_AI_ENABLED,
     summary: getReunificationSummary(),
     cases: listReunificationCases({ kind, direction, province, status, q }),
     matches: listReunificationMatches(),
@@ -5024,7 +5068,7 @@ app.post('/api/v2/reunification/analyze-photo', async (req, res) => {
 
 app.post('/api/v2/reunification/cases/:id/claims', createRateLimiter('phase2_claims', 10, 60_000), (req, res) => {
   const caseRecord = getInternalRecordById(req.params.id);
-  if (!caseRecord) {
+  if (!caseRecord || !isVisitorVisible(caseRecord)) {
     res.status(404).json({ error: 'Caso no encontrado.' });
     return;
   }
@@ -5425,7 +5469,7 @@ app.get('/api/v1/timeline', (req, res) => {
   const onlyVerify = req.query.needs_verification === 'true' || req.query.needs_verification === '1';
   const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
 
-  const volunteerItems = listPublicActivities().map((act) => ({
+  const volunteerItems = listPublicActivities({ status: 'verificado' }).map((act) => ({
     id: `vol-${act.folio}`,
     category: 'actividad_voluntaria' as const,
     title: `${act.volunteer_display_name}: ${act.category.replace(/_/g, ' ')}`,
@@ -5820,9 +5864,11 @@ function validateFlyerDataUrl(raw: unknown): string | null {
 
 app.get('/api/v1/intake', (req, res) => {
   const flow = typeof req.query.flow === 'string' ? req.query.flow : undefined;
-  const curationState = typeof req.query.curation_state === 'string' ? req.query.curation_state : undefined;
+  // Lo que nadie ha revisado puede traer teléfonos y fotos: solo lo ve el equipo
+  const team = isTeam(req);
+  const curationState = !team ? 'aprobado' : typeof req.query.curation_state === 'string' ? req.query.curation_state : undefined;
   const province = typeof req.query.province === 'string' ? req.query.province : undefined;
-  const includeDiscarded = req.query.include_discarded === 'true' || req.query.include_discarded === '1';
+  const includeDiscarded = team && (req.query.include_discarded === 'true' || req.query.include_discarded === '1');
 
   const result = listIntakeItems({
     flow,
@@ -5836,6 +5882,9 @@ app.get('/api/v1/intake', (req, res) => {
     phase2_excluded: true,
     ttl_policy_hours: { vias_y_alertas: 6, necesidades: 12, acopios_y_albergues: 48 },
     ...result,
+    items: team
+      ? result.items
+      : result.items.map((i) => ({ ...i, raw_text: '', ocr_text: null, flyer_image_data_url: null, curator_note: null, idempotency_key: null })),
   });
 });
 

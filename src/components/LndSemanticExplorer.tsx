@@ -1,15 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Download, RefreshCw, Search, TriangleAlert } from 'lucide-react';
 import {
-  CloudOff,
-  Code2,
-  Database,
-  Download,
-  ExternalLink,
-  FileText,
-  RefreshCw,
-  Search,
-  Wifi,
-} from 'lucide-react';
+  Actions, Button, Empty, Facts, Fields, List, More, Notice, OutLink, Page, Row, Section, SelectField, Status, TextField, Toolbar,
+} from './ui/admin';
 
 interface ParsedLndBlock {
   id: string;
@@ -54,13 +47,22 @@ interface DatosAbiertosResponse {
   datasets: OpenDataset[];
 }
 
+const PRE = 'bg-[var(--pub-sunken)] p-4 rounded-lg overflow-auto text-sm';
+
 const OFFLINE_PACK_KEY = 'ayudaec_lnd_offline_pack';
 
 const TYPE_LABELS: Record<string, string> = {
+  centro_oficial_verificado: 'Punto oficial',
   centro_verificado: 'Centro verificado',
-  emergencia_validada: 'Emergencia validada',
-  verificacion_periodistica: 'Verificación',
-  resumen_voluntarios: 'Capacidad de voluntarios',
+  elnino_necesidad: 'Se necesita',
+  elnino_acopio: 'Centro de acopio',
+  elnino_albergue: 'Albergue',
+  elnino_organizacion: 'Organización',
+  elnino_via: 'Vía',
+  elnino_alerta: 'Alerta',
+  emergencia_validada: 'Emergencia comprobada',
+  verificacion_periodistica: 'Noticia comprobada',
+  resumen_voluntarios: 'Voluntarios',
 };
 
 const QUICK_QUESTIONS = [
@@ -262,7 +264,6 @@ export default function LndSemanticExplorer() {
   const [answerSource, setAnswerSource] = useState<'none' | 'paquidermus' | 'local_lnd'>('none');
   const [liveAnswerText, setLiveAnswerText] = useState('');
   const [localResults, setLocalResults] = useState<ScoredLndResult[]>([]);
-  const [viewMode, setViewMode] = useState<'cards' | 'raw'>('cards');
   const [typeFilter, setTypeFilter] = useState<string>('all');
 
   // Datos Abiertos Ecuador
@@ -299,7 +300,7 @@ export default function LndSemanticExplorer() {
       setPack(next);
       if (manual) {
         setPackMessage(
-          `Copia offline actualizada (${blocks.length} bloques, ${formatBytes(next.byteSize)}). Ya puedes consultar sin conexión.`
+          'Copia actualizada. Ya puedes buscar sin conexión.'
         );
       }
     } catch {
@@ -416,412 +417,132 @@ export default function LndSemanticExplorer() {
     URL.revokeObjectURL(url);
   };
 
-  const renderBlockCard = (block: ParsedLndBlock, matchedTerms: string[] = []) => {
-    const title = block.fields.nombre || block.fields.titulo || block.id;
-    const sourceUrl = block.fields.fuente;
+  const visibleRow = (block: ParsedLndBlock) => {
+    const f = block.fields;
     return (
-      <article key={block.id} className="surface-panel p-5 space-y-2.5">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="space-y-0.5">
-            <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
-              {TYPE_LABELS[block.type] || block.type}
-              {block.fields.provincia ? ` · ${block.fields.provincia}` : ''}
-            </p>
-            <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{title}</h4>
-          </div>
-          {block.hash && (
-            <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
-              h:{block.hash}
-            </span>
-          )}
-        </div>
-
-        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
-          {block.fields.canton && (
-            <div>
-              <dt className="inline text-slate-500 dark:text-slate-400">Cantón: </dt>
-              <dd className="inline text-slate-800 dark:text-slate-200">{block.fields.canton}</dd>
-            </div>
-          )}
-          {block.fields.horario && (
-            <div>
-              <dt className="inline text-slate-500 dark:text-slate-400">Horario: </dt>
-              <dd className="inline text-slate-800 dark:text-slate-200">{block.fields.horario}</dd>
-            </div>
-          )}
-          {block.fields.estado && (
-            <div>
-              <dt className="inline text-slate-500 dark:text-slate-400">Estado: </dt>
-              <dd className="inline text-slate-800 dark:text-slate-200">{block.fields.estado}</dd>
-            </div>
-          )}
-          {block.fields.veredicto && (
-            <div>
-              <dt className="inline text-slate-500 dark:text-slate-400">Veredicto: </dt>
-              <dd className="inline font-medium text-slate-800 dark:text-slate-200">{block.fields.veredicto}</dd>
-            </div>
-          )}
-          {block.fields.acepta && (
-            <div className="sm:col-span-2">
-              <dt className="inline text-slate-500 dark:text-slate-400">Acepta: </dt>
-              <dd className="inline text-slate-800 dark:text-slate-200">{block.fields.acepta}</dd>
-            </div>
-          )}
-          {block.fields.necesidades && (
-            <div className="sm:col-span-2">
-              <dt className="inline text-slate-500 dark:text-slate-400">Necesidades: </dt>
-              <dd className="inline text-slate-800 dark:text-slate-200">{block.fields.necesidades}</dd>
-            </div>
-          )}
-          {block.fields.resumen && (
-            <div className="sm:col-span-2">
-              <dt className="sr-only">Resumen</dt>
-              <dd className="text-slate-700 dark:text-slate-300 leading-relaxed">{block.fields.resumen}</dd>
-            </div>
-          )}
-          {block.type === 'resumen_voluntarios' && (
-            <div className="sm:col-span-2 text-slate-700 dark:text-slate-300 tabular-nums">
-              Voluntarios: {block.fields.voluntarios_registrados || '0'} · Actividades:{' '}
-              {block.fields.actividades_bitacora || '0'} · Horas validadas:{' '}
-              {block.fields.horas_verificadas || '0'}
-            </div>
-          )}
-        </dl>
-
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
-          <span className="font-mono">{block.id}</span>
-          <div className="flex items-center gap-3">
-            {matchedTerms.length > 0 && (
-              <span>Coincide: {matchedTerms.slice(0, 4).join(', ')}</span>
-            )}
-            {isSafeHttps(sourceUrl) && (
-              <a
-                href={sourceUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="text-emerald-700 dark:text-emerald-400 hover:underline inline-flex items-center gap-1"
-              >
-                Fuente
-                <ExternalLink className="w-3 h-3" aria-hidden="true" />
-              </a>
-            )}
-          </div>
-        </div>
-      </article>
+      <Row
+        key={block.id}
+        title={f.nombre || f.titulo || block.id}
+        meta={[TYPE_LABELS[block.type] || block.type.replace(/_/g, ' '), f.canton, f.provincia].filter(Boolean).join('. ')}
+        aside={(f.estado || f.veredicto) && <Status>{f.estado || f.veredicto}</Status>}
+      >
+        {f.resumen && <p>{f.resumen}</p>}
+        <Facts
+          items={[
+            ['Horario', f.horario],
+            ['Recibe', f.acepta],
+            ['Necesita', f.necesidades],
+            block.type === 'resumen_voluntarios' && ['Voluntarios', f.voluntarios_registrados || '0'],
+            block.type === 'resumen_voluntarios' && ['Actividades', f.actividades_bitacora || '0'],
+            block.type === 'resumen_voluntarios' && ['Horas validadas', f.horas_verificadas || '0'],
+            ['Código', block.id],
+            block.hash !== '' && ['Huella', <code key="h">{block.hash}</code>],
+          ]}
+        />
+        {isSafeHttps(f.fuente) && <OutLink href={f.fuente} about={f.nombre || f.titulo}>Ver la fuente</OutLink>}
+      </Row>
     );
   };
 
   return (
-    <div className="space-y-8">
-      {/* Conversational Semantic Search powered by Paquidermus + Local .lnd Fallback */}
-      <section aria-labelledby="pq-search-heading" className="surface-panel p-6 sm:p-7 space-y-5">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-          <div className="max-w-2xl space-y-1.5">
-            <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
-              Paquidermus Index + visor .lnd 1.1 apto para online y offline
-            </p>
-            <h2 id="pq-search-heading" className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-              Pregunta en lenguaje natural sobre la ayuda verificada
-            </h2>
-            <p className="text-sm text-slate-600 dark:text-slate-400">
-              Busca centros, urgencias, emergencias validadas y verificaciones. Si no tienes señal, la búsqueda funciona automáticamente sobre tu copia local del paquete <code className="font-mono">.lnd</code>.
-            </p>
-          </div>
-          <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 shrink-0">
-            {isOnline ? (
-              <Wifi className="w-4 h-4 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
-            ) : (
-              <CloudOff className="w-4 h-4 text-amber-700 dark:text-amber-400" aria-hidden="true" />
-            )}
-            <span>{isOnline ? 'En línea' : 'Modo offline'}</span>
-          </div>
-        </div>
-
-        <form onSubmit={handleAskSubmit} className="flex flex-col sm:flex-row gap-2.5">
-          <label htmlFor="semantic-query-input" className="sr-only">
-            Escribe tu pregunta sobre ayuda verificada en Ecuador
-          </label>
-          <input
-            id="semantic-query-input"
-            type="search"
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            placeholder="Ej. ¿Dónde reciben agua embotellada o medicinas en Guayas o Pichincha?"
-            className="nb-input flex-1 px-4 py-3 text-sm"
-          />
-          <button
-            type="submit"
-            disabled={searching || question.trim().length < 2}
-            className="nb-btn nb-btn-primary px-5 py-3 text-xs inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 whitespace-nowrap"
-          >
-            <Search className="w-4 h-4" aria-hidden="true" />
-            {searching ? 'Buscando...' : 'Consultar'}
-          </button>
+    <Page>
+      <Section title="Busca en los datos verificados" hint="Centros, necesidades, emergencias y noticias comprobadas. Sin señal, busca en la copia de este equipo.">
+        <form onSubmit={handleAskSubmit}>
+          <Toolbar>
+            <TextField label="Tu pregunta" type="search" value={question} onChange={(e) => setQuestion(e.target.value)} />
+            <Button type="submit" icon={Search} busy={searching || question.trim().length < 2}>{searching ? 'Buscando' : 'Buscar'}</Button>
+          </Toolbar>
         </form>
-
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-          <span className="text-slate-500 dark:text-slate-400">Sugerencias:</span>
-          {QUICK_QUESTIONS.map((q) => (
-            <button
-              key={q}
-              type="button"
-              onClick={() => {
-                setQuestion(q);
-                void executeQuestion(q);
-              }}
-              className="text-slate-700 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-400 underline underline-offset-4 cursor-pointer text-left"
-            >
-              {q}
-            </button>
-          ))}
-        </div>
-
-        {/* Search results */}
+        {answerSource === 'none' && (
+          <Actions>
+            {QUICK_QUESTIONS.map((q) => (
+              <button key={q} type="button" className="pub-link" style={{ textAlign: 'left' }} onClick={() => { setQuestion(q); void executeQuestion(q); }}>{q}</button>
+            ))}
+          </Actions>
+        )}
         {answerSource !== 'none' && (
-          <div role="status" aria-live="polite" className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-4">
-            <p className="text-xs text-slate-600 dark:text-slate-400">
-              Origen de la respuesta:{' '}
-              <strong className="text-slate-900 dark:text-slate-100">
-                {answerSource === 'paquidermus'
-                  ? 'Paquidermus Index en vivo (MCP)'
-                  : `Búsqueda local .lnd (${isOnline ? 'respaldo verificado' : 'sin conexión'})`}
-              </strong>
-              {' · '}Fase 2 (Personas y mascotas) excluida por privacidad.
+          <div className="adm-fields" role="status">
+            <p className="pub-soft">
+              {answerSource === 'paquidermus' ? 'Respuesta del índice en línea (Paquidermus).' : isOnline ? 'Respuesta de la copia guardada en este equipo.' : 'Sin conexión: respuesta de la copia guardada.'}{' '}
+              No incluye personas ni mascotas perdidas, por privacidad.
             </p>
-
-            {liveAnswerText && (
-              <pre className="p-4 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-800 dark:text-slate-200 whitespace-pre-wrap overflow-x-auto leading-relaxed">
-                {liveAnswerText}
-              </pre>
-            )}
-
             {localResults.length === 0 ? (
-              <p className="text-sm text-slate-600 dark:text-slate-400">
-                No se encontraron bloques que coincidan exactamente con esa pregunta en el paquete actual.
-              </p>
+              <Empty title="No encontramos nada con esas palabras">Prueba con una provincia o con lo que se necesita, por ejemplo agua.</Empty>
             ) : (
-              <div className="space-y-3">
-                {localResults.map((r) => renderBlockCard(r.block, r.matchedTerms))}
-              </div>
+              <List label="Resultados">{localResults.map((r) => visibleRow(r.block))}</List>
+            )}
+            {liveAnswerText && (
+              <More summary="Ver la respuesta completa del índice">
+                <pre className={PRE} style={{ whiteSpace: 'pre-wrap', maxHeight: '28rem' }}>{liveAnswerText}</pre>
+              </More>
             )}
           </div>
         )}
-      </section>
+      </Section>
 
-      {/* Online/Offline .lnd Viewer */}
-      <section aria-labelledby="lnd-viewer-heading" className="space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
-          <div className="space-y-1">
-            <h3 id="lnd-viewer-heading" className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-              Visor de paquete verificable (.lnd 1.1)
-            </h3>
-            <p className="text-xs text-slate-600 dark:text-slate-400">
-              {pack
-                ? `${pack.blockCount} bloques · ${formatBytes(pack.byteSize)} · Actualizado ${new Date(
-                    pack.savedAt
-                  ).toLocaleString('es-EC', { dateStyle: 'short', timeStyle: 'short' })}${
-                    pack.sha256 ? ` · SHA-256 ${pack.sha256.slice(0, 12)}` : ''
-                  }`
-                : 'Aún no hay una copia local guardada en este navegador.'}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void refreshPack(true)}
-              disabled={syncingPack}
-              className="nb-btn px-3 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${syncingPack ? 'animate-spin' : ''}`} aria-hidden="true" />
-              Guardar copia offline
-            </button>
-            <button
-              type="button"
-              onClick={handleDownloadLnd}
-              disabled={!pack?.raw}
-              className="nb-btn px-3 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-            >
-              <Download className="w-3.5 h-3.5" aria-hidden="true" />
-              Descargar .lnd
-            </button>
-            <div className="seg-bar flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setViewMode('cards')}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md inline-flex items-center gap-1 cursor-pointer ${
-                  viewMode === 'cards' ? 'seg-btn-active' : 'seg-btn-idle'
-                }`}
-              >
-                <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-                Tarjetas
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('raw')}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md inline-flex items-center gap-1 cursor-pointer ${
-                  viewMode === 'raw' ? 'seg-btn-active' : 'seg-btn-idle'
-                }`}
-              >
-                <Code2 className="w-3.5 h-3.5" aria-hidden="true" />
-                Texto .lnd
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {packMessage && (
-          <p role="status" aria-live="polite" className="text-xs text-emerald-700 dark:text-emerald-400">
-            {packMessage}
-          </p>
+      <Section
+        title="Copia para usar sin conexión"
+        hint={pack
+          ? `${pack.blockCount} registros, ${formatBytes(pack.byteSize)}. Guardada el ${new Date(pack.savedAt).toLocaleString('es-EC', { dateStyle: 'long', timeStyle: 'short' })}`
+          : 'Aún no hay una copia en este navegador.'}
+        actions={
+          <>
+            <Button variant="quiet" icon={RefreshCw} busy={syncingPack} onClick={() => !syncingPack && void refreshPack(true)}>{syncingPack ? 'Actualizando' : 'Actualizar copia'}</Button>
+            {pack?.raw && <Button variant="quiet" icon={Download} onClick={handleDownloadLnd}>Descargar</Button>}
+          </>
+        }
+      >
+        {packMessage && <p role="status">{packMessage}</p>}
+        {pack && (
+          <More summary="Ver los registros de la copia">
+            <Fields>
+              <SelectField label="Mostrar" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
+                <option value="all">Todo ({parsedBlocks.length})</option>
+                {Array.from(new Set(parsedBlocks.map((b) => b.type))).map((t) => (
+                  <option key={t} value={t}>{TYPE_LABELS[t] || t.replace(/_/g, ' ')} ({parsedBlocks.filter((b) => b.type === t).length})</option>
+                ))}
+              </SelectField>
+            </Fields>
+            {visibleBlocks.length === 0 ? <Empty title="No hay registros de este tipo" /> : <List label="Registros">{visibleBlocks.map(visibleRow)}</List>}
+          </More>
         )}
-
-        {viewMode === 'cards' && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center gap-3 text-xs">
-              <label className="flex items-center gap-2 text-slate-600 dark:text-slate-400">
-                <span>Filtrar bloques:</span>
-                <select
-                  value={typeFilter}
-                  onChange={(e) => setTypeFilter(e.target.value)}
-                  className="nb-input px-2.5 py-1.5 text-xs"
-                >
-                  <option value="all">Todos ({parsedBlocks.length})</option>
-                  <option value="centro_verificado">Centros verificados</option>
-                  <option value="emergencia_validada">Emergencias validadas</option>
-                  <option value="verificacion_periodistica">Verificaciones</option>
-                  <option value="resumen_voluntarios">Resumen de voluntarios</option>
-                </select>
-              </label>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {visibleBlocks.map((b) => renderBlockCard(b))}
-            </div>
-          </div>
+        {pack && (
+          <More summary="Ver el archivo .lnd como texto">
+            {pack.sha256 && <p>Huella (SHA-256): <code>{pack.sha256.slice(0, 12)}</code></p>}
+            <pre className={PRE} style={{ maxHeight: '32rem' }}>{pack.raw}</pre>
+          </More>
         )}
+      </Section>
 
-        {viewMode === 'raw' && (
-          <pre className="p-4 rounded-xl bg-slate-900 text-slate-100 text-xs font-mono overflow-x-auto leading-relaxed max-h-[520px] border border-slate-800">
-            {pack?.raw || '// Sin copia .lnd cargada.'}
-          </pre>
-        )}
-      </section>
-
-      {/* Datos Abiertos Ecuador CKAN integration */}
-      <section aria-labelledby="datos-abiertos-heading" className="surface-panel p-6 space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 text-xs font-medium">
-              <Database className="w-4 h-4" aria-hidden="true" />
-              <span>Fuente pública oficial · datosabiertos.gob.ec</span>
-            </div>
-            <h3 id="datos-abiertos-heading" className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-              Catálogo de Datos Abiertos Ecuador
-            </h3>
-            <p className="text-xs text-slate-600 dark:text-slate-400">
-              Consulta conjuntos oficiales (CKAN) de ministerios e instituciones públicas para complementar tus informes.
-            </p>
-          </div>
-          <a
-            href="https://www.datosabiertos.gob.ec/dataset/"
-            target="_blank"
-            rel="noreferrer"
-            className="text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline inline-flex items-center gap-1 shrink-0"
-          >
-            Abrir portal oficial
-            <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-          </a>
-        </div>
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void runCkanSearch(ckanQuery);
-          }}
-          className="flex flex-col sm:flex-row gap-2.5"
-        >
-          <label htmlFor="ckan-query-input" className="sr-only">
-            Buscar conjuntos de datos en datosabiertos.gob.ec
-          </label>
-          <input
-            id="ckan-query-input"
-            type="search"
-            value={ckanQuery}
-            onChange={(e) => setCkanQuery(e.target.value)}
-            placeholder="Ej. salud, riesgos, agua, vialidad, albergues..."
-            className="nb-input flex-1 px-3.5 py-2.5 text-sm"
-          />
-          <button
-            type="submit"
-            disabled={ckanLoading}
-            className="nb-btn px-4 py-2.5 text-xs cursor-pointer disabled:opacity-50 whitespace-nowrap"
-          >
-            {ckanLoading ? 'Consultando...' : 'Buscar conjuntos'}
-          </button>
+      <Section title="Datos del Estado" hint="Busca en el catálogo oficial de Datos Abiertos Ecuador.">
+        <form onSubmit={(e) => { e.preventDefault(); void runCkanSearch(ckanQuery); }}>
+          <Toolbar>
+            <TextField label="Tema" type="search" value={ckanQuery} onChange={(e) => setCkanQuery(e.target.value)} />
+            <Button type="submit" variant="quiet" busy={ckanLoading}>{ckanLoading ? 'Buscando' : 'Buscar'}</Button>
+          </Toolbar>
         </form>
-
         {ckanData?.status === 'live_ckan' && ckanData.datasets.length > 0 && (
-          <div className="space-y-3">
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {ckanData.total_found ?? ckanData.datasets.length} resultados en vivo para &ldquo;{ckanData.query}&rdquo;.
-            </p>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <>
+            <p role="status">{ckanData.total_found ?? ckanData.datasets.length} resultados para «{ckanData.query}».</p>
+            <List label="Conjuntos de datos">
               {ckanData.datasets.map((ds) => (
-                <article key={ds.id || ds.url} className="rounded-lg border border-slate-200 dark:border-slate-800 p-4 space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug">
-                      {ds.title}
-                    </h4>
-                    <a
-                      href={ds.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-emerald-700 dark:text-emerald-400 shrink-0"
-                      aria-label={`Abrir ${ds.title}`}
-                    >
-                      <ExternalLink className="w-4 h-4" aria-hidden="true" />
-                    </a>
-                  </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {ds.organization}
-                    {ds.updated_at ? ` · ${ds.updated_at}` : ''}
-                    {ds.formats.length > 0 ? ` · ${ds.formats.join(', ')}` : ''}
-                  </p>
-                  {ds.summary && (
-                    <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed line-clamp-3">
-                      {ds.summary}
-                    </p>
-                  )}
-                </article>
+                <Row key={ds.id || ds.url} title={ds.title} meta={ds.organization}>
+                  {ds.summary && <p>{ds.summary}</p>}
+                  <Facts items={[['Actualizado', ds.updated_at], ['Formatos', ds.formats.join(', ')]]} />
+                  <OutLink href={ds.url} about={ds.title}>Abrir en el portal</OutLink>
+                </Row>
               ))}
-            </div>
-          </div>
+            </List>
+          </>
         )}
-
-        {ckanData && ckanData.status === 'live_ckan' && ckanData.datasets.length === 0 && (
-          <p className="text-sm text-slate-600 dark:text-slate-400">
-            No se encontraron conjuntos públicos para &ldquo;{ckanData.query}&rdquo;.
-          </p>
-        )}
-
+        {ckanData?.status === 'live_ckan' && ckanData.datasets.length === 0 && <Empty title={`No hay datos públicos para «${ckanData.query}»`} />}
         {ckanData && ckanData.status !== 'live_ckan' && (
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-            <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-              {ckanData.message ||
-                'El portal estatal restringió la consulta automatizada desde este servidor. No mostramos datos inventados.'}
-            </p>
-            <a
-              href={ckanData.official_search_url}
-              target="_blank"
-              rel="noreferrer"
-              className="nb-btn px-3.5 py-2 text-xs inline-flex items-center gap-1.5 shrink-0"
-            >
-              Buscar en el portal oficial
-              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-            </a>
-          </div>
+          <Notice tone="warn" icon={TriangleAlert} title="El portal del Estado no respondió" live="status">
+            <p>{ckanData.message || 'El portal no permite consultas automáticas desde este servidor.'}</p>
+            <OutLink href={ckanData.official_search_url}>Buscar en el portal oficial</OutLink>
+          </Notice>
         )}
-      </section>
-    </div>
+      </Section>
+    </Page>
   );
 }

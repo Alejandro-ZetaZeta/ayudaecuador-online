@@ -1,19 +1,13 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import {
-  CheckCircle2,
-  ClipboardList,
-  CloudOff,
-  Cpu,
-  RefreshCw,
-  ShieldCheck,
-  UserPlus,
-  Users,
-  Wifi,
-  XCircle,
-} from 'lucide-react';
+import { Plus, RefreshCw } from 'lucide-react';
 import type { TacticalRoleId } from '../data/tacticalCatalog';
 import { ECUADOR_PROVINCES, type PreviewCenter } from '../types/sitedeck';
 import WorkerClientHub from './WorkerClientHub';
+import { place } from './centerWords';
+import {
+  Actions, Button, Check, Dialog, Empty, Facts, Fields, List, More, Notice, Page, Row, Section, SelectField, Skeleton, Status, Tabs,
+  TextAreaField, TextField, Toolbar, type Tone,
+} from './ui/admin';
 
 type VolunteerSubTab = 'log' | 'register' | 'directory' | 'worker';
 
@@ -107,30 +101,30 @@ const SKILL_OPTIONS: Array<{ id: VolunteerSkill; label: string }> = [
   { id: 'logistica', label: 'Logística y acopio' },
   { id: 'primeros_auxilios', label: 'Primeros auxilios' },
   { id: 'rescate', label: 'Rescate y campo' },
-  { id: 'transporte', label: 'Transporte / 4x4' },
-  { id: 'soporte_ti', label: 'Soporte técnico / datos' },
-  { id: 'comunicacion', label: 'Radio / comunicación' },
+  { id: 'transporte', label: 'Transporte o 4x4' },
+  { id: 'soporte_ti', label: 'Computación y datos' },
+  { id: 'comunicacion', label: 'Radio y comunicación' },
   { id: 'verificacion', label: 'Verificación de fuentes' },
   { id: 'veterinaria', label: 'Atención veterinaria' },
-  { id: 'salud_mental', label: 'Acompañamiento psicosocial' },
+  { id: 'salud_mental', label: 'Apoyo emocional' },
   { id: 'cocina_albergue', label: 'Cocina y albergues' },
 ];
 
 const AVAILABILITY_LABELS: Record<VolunteerAvailability, string> = {
-  inmediata: 'Disponibilidad inmediata',
+  inmediata: 'De inmediato',
   fines_de_semana: 'Fines de semana',
   turnos_nocturnos: 'Turnos nocturnos',
-  remoto: 'Apoyo remoto / datos',
+  remoto: 'Desde casa',
 };
 
 const ACTIVITY_OPTIONS: Array<{ id: ActivityCategory; label: string }> = [
   { id: 'entrega_insumos', label: 'Entrega de insumos' },
   { id: 'registro_centro', label: 'Actualización de centro' },
-  { id: 'apoyo_medico', label: 'Apoyo médico / triaje' },
+  { id: 'apoyo_medico', label: 'Apoyo médico' },
   { id: 'rescate_apoyo', label: 'Apoyo a brigada de rescate' },
   { id: 'verificacion_campo', label: 'Verificación en terreno' },
-  { id: 'soporte_tecnico', label: 'Soporte TI / mapas / RSS' },
-  { id: 'tarea_equipo_voluntario', label: 'Aporte con PC o móvil' },
+  { id: 'soporte_tecnico', label: 'Computación, mapas y datos' },
+  { id: 'tarea_equipo_voluntario', label: 'Tarea desde casa' },
   { id: 'traslado', label: 'Traslado de carga' },
   { id: 'otro', label: 'Otra actividad' },
 ];
@@ -142,6 +136,10 @@ const ACTIVITY_LABEL_MAP = Object.fromEntries(
 const SKILL_LABEL_MAP = Object.fromEntries(
   SKILL_OPTIONS.map((s) => [s.id, s.label])
 ) as Record<VolunteerSkill, string>;
+
+const ACT_STATUS: Record<VolunteerActivityRecord['status'], [string, Tone]> = {
+  pendiente_verificacion: ['Por validar', 'warn'], verificado: ['Validada', 'success'], rechazado: ['Rechazada', 'neutral'],
+};
 
 function makeIdempotencyKey(prefix: string): string {
   const rand =
@@ -235,12 +233,12 @@ export default function VolunteersHub({
 
   // Registration form
   const [fullName, setFullName] = useState('');
-  const [regProvince, setRegProvince] = useState('Pichincha');
+  const [regProvince, setRegProvince] = useState('');
   const [regCanton, setRegCanton] = useState('');
   const [regOrg, setRegOrg] = useState('');
   const [regAvailability, setRegAvailability] = useState<VolunteerAvailability>('inmediata');
   const [regContact, setRegContact] = useState('');
-  const [regSkills, setRegSkills] = useState<VolunteerSkill[]>(['logistica']);
+  const [regSkills, setRegSkills] = useState<VolunteerSkill[]>([]);
   const [submittingReg, setSubmittingReg] = useState(false);
 
   // Activity log form
@@ -248,13 +246,15 @@ export default function VolunteersHub({
     typeof window === 'undefined' ? '' : readSavedCode()
   );
   const [actName, setActName] = useState('');
-  const [actProvince, setActProvince] = useState('Pichincha');
+  const [actProvince, setActProvince] = useState('');
   const [actCenterSlug, setActCenterSlug] = useState('');
   const [actCategory, setActCategory] = useState<ActivityCategory>('entrega_insumos');
   const [actHours, setActHours] = useState('2');
   const [actSummary, setActSummary] = useState('');
   const [actHash, setActHash] = useState('');
   const [submittingAct, setSubmittingAct] = useState(false);
+  const [logOpen, setLogOpen] = useState(false);
+  const [logError, setLogError] = useState('');
 
   const canVerify = VERIFIER_ROLES.has(activeRole);
 
@@ -292,7 +292,7 @@ export default function VolunteersHub({
     } catch {
       setNotice({
         kind: 'info',
-        text: 'Sin conexión con el servidor. Puedes registrar tu participación y actividades localmente: se sincronizarán al volver a estar en línea.',
+        text: 'No pudimos cargar los voluntarios. Puedes registrar igual: se guarda en este equipo y se envía al volver la conexión.',
       });
     } finally {
       setLoading(false);
@@ -304,7 +304,7 @@ export default function VolunteersHub({
       const pending = readQueue();
       if (pending.length === 0) {
         if (!silentIfEmpty) {
-          setNotice({ kind: 'info', text: 'No hay registros pendientes por sincronizar.' });
+          setNotice({ kind: 'info', text: 'No hay nada pendiente de enviar.' });
         }
         return;
       }
@@ -312,6 +312,7 @@ export default function VolunteersHub({
       setSyncing(true);
       const remaining: QueuedVolunteerAction[] = [];
       let syncedCount = 0;
+      let refused = 0;
 
       for (const item of pending) {
         const endpoint =
@@ -337,11 +338,9 @@ export default function VolunteersHub({
           } else if (res.status >= 500) {
             remaining.push(item);
           } else {
-            // Permanent validation error: drop and notify
-            setNotice({
-              kind: 'error',
-              text: `Un registro en cola (${item.label}) fue rechazado por validación del servidor.`,
-            });
+            // No se borra: la persona puede corregirlo o avisar.
+            remaining.push(item);
+            refused += 1;
           }
         } catch {
           remaining.push(item);
@@ -352,19 +351,22 @@ export default function VolunteersHub({
       setQueue(remaining);
       setSyncing(false);
 
-      if (syncedCount > 0) {
+      if (refused > 0) {
+        setNotice({ kind: 'error', text: `El servidor no aceptó ${refused} de los registros guardados. Siguen en este equipo.` });
+        if (syncedCount > 0) void loadData();
+      } else if (syncedCount > 0) {
         setNotice({
           kind: 'ok',
           text:
             remaining.length === 0
-              ? `Sincronización completa: ${syncedCount} ${syncedCount === 1 ? 'registro enviado' : 'registros enviados'} sin duplicados.`
-              : `Se enviaron ${syncedCount} registros; quedan ${remaining.length} en cola esperando conexión.`,
+              ? `Listo: ${syncedCount} ${syncedCount === 1 ? 'registro enviado' : 'registros enviados'}.`
+              : `Se enviaron ${syncedCount} registros; quedan ${remaining.length} guardados en este equipo.`,
         });
         void loadData();
       } else if (remaining.length > 0 && !silentIfEmpty) {
         setNotice({
           kind: 'info',
-          text: `Aún no hay respuesta del servidor. Tus ${remaining.length} registros siguen seguros en este navegador.`,
+          text: `Aún no hay respuesta del servidor. Tus ${remaining.length} registros siguen guardados en este equipo.`,
         });
       }
     },
@@ -419,6 +421,11 @@ export default function VolunteersHub({
       return;
     }
 
+    if (regSkills.length === 0) {
+      setNotice({ kind: 'error', text: 'Marca al menos una forma de ayudar.' });
+      return;
+    }
+
     const idempotencyKey = makeIdempotencyKey('vol');
     const createdAt = new Date().toISOString();
     const payload = {
@@ -427,7 +434,7 @@ export default function VolunteersHub({
       canton: regCanton.trim() || regProvince,
       organization: regOrg.trim() || 'Independiente',
       availability: regAvailability,
-      skills: regSkills.length > 0 ? regSkills : ['logistica'],
+      skills: regSkills,
       private_contact: regContact.trim(),
       idempotency_key: idempotencyKey,
       offline_created_at: createdAt,
@@ -448,7 +455,7 @@ export default function VolunteersHub({
         setRegCanton('');
         setNotice({
           kind: 'info',
-          text: 'Guardado sin conexión en este navegador. Se enviará automáticamente cuando vuelva internet.',
+          text: 'Sin señal: guardado en este equipo. Se enviará al volver la conexión.',
         });
         return;
       }
@@ -482,7 +489,7 @@ export default function VolunteersHub({
       setNotice({
         kind: 'ok',
         text: data.volunteer
-          ? `Registro confirmado. Tu código público es ${data.volunteer.code}. Guárdalo para registrar tus actividades en campo.`
+          ? `Inscripción lista. El código es ${data.volunteer.code}. Guárdalo: sirve para registrar actividades.`
           : data.message || 'Registro confirmado.',
       });
       void loadData();
@@ -496,7 +503,7 @@ export default function VolunteersHub({
       });
       setNotice({
         kind: 'info',
-        text: 'El servidor no respondió. Guardamos tu registro en la cola local para sincronizarlo luego sin duplicados.',
+        text: 'El servidor no respondió. El registro quedó guardado en este equipo y se enviará después.',
       });
     } finally {
       setSubmittingReg(false);
@@ -506,19 +513,14 @@ export default function VolunteersHub({
   const handleLogActivity = async (e: FormEvent) => {
     e.preventDefault();
     setNotice(null);
+    setLogError('');
 
     if (actCode.trim().length < 3) {
-      setNotice({
-        kind: 'error',
-        text: 'Ingresa tu código de voluntario (ej. VOL-EC-2026-XXXX) o alias.',
-      });
+      setLogError('Escribe el código de voluntario o un alias.');
       return;
     }
     if (actSummary.trim().length < 10) {
-      setNotice({
-        kind: 'error',
-        text: 'Describe brevemente la actividad realizada (mínimo 10 caracteres).',
-      });
+      setLogError('Describe brevemente la actividad realizada (mínimo 10 caracteres).');
       return;
     }
 
@@ -551,9 +553,10 @@ export default function VolunteersHub({
         });
         setActSummary('');
         setActHash('');
+        setLogOpen(false);
         setNotice({
           kind: 'info',
-          text: 'Actividad guardada localmente sin conexión. Se enviará con su clave idempotente al recuperar internet.',
+          text: 'Sin señal: la actividad quedó guardada en este equipo y se enviará al volver la conexión.',
         });
         return;
       }
@@ -573,17 +576,18 @@ export default function VolunteersHub({
       };
 
       if (!res.ok) {
-        setNotice({ kind: 'error', text: data.error || 'No se pudo registrar la actividad.' });
+        setLogError(data.error || 'No se pudo registrar la actividad.');
         return;
       }
 
       setActSummary('');
       setActHash('');
       persistSavedCode(actCode.trim().toUpperCase());
+      setLogOpen(false);
       setNotice({
         kind: 'ok',
         text: data.activity
-          ? `Actividad registrada con folio ${data.activity.folio}. Queda pendiente de validación por un coordinador.`
+          ? `Actividad registrada: ${data.activity.folio}. Falta que un coordinador la valide.`
           : data.message || 'Actividad registrada.',
       });
       void loadData();
@@ -595,9 +599,10 @@ export default function VolunteersHub({
         payload: { ...payload, source_mode: 'offline_sync' },
         label: `Bitácora (${ACTIVITY_LABEL_MAP[actCategory]})`,
       });
+      setLogOpen(false);
       setNotice({
         kind: 'info',
-        text: 'Sin respuesta del servidor. La actividad quedó en tu cola local para sincronizar al recuperar señal.',
+        text: 'El servidor no respondió. La actividad quedó guardada en este equipo y se enviará después.',
       });
     } finally {
       setSubmittingAct(false);
@@ -628,8 +633,8 @@ export default function VolunteersHub({
         kind: 'ok',
         text:
           status === 'verificado'
-            ? 'Actividad marcada como verificada. Las horas se sumaron al resumen.'
-            : 'Actividad marcada como rechazada.',
+            ? 'Actividad validada. Las horas ya cuentan.'
+            : 'Actividad rechazada.',
       });
       void loadData();
     } catch {
@@ -643,634 +648,164 @@ export default function VolunteersHub({
     return centers.filter((c) => !actProvince || c.province === actProvince);
   }, [centers, actProvince]);
 
+  const provinceFilter = (
+    <SelectField label="Provincia" value={filterProvince} onChange={(e) => setFilterProvince(e.target.value)}>
+      <option value="">Todas</option>
+      {ECUADOR_PROVINCES.map((p) => <option key={p} value={p}>{p}</option>)}
+    </SelectField>
+  );
+  const pending = activities.filter((a) => a.status === 'pendiente_verificacion').length;
+
   return (
-    <section aria-labelledby="volunteers-heading" className="space-y-6">
-      {/* Header & Online/Offline sync strip */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-6">
-        <div className="max-w-2xl space-y-2">
-          <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
-            Fase 1 · Operación online y offline con sincronización sin duplicados
-          </p>
-          <h2 id="volunteers-heading" className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            Red de voluntarios y bitácora de campo
-          </h2>
-          <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-            Regístrate para apoyar donde más se necesita y documenta turnos o entregas incluso sin señal. Tu contacto permanece privado: solo se muestra tu primer nombre, inicial y código público.
-          </p>
-        </div>
+    <Page>
+      <Tabs
+        label="Voluntarios"
+        value={subTab}
+        onChange={setSubTab}
+        tabs={[
+          { id: 'log', label: 'Actividades', count: activities.length },
+          { id: 'directory', label: 'Personas', count: volunteers.length },
+          { id: 'register', label: 'Inscribir' },
+          { id: 'worker', label: 'Tareas desde casa' },
+        ]}
+      />
 
-        <div className="flex flex-wrap items-center gap-6 shrink-0">
-          <dl className="flex items-center gap-6 text-left">
-            <div>
-              <dt className="text-xs text-slate-500 dark:text-slate-400">Voluntarios</dt>
-              <dd className="text-xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
-                {summary.total_volunteers}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs text-slate-500 dark:text-slate-400">Horas validadas</dt>
-              <dd className="text-xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
-                {summary.verified_hours}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs text-slate-500 dark:text-slate-400">En cola local</dt>
-              <dd className="text-xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
-                {queue.length}
-              </dd>
-            </div>
-          </dl>
-        </div>
-      </div>
-
-      {/* Connection status & manual sync bar */}
-      <div
-        role="status"
-        aria-live="polite"
-        className="surface-panel p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-      >
-        <div className="flex items-center gap-3 text-sm">
-          {isOnline ? (
-            <Wifi className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" aria-hidden="true" />
-          ) : (
-            <CloudOff className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" aria-hidden="true" />
-          )}
-          <span className="text-slate-700 dark:text-slate-300">
-            {isOnline
-              ? queue.length > 0
-                ? `En línea · ${queue.length} ${queue.length === 1 ? 'registro guardado localmente pendiente' : 'registros guardados localmente pendientes'} de subir.`
-                : 'En línea · Los formularios también funcionan sin señal y se guardan en cola idempotente.'
-              : `Sin conexión · Tus registros se guardan en este navegador (${queue.length} en cola) para sincronizar al volver la señal.`}
-          </span>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => void flushQueue(false)}
-            disabled={syncing || queue.length === 0}
-            className="nb-btn px-3.5 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />
-            Sincronizar ahora ({queue.length})
-          </button>
-        </div>
-      </div>
-
-      {notice && (
-        <div
-          role="status"
-          aria-live="polite"
-          className={`rounded-lg border px-4 py-3 text-sm ${
-            notice.kind === 'ok'
-              ? 'border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200'
-              : notice.kind === 'error'
-                ? 'border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950/40 text-red-900 dark:text-red-200'
-                : 'border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-slate-800 dark:text-slate-200'
-          }`}
-        >
-          {notice.text}
-        </div>
+      {queue.length > 0 && (
+        <Notice tone="warn" title={`${queue.length} ${queue.length === 1 ? 'registro guardado' : 'registros guardados'} en este equipo, sin enviar`}>
+          <div><Button variant="quiet" compact icon={RefreshCw} busy={syncing} onClick={() => { if (!syncing) void flushQueue(false); }}>{syncing ? 'Enviando…' : 'Enviar ahora'}</Button></div>
+        </Notice>
       )}
+      {!isOnline && <Notice tone="warn" title="Estás sin conexión"><p>Puedes seguir registrando: se guarda en este equipo.</p></Notice>}
+      {notice && <Notice tone={notice.kind === 'ok' ? 'success' : notice.kind === 'error' ? 'danger' : 'info'} title={notice.text} live="status" />}
 
-      {/* Sub-navigation */}
-      <div role="tablist" aria-label="Secciones de voluntariado" className="seg-bar flex flex-wrap items-center gap-1 w-fit">
-        {(
-          [
-            { id: 'register', label: 'Registrarme', icon: UserPlus },
-            { id: 'log', label: 'Bitácora de actividades', icon: ClipboardList },
-            { id: 'worker', label: 'Equipo y autoría', icon: Cpu },
-            { id: 'directory', label: 'Red pública', icon: Users },
-          ] as const
-        ).map((tab) => {
-          const Icon = tab.icon;
-          const active = subTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setSubTab(tab.id)}
-              className={`px-3.5 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
-                active ? 'seg-btn-active' : 'seg-btn-idle'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" aria-hidden="true" />
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Tab 1: Register */}
-      {subTab === 'register' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <form onSubmit={handleRegister} className="lg:col-span-2 surface-panel p-6 space-y-5">
-            <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              Inscripción de voluntario
-            </h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <label className="block space-y-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
-                <span>Nombre y apellido o alias operativo *</span>
-                <input
-                  type="text"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Ej. María Paredes"
-                  className="nb-input w-full px-3 py-2 text-sm font-normal"
-                />
-              </label>
-
-              <label className="block space-y-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
-                <span>Organización o colectivo (opcional)</span>
-                <input
-                  type="text"
-                  value={regOrg}
-                  onChange={(e) => setRegOrg(e.target.value)}
-                  placeholder="Independiente, brigada, universidad..."
-                  className="nb-input w-full px-3 py-2 text-sm font-normal"
-                />
-              </label>
-
-              <label className="block space-y-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
-                <span>Provincia de cobertura *</span>
-                <select
-                  value={regProvince}
-                  onChange={(e) => setRegProvince(e.target.value)}
-                  className="nb-input w-full px-3 py-2 text-sm font-normal"
-                >
-                  {ECUADOR_PROVINCES.map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="block space-y-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
-                <span>Cantón o sector</span>
-                <input
-                  type="text"
-                  value={regCanton}
-                  onChange={(e) => setRegCanton(e.target.value)}
-                  placeholder="Ej. Quito, Guayaquil, Cuenca"
-                  className="nb-input w-full px-3 py-2 text-sm font-normal"
-                />
-              </label>
-
-              <label className="block space-y-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
-                <span>Disponibilidad</span>
-                <select
-                  value={regAvailability}
-                  onChange={(e) => setRegAvailability(e.target.value as VolunteerAvailability)}
-                  className="nb-input w-full px-3 py-2 text-sm font-normal"
-                >
-                  {(Object.keys(AVAILABILITY_LABELS) as VolunteerAvailability[]).map((k) => (
-                    <option key={k} value={k}>
-                      {AVAILABILITY_LABELS[k]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="block space-y-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
-                <span>Contacto privado (correo o WhatsApp) *</span>
-                <input
-                  type="text"
-                  required
-                  value={regContact}
-                  onChange={(e) => setRegContact(e.target.value)}
-                  placeholder="No se muestra al público"
-                  className="nb-input w-full px-3 py-2 text-sm font-normal"
-                />
-              </label>
-            </div>
-
-            <fieldset className="space-y-2">
-              <legend className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                Áreas en las que puedes apoyar
-              </legend>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                {SKILL_OPTIONS.map((skill) => {
-                  const checked = regSkills.includes(skill.id);
-                  return (
-                    <label
-                      key={skill.id}
-                      className={`flex items-center gap-2.5 px-3 py-2 rounded-lg border text-xs cursor-pointer transition-colors ${
-                        checked
-                          ? 'border-emerald-600 dark:border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30 text-slate-900 dark:text-slate-100'
-                          : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60'
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleSkill(skill.id)}
-                        className="accent-emerald-700"
-                      />
-                      <span>{skill.label}</span>
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Módulo Fase 1. No comparte datos con Personas y mascotas.
-              </p>
-              <button
-                type="submit"
-                disabled={submittingReg}
-                className="nb-btn nb-btn-primary px-5 py-2.5 text-xs cursor-pointer disabled:opacity-50"
-              >
-                {submittingReg
-                  ? 'Guardando...'
-                  : isOnline
-                    ? 'Registrarme como voluntario'
-                    : 'Guardar en cola offline'}
-              </button>
-            </div>
-          </form>
-
-          <aside className="surface-panel p-6 space-y-4 h-fit">
-            <div className="flex items-center gap-2 text-slate-900 dark:text-slate-100">
-              <ShieldCheck className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" aria-hidden="true" />
-              <h3 className="text-sm font-semibold">Cómo protegemos tus datos</h3>
-            </div>
-            <ul className="space-y-3 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              <li>
-                <strong className="text-slate-800 dark:text-slate-200">Sin PII en abierto:</strong> tu teléfono o correo nunca aparecen en la API pública, RSS ni paquetes <code className="font-mono">.lnd</code>.
-              </li>
-              <li>
-                <strong className="text-slate-800 dark:text-slate-200">Offline primero:</strong> cada inscripción lleva una clave <code className="font-mono">Idempotency-Key</code> única para evitar duplicados cuando sincronizas con señal intermitente.
-              </li>
-              <li>
-                <strong className="text-slate-800 dark:text-slate-200">Horas verificables:</strong> cualquier coordinador o medio acreditado puede validar tus actividades en bitácora.
-              </li>
-            </ul>
-            {actCode && (
-              <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-1">
-                <p className="text-xs text-slate-500 dark:text-slate-400">Tu código guardado en este equipo</p>
-                <p className="font-mono text-sm font-semibold text-emerald-700 dark:text-emerald-400">{actCode}</p>
-              </div>
-            )}
-          </aside>
-        </div>
-      )}
-
-      {/* Tab 2: Activity Log */}
       {subTab === 'log' && (
-        <div className="space-y-6">
-          <form onSubmit={handleLogActivity} className="surface-panel p-6 space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                Registrar actividad en bitácora
-              </h3>
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                Modo actual: {isOnline ? 'En línea' : 'Cola local sin conexión'}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              <label className="block space-y-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
-                <span>Código de voluntario o alias *</span>
-                <input
-                  type="text"
-                  required
-                  value={actCode}
-                  onChange={(e) => setActCode(e.target.value)}
-                  placeholder="VOL-EC-2026-XXXX"
-                  className="nb-input w-full px-3 py-2 text-sm font-normal font-mono"
-                />
-              </label>
-
-              <label className="block space-y-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
-                <span>Nombre visible corto (opcional)</span>
-                <input
-                  type="text"
-                  value={actName}
-                  onChange={(e) => setActName(e.target.value)}
-                  placeholder="Ej. María P."
-                  className="nb-input w-full px-3 py-2 text-sm font-normal"
-                />
-              </label>
-
-              <label className="block space-y-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
-                <span>Tipo de actividad</span>
-                <select
-                  value={actCategory}
-                  onChange={(e) => setActCategory(e.target.value as ActivityCategory)}
-                  className="nb-input w-full px-3 py-2 text-sm font-normal"
+        <Section
+          hint={`${pending} por validar. ${summary.verified_hours} horas validadas en total.`}
+          actions={<Button icon={Plus} onClick={() => { setLogError(''); setLogOpen(true); }}>Registrar actividad</Button>}
+        >
+          <Toolbar>{provinceFilter}</Toolbar>
+          {loading && activities.length === 0 && <Skeleton rows={4} />}
+          {!loading && activities.length === 0 && <Empty title="No hay actividades registradas">Registra una entrega, un turno o una verificación.</Empty>}
+          {activities.length > 0 && !canVerify && <p className="pub-soft">Validan las horas los coordinadores, los centros, los medios acreditados y el súper administrador.</p>}
+          {activities.length > 0 && (
+            <List label="Actividades">
+              {activities.map((act) => (
+                <Row
+                  key={act.id}
+                  title={`${ACTIVITY_LABEL_MAP[act.category] || act.category}, ${act.hours} h`}
+                  meta={`${act.volunteer_display_name.replace(/\.$/, '')}. ${act.province}. ${formatDateTime(act.client_created_at)}`}
+                  aside={<>{act.possible_duplicate_of_folio && <Status tone="warn">Posible duplicado</Status>}<Status tone={ACT_STATUS[act.status][1]}>{ACT_STATUS[act.status][0]}</Status></>}
+                  actions={canVerify && act.status === 'pendiente_verificacion' && (
+                    <>
+                      <Button variant="quiet" compact busy={verifyingId === act.id} onClick={() => void handleVerifyActivity(act.id, 'verificado')}>Validar</Button>
+                      <Button variant="quiet" compact busy={verifyingId === act.id} onClick={() => void handleVerifyActivity(act.id, 'rechazado')}>Rechazar</Button>
+                    </>
+                  )}
                 >
-                  {ACTIVITY_OPTIONS.map((opt) => (
-                    <option key={opt.id} value={opt.id}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="block space-y-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
-                <span>Provincia *</span>
-                <select
-                  value={actProvince}
-                  onChange={(e) => setActProvince(e.target.value)}
-                  className="nb-input w-full px-3 py-2 text-sm font-normal"
-                >
-                  {ECUADOR_PROVINCES.map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="block space-y-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
-                <span>Centro asociado (opcional)</span>
-                <select
-                  value={actCenterSlug}
-                  onChange={(e) => setActCenterSlug(e.target.value)}
-                  className="nb-input w-full px-3 py-2 text-sm font-normal"
-                >
-                  <option value="">En terreno / sin centro específico</option>
-                  {filteredCenters.map((c) => (
-                    <option key={c.slug} value={c.slug}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="block space-y-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
-                <span>Duración (horas)</span>
-                <input
-                  type="number"
-                  step="0.25"
-                  min="0.25"
-                  max="24"
-                  value={actHours}
-                  onChange={(e) => setActHours(e.target.value)}
-                  className="nb-input w-full px-3 py-2 text-sm font-normal tabular-nums"
-                />
-              </label>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              <label className="lg:col-span-2 block space-y-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
-                <span>Resumen verificable de la actividad *</span>
-                <textarea
-                  required
-                  rows={3}
-                  value={actSummary}
-                  onChange={(e) => setActSummary(e.target.value)}
-                  placeholder="Describe qué se entregó, verificó o coordinó (evita incluir datos personales de terceros)."
-                  className="nb-input w-full px-3 py-2 text-sm font-normal"
-                />
-              </label>
-
-              <label className="block space-y-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
-                <span>Hash SHA-256 de evidencia (opcional)</span>
-                <input
-                  type="text"
-                  value={actHash}
-                  onChange={(e) => setActHash(e.target.value)}
-                  placeholder="Huella hexadecimal de acta o foto"
-                  className="nb-input w-full px-3 py-2 text-xs font-normal font-mono"
-                />
-                <span className="block text-[11px] font-normal text-slate-500 dark:text-slate-400">
-                  Útil para auditar actas desde apps móviles offline.
-                </span>
-              </label>
-            </div>
-
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={submittingAct}
-                className="nb-btn nb-btn-primary px-5 py-2.5 text-xs cursor-pointer disabled:opacity-50"
-              >
-                {submittingAct
-                  ? 'Registrando...'
-                  : isOnline
-                    ? 'Guardar en bitácora'
-                    : 'Guardar offline para sincronizar'}
-              </button>
-            </div>
-          </form>
-
-          {/* Activity list */}
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Actividades recientes ({activities.length})
-              </h3>
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                {canVerify
-                  ? `Tu rol (${activeRole}) puede validar horas.`
-                  : 'Cambia a rol Coordinador, Centro, Medio o Super admin para validar horas.'}
-              </span>
-            </div>
-
-            {loading ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400 py-6">Cargando bitácora...</p>
-            ) : activities.length === 0 ? (
-              <div className="surface-panel p-8 text-center space-y-1">
-                <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
-                  Aún no hay actividades registradas en la bitácora
-                </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  No mostramos datos de prueba. Registra tu primera jornada arriba, con o sin internet.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {activities.map((act) => (
-                  <article key={act.id} className="surface-panel p-5 space-y-3">
-                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
-                      <div className="space-y-1">
-                        <p className="text-xs text-slate-500 dark:text-slate-400 font-mono">
-                          {act.folio} · {act.volunteer_code} · {act.volunteer_display_name}
-                        </p>
-                        <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                          {ACTIVITY_LABEL_MAP[act.category] || act.category} · {act.province}
-                        </h4>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-3 text-xs shrink-0">
-                        <span className="tabular-nums font-medium text-slate-800 dark:text-slate-200">
-                          {act.hours} h
-                        </span>
-                        <span
-                          className={`font-medium ${
-                            act.status === 'verificado'
-                              ? 'text-emerald-700 dark:text-emerald-400'
-                              : act.status === 'rechazado'
-                                ? 'text-red-700 dark:text-red-400'
-                                : 'text-amber-700 dark:text-amber-400'
-                          }`}
-                        >
-                          {act.status === 'verificado'
-                            ? 'Verificada'
-                            : act.status === 'rechazado'
-                              ? 'Rechazada'
-                              : 'Pendiente de validación'}
-                        </span>
-                      </div>
-                    </div>
-
-                    <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
-                      {act.summary}
-                    </p>
-
-                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <time dateTime={act.client_created_at}>
-                          {formatDateTime(act.client_created_at)}
-                        </time>
-                        <span>·</span>
-                        <span>{act.source_mode === 'offline_sync' ? 'Sincronizada offline' : 'Registrada en línea'}</span>
-                        {act.evidence_sha256 && (
-                          <>
-                            <span>·</span>
-                            <span className="font-mono">sha256: {act.evidence_sha256.slice(0, 12)}</span>
-                          </>
-                        )}
-                        {typeof act.chain_index === 'number' && act.receipt_hash && (
-                          <>
-                            <span>·</span>
-                            <span className="font-mono">
-                              recibo #{act.chain_index}: {act.receipt_hash.slice(0, 10)}
-                            </span>
-                          </>
-                        )}
-                        {act.possible_duplicate_of_folio && (
-                          <>
-                            <span>·</span>
-                            <span className="text-amber-700 dark:text-amber-400 font-medium">
-                              Posible duplicado de {act.possible_duplicate_of_folio}
-                            </span>
-                          </>
-                        )}
-                      </div>
-
-                      {canVerify && act.status === 'pendiente_verificacion' && (
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            disabled={verifyingId === act.id}
-                            onClick={() => void handleVerifyActivity(act.id, 'verificado')}
-                            className="nb-btn px-3 py-1.5 text-xs inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 cursor-pointer"
-                          >
-                            <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                            Validar
-                          </button>
-                          <button
-                            type="button"
-                            disabled={verifyingId === act.id}
-                            onClick={() => void handleVerifyActivity(act.id, 'rechazado')}
-                            className="nb-btn px-3 py-1.5 text-xs inline-flex items-center gap-1 text-red-700 dark:text-red-400 cursor-pointer"
-                          >
-                            <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                            Rechazar
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Tab 3: Public volunteer directory (no PII) */}
-      {subTab === 'directory' && (
-        <div className="space-y-5">
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="text-xs text-slate-600 dark:text-slate-400 flex items-center gap-2">
-              <span>Provincia:</span>
-              <select
-                value={filterProvince}
-                onChange={(e) => setFilterProvince(e.target.value)}
-                className="nb-input px-2.5 py-1.5 text-xs"
-              >
-                <option value="">Todas</option>
-                {ECUADOR_PROVINCES.map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="text-xs text-slate-600 dark:text-slate-400 flex items-center gap-2">
-              <span>Área:</span>
-              <select
-                value={filterSkill}
-                onChange={(e) => setFilterSkill(e.target.value)}
-                className="nb-input px-2.5 py-1.5 text-xs"
-              >
-                <option value="">Todas</option>
-                {SKILL_OPTIONS.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          {loading ? (
-            <p className="text-sm text-slate-500 dark:text-slate-400 py-6">Cargando red...</p>
-          ) : volunteers.length === 0 ? (
-            <div className="surface-panel p-8 text-center space-y-2">
-              <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
-                No hay voluntarios registrados con esos filtros
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                El directorio empieza limpio y solo muestra personas reales inscritas. Nunca publicamos teléfonos ni correos.
-              </p>
-            </div>
-          ) : (
-            <div className="cq-grid-cards">
-              {volunteers.map((vol) => (
-                <article key={vol.id} className="surface-panel p-5 space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="font-mono text-xs text-slate-500 dark:text-slate-400">{vol.code}</p>
-                      <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 mt-0.5">
-                        {vol.display_name}
-                      </h3>
-                    </div>
-                    <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400 tabular-nums shrink-0">
-                      {vol.verified_hours} h
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-600 dark:text-slate-400">
-                    {vol.canton}, {vol.province} · {vol.organization}
-                  </p>
-                  <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                    {vol.skills.map((s) => SKILL_LABEL_MAP[s] || s).join(' · ')}
-                  </p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 pt-2 border-t border-slate-100 dark:border-slate-800">
-                    {AVAILABILITY_LABELS[vol.availability]} · {vol.activities_count} actividades
-                  </p>
-                </article>
+                  <p>{act.summary}</p>
+                  <Facts items={[
+                    ['Se parece a', act.possible_duplicate_of_folio],
+                    ['Código del voluntario', act.volunteer_code],
+                    ['Centro', act.center_slug && (centers.find((c) => c.slug === act.center_slug)?.name ?? act.center_slug)],
+                    ['Folio', act.folio],
+                    ['Registrada', act.source_mode === 'offline_sync' ? 'Sin conexión, enviada después' : 'Con conexión'],
+                    ['Huella de la prueba', act.evidence_sha256 && <span className="break-all">{act.evidence_sha256}</span>],
+                    ['Recibo', typeof act.chain_index === 'number' && act.receipt_hash && <span className="break-all">{act.chain_index}: {act.receipt_hash}</span>],
+                  ]} />
+                </Row>
               ))}
-            </div>
+            </List>
           )}
-        </div>
+        </Section>
       )}
 
-      {/* Tab 4: Volunteer PC/Mobile Worker Client & Attribution Receipts */}
-      {subTab === 'worker' && (
-        <WorkerClientHub
-          savedVolunteerCode={actCode}
-          onActivityCreated={() => void loadData()}
-        />
+      {subTab === 'directory' && (
+        <Section hint="Solo se ve el nombre corto y el código. Los teléfonos y correos no se muestran.">
+          <Toolbar>
+            {provinceFilter}
+            <SelectField label="Cómo ayuda" value={filterSkill} onChange={(e) => setFilterSkill(e.target.value)}>
+              <option value="">Todas las formas</option>
+              {SKILL_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+            </SelectField>
+          </Toolbar>
+          {loading && volunteers.length === 0 && <Skeleton rows={4} />}
+          {!loading && volunteers.length === 0 && (
+            <Empty title={filterProvince || filterSkill ? 'Nadie coincide con estos filtros' : 'Todavía no hay voluntarios inscritos'} action={<div><Button variant="quiet" onClick={() => setSubTab('register')}>Inscribir a alguien</Button></div>} />
+          )}
+          {volunteers.length > 0 && (
+            <List label="Voluntarios">
+              {volunteers.map((vol) => (
+                <Row
+                  key={vol.id}
+                  title={vol.display_name}
+                  meta={`${place(vol.canton, vol.province)}. ${vol.skills.map((k) => SKILL_LABEL_MAP[k] || k).join(', ')}`}
+                  aside={<Status>{AVAILABILITY_LABELS[vol.availability]}</Status>}
+                >
+                  <Facts items={[
+                    ['Organización', vol.organization], ['Código', vol.code], ['Actividades', String(vol.activities_count)], ['Horas validadas', String(vol.verified_hours)],
+                  ]} />
+                </Row>
+              ))}
+            </List>
+          )}
+        </Section>
       )}
-    </section>
+
+      {subTab === 'register' && (
+        <Section hint={actCode ? `Código guardado en este equipo: ${actCode}` : undefined}>
+          <form onSubmit={handleRegister} className="adm-section">
+            <Fields two>
+              <TextField label="Nombre y apellido" hint="Se muestra solo el nombre y una inicial." required value={fullName} onChange={(e) => setFullName(e.target.value)} />
+              <TextField label="Correo o WhatsApp" hint="Privado: no se publica." required value={regContact} onChange={(e) => setRegContact(e.target.value)} />
+              <SelectField label="Provincia" required value={regProvince} onChange={(e) => setRegProvince(e.target.value)}>
+                <option value="">Elige una</option>
+                {ECUADOR_PROVINCES.map((p) => <option key={p} value={p}>{p}</option>)}
+              </SelectField>
+              <TextField label="Cantón (opcional)" value={regCanton} onChange={(e) => setRegCanton(e.target.value)} />
+              <SelectField label="Cuándo puede" value={regAvailability} onChange={(e) => setRegAvailability(e.target.value as VolunteerAvailability)}>
+                {(Object.keys(AVAILABILITY_LABELS) as VolunteerAvailability[]).map((k) => <option key={k} value={k}>{AVAILABILITY_LABELS[k]}</option>)}
+              </SelectField>
+              <TextField label="Organización (opcional)" value={regOrg} onChange={(e) => setRegOrg(e.target.value)} />
+              <fieldset className="adm-wide">
+                <legend className="pub-label">Cómo puede ayudar</legend>
+                <div className="grid sm:grid-cols-2 gap-x-6">
+                  {SKILL_OPTIONS.map((o) => <Check key={o.id} label={o.label} checked={regSkills.includes(o.id)} onChange={() => toggleSkill(o.id)} />)}
+                </div>
+              </fieldset>
+            </Fields>
+            <Actions><Button type="submit" busy={submittingReg}>{submittingReg ? 'Guardando…' : isOnline ? 'Inscribir' : 'Guardar sin conexión'}</Button></Actions>
+          </form>
+        </Section>
+      )}
+
+      {subTab === 'worker' && <WorkerClientHub savedVolunteerCode={actCode} onActivityCreated={() => void loadData()} />}
+
+      <Dialog open={logOpen} onClose={() => setLogOpen(false)} title="Registrar una actividad" width="44rem">
+        <form onSubmit={handleLogActivity} className="adm-section">
+          <Fields two>
+            <TextField label="Código de voluntario o alias" required value={actCode} onChange={(e) => setActCode(e.target.value)} placeholder="VOL-EC-2026-XXXX" />
+            <TextField label="Nombre que se muestra (opcional)" value={actName} onChange={(e) => setActName(e.target.value)} />
+            <SelectField label="Qué se hizo" value={actCategory} onChange={(e) => setActCategory(e.target.value as ActivityCategory)}>
+              {ACTIVITY_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+            </SelectField>
+            <TextField label="Horas" type="number" step="0.25" min="0.25" max="24" required value={actHours} onChange={(e) => setActHours(e.target.value)} />
+            <SelectField label="Provincia" required value={actProvince} onChange={(e) => setActProvince(e.target.value)}>
+              <option value="">Elige una</option>
+              {ECUADOR_PROVINCES.map((p) => <option key={p} value={p}>{p}</option>)}
+            </SelectField>
+            <SelectField label="Centro (opcional)" value={actCenterSlug} onChange={(e) => setActCenterSlug(e.target.value)}>
+              <option value="">Ninguno</option>
+              {filteredCenters.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
+            </SelectField>
+            <div className="adm-wide"><TextAreaField label="Resumen" hint="Qué se entregó, comprobó o coordinó. Sin datos personales de otras personas." required value={actSummary} onChange={(e) => setActSummary(e.target.value)} /></div>
+          </Fields>
+          <More summary="Agregar la huella de una prueba">
+            <TextField label="Huella SHA-256 del acta o la foto" value={actHash} onChange={(e) => setActHash(e.target.value)} />
+          </More>
+          {logError && <Notice tone="danger" title={logError} live="alert" />}
+          <Actions><Button type="submit" busy={submittingAct}>{submittingAct ? 'Guardando…' : isOnline ? 'Registrar' : 'Guardar sin conexión'}</Button></Actions>
+        </form>
+      </Dialog>
+    </Page>
   );
 }

@@ -1,19 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
+import { CircleCheck, Copy, Download, Info, TriangleAlert } from 'lucide-react';
 import {
-  Activity,
-  CheckCircle2,
-  Copy,
-  Download,
-  FileCode2,
-  Layers,
-  PackageCheck,
-  Radio,
-  ShieldAlert,
-  ShieldCheck,
-} from 'lucide-react';
+  Actions, Button, ButtonLink, Check, DataTable, Empty, Facts, Fields, List, More, Notice,
+  Page, Row, Section, SelectField, Skeleton, Status, Tabs, TextAreaField, TextField,
+} from './ui/admin';
 import type { TacticalRoleId } from '../data/tacticalCatalog';
 
-type FedTab = 'topology' | 'deltas' | 'triage' | 'edge' | 'custody';
+type FedTab = 'custody' | 'triage' | 'edge' | 'topology' | 'files';
 
 interface RbacRow {
   role: string;
@@ -79,15 +72,29 @@ function svgToDataUrl(svg: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
+const PRE = 'bg-[var(--pub-sunken)] p-4 rounded-lg overflow-auto text-sm';
+
+const CONNECTION: Record<string, string> = { online: 'En línea', degraded_wan: 'Con mala señal', offline: 'Sin conexión' };
+
+const LOT_LABELS: Record<string, string> = {
+  created: 'Registrada',
+  packed: 'Empacada',
+  in_transit: 'En camino',
+  arrived_center: 'Llegó al centro',
+  delivered_verified: 'Entregada y comprobada',
+};
+
+const minutes = (m: number) => (m < 60 ? `${m} minutos` : `${Math.round((m / 60) * 10) / 10} ${m === 60 ? 'hora' : 'horas'}`);
+
 const BLUEPRINTS = [
-  { name: 'schema_mariadb.sql', label: 'MariaDB 10.6 DDL (cPanel)' },
-  { name: 'DeltaSyncController.php', label: 'Laravel / PHP 8.4 DeltaSyncController' },
-  { name: 'env.subnode.example', label: '.env Subnodo cPanel (30 EP)' },
-  { name: '11-arquitectura-federada-coe.md', label: 'Doc LEAN Arquitectura COE/OCHA' },
+  { name: 'schema_mariadb.sql', label: 'Tablas de la base de datos (MariaDB)' },
+  { name: 'DeltaSyncController.php', label: 'Sincronización (Laravel, PHP 8.4)' },
+  { name: 'env.subnode.example', label: 'Configuración de ejemplo (.env)' },
+  { name: '11-arquitectura-federada-coe.md', label: 'Guía de arquitectura' },
 ];
 
 export function FederatedOpsHub({ actorRole }: { actorRole: TacticalRoleId }) {
-  const [tab, setTab] = useState<FedTab>('topology');
+  const [tab, setTab] = useState<FedTab>('custody');
   const [rbac, setRbac] = useState<RbacRow[]>([]);
   const [failureModes, setFailureModes] = useState<FailureModeRow[]>([]);
   const [subnodes, setSubnodes] = useState<SubnodeRow[]>([]);
@@ -96,6 +103,7 @@ export function FederatedOpsHub({ actorRole }: { actorRole: TacticalRoleId }) {
   const [lots, setLots] = useState<CustodyLot[]>([]);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [openingLot, setOpeningLot] = useState(false);
 
   // Delta sync tester
   const [deltaLayer, setDeltaLayer] = useState<'cpanel_subnode' | 'python_bridge' | 'edge_radio' | 'main'>('python_bridge');
@@ -106,7 +114,7 @@ export function FederatedOpsHub({ actorRole }: { actorRole: TacticalRoleId }) {
   const [deltaHumanSigned, setDeltaHumanSigned] = useState(false);
 
   // Triage tester
-  const [triageText, setTriageText] = useState('Puente colapsado en vía principal, camiones sin paso hacia hospital');
+  const [triageText, setTriageText] = useState('');
   const [triageResult, setTriageResult] = useState<{
     severity: string;
     label: string;
@@ -120,8 +128,8 @@ export function FederatedOpsHub({ actorRole }: { actorRole: TacticalRoleId }) {
   const [radioPrio, setRadioPrio] = useState('2');
   const [radioType, setRadioType] = useState('via');
   const [radioProv, setRadioProv] = useState('MN');
-  const [radioNode, setRadioNode] = useState('manta1');
-  const [radioSummary, setRadioSummary] = useState('Via San Vicente cerrada deslave paso alterno norte');
+  const [radioNode, setRadioNode] = useState('');
+  const [radioSummary, setRadioSummary] = useState('');
   const [encodedFrame, setEncodedFrame] = useState<{
     frame: string;
     bytes: number;
@@ -141,9 +149,9 @@ export function FederatedOpsHub({ actorRole }: { actorRole: TacticalRoleId }) {
   const [packInfo, setPackInfo] = useState<{ count: number; payload_bytes: number; sha256: string } | null>(null);
 
   // Custody QR & blueprints
-  const [cargoSummary, setCargoSummary] = useState('40 bidones de agua potable y kit de higiene');
-  const [originCenter, setOriginCenter] = useState('Acopio Quito Cumandá');
-  const [destCenter, setDestCenter] = useState('Centro operativo Manta');
+  const [cargoSummary, setCargoSummary] = useState('');
+  const [originCenter, setOriginCenter] = useState('');
+  const [destCenter, setDestCenter] = useState('');
   const [lastQrSvg, setLastQrSvg] = useState<string>('');
   const [selectedBlueprint, setSelectedBlueprint] = useState<string>('schema_mariadb.sql');
   const [blueprintText, setBlueprintText] = useState<string>('');
@@ -185,6 +193,10 @@ export function FederatedOpsHub({ actorRole }: { actorRole: TacticalRoleId }) {
     }
   }, []);
 
+  useEffect(() => {
+    if (tab === 'files' && !blueprintText) void loadBlueprint(selectedBlueprint);
+  }, [tab, blueprintText, selectedBlueprint, loadBlueprint]);
+
   const handleSyncDelta = async () => {
     setBusy(true);
     setNotice(null);
@@ -217,7 +229,7 @@ export function FederatedOpsHub({ actorRole }: { actorRole: TacticalRoleId }) {
       const outcome = data.results?.[0];
       setNotice({
         kind: outcome?.outcome === 'applied' ? 'ok' : 'err',
-        text: `${outcome?.outcome || 'procesado'}: ${outcome?.reason || ''}`,
+        text: outcome?.reason || 'Cambio procesado.',
       });
       await refresh();
     } catch (err) {
@@ -287,7 +299,7 @@ export function FederatedOpsHub({ actorRole }: { actorRole: TacticalRoleId }) {
       const data = await res.json();
       if (res.ok) {
         setPackInfo({ count: data.count, payload_bytes: data.payload_bytes, sha256: data.sha256 });
-        setNotice({ kind: 'ok', text: `Paquete offline ${data.province_filter}: ${data.count} centros (${data.payload_bytes} bytes).` });
+        setNotice({ kind: 'ok', text: `${data.province_filter}: ${data.count} centros.` });
       }
     } finally {
       setBusy(false);
@@ -311,7 +323,8 @@ export function FederatedOpsHub({ actorRole }: { actorRole: TacticalRoleId }) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'No se pudo abrir custodia.');
       setLastQrSvg(data.qr_svg);
-      setNotice({ kind: 'ok', text: `Lote ${data.lot.lot_id} abierto con QR único y recibo génesis SHA-256.` });
+      setOpeningLot(false);
+      setNotice({ kind: 'ok', text: `Carga ${data.lot.lot_id} registrada. Imprime su QR.` });
       await refresh();
     } catch (err) {
       setNotice({ kind: 'err', text: (err as Error).message });
@@ -336,7 +349,7 @@ export function FederatedOpsHub({ actorRole }: { actorRole: TacticalRoleId }) {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Transición rechazada.');
-      setNotice({ kind: 'ok', text: `Lote ${lotId} → ${nextStatus} encadenado con firma HMAC.` });
+      setNotice({ kind: 'ok', text: `Carga ${lotId}: ${LOT_LABELS[nextStatus] ?? nextStatus}.` });
       await refresh();
     } catch (err) {
       setNotice({ kind: 'err', text: (err as Error).message });
@@ -354,523 +367,287 @@ export function FederatedOpsHub({ actorRole }: { actorRole: TacticalRoleId }) {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="border-b border-[var(--border-hairline)] pb-5 max-w-3xl space-y-2">
-        <p className="text-xs font-medium text-[var(--accent)]">
-          Estándares COE / OCHA · Conectividad degradada · Antifraude por diseño
-        </p>
-        <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ink-primary)]">
-          Arquitectura federada (5 capas)
-        </h2>
-        <p className="text-sm text-[var(--ink-secondary)] leading-relaxed">
-          Priorización por capa entre autoridad MAIN, subnodos semi-offline Laravel/PHP en cPanel (2 GB RAM / 30 Entry Processes), bridge Python A2A con cuarentena de autoridad humana, tramas compactas SMS/LoRa y custodia física por QR único.
-        </p>
-      </div>
+    <Page>
+      <Tabs
+        label="Herramientas de la red"
+        value={tab}
+        onChange={(id) => { setTab(id); setNotice(null); }}
+        tabs={[
+          { id: 'custody', label: 'Cargas', count: lots.length },
+          { id: 'triage', label: 'Urgencia' },
+          { id: 'edge', label: 'Radio y SMS' },
+          { id: 'topology', label: 'Servidores y permisos' },
+          { id: 'files', label: 'Instalar un servidor' },
+        ]}
+      />
 
       {notice && (
-        <div
-          role="status"
-          className={`rounded-lg border px-4 py-3 text-sm flex items-start gap-2.5 ${
-            notice.kind === 'ok'
-              ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)]'
-              : 'border-red-300 bg-red-50/70 text-red-900 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200'
-          }`}
-        >
-          {notice.kind === 'ok' ? (
-            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-          ) : (
-            <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
-          )}
-          <span>{notice.text}</span>
-        </div>
+        <Notice tone={notice.kind === 'ok' ? 'success' : 'warn'} icon={notice.kind === 'ok' ? CircleCheck : TriangleAlert} title={notice.text} live="status" />
       )}
 
-      <div role="tablist" aria-label="Capas de arquitectura federada" className="seg-bar flex flex-wrap items-center gap-1 w-fit">
-        {(
-          [
-            { id: 'topology', label: 'Topología y fallos', icon: Layers },
-            { id: 'deltas', label: 'Sync delta HLC', icon: Activity },
-            { id: 'triage', label: 'Triage P1–P5', icon: ShieldCheck },
-            { id: 'edge', label: 'Radio / SMS / LoRa', icon: Radio },
-            { id: 'custody', label: 'Custodia QR y blueprints', icon: PackageCheck },
-          ] as const
-        ).map((item) => {
-          const Icon = item.icon;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === item.id}
-              onClick={() => {
-                setTab(item.id);
-                if (item.id === 'custody' && !blueprintText) loadBlueprint('schema_mariadb.sql');
-              }}
-              className={`px-3.5 py-2 text-xs font-medium rounded-md flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                tab === item.id ? 'seg-btn-active' : 'seg-btn-idle'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              {item.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* TAB 1: TOPOLOGY, SUBNODES, RBAC & FAILURE MODES */}
-      {tab === 'topology' && (
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {subnodes.map((n) => (
-              <div key={n.node_id} className="surface-panel p-4 space-y-1.5 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-[var(--ink-primary)] text-sm">{n.label}</span>
-                  <span className="font-mono text-[var(--accent-ink)]">{n.connectivity_mode}</span>
-                </div>
-                <div className="text-[var(--ink-muted)] font-mono tabular-nums">
-                  {n.node_id} · {n.province} · Máx. {n.max_entry_processes} EP · {n.ram_budget_mb} MB RAM
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="surface-panel p-5 space-y-3 overflow-x-auto">
-            <h3 className="text-base font-semibold text-[var(--ink-primary)]">
-              Matriz RBAC de autoridad (6 roles)
-            </h3>
-            <table className="w-full text-left text-xs border-collapse min-w-[680px]">
-              <thead>
-                <tr className="border-b border-[var(--border-hairline)] text-[var(--ink-muted)]">
-                  <th className="py-2 pr-3 font-medium">Rol</th>
-                  <th className="py-2 pr-3 font-medium">Identidad</th>
-                  <th className="py-2 pr-3 font-medium">Libera carga</th>
-                  <th className="py-2 pr-3 font-medium">Revoca CRL</th>
-                  <th className="py-2 pr-3 font-medium">Fase 2</th>
-                  <th className="py-2 font-medium">Alcance</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-hairline)]">
-                {rbac.map((r) => (
-                  <tr key={r.role}>
-                    <td className="py-2.5 pr-3 font-semibold text-[var(--ink-primary)]">{r.label}</td>
-                    <td className="py-2.5 pr-3">{r.can_approve_identity ? 'Sí' : 'No'}</td>
-                    <td className="py-2.5 pr-3">{r.can_release_cargo ? 'Sí' : 'No'}</td>
-                    <td className="py-2.5 pr-3">{r.can_revoke ? 'Sí' : 'No'}</td>
-                    <td className="py-2.5 pr-3 text-[var(--ink-secondary)]">{r.phase2_access}</td>
-                    <td className="py-2.5 text-[var(--ink-muted)]">{r.notes}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="surface-panel p-5 space-y-3 overflow-x-auto">
-            <h3 className="text-base font-semibold text-[var(--ink-primary)]">
-              Modos de fallo y degradación elegante
-            </h3>
-            <table className="w-full text-left text-xs border-collapse min-w-[680px]">
-              <thead>
-                <tr className="border-b border-[var(--border-hairline)] text-[var(--ink-muted)]">
-                  <th className="py-2 pr-3 font-medium">Escenario</th>
-                  <th className="py-2 pr-3 font-medium">Capa</th>
-                  <th className="py-2 pr-3 font-medium">Detección</th>
-                  <th className="py-2 font-medium">Comportamiento exacto</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-hairline)]">
-                {failureModes.map((f) => (
-                  <tr key={f.scenario}>
-                    <td className="py-2.5 pr-3 font-semibold text-[var(--ink-primary)]">{f.scenario}</td>
-                    <td className="py-2.5 pr-3 text-[var(--ink-secondary)]">{f.layer}</td>
-                    <td className="py-2.5 pr-3 text-[var(--ink-muted)]">{f.detection}</td>
-                    <td className="py-2.5 text-[var(--ink-secondary)] leading-relaxed">{f.behavior}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 2: DELTA SYNC & CONFLICT RESOLVER */}
-      {tab === 'deltas' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-5 surface-panel p-5 space-y-4 text-xs">
-            <h3 className="text-base font-semibold text-[var(--ink-primary)]">
-              Probar contrato de sincronización delta
-            </h3>
-            <label className="block space-y-1">
-              <span className="font-medium text-[var(--ink-secondary)]">Capa emisora</span>
-              <select
-                value={deltaLayer}
-                onChange={(e) => setDeltaLayer(e.target.value as typeof deltaLayer)}
-                className="nb-input w-full px-3 py-2 text-sm"
-              >
-                <option value="python_bridge">python_bridge (sin firma humana → cuarentena)</option>
-                <option value="cpanel_subnode">cpanel_subnode (Laravel/PHP 8.4)</option>
-                <option value="edge_radio">edge_radio (PWA / SMS / LoRa)</option>
-                <option value="main">main (autoridad central)</option>
-              </select>
-            </label>
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block space-y-1">
-                <span className="font-medium text-[var(--ink-secondary)]">Entidad</span>
-                <select
-                  value={deltaEntityType}
-                  onChange={(e) => setDeltaEntityType(e.target.value as typeof deltaEntityType)}
-                  className="nb-input w-full px-3 py-2 text-sm"
-                >
-                  <option value="custody_lot">custody_lot</option>
-                  <option value="identity">identity</option>
-                  <option value="center">center</option>
-                  <option value="incident">incident</option>
-                </select>
-              </label>
-              <label className="block space-y-1">
-                <span className="font-medium text-[var(--ink-secondary)]">ID</span>
-                <input
-                  value={deltaEntityId}
-                  onChange={(e) => setDeltaEntityId(e.target.value)}
-                  className="nb-input w-full px-3 py-2 text-sm font-mono"
-                />
-              </label>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block space-y-1">
-                <span className="font-medium text-[var(--ink-secondary)]">Estado destino</span>
-                <input
-                  value={deltaNextState}
-                  onChange={(e) => setDeltaNextState(e.target.value)}
-                  className="nb-input w-full px-3 py-2 text-sm font-mono"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="font-medium text-[var(--ink-secondary)]">idempotency_key</span>
-                <input
-                  value={deltaIdemp}
-                  onChange={(e) => setDeltaIdemp(e.target.value)}
-                  className="nb-input w-full px-3 py-2 text-sm font-mono"
-                />
-              </label>
-            </div>
-            <label className="flex items-center gap-2 text-[var(--ink-secondary)] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={deltaHumanSigned}
-                onChange={(e) => setDeltaHumanSigned(e.target.checked)}
-              />
-              <span>Incluye firma humana/autoridad verificada</span>
-            </label>
-            <button
-              type="button"
-              onClick={handleSyncDelta}
-              disabled={busy}
-              className="nb-btn nb-btn-primary w-full px-4 py-2 text-sm cursor-pointer"
-            >
-              Enviar lote delta al nodo MAIN
-            </button>
-          </div>
-
-          <div className="lg:col-span-7 surface-panel p-5 space-y-3">
-            <h3 className="text-base font-semibold text-[var(--ink-primary)]">
-              Registro inmutable de resolución de conflictos ({resolutions.length})
-            </h3>
-            {resolutions.length === 0 ? (
-              <p className="text-xs text-[var(--ink-muted)]">
-                Aún no se han procesado deltas en esta sesión. Prueba enviar un delta del bridge Python hacia una entrega crítica o repetir la misma idempotency_key.
-              </p>
-            ) : (
-              <ul className="divide-y divide-[var(--border-hairline)] text-xs">
-                {resolutions.slice(0, 12).map((r, i) => (
-                  <li key={`${r.idempotency_key}-${i}`} className="py-2.5 space-y-1">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono font-semibold text-[var(--ink-primary)]">
-                        {r.entity_key} · {r.outcome}
-                      </span>
-                      <span className="text-[var(--ink-muted)] font-mono tabular-nums">{r.origin_layer}</span>
-                    </div>
-                    <div className="text-[var(--ink-secondary)]">{r.reason}</div>
-                    <div className="text-[var(--ink-muted)] font-mono">
-                      key={r.idempotency_key} · {r.prev_effective_state || '∅'} → {r.new_effective_state}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* TAB 3: TRIAGE P1-P5 */}
-      {tab === 'triage' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-5 surface-panel p-5 space-y-4">
-            <h3 className="text-base font-semibold text-[var(--ink-primary)]">
-              Clasificador determinista (sin costo de IA)
-            </h3>
-            <textarea
-              rows={4}
-              value={triageText}
-              onChange={(e) => setTriageText(e.target.value)}
-              className="nb-input w-full px-3 py-2 text-sm"
-            />
-            <button
-              type="button"
-              onClick={handleClassify}
-              disabled={busy}
-              className="nb-btn nb-btn-primary px-4 py-2 text-sm cursor-pointer"
-            >
-              Calcular severidad y SLA
-            </button>
-            {triageResult && (
-              <div className="rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] p-4 text-xs text-[var(--accent-ink)] space-y-1">
-                <div className="text-sm font-semibold">{triageResult.label}</div>
-                <div className="tabular-nums font-mono">
-                  SLA respuesta: {triageResult.sla_minutes} min · TTL frescura: {triageResult.ttl_hours} h
-                </div>
-                <div>{triageResult.dispatch_rule}</div>
-              </div>
-            )}
-          </div>
-
-          <div className="lg:col-span-7 surface-panel p-5 space-y-3">
-            <h3 className="text-base font-semibold text-[var(--ink-primary)]">
-              Escala COE / OCHA y tiempos máximos de vida
-            </h3>
-            <ul className="divide-y divide-[var(--border-hairline)] text-xs">
-              {Object.entries(slaTable).map(([k, v]) => (
-                <li key={k} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <div className="font-semibold text-[var(--ink-primary)]">{v.label}</div>
-                    <div className="text-[var(--ink-muted)]">{v.dispatch_rule}</div>
-                  </div>
-                  <div className="font-mono tabular-nums text-[var(--ink-secondary)] shrink-0">
-                    SLA {v.sla_minutes}m · TTL {v.ttl_hours}h
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 4: EDGE EXTREMO RADIO / SMS / LORA */}
-      {tab === 'edge' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="surface-panel p-5 space-y-4 text-xs">
-            <h3 className="text-base font-semibold text-[var(--ink-primary)]">
-              Codificador compacto AE1 (SMS ≤160 B / LoRa ≤220 B)
-            </h3>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <label className="space-y-1">
-                <span>Prio</span>
-                <select value={radioPrio} onChange={(e) => setRadioPrio(e.target.value)} className="nb-input w-full px-2 py-1.5">
-                  {[1, 2, 3, 4, 5].map((p) => (
-                    <option key={p} value={p}>P{p}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="space-y-1">
-                <span>Tipo</span>
-                <select value={radioType} onChange={(e) => setRadioType(e.target.value)} className="nb-input w-full px-2 py-1.5">
-                  <option value="rescate">rescate</option>
-                  <option value="via">via</option>
-                  <option value="agua">agua</option>
-                  <option value="refugio">refugio</option>
-                  <option value="insumos">insumos</option>
-                </select>
-              </label>
-              <label className="space-y-1">
-                <span>Prov.</span>
-                <input value={radioProv} onChange={(e) => setRadioProv(e.target.value)} className="nb-input w-full px-2 py-1.5 font-mono uppercase" maxLength={2} />
-              </label>
-              <label className="space-y-1">
-                <span>Nodo</span>
-                <input value={radioNode} onChange={(e) => setRadioNode(e.target.value)} className="nb-input w-full px-2 py-1.5 font-mono" maxLength={6} />
-              </label>
-            </div>
-            <input
-              value={radioSummary}
-              onChange={(e) => setRadioSummary(e.target.value)}
-              maxLength={60}
-              className="nb-input w-full px-3 py-2 text-sm"
-            />
-            <button type="button" onClick={handleEncode} disabled={busy} className="nb-btn nb-btn-primary px-4 py-2 text-sm cursor-pointer">
-              Codificar trama firmada
-            </button>
-            {encodedFrame && (
-              <div className="space-y-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3 font-mono">
-                <div className="break-all text-[var(--ink-primary)]">{encodedFrame.frame}</div>
-                <div className="text-[var(--ink-muted)] tabular-nums">
-                  {encodedFrame.bytes} bytes · SMS: {encodedFrame.fits_sms_160 ? 'Sí' : 'No'} · LoRa: {encodedFrame.fits_lora_220 ? 'Sí' : 'No'}
-                </div>
-              </div>
-            )}
-
-            <div className="pt-3 border-t border-[var(--border-hairline)] space-y-2">
-              <div className="font-semibold text-[var(--ink-primary)]">Índice offline recortado por provincia</div>
-              <div className="flex gap-2">
-                <input value={packProvince} onChange={(e) => setPackProvince(e.target.value)} className="nb-input flex-1 px-3 py-1.5 text-sm" />
-                <button type="button" onClick={handleFetchPack} disabled={busy} className="nb-btn px-3 py-1.5 text-xs cursor-pointer">
-                  Calcular pack
-                </button>
-              </div>
-              {packInfo && (
-                <div className="font-mono text-[var(--ink-muted)] tabular-nums">
-                  {packInfo.count} centros · {packInfo.payload_bytes} B · SHA-256 {packInfo.sha256.slice(0, 16)}…
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="surface-panel p-5 space-y-4 text-xs">
-            <h3 className="text-base font-semibold text-[var(--ink-primary)]">
-              Receptor / validador de tramas y emisor ACK
-            </h3>
-            <textarea
-              rows={4}
-              value={decodeInput}
-              onChange={(e) => setDecodeInput(e.target.value)}
-              placeholder="AE1|2|V|MN|manta1|..."
-              className="nb-input w-full px-3 py-2 font-mono text-xs"
-            />
-            <button type="button" onClick={handleDecode} disabled={busy || !decodeInput.trim()} className="nb-btn nb-btn-primary px-4 py-2 text-sm cursor-pointer">
-              Validar trama y emitir ACK
-            </button>
-            {decodeResult && (
-              <div
-                className={`rounded-lg border p-3 space-y-1.5 ${
-                  decodeResult.valid
-                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)]'
-                    : 'border-red-300 bg-red-50/70 text-red-900 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200'
-                }`}
-              >
-                <div className="font-semibold">Estado: {decodeResult.status}</div>
-                <div>{decodeResult.reason}</div>
-                <div className="font-mono pt-1">Respuesta ACK: {decodeResult.ack_frame}</div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* TAB 5: CUSTODY QR & COPYABLE BLUEPRINTS */}
       {tab === 'custody' && (
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-5 surface-panel p-5 space-y-3 text-xs">
-              <h3 className="text-base font-semibold text-[var(--ink-primary)]">
-                Abrir lote con QR único de custodia
-              </h3>
-              <input value={cargoSummary} onChange={(e) => setCargoSummary(e.target.value)} className="nb-input w-full px-3 py-2 text-sm" placeholder="Resumen de carga" />
-              <input value={originCenter} onChange={(e) => setOriginCenter(e.target.value)} className="nb-input w-full px-3 py-2 text-sm" placeholder="Centro origen" />
-              <input value={destCenter} onChange={(e) => setDestCenter(e.target.value)} className="nb-input w-full px-3 py-2 text-sm" placeholder="Centro destino" />
-              <button type="button" onClick={handleCreateLot} disabled={busy} className="nb-btn nb-btn-primary w-full px-4 py-2 text-sm cursor-pointer">
-                Emitir QR y recibo génesis
-              </button>
-              {lastQrSvg && (
-                <div className="flex justify-center pt-2">
-                  <img
-                    src={svgToDataUrl(lastQrSvg)}
-                    alt="Código QR de custodia de lote"
-                    className="w-40 h-40 rounded-lg border border-[var(--border-hairline)] bg-[#fffdf9] p-1"
-                  />
+        <>
+          <Section
+            title="Cargas en camino"
+            hint="Cada entrega deja un recibo firmado. Así se sabe quién tuvo la carga y cuándo."
+            actions={!openingLot && <Button onClick={() => setOpeningLot(true)}>Registrar carga</Button>}
+          >
+            {openingLot && (
+              <Fields two>
+                <div className="adm-wide"><TextField label="Qué lleva" hint="Sin teléfonos ni datos personales." value={cargoSummary} onChange={(e) => setCargoSummary(e.target.value)} /></div>
+                <TextField label="Sale de" value={originCenter} onChange={(e) => setOriginCenter(e.target.value)} />
+                <TextField label="Llega a" value={destCenter} onChange={(e) => setDestCenter(e.target.value)} />
+                <div className="adm-wide">
+                  <Actions>
+                    <Button busy={busy || !cargoSummary.trim() || !originCenter.trim() || !destCenter.trim()} onClick={() => !busy && cargoSummary.trim() && originCenter.trim() && destCenter.trim() && handleCreateLot()}>Guardar y crear QR</Button>
+                    <Button variant="quiet" onClick={() => setOpeningLot(false)}>Cancelar</Button>
+                  </Actions>
                 </div>
-              )}
-            </div>
-
-            <div className="lg:col-span-7 surface-panel p-5 space-y-3">
-              <h3 className="text-base font-semibold text-[var(--ink-primary)]">
-                Cadenas de custodia activas ({lots.length})
-              </h3>
-              {lots.length === 0 ? (
-                <p className="text-xs text-[var(--ink-muted)]">
-                  Abre un lote para iniciar la cadena de hashes SHA-256 + HMAC (sin teléfonos ni datos personales).
-                </p>
-              ) : (
-                <div className="space-y-4">
-                  {lots.map((lot) => {
-                    const next = nextForStatus(lot.current_status);
-                    return (
-                      <div key={lot.lot_id} className="border border-[var(--border-hairline)] rounded-lg p-3 space-y-2 text-xs">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-mono font-semibold text-[var(--ink-primary)]">
-                            {lot.lot_id} · {lot.current_status}
-                          </span>
-                          {next && (
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => handleAdvanceLot(lot.lot_id, next)}
-                              className="nb-btn nb-btn-soft px-3 py-1 text-xs cursor-pointer"
-                            >
-                              Avanzar → {next}
-                            </button>
-                          )}
-                        </div>
-                        <div className="text-[var(--ink-secondary)]">{lot.cargo_summary}</div>
-                        <div className="text-[var(--ink-muted)] font-mono tabular-nums">
-                          {lot.receipts.length} recibos · último hash {lot.receipts[lot.receipts.length - 1]?.receipt_hash.slice(0, 16)}…
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="surface-panel p-5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-base font-semibold text-[var(--ink-primary)] flex items-center gap-2">
-                <FileCode2 className="w-4 h-4 text-[var(--accent)]" />
-                Entregables copiables para cPanel Laravel / MariaDB 10.6
-              </h3>
-              <div className="flex flex-wrap gap-2">
-                {BLUEPRINTS.map((b) => (
-                  <button
-                    key={b.name}
-                    type="button"
-                    onClick={() => loadBlueprint(b.name)}
-                    className={`px-3 py-1.5 text-xs rounded-md border cursor-pointer ${
-                      selectedBlueprint === b.name
-                        ? 'border-[var(--accent)] bg-[var(--accent-soft-strong)] text-[var(--accent-ink)]'
-                        : 'border-[var(--border-hairline)] text-[var(--ink-secondary)]'
-                    }`}
-                  >
-                    {b.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <pre className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-4 text-xs font-mono overflow-x-auto max-h-[340px]">
-              {blueprintText || 'Selecciona un blueprint para inspeccionar y copiar.'}
-            </pre>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={!blueprintText}
-                onClick={async () => {
-                  await navigator.clipboard.writeText(blueprintText);
-                  setNotice({ kind: 'ok', text: `${selectedBlueprint} copiado al portapapeles.` });
-                }}
-                className="nb-btn px-3 py-1.5 text-xs flex items-center gap-1.5 cursor-pointer"
-              >
-                <Copy className="w-3.5 h-3.5" />
-                Copiar archivo
-              </button>
-              <a
-                href={`/api/v1/federated/blueprints/${encodeURIComponent(selectedBlueprint)}`}
-                download={selectedBlueprint}
-                className="nb-btn px-3 py-1.5 text-xs inline-flex items-center gap-1.5"
-              >
-                <Download className="w-3.5 h-3.5" />
-                Descargar
-              </a>
-            </div>
-          </div>
-        </div>
+              </Fields>
+            )}
+            {lastQrSvg && (
+              <img
+                src={svgToDataUrl(lastQrSvg)}
+                alt="Código QR de la carga"
+                style={{ width: '12rem', aspectRatio: 1, background: '#fff', padding: '0.5rem', borderRadius: 'var(--pub-r-control)' }}
+              />
+            )}
+            {lots.length === 0 ? (
+              <Empty title="No hay cargas registradas">Registra una para seguirla con su código QR.</Empty>
+            ) : (
+              <List label="Cargas">
+                {lots.map((lot) => {
+                  const next = nextForStatus(lot.current_status);
+                  return (
+                    <Row
+                      key={lot.lot_id}
+                      title={lot.cargo_summary}
+                      meta={`De ${lot.origin_center} a ${lot.destination_center}`}
+                      aside={<Status tone={lot.current_status === 'delivered_verified' ? 'success' : 'info'}>{LOT_LABELS[lot.current_status] ?? lot.current_status}</Status>}
+                      actions={next && <Button variant="quiet" busy={busy} onClick={() => !busy && handleAdvanceLot(lot.lot_id, next)}>Marcar como: {LOT_LABELS[next].toLowerCase()}</Button>}
+                    >
+                      <Facts items={[['Código', lot.lot_id], ['Prioridad', lot.severity]]} />
+                      <DataTable
+                        label="Recibos"
+                        rows={lot.receipts}
+                        rowKey={(r) => String(r.seq)}
+                        columns={[
+                          { head: 'Paso', cell: (r) => LOT_LABELS[r.status] ?? r.status },
+                          { head: 'Lugar', cell: (r) => r.location_label },
+                          { head: 'Fecha', cell: (r) => r.recorded_at_ec },
+                          { head: 'Huella', cell: (r) => <code>{r.receipt_hash.slice(0, 12)}</code> },
+                        ]}
+                      />
+                    </Row>
+                  );
+                })}
+              </List>
+            )}
+          </Section>
+        </>
       )}
-    </div>
+
+      {tab === 'triage' && (
+        <Section title="¿Qué tan urgente es?" hint="Escribe lo que pasó. Reglas fijas, sin inteligencia artificial, dicen en cuánto tiempo hay que responder.">
+          <Fields>
+            <TextAreaField label="Qué pasó" rows={3} value={triageText} onChange={(e) => setTriageText(e.target.value)} />
+            <div><Button busy={busy || !triageText.trim()} onClick={() => !busy && triageText.trim() && handleClassify()}>Calcular urgencia</Button></div>
+          </Fields>
+          {triageResult && (
+            <Notice tone="info" icon={Info} title={triageResult.label} live="status">
+              <p>Responder en {minutes(triageResult.sla_minutes)}. El dato vale {triageResult.ttl_hours} horas. {triageResult.dispatch_rule}</p>
+              {triageResult.matched_terms.length > 0 && <p>Palabras que lo definieron: {triageResult.matched_terms.join(', ')}.</p>}
+            </Notice>
+          )}
+          <DataTable
+            label="Niveles de urgencia"
+            rows={Object.entries(slaTable)}
+            rowKey={([k]) => k}
+            columns={[
+              { head: 'Nivel', cell: ([, v]) => v.label },
+              { head: 'Responder en', cell: ([, v]) => minutes(v.sla_minutes) },
+              { head: 'El dato vale', cell: ([, v]) => `${v.ttl_hours} horas` },
+              { head: 'Qué hacer', cell: ([, v]) => v.dispatch_rule },
+            ]}
+          />
+        </Section>
+      )}
+
+      {tab === 'edge' && (
+        <>
+          <Section title="Escribir un mensaje corto" hint="Comprime y firma un reporte para que quepa en un SMS o en radio LoRa. No escribas datos personales: la radio es abierta.">
+            <Fields two>
+              <div className="adm-wide">
+                <TextField label="Mensaje" hint={`${radioSummary.length} de 60 letras`} maxLength={60} value={radioSummary} onChange={(e) => setRadioSummary(e.target.value)} />
+              </div>
+              <SelectField label="Urgencia" value={radioPrio} onChange={(e) => setRadioPrio(e.target.value)}>
+                {[1, 2, 3, 4, 5].map((p) => <option key={p} value={p}>P{p}{p === 1 ? ' (la más alta)' : p === 5 ? ' (la más baja)' : ''}</option>)}
+              </SelectField>
+              <SelectField label="Tema" value={radioType} onChange={(e) => setRadioType(e.target.value)}>
+                <option value="rescate">Rescate</option>
+                <option value="via">Vía</option>
+                <option value="agua">Agua</option>
+                <option value="refugio">Refugio</option>
+                <option value="insumos">Insumos</option>
+              </SelectField>
+              <TextField label="Provincia (2 letras)" maxLength={2} value={radioProv} onChange={(e) => setRadioProv(e.target.value)} />
+              <TextField label="Quién envía (6 letras)" maxLength={6} value={radioNode} onChange={(e) => setRadioNode(e.target.value)} />
+              <div className="adm-wide"><Button busy={busy || !radioSummary.trim() || !radioNode.trim()} onClick={() => !busy && radioSummary.trim() && radioNode.trim() && handleEncode()}>Crear mensaje firmado</Button></div>
+            </Fields>
+            {encodedFrame && (
+              <div className="adm-fields" role="status">
+                <pre className={PRE} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{encodedFrame.frame}</pre>
+                <Facts
+                  items={[
+                    ['Tamaño', `${encodedFrame.bytes} bytes`],
+                    ['Cabe en un SMS', encodedFrame.fits_sms_160 ? 'Sí' : 'No'],
+                    ['Cabe en LoRa', encodedFrame.fits_lora_220 ? 'Sí' : 'No'],
+                    ['Vence', encodedFrame.expires_at_ec],
+                  ]}
+                />
+              </div>
+            )}
+          </Section>
+          <Section title="Comprobar un mensaje recibido">
+            <Fields>
+              <TextAreaField label="Mensaje (empieza con AE1)" rows={3} value={decodeInput} onChange={(e) => setDecodeInput(e.target.value)} />
+              <div><Button variant="quiet" busy={busy || !decodeInput.trim()} onClick={() => !busy && decodeInput.trim() && handleDecode()}>Comprobar</Button></div>
+            </Fields>
+            {decodeResult && (
+              <div className="adm-fields" role="status">
+                <Status tone={decodeResult.valid ? 'success' : 'danger'}>{decodeResult.valid ? 'Mensaje auténtico' : 'No es válido'}</Status>
+                <p>{decodeResult.reason}</p>
+                <Facts items={[['Respuesta para enviar', <code key="a">{decodeResult.ack_frame}</code>], ['Estado', decodeResult.status]]} />
+              </div>
+            )}
+          </Section>
+          <More summary="Ver cuánto pesa la lista de centros sin conexión">
+            <Fields>
+              <TextField label="Provincia" value={packProvince} onChange={(e) => setPackProvince(e.target.value)} />
+              <div><Button variant="quiet" busy={busy} onClick={() => !busy && handleFetchPack()}>Calcular</Button></div>
+            </Fields>
+            {packInfo && <Facts items={[['Centros', packInfo.count], ['Tamaño', `${packInfo.payload_bytes} bytes`], ['Huella (SHA-256)', <code key="h">{packInfo.sha256.slice(0, 16)}</code>]]} />}
+          </More>
+        </>
+      )}
+
+      {tab === 'topology' && (
+        <>
+          <Section title="Servidores" hint="El principal decide. Los demás siguen trabajando sin señal y luego se ponen al día.">
+            {subnodes.length === 0 ? (
+              <Empty title="No hay servidores secundarios" />
+            ) : (
+              <List label="Servidores">
+                {subnodes.map((n) => (
+                  <Row
+                    key={n.node_id}
+                    title={n.label}
+                    meta={`${n.province}. ${CONNECTION[n.connectivity_mode] ?? n.connectivity_mode}`}
+                    aside={<Status tone={n.revoked ? 'danger' : 'success'}>{n.revoked ? 'Sin acceso' : 'Con acceso'}</Status>}
+                  >
+                    <Facts items={[['Código', n.node_id], ['Memoria', `${n.ram_budget_mb} MB`], ['Procesos a la vez', n.max_entry_processes], ['Capa', n.layer]]} />
+                  </Row>
+                ))}
+              </List>
+            )}
+          </Section>
+
+          <Section title="Qué puede hacer cada rol">
+            <DataTable
+              label="Permisos por rol"
+              rows={rbac}
+              rowKey={(r) => r.role}
+              columns={[
+                { head: 'Rol', cell: (r) => r.label },
+                { head: 'Aprueba identidades', cell: (r) => (r.can_approve_identity ? 'Sí' : 'No') },
+                { head: 'Entrega cargas', cell: (r) => (r.can_release_cargo ? 'Sí' : 'No') },
+                { head: 'Anula permisos', cell: (r) => (r.can_revoke ? 'Sí' : 'No') },
+                { head: 'Personas buscadas', cell: (r) => r.phase2_access },
+              ]}
+            />
+          </Section>
+
+          <More summary="Qué pasa si algo falla">
+            <DataTable
+              label="Fallos previstos"
+              rows={failureModes}
+              rowKey={(f) => f.scenario}
+              columns={[
+                { head: 'Si pasa esto', cell: (f) => f.scenario },
+                { head: 'El sistema hace', cell: (f) => f.behavior },
+                { head: 'Cómo se detecta', cell: (f) => f.detection },
+                { head: 'Dónde', cell: (f) => f.layer },
+              ]}
+            />
+          </More>
+          <More summary={`Cambios recibidos de otros servidores (${resolutions.length})`}>
+            {resolutions.length === 0 ? (
+              <p>Aún no ha llegado ninguno desde que se encendió el servidor.</p>
+            ) : (
+              <List label="Cambios recibidos">
+                {resolutions.slice(0, 12).map((r, i) => (
+                  <Row
+                    key={`${r.idempotency_key}-${i}`}
+                    title={r.entity_key}
+                    meta={r.reason}
+                    aside={<Status tone={r.outcome === 'applied' ? 'success' : 'warn'}>{r.outcome === 'applied' ? 'Aplicado' : r.outcome}</Status>}
+                  >
+                    <Facts items={[['Cambio', `De ${r.prev_effective_state || 'nada'} a ${r.new_effective_state}`], ['Origen', r.origin_layer], ['Clave única', <code key="k">{r.idempotency_key}</code>]]} />
+                  </Row>
+                ))}
+              </List>
+            )}
+          </More>
+          <More summary="Probar el envío de un cambio">
+            <Fields two>
+              <SelectField label="Quién lo envía" value={deltaLayer} onChange={(e) => setDeltaLayer(e.target.value as typeof deltaLayer)}>
+                <option value="python_bridge">Puente Python (sin firma queda en espera)</option>
+                <option value="cpanel_subnode">Servidor provincial (cPanel)</option>
+                <option value="edge_radio">Teléfono, SMS o radio</option>
+                <option value="main">Servidor principal</option>
+              </SelectField>
+              <SelectField label="Qué cambia" value={deltaEntityType} onChange={(e) => setDeltaEntityType(e.target.value as typeof deltaEntityType)}>
+                <option value="custody_lot">Una carga</option>
+                <option value="identity">Una identidad</option>
+                <option value="center">Un centro</option>
+                <option value="incident">Un incidente</option>
+              </SelectField>
+              <TextField label="Código" value={deltaEntityId} onChange={(e) => setDeltaEntityId(e.target.value)} />
+              <TextField label="Estado nuevo" value={deltaNextState} onChange={(e) => setDeltaNextState(e.target.value)} />
+              <TextField label="Clave única (idempotency_key)" hint="Repetirla no duplica el cambio." value={deltaIdemp} onChange={(e) => setDeltaIdemp(e.target.value)} />
+              <div className="adm-wide">
+                <Check label="Lleva la firma de una persona con autoridad" checked={deltaHumanSigned} onChange={(e) => setDeltaHumanSigned(e.target.checked)} />
+              </div>
+              <div className="adm-wide"><Button variant="quiet" busy={busy} onClick={() => !busy && handleSyncDelta()}>Enviar cambio de prueba</Button></div>
+            </Fields>
+          </More>
+        </>
+      )}
+
+      {tab === 'files' && (
+        <Section title="Archivos para instalar un servidor provincial" hint="Para un hosting compartido con cPanel, Laravel y MariaDB 10.6.">
+          <Fields>
+            <SelectField label="Archivo" value={selectedBlueprint} onChange={(e) => loadBlueprint(e.target.value)}>
+              {BLUEPRINTS.map((b) => <option key={b.name} value={b.name}>{b.label}</option>)}
+            </SelectField>
+          </Fields>
+          <Actions>
+            <ButtonLink icon={Download} href={`/api/v1/federated/blueprints/${encodeURIComponent(selectedBlueprint)}`} download={selectedBlueprint}>Descargar</ButtonLink>
+            <Button
+              variant="quiet"
+              icon={Copy}
+              onClick={async () => {
+                if (!blueprintText) return;
+                await navigator.clipboard.writeText(blueprintText);
+                setNotice({ kind: 'ok', text: `${selectedBlueprint} copiado.` });
+              }}
+            >
+              Copiar
+            </Button>
+          </Actions>
+          {blueprintText ? <pre className={PRE} style={{ maxHeight: '28rem' }}>{blueprintText}</pre> : <Skeleton rows={2} />}
+        </Section>
+      )}
+    </Page>
   );
 }

@@ -75,8 +75,11 @@ export function parseCuratorTokenBindings(raw = process.env.CURATOR_TOKENS || ''
   return out;
 }
 
+/** Sin SESSION_SECRET las sesiones funcionan igual, pero se cierran al reiniciar el servidor. */
+const EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
+
 function sessionSecret(): string {
-  return (process.env.SESSION_SECRET || '').trim();
+  return (process.env.SESSION_SECRET || '').trim() || EPHEMERAL_SECRET;
 }
 
 function signSession(payload: SessionPayload, secret: string): string {

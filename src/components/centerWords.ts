@@ -1,0 +1,14 @@
+import type { PreviewCenter, PreviewNeed } from '../types/sitedeck';
+import type { Tone } from './ui/admin';
+
+export const CENTER_STATUS: Record<PreviewCenter['operational_status'], [string, Tone]> = {
+  activo: ['Activo', 'success'],
+  casi_lleno: ['Casi lleno', 'warn'],
+  saturado: ['Lleno', 'warn'],
+  reubicado: ['Se movió', 'warn'],
+  cerrado_temporal: ['Cerrado por ahora', 'danger'],
+};
+export const URGENCY_WORDS: Record<PreviewNeed['urgency'], string> = { critica: 'muy urgente', alta: 'urgente', media: 'hace falta', cubierta: 'cubierto' };
+
+/** "Manta, Manabí"; si el cantón y la provincia son iguales, una sola vez. */
+export const place = (canton: string, province: string): string => (!canton || canton === province ? province : `${canton}, ${province}`);

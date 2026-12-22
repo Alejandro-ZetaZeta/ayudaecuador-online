@@ -1,14 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { RefreshCw } from 'lucide-react';
 import {
-  Check,
-  CheckCircle2,
-  Copy,
-  Cpu,
-  Download,
-  FileText,
-  RefreshCw,
-  ShieldCheck,
-} from 'lucide-react';
+  Actions, Button, CopyButton, Empty, Facts, Fields, List, LoadError, More, Notice, OutLink, Page, Row, Section, SelectField, Skeleton, Status,
+  TextAreaField, TextField,
+} from './ui/admin';
 
 interface WorkerMicroTask {
   task_id: string;
@@ -92,6 +87,7 @@ export default function WorkerClientHub({
 
   const [tasks, setTasks] = useState<WorkerMicroTask[]>([]);
   const [loadingTasks, setLoadingTasks] = useState(false);
+  const [tasksError, setTasksError] = useState(false);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const [findingText, setFindingText] = useState('');
   const [findingUrl, setFindingUrl] = useState('');
@@ -109,7 +105,6 @@ export default function WorkerClientHub({
   const [extractContent, setExtractContent] = useState('');
   const [extracting, setExtracting] = useState(false);
   const [extracted, setExtracted] = useState<ExtractResult | null>(null);
-  const [copiedLnd, setCopiedLnd] = useState(false);
 
   useEffect(() => {
     if (savedVolunteerCode && !workerCode) {
@@ -119,14 +114,15 @@ export default function WorkerClientHub({
 
   const loadTasks = useCallback(async () => {
     setLoadingTasks(true);
+    setTasksError(false);
     try {
       const res = await fetch('/api/v1/volunteers/worker-tasks');
       if (res.ok) {
         const d = (await res.json()) as { tasks?: WorkerMicroTask[] };
         setTasks(Array.isArray(d.tasks) ? d.tasks : []);
-      }
+      } else setTasksError(true);
     } catch {
-      // Handle offline gracefully
+      setTasksError(true);
     } finally {
       setLoadingTasks(false);
     }
@@ -141,7 +137,7 @@ export default function WorkerClientHub({
     if (workerCode.trim().length < 3) {
       setNotice({
         kind: 'error',
-        text: 'Escribe tu código de voluntario (ej. VOL-EC-2026-XXXX) o alias antes de reservar una tarea.',
+        text: 'Escribe primero tu código de voluntario o un alias.',
       });
       return;
     }
@@ -159,7 +155,7 @@ export default function WorkerClientHub({
       setActiveTaskId(taskId);
       setNotice({
         kind: 'ok',
-        text: `Tarea ${taskId} reservada a nombre de ${workerCode.trim().toUpperCase()}.`,
+        text: `Tarea reservada para ${workerCode.trim().toUpperCase()}. Escribe abajo lo que encuentres.`,
       });
       void loadTasks();
     } catch {
@@ -199,7 +195,7 @@ export default function WorkerClientHub({
       if (d.activity?.folio) setReceiptQuery(d.activity.folio);
       setNotice({
         kind: 'ok',
-        text: d.message || 'Tarea enviada a revisión humana con recibo firmado.',
+        text: d.message || 'Enviado. Una persona del equipo lo revisará.',
       });
       void loadTasks();
       onActivityCreated();
@@ -220,7 +216,7 @@ export default function WorkerClientHub({
         setChainResult(d);
       }
     } catch {
-      setNotice({ kind: 'error', text: 'No se pudo verificar la cadena en este momento.' });
+      setNotice({ kind: 'error', text: 'No se pudo comprobar el registro. Inténtalo otra vez.' });
     } finally {
       setCheckingChain(false);
     }
@@ -241,7 +237,7 @@ export default function WorkerClientHub({
       }
       setReceiptData(d);
     } catch {
-      setNotice({ kind: 'error', text: 'Error al consultar el certificado de autoría.' });
+      setNotice({ kind: 'error', text: 'No se pudo consultar el recibo. Inténtalo otra vez.' });
     }
   };
 
@@ -266,370 +262,132 @@ export default function WorkerClientHub({
       }
       setExtracted(d.extracted);
     } catch {
-      setNotice({ kind: 'error', text: 'Error de conexión con el extractor local.' });
+      setNotice({ kind: 'error', text: 'No hubo respuesta del servidor. Inténtalo otra vez.' });
     } finally {
       setExtracting(false);
     }
   };
 
-  const handleCopyLnd = async () => {
-    if (!extracted) return;
-    await navigator.clipboard.writeText(extracted.lnd_block);
-    setCopiedLnd(true);
-    window.setTimeout(() => setCopiedLnd(false), 1600);
-  };
+  const statusOf = (task: WorkerMicroTask) =>
+    task.status === 'disponible' ? <Status tone="info">Disponible</Status>
+      : task.status === 'asignada' ? <Status tone="warn">Reservada por {task.claimed_by_code}</Status>
+        : <Status tone="success">Enviada</Status>;
 
   return (
-    <div className="space-y-8">
-      {/* Worker Identity + Chain Verification Strip */}
-      <div className="surface-panel p-5 sm:p-6 space-y-5">
-        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
-          <div className="space-y-1 max-w-2xl">
-            <p className="text-xs font-medium text-[var(--accent-ink)]">
-              Aporte de PC o app móvil · Autoría sellada SHA-256 + HMAC
-            </p>
-            <h3 className="text-lg font-bold text-[var(--ink-primary)]">
-              Cliente voluntario y registro antifraude de autoría
-            </h3>
-            <p className="text-sm text-[var(--ink-muted)] leading-relaxed">
-              Cada tarea o reporte enviado desde tu equipo recibe un sello encadenado con marca de tiempo original, tipo de dispositivo y detección de duplicados. Así nadie puede adjudicarse después el trabajo de otro voluntario.
-            </p>
-          </div>
+    <Page>
+      <Section hint="Comprueba datos dudosos desde tu computadora o teléfono. Nada se publica sin que una persona del equipo lo revise.">
+        <Fields two>
+          <TextField label="Tu código de voluntario o alias" value={workerCode} onChange={(e) => setWorkerCode(e.target.value)} placeholder="VOL-EC-2026-XXXX" />
+          <SelectField label="Trabajas desde" value={deviceKind} onChange={(e) => setDeviceKind(e.target.value as 'pc_cliente' | 'movil_pwa')}>
+            <option value="pc_cliente">Computadora</option>
+            <option value="movil_pwa">Teléfono</option>
+          </SelectField>
+        </Fields>
+        {notice && <Notice tone={notice.kind === 'ok' ? 'success' : 'danger'} title={notice.text} live="status" />}
+      </Section>
 
-          <button
-            type="button"
-            onClick={() => void handleVerifyChain()}
-            disabled={checkingChain}
-            className="nb-btn px-4 py-2.5 text-xs inline-flex items-center gap-2 shrink-0 cursor-pointer min-h-[42px]"
-          >
-            <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-            {checkingChain ? 'Verificando...' : 'Verificar cadena de autoría'}
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-[var(--border-hairline)]">
-          <label className="block space-y-1 text-xs font-medium text-[var(--ink-secondary)]">
-            <span>Tu código o alias</span>
-            <input
-              type="text"
-              value={workerCode}
-              onChange={(e) => setWorkerCode(e.target.value)}
-              placeholder="VOL-EC-2026-XXXX"
-              className="nb-input w-full px-3 py-2 text-sm font-mono min-h-[42px]"
-            />
-          </label>
-          <label className="block space-y-1 text-xs font-medium text-[var(--ink-secondary)]">
-            <span>Tipo de equipo</span>
-            <select
-              value={deviceKind}
-              onChange={(e) => setDeviceKind(e.target.value as 'pc_cliente' | 'movil_pwa')}
-              className="nb-input w-full px-3 py-2 text-sm min-h-[42px]"
-            >
-              <option value="pc_cliente">Computador voluntario (web / CLI)</option>
-              <option value="movil_pwa">Teléfono / app móvil PWA</option>
-            </select>
-          </label>
-          <div className="space-y-1 text-xs">
-            <span className="block font-medium text-[var(--ink-secondary)]">Identificador local del dispositivo</span>
-            <p className="font-mono text-xs text-[var(--ink-muted)] py-2.5 px-3 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)]">
-              {deviceId}
-            </p>
-          </div>
-        </div>
-
-        {chainResult && (
-          <div className="surface-tinted p-4 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
-              <p className="font-semibold">
-                {chainResult.valid
-                  ? `Cadena íntegra · ${chainResult.total_records} recibos verificados`
-                  : `Alteración detectada en el folio ${chainResult.broken_at_folio}`}
-              </p>
-              <p className="font-mono text-[11px] opacity-85 break-all">
-                Cabeza SHA-256: {chainResult.head_hash}
-              </p>
-            </div>
-            <span className="text-[11px] whitespace-nowrap shrink-0">
-              {new Date(chainResult.checked_at).toLocaleTimeString('es-EC')}
-            </span>
-          </div>
-        )}
-
-        {notice && (
-          <div
-            role="status"
-            aria-live="polite"
-            className={`rounded-lg border px-4 py-3 text-xs ${
-              notice.kind === 'ok'
-                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)]'
-                : 'border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/30 text-red-900 dark:text-red-200'
-            }`}
-          >
-            {notice.text}
-          </div>
-        )}
-      </div>
-
-      {/* Real Micro-Tasks Queue from Quarantined Sources */}
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h4 className="text-base font-bold text-[var(--ink-primary)] flex items-center gap-2">
-              <Cpu className="w-4 h-4 text-[var(--accent-ink)]" aria-hidden="true" />
-              Cola de tareas reales para verificación ({tasks.length})
-            </h4>
-            <p className="text-xs text-[var(--ink-muted)]">
-              Generadas directamente desde fuentes en cuarentena y posibles duplicados. Nunca publican sin revisión humana.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => void loadTasks()}
-            className="nb-btn px-3 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loadingTasks ? 'animate-spin' : ''}`} aria-hidden="true" />
-            Actualizar cola
-          </button>
-        </div>
-
-        <ul className="divide-y divide-[var(--border-hairline)] surface-panel px-5">
-          {tasks.map((task) => {
-            const isOpen = activeTaskId === task.task_id;
-            return (
-              <li key={task.task_id} className="py-4 space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                  <div className="space-y-1 min-w-0">
-                    <p className="text-[11px] font-mono text-[var(--ink-muted)]">
-                      {task.task_id} · {task.province} · ~{task.estimated_minutes} min ·{' '}
-                      {task.status === 'disponible'
-                        ? 'Disponible'
-                        : task.status === 'asignada'
-                          ? `Reservada por ${task.claimed_by_code}`
-                          : `Enviada (${task.submitted_folio})`}
-                    </p>
-                    <h5 className="text-sm font-semibold text-[var(--ink-primary)]">{task.title}</h5>
-                    <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">{task.description}</p>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    {task.status !== 'enviada_revision' ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          isOpen ? setActiveTaskId(null) : void handleClaim(task.task_id)
-                        }
-                        className="nb-btn nb-btn-soft px-3.5 py-2 text-xs cursor-pointer whitespace-nowrap min-h-[40px]"
-                      >
-                        {isOpen ? 'Cerrar' : task.status === 'asignada' ? 'Completar' : 'Tomar tarea'}
-                      </button>
-                    ) : (
-                      <span className="text-xs font-medium text-[var(--accent-ink)] inline-flex items-center gap-1">
-                        <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                        Con recibo
-                      </span>
-                    )}
-                  </div>
+      <Section
+        title={tasks.length ? `Tareas (${tasks.length})` : 'Tareas'}
+        actions={<Button variant="quiet" compact icon={RefreshCw} busy={loadingTasks} onClick={() => void loadTasks()}>Actualizar</Button>}
+      >
+        {loadingTasks && tasks.length === 0 && <Skeleton rows={3} />}
+        {tasksError && <LoadError what="las tareas" onRetry={() => void loadTasks()} />}
+        {!loadingTasks && !tasksError && tasks.length === 0 && <Empty title="No hay tareas por ahora">Aparecen cuando una fuente o un registro necesita comprobarse.</Empty>}
+        {tasks.length > 0 && (
+          <List label="Tareas">
+            {tasks.map((task) => (
+              <li key={task.task_id} className="adm-row">
+                <div className="adm-row__head">
+                  <span className="adm-row__text">
+                    <span className="adm-row__title">{task.title}</span>
+                    <span className="adm-row__meta">{task.province}. Unos {task.estimated_minutes} minutos</span>
+                    <span>{task.description}</span>
+                  </span>
+                  <span className="adm-row__aside">{statusOf(task)}</span>
                 </div>
-
-                {isOpen && (
-                  <form
-                    onSubmit={(e) => void handleSubmitTask(e, task.task_id)}
-                    className="pt-3 border-t border-[var(--border-hairline)] space-y-3"
-                  >
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      <label className="block space-y-1 text-xs font-medium text-[var(--ink-secondary)]">
-                        <span>Resultado de tu verificación *</span>
-                        <textarea
-                          required
-                          rows={2}
-                          value={findingText}
-                          onChange={(e) => setFindingText(e.target.value)}
-                          placeholder="Ej. Confirmé en la web del GAD que el horario sigue activo de 08h00 a 17h00..."
-                          className="nb-input w-full px-3 py-2 text-xs font-normal"
-                        />
-                      </label>
-                      <label className="block space-y-1 text-xs font-medium text-[var(--ink-secondary)]">
-                        <span>URL HTTPS de respaldo (opcional)</span>
-                        <input
-                          type="url"
-                          value={findingUrl}
-                          onChange={(e) => setFindingUrl(e.target.value)}
-                          placeholder="https://..."
-                          className="nb-input w-full px-3 py-2 text-xs font-normal"
-                        />
-                        {extracted && (
-                          <span className="block text-[11px] font-mono text-[var(--accent-ink)]">
-                            Adjuntará SHA-256 extraído: {extracted.content_sha256.slice(0, 14)}…
-                          </span>
-                        )}
-                      </label>
-                    </div>
-                    <div className="flex justify-end">
-                      <button
-                        type="submit"
-                        disabled={submittingTask}
-                        className="nb-btn nb-btn-primary px-4 py-2 text-xs cursor-pointer min-h-[40px]"
-                      >
-                        {submittingTask ? 'Sellando recibo...' : 'Enviar con recibo firmado'}
-                      </button>
-                    </div>
+                {activeTaskId === task.task_id ? (
+                  <form onSubmit={(e) => void handleSubmitTask(e, task.task_id)} className="adm-row__detail">
+                    <TextAreaField label="Qué encontraste" required value={findingText} onChange={(e) => setFindingText(e.target.value)} placeholder="La web del municipio confirma que atienden de 08:00 a 17:00" />
+                    <TextField label="Enlace que lo prueba (opcional)" hint={extracted ? 'También se envía la huella del texto que limpiaste abajo.' : undefined} type="url" value={findingUrl} onChange={(e) => setFindingUrl(e.target.value)} placeholder="https://" />
+                    <Actions>
+                      <Button type="submit" compact busy={submittingTask}>{submittingTask ? 'Enviando…' : 'Enviar a revisión'}</Button>
+                      <Button variant="quiet" compact onClick={() => setActiveTaskId(null)}>Cerrar</Button>
+                    </Actions>
                   </form>
+                ) : task.status !== 'enviada_revision' && (
+                  <div className="adm-actions pb-4">
+                    <Button variant="quiet" compact onClick={() => void handleClaim(task.task_id)}>{task.status === 'asignada' ? 'Completar' : 'Tomar tarea'}</Button>
+                  </div>
                 )}
               </li>
-            );
-          })}
-        </ul>
-      </div>
+            ))}
+          </List>
+        )}
+      </Section>
 
-      {/* Fast Zero-Browser Extractor (webxtract-inspired) + Receipt Verifier */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <form onSubmit={(e) => void handleExtract(e)} className="surface-panel p-5 space-y-4">
-          <div className="space-y-1">
-            <h4 className="text-base font-bold text-[var(--ink-primary)] flex items-center gap-2">
-              <FileText className="w-4 h-4 text-[var(--accent-ink)]" aria-hidden="true" />
-              Extractor rápido sin navegador
-            </h4>
-            <p className="text-xs text-[var(--ink-muted)]">
-              Convierte una URL HTTPS pública o texto/HTML crudo en datos limpios, redacta teléfonos/cédulas/cuentas y genera su huella SHA-256 + bloque <code className="font-mono">.lnd</code>.
-            </p>
-          </div>
-          <label className="block space-y-1 text-xs font-medium text-[var(--ink-secondary)]">
-            <span>URL HTTPS pública (opcional)</span>
-            <input
-              type="url"
-              value={extractUrl}
-              onChange={(e) => setExtractUrl(e.target.value)}
-              placeholder="https://www.gestionderiesgos.gob.ec/..."
-              className="nb-input w-full px-3 py-2 text-xs font-normal"
-            />
-          </label>
-          <label className="block space-y-1 text-xs font-medium text-[var(--ink-secondary)]">
-            <span>O pega HTML / aviso de texto</span>
-            <textarea
-              rows={4}
-              value={extractContent}
-              onChange={(e) => setExtractContent(e.target.value)}
-              placeholder="Pega aquí un comunicado, afiche transcrito o HTML..."
-              className="nb-input w-full px-3 py-2 text-xs font-normal"
-            />
-          </label>
-          <button
-            type="submit"
-            disabled={extracting}
-            className="nb-btn nb-btn-primary px-4 py-2 text-xs cursor-pointer min-h-[40px]"
-          >
-            {extracting ? 'Extrayendo...' : 'Extraer y redactar PII'}
-          </button>
-
-          {extracted && (
-            <div className="pt-3 border-t border-[var(--border-hairline)] space-y-2 text-xs">
-              <p className="font-semibold text-[var(--ink-primary)]">{extracted.title}</p>
-              <p className="text-[var(--ink-muted)] font-mono text-[11px] break-all">
-                SHA-256: {extracted.content_sha256} · {extracted.word_count} palabras
-              </p>
-              <p className="text-[var(--ink-secondary)]">
-                Necesidades: {extracted.detected_needs.join(', ') || 'ninguna'} · Provincias:{' '}
-                {extracted.detected_provinces.join(', ') || 'por confirmar'}
-              </p>
-              {extracted.redacted_flags.length > 0 && (
-                <p className="text-amber-700 dark:text-amber-400">
-                  Datos protegidos automáticamente: {extracted.redacted_flags.join(', ')}
-                </p>
-              )}
-              <div className="flex items-center justify-between pt-1">
-                <span className="font-medium text-[var(--ink-secondary)]">Bloque .lnd listo</span>
-                <button
-                  type="button"
-                  onClick={() => void handleCopyLnd()}
-                  className="text-xs font-semibold text-[var(--accent-ink)] inline-flex items-center gap-1 cursor-pointer"
-                >
-                  {copiedLnd ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  {copiedLnd ? 'Copiado' : 'Copiar .lnd'}
-                </button>
-              </div>
-              <pre className="p-3 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-[11px] font-mono overflow-x-auto max-h-44">
-                {extracted.lnd_block}
-              </pre>
-            </div>
-          )}
-        </form>
-
-        <div className="space-y-6">
-          {/* Receipt Verifier */}
-          <form onSubmit={(e) => void handleLookupReceipt(e)} className="surface-panel p-5 space-y-4">
-            <div className="space-y-1">
-              <h4 className="text-base font-bold text-[var(--ink-primary)]">
-                Consultar certificado de autoría
-              </h4>
-              <p className="text-xs text-[var(--ink-muted)]">
-                Ingresa un folio <code className="font-mono">ACT-EC-2026-XXXX</code> para comprobar firma HMAC, posición en cadena y autor original.
-              </p>
-            </div>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={receiptQuery}
-                onChange={(e) => setReceiptQuery(e.target.value)}
-                placeholder="ACT-EC-2026-XXXX"
-                className="nb-input flex-1 px-3 py-2 text-xs font-mono min-h-[40px]"
-              />
-              <button
-                type="submit"
-                className="nb-btn px-4 py-2 text-xs cursor-pointer whitespace-nowrap min-h-[40px]"
-              >
-                Comprobar
-              </button>
-            </div>
-            {receiptData && (
-              <div className="pt-3 border-t border-[var(--border-hairline)] space-y-1.5 text-xs">
-                <p className="font-semibold text-[var(--ink-primary)]">
-                  {receiptData.attribution_notice}
-                </p>
-                <p className="text-[var(--ink-muted)]">
-                  Cadena: {receiptData.chain_verified ? 'Íntegra' : 'Alterada'} · Firma HMAC:{' '}
-                  {receiptData.hmac_verified ? 'Válida' : 'Inválida'} · Equipo:{' '}
-                  {receiptData.activity.worker_kind}
-                </p>
-                <p className="font-mono text-[11px] text-[var(--ink-muted)] break-all">
-                  Hash: {receiptData.activity.receipt_hash}
-                </p>
-              </div>
-            )}
+      <div>
+        <More summary="Comprobar quién hizo un trabajo">
+          <p>Cada actividad recibe un recibo firmado con su autor y su hora, para que nadie se la adjudique después.</p>
+          <form onSubmit={(e) => void handleLookupReceipt(e)} className="adm-bar">
+            <TextField label="Folio de la actividad" value={receiptQuery} onChange={(e) => setReceiptQuery(e.target.value)} placeholder="ACT-EC-2026-XXXX" />
+            <Button type="submit" variant="quiet">Comprobar</Button>
           </form>
-
-          {/* Flat-file feeds downloads (flat-file-feeds + vigilant) */}
-          <div className="surface-panel p-5 space-y-3">
-            <div className="space-y-1">
-              <h4 className="text-base font-bold text-[var(--ink-primary)]">
-                Feeds planos para apps móviles y monitores
-              </h4>
-              <p className="text-xs text-[var(--ink-muted)]">
-                Descargas abiertas sin PII compatibles con Excel, QGIS, Vigilant, ntfy.sh, Gotify, FreshRSS y n8n.
-              </p>
-            </div>
-            <ul className="divide-y divide-[var(--border-hairline)] text-xs">
-              {[
-                { label: 'Centros verificados (CSV RFC 4180)', href: '/api/v1/public/centers.csv' },
-                { label: 'Bitácora firmada de autoría (CSV)', href: '/api/v1/public/activities.csv' },
-                { label: 'Alertas y urgencias (JSON Feed 1.1)', href: '/api/v1/public/alerts.json' },
-                { label: 'Manifiesto de cambios SHA-256 (JSON)', href: '/api/v1/public/feeds-manifest.json' },
-              ].map((item) => (
-                <li key={item.href} className="py-2.5 flex items-center justify-between gap-3">
-                  <span className="text-[var(--ink-secondary)]">{item.label}</span>
-                  <a
-                    href={item.href}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-semibold text-[var(--accent-ink)] hover:underline inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-                  >
-                    <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                    Abrir
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
+          {receiptData && (
+            <>
+              <p><strong>{receiptData.attribution_notice}</strong></p>
+              <Facts items={[
+                ['Registro', receiptData.chain_verified ? 'Sin alteraciones' : 'Alterado'],
+                ['Firma', receiptData.hmac_verified ? 'Válida' : 'No válida'],
+                ['Equipo', receiptData.activity.worker_kind],
+                ['Huella', <span className="break-all">{receiptData.activity.receipt_hash}</span>],
+              ]} />
+            </>
+          )}
+          <Actions><Button variant="quiet" compact busy={checkingChain} onClick={() => void handleVerifyChain()}>{checkingChain ? 'Comprobando…' : 'Comprobar todos los recibos'}</Button></Actions>
+          {chainResult && (
+            <Notice
+              tone={chainResult.valid ? 'success' : 'danger'}
+              title={chainResult.valid ? `Los ${chainResult.total_records} recibos están intactos` : `El recibo ${chainResult.broken_at_folio} fue alterado`}
+            >
+              <p className="break-all">Última huella: {chainResult.head_hash}</p>
+            </Notice>
+          )}
+          <p className="pub-soft">Identificador de este equipo: {deviceId}</p>
+        </More>
+        <More summary="Limpiar un comunicado o una página">
+          <p>Saca el texto útil, tapa teléfonos, cédulas y cuentas, y lo deja listo en formato .lnd.</p>
+          <form onSubmit={(e) => void handleExtract(e)} className="adm-section">
+            <Fields>
+              <TextField label="Dirección de la página" type="url" value={extractUrl} onChange={(e) => setExtractUrl(e.target.value)} placeholder="https://" />
+              <TextAreaField label="O pega el texto" value={extractContent} onChange={(e) => setExtractContent(e.target.value)} />
+            </Fields>
+            <Actions><Button type="submit" variant="quiet" busy={extracting}>{extracting ? 'Limpiando…' : 'Limpiar'}</Button></Actions>
+          </form>
+          {extracted && (
+            <>
+              <Facts items={[
+                ['Título', extracted.title],
+                ['Palabras', String(extracted.word_count)],
+                ['Necesidades', extracted.detected_needs.join(', ') || 'Ninguna'],
+                ['Provincias', extracted.detected_provinces.join(', ') || 'Por confirmar'],
+                ['Datos tapados', extracted.redacted_flags.join(', ')],
+                ['Huella', <span className="break-all">{extracted.content_sha256}</span>],
+              ]} />
+              <pre className="max-h-64 overflow-auto rounded-lg bg-[var(--pub-sunken)] p-4">{extracted.lnd_block}</pre>
+              <div><CopyButton value={extracted.lnd_block}>Copiar .lnd</CopyButton></div>
+            </>
+          )}
+        </More>
+        <More summary="Descargar datos abiertos">
+          <ul className="grid gap-2">
+            <li><OutLink href="/api/v1/public/centers.csv">Centros verificados (CSV)</OutLink></li>
+            <li><OutLink href="/api/v1/public/activities.csv">Actividades de voluntarios (CSV)</OutLink></li>
+            <li><OutLink href="/api/v1/public/alerts.json">Alertas y urgencias (JSON Feed)</OutLink></li>
+            <li><OutLink href="/api/v1/public/feeds-manifest.json">Lista de cambios (JSON)</OutLink></li>
+          </ul>
+          <p className="pub-soft">Sin datos personales. Sirven en Excel, QGIS, FreshRSS, n8n, ntfy y Gotify.</p>
+        </More>
       </div>
-    </div>
+    </Page>
   );
 }

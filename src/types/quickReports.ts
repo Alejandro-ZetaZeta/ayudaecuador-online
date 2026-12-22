@@ -1,0 +1,45 @@
+export type QuickReportKind = 'ayuda' | 'reporte';
+export type QuickReportStatus = 'nuevo' | 'en_atencion' | 'resuelto';
+
+export const QUICK_TOPICS: Record<QuickReportKind, { id: string; label: string }[]> = {
+  ayuda: [
+    { id: 'rescate', label: 'Rescate o evacuación' },
+    { id: 'agua_comida', label: 'Agua o comida' },
+    { id: 'medicina', label: 'Medicinas o salud' },
+    { id: 'albergue', label: 'Un lugar donde dormir' },
+    { id: 'otra_ayuda', label: 'Otra cosa' },
+  ],
+  reporte: [
+    { id: 'via_cerrada', label: 'Vía cerrada' },
+    { id: 'inundacion', label: 'Inundación' },
+    { id: 'deslizamiento', label: 'Deslizamiento' },
+    { id: 'puente', label: 'Puente dañado' },
+    { id: 'edificio', label: 'Casa o edificio dañado' },
+    { id: 'otro_reporte', label: 'Otra cosa' },
+  ],
+};
+
+export const MAX_PHOTOS = 3;
+
+/** Solo lo ven coordinación y administración. Nunca sale en rutas públicas. */
+export interface QuickReport {
+  id: string;
+  idempotency_key: string | null;
+  kind: QuickReportKind;
+  topic: string;
+  details: string;
+  phone: string;
+  province: string;
+  place: string;
+  latitude: number | null;
+  longitude: number | null;
+  photos: { key: string; type: string }[];
+  status: QuickReportStatus;
+  published_code: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export function topicLabel(kind: QuickReportKind, topic: string): string {
+  return QUICK_TOPICS[kind].find((t) => t.id === topic)?.label ?? topic;
+}
