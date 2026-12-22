@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { KeyRound } from 'lucide-react';
 import { openCuratorSession, readCuratorSession, readCuratorToken } from '../lib/curatorSession';
 
@@ -12,29 +12,39 @@ export function CuratorTokenBar({
     readCuratorToken() ? 'Credencial de curación cargada en esta sesión.' : null
   );
   const [busy, setBusy] = useState(false);
+  const onSessionChangeRef = useRef(onSessionChange);
+  const sessionRequestId = useRef(0);
+  onSessionChangeRef.current = onSessionChange;
+
+  function publishSession(session: { authenticated: boolean; role: string }, requestId: number) {
+    if (requestId !== sessionRequestId.current) return;
+    onSessionChangeRef.current?.(session);
+    if (session.authenticated) setStatus(`Sesión de curación activa (${session.role}).`);
+  }
 
   useEffect(() => {
-    void readCuratorSession().then((session) => {
-      onSessionChange?.(session);
-      if (session.authenticated) setStatus(`Sesión de curación activa (${session.role}).`);
-    });
-  }, [onSessionChange]);
+    const requestId = ++sessionRequestId.current;
+    void readCuratorSession().then((session) => publishSession(session, requestId));
+  }, []);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    const requestId = ++sessionRequestId.current;
     setBusy(true);
     try {
       const result = await openCuratorSession(token);
+      if (requestId !== sessionRequestId.current) return;
       if (!result.ok) {
         setStatus(result.error || 'No se pudo validar el token.');
-        onSessionChange?.({ authenticated: false, role: 'public' });
+        onSessionChangeRef.current?.({ authenticated: false, role: 'public' });
         return;
       }
       const session = await readCuratorSession();
-      onSessionChange?.(session);
+      if (requestId !== sessionRequestId.current) return;
+      onSessionChangeRef.current?.(session);
       setStatus(token.trim() ? `Sesión de curación activa (${result.role || session.role}).` : 'Sesión de curación cerrada.');
     } finally {
-      setBusy(false);
+      if (requestId === sessionRequestId.current) setBusy(false);
     }
   }
 
