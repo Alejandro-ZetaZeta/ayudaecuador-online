@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { CloudOff, LocateFixed, RefreshCw, Wifi } from 'lucide-react';
 import type { TacticalRoleId } from '../data/tacticalCatalog';
 import { ECUADOR_PROVINCES } from '../types/sitedeck';
+import ListSkeleton from './shell/ListSkeleton';
 
 export type InfraCategory =
   | 'dano_estructural'
@@ -76,6 +77,7 @@ export default function InfrastructureReportsPanel({
   onReportsUpdated?: (items: InfrastructureReport[]) => void;
 }) {
   const [reports, setReports] = useState<InfrastructureReport[]>([]);
+  const [loading, setLoading] = useState(true);
   const [isOnline, setIsOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
   const [queue, setQueue] = useState<QueuedInfra[]>(() => (typeof window === 'undefined' ? [] : readQueue()));
   const [notice, setNotice] = useState<string>('');
@@ -103,6 +105,8 @@ export default function InfrastructureReportsPanel({
       onReportsUpdated?.(list);
     } catch {
       // Offline mode keeps existing state
+    } finally {
+      setLoading(false);
     }
   }, [onReportsUpdated]);
 
@@ -239,7 +243,7 @@ export default function InfrastructureReportsPanel({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
         <div className="space-y-1">
           <p className="text-xs font-medium text-[var(--accent-ink)]">
-            Emergencias e infraestructura crítica · Offline-first
+            Emergencias e infraestructura crítica
           </p>
           <h2 id="infra-heading" className="text-2xl font-bold text-[var(--ink-primary)]">
             Daños estructurales, vías, rescate y apoyo aéreo
@@ -332,7 +336,14 @@ export default function InfrastructureReportsPanel({
         </div>
       </form>
 
-      {reports.length === 0 ? (
+      {loading && reports.length === 0 ? (
+        <ListSkeleton
+          label="Cargando reportes de vías"
+          rows={4}
+          className="grid grid-cols-1 md:grid-cols-2 gap-4"
+          rowClassName="surface-panel p-5 space-y-2.5"
+        />
+      ) : reports.length === 0 ? (
         <div className="surface-panel p-8 text-center text-sm text-[var(--ink-muted)]">
           No hay reportes activos de infraestructura. Todos los incidentes reportados aquí aparecen automáticamente como marcadores diferenciados en el mapa principal.
         </div>
@@ -348,12 +359,12 @@ export default function InfrastructureReportsPanel({
                   <h3 className="text-sm font-semibold text-[var(--ink-primary)] mt-0.5">{rep.title}</h3>
                 </div>
                 <span className="text-xs font-semibold text-red-700 dark:text-red-400 shrink-0 uppercase">
-                  {rep.urgency}
+                  {rep.urgency === 'critica' ? 'crítica' : rep.urgency}
                 </span>
               </div>
               <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">{rep.description}</p>
               <p className="text-[11px] text-[var(--ink-muted)] font-mono">
-                {rep.canton}, {rep.province} · {rep.latitude.toFixed(4)}, {rep.longitude.toFixed(4)} · Estado: {rep.status}
+                {rep.canton}, {rep.province} · {rep.latitude.toFixed(4)}, {rep.longitude.toFixed(4)} · Estado: {rep.status === 'en_evaluacion' ? 'en evaluación' : rep.status}
               </p>
               {canManage && rep.status !== 'cerrado' && (
                 <div className="pt-2 border-t border-[var(--border-hairline)] flex flex-wrap gap-2">

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { ChevronDown, ExternalLink, MapPin, Navigation, RefreshCw } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { SkeletonLine } from '../shell/ListSkeleton';
 import type { FeedStatus } from '../../hooks/useSituation';
 import {
   directionsUrl,
@@ -46,21 +47,16 @@ function SourceLine({
   linkText,
   updatedAt,
 }: {
-  label: string | null;
+  label?: string | null;
   url: string | null;
   /** Solo cuando se conoce quién publicó el enlace; si no, el enlace dice «Ver fuente». */
   linkText?: string | null;
   updatedAt: string;
 }) {
   return (
-    <p className="flex flex-wrap items-center gap-x-2 text-[0.8125rem] text-[var(--ink-muted)]">
+    <p className="flex min-h-11 flex-wrap items-center gap-x-3 text-[0.8125rem] text-[var(--ink-muted)] md:min-h-8">
       <time dateTime={updatedAt}>{formatUpdatedAt(updatedAt)}</time>
-      {label && (
-        <>
-          <span aria-hidden="true">·</span>
-          <span>{label}</span>
-        </>
-      )}
+      {label && <span>{label}</span>}
       {url && (
         <a
           href={url}
@@ -77,10 +73,34 @@ function SourceLine({
   );
 }
 
+/** Fila en espera con el mismo orden y alto de línea que una fila real. */
+function RowSkeleton({ tag }: { tag: boolean }) {
+  return (
+    <li aria-hidden="true" className="space-y-1.5 py-4">
+      {tag && <span className="block h-5 w-24 animate-pulse rounded-md bg-[var(--border-hairline)]" />}
+      <div className="text-base leading-snug">
+        <SkeletonLine width="w-11/12" />
+        <SkeletonLine className="sm:hidden" width="w-1/3" />
+      </div>
+      <div className="max-w-prose text-sm leading-relaxed">
+        <SkeletonLine />
+        <SkeletonLine width="w-2/3" />
+      </div>
+      {!tag && <SkeletonLine className="text-[0.8125rem]" width="w-28" />}
+      <div className="flex min-h-11 items-center text-[0.8125rem] md:min-h-8">
+        <SkeletonLine className="w-full" width="w-44" />
+      </div>
+    </li>
+  );
+}
+
 function FeedSection<T extends { id: string; updatedAt: string }>({
   id,
   title,
+  noun,
+  tagged = false,
   status,
+  savedAt,
   items,
   province,
   emptyText,
@@ -90,7 +110,12 @@ function FeedSection<T extends { id: string; updatedAt: string }>({
 }: {
   id: string;
   title: string;
+  /** Para el aviso de carga: «Cargando alertas». */
+  noun: string;
+  /** Las filas llevan etiqueta de nivel sobre el título. */
+  tagged?: boolean;
   status: FeedStatus;
+  savedAt: string | null;
   items: T[];
   province: string;
   emptyText: string;
@@ -102,19 +127,42 @@ function FeedSection<T extends { id: string; updatedAt: string }>({
   const collapsible = !province && items.length > NATIONAL_PREVIEW;
   const visible = collapsible && !expanded ? items.slice(0, NATIONAL_PREVIEW) : items;
   const latest = latestUpdate(items);
+  const waiting = status === 'loading' && items.length === 0;
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-20">
+    <section
+      id={id}
+      tabIndex={-1}
+      aria-labelledby={`${id}-title`}
+      aria-busy={waiting}
+      className="scroll-mt-20 outline-none"
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-[var(--border-strong)] pb-3">
         <h3 id={`${id}-title`} className="text-lg font-bold tracking-tight text-[var(--ink-primary)]">
           {title}
+          {waiting && <SkeletonLine className="ml-2 inline-flex align-bottom" width="w-4" />}
           {items.length > 0 && (
             <span className="ml-2 font-medium tabular-nums text-[var(--ink-muted)]">{items.length}</span>
           )}
         </h3>
-        {latest && (
-          <p className="text-[0.8125rem] text-[var(--ink-muted)]">Último dato: {formatUpdatedAt(latest)}</p>
+        {(latest || waiting) && (
+          <p className="flex items-center gap-1 text-[0.8125rem] text-[var(--ink-muted)]">
+            Último dato:
+            {latest ? <span>{formatUpdatedAt(latest)}</span> : <SkeletonLine width="w-16" />}
+          </p>
         )}
       </div>
+
+      {savedAt && status === 'ready' && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] py-3 text-sm text-[var(--ink-primary)]">
+          <p>
+            Datos guardados: {formatUpdatedAt(savedAt)}. <span className="text-[var(--ink-secondary)]">La situación pudo cambiar.</span>
+          </p>
+          <Button variant="outline" className="h-11 cursor-pointer px-3" onClick={onRetry}>
+            <RefreshCw aria-hidden="true" />
+            Actualizar
+          </Button>
+        </div>
+      )}
 
       {status === 'error' && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-3 py-4 text-sm text-[var(--ink-secondary)]">
@@ -123,20 +171,22 @@ function FeedSection<T extends { id: string; updatedAt: string }>({
               ? 'No pudimos actualizar. Ves los últimos datos cargados.'
               : 'No pudimos cargar esta información. Revisa tu conexión.'}
           </p>
-          <Button variant="outline" className="h-10 cursor-pointer px-3" onClick={onRetry}>
+          <Button variant="outline" className="h-11 cursor-pointer px-3" onClick={onRetry}>
             <RefreshCw aria-hidden="true" />
             Reintentar
           </Button>
         </div>
       )}
 
-      {status === 'loading' && items.length === 0 && (
-        <div role="status" className="space-y-3 py-4">
-          <span className="sr-only">Cargando {title.toLowerCase()}</span>
-          {[0, 1, 2].map((row) => (
-            <div key={row} className="h-16 animate-pulse rounded-lg bg-[var(--surface-subtle)]" />
-          ))}
-        </div>
+      {waiting && (
+        <>
+          <p role="status" className="sr-only">Cargando {noun}</p>
+          <ul className="divide-y divide-[var(--border-hairline)]">
+            {[0, 1, 2].map((row) => (
+              <RowSkeleton key={row} tag={tagged} />
+            ))}
+          </ul>
+        </>
       )}
 
       {status === 'ready' && items.length === 0 && (
@@ -153,6 +203,9 @@ function FeedSection<T extends { id: string; updatedAt: string }>({
         </ul>
       )}
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-3">
+        {waiting && !province && (
+          <span aria-hidden="true" className="block h-11 w-44 animate-pulse rounded-lg bg-[var(--border-hairline)]" />
+        )}
         {collapsible && (
           <Button
             variant="outline"
@@ -174,16 +227,20 @@ function FeedSection<T extends { id: string; updatedAt: string }>({
 interface FeedProps<T> {
   items: T[];
   status: FeedStatus;
+  savedAt: string | null;
   province: string;
   onRetry: () => void;
   action?: ReactNode;
 }
 
-export function AlertList({ items, status, province, onRetry, action }: FeedProps<SituationAlert>) {
+export function AlertList({ items, status, savedAt, province, onRetry, action }: FeedProps<SituationAlert>) {
   return (
     <FeedSection
       id="alertas"
       title="Alertas activas"
+      noun="alertas"
+      tagged
+      savedAt={savedAt}
       status={status}
       items={items}
       province={province}
@@ -212,11 +269,13 @@ export function AlertList({ items, status, province, onRetry, action }: FeedProp
   );
 }
 
-export function RoadList({ items, status, province, onRetry, action }: FeedProps<SituationRoad>) {
+export function RoadList({ items, status, savedAt, province, onRetry, action }: FeedProps<SituationRoad>) {
   return (
     <FeedSection
       id="vias"
       title="Vías y puentes afectados"
+      noun="vías afectadas"
+      savedAt={savedAt}
       status={status}
       items={items}
       province={province}
@@ -235,8 +294,11 @@ export function RoadList({ items, status, province, onRetry, action }: FeedProps
               </span>
             </p>
           )}
-          {!province && <p className="text-[0.8125rem] text-[var(--ink-muted)]">{road.province}</p>}
-          <SourceLine label={road.sourceLabel} url={road.sourceUrl} updatedAt={road.updatedAt} />
+          <p className="flex flex-wrap gap-x-3 text-[0.8125rem] text-[var(--ink-muted)]">
+            {!province && <span>{road.province}</span>}
+            <span>{road.status === 'en_evaluacion' ? 'En evaluación' : 'Reportado, por confirmar'}</span>
+          </p>
+          <SourceLine url={road.sourceUrl} updatedAt={road.updatedAt} />
         </>
       )}
     />
@@ -266,15 +328,18 @@ export function PointList({ points, onOpen }: { points: ListedPoint[]; onOpen: (
                   {center.canton}, {center.address_line}
                 </span>
               </p>
-              <p className="text-[0.8125rem] text-[var(--ink-muted)]">
+              <p className="flex flex-wrap gap-x-3 text-[0.8125rem] text-[var(--ink-muted)]">
                 {open !== null && (
                   <span className={open ? 'font-semibold text-[var(--accent-ink)]' : 'font-semibold text-[var(--ink-secondary)]'}>
                     {open ? 'En horario de atención' : 'Fuera de horario'}
-                    {' · '}
                   </span>
                 )}
-                {center.operating_hours}
-                {distanceKm !== null && ` · a ${distanceKm < 10 ? distanceKm.toFixed(1).replace('.', ',') : Math.round(distanceKm)} km en línea recta`}
+                <span>{center.operating_hours}</span>
+                {distanceKm !== null && (
+                  <span>
+                    A {distanceKm < 10 ? distanceKm.toFixed(1).replace('.', ',') : Math.round(distanceKm)} km en línea recta
+                  </span>
+                )}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -283,14 +348,14 @@ export function PointList({ points, onOpen }: { points: ListedPoint[]; onOpen: (
                 target="_blank"
                 rel="noreferrer"
                 aria-label={`Cómo llegar a ${center.name} (abre Google Maps)`}
-                className={cn(buttonVariants({ variant: 'outline' }), 'h-10 px-3')}
+                className={cn(buttonVariants({ variant: 'outline' }), 'h-11 px-3')}
               >
                 <Navigation aria-hidden="true" />
                 Cómo llegar
               </a>
               <Button
                 variant="ghost"
-                className="h-10 cursor-pointer px-3"
+                className="h-11 cursor-pointer px-3"
                 aria-label={`Ver ficha de ${center.name}`}
                 onClick={() => onOpen(center.slug)}
               >

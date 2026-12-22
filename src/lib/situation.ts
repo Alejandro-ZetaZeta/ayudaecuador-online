@@ -14,17 +14,20 @@ export interface SituationAlert {
   updatedAt: string;
 }
 
+export type RoadStatus = 'reportado' | 'en_evaluacion';
+
 export interface SituationRoad {
   id: string;
   title: string;
   detail: string;
+  /** Solo si el equipo ya tomó el caso y el texto la presenta como tal. */
   alternateRoute: string | null;
+  status: RoadStatus;
   urgency: InfraUrgency;
   province: string;
   latitude: number;
   longitude: number;
   approximateLocation: boolean;
-  sourceLabel: string | null;
   sourceUrl: string | null;
   updatedAt: string;
 }
@@ -43,7 +46,7 @@ const ALERT_LEVEL_RANK: Record<EmergencyAlertLevel, number> = {
 const ACTIVE_ALERT_STATUSES = new Set(['activa_verificada', 'en_monitoreo']);
 
 const ROAD_CATEGORIES = new Set(['via_colapsada', 'puente_afectado']);
-const ACTIVE_ROAD_STATUSES = new Set(['reportado', 'en_evaluacion']);
+const ACTIVE_ROAD_STATUSES = new Set<string>(['reportado', 'en_evaluacion'] satisfies RoadStatus[]);
 
 const ROAD_URGENCY_RANK: Record<InfraUrgency, number> = {
   critica: 0,
@@ -55,7 +58,8 @@ const ROAD_URGENCY_RANK: Record<InfraUrgency, number> = {
 const APPROX_COORDS_RE =
   /\s*Coordenadas referenciales del sector[;,]\s*confirmar punto exacto en sitio\.?/gi;
 
-const ALT_ROUTE_PREFIX_RE = /\bRutas?\s+alternas?:\s*/i;
+/** Debe abrir la frase: «No utilizar la ruta alterna: X» no es una recomendación. */
+const ALT_ROUTE_PREFIX_RE = /(^|[.!?;]\s+)Rutas?\s+alternas?:\s*/i;
 
 const KNOWN_ABBREVIATIONS = new Set([
   'aprox',
@@ -202,7 +206,8 @@ function readValidTimestamp(value: unknown): string | null {
   return Number.isNaN(Date.parse(str)) ? null : str;
 }
 
-function normalizeText(value: string): string {
+/** Clave de comparación sin tildes ni mayúsculas: «Manabi» y «MANABÍ» son la misma provincia. */
+export function normalizeText(value: string): string {
   return value
     .trim()
     .normalize('NFD')
@@ -313,7 +318,10 @@ function findAlternateRouteEnd(text: string, contentStart: number): { routeEnd: 
   return { routeEnd: text.length, removeEnd: text.length };
 }
 
-function parseRoadDescription(rawDescription: string): {
+function parseRoadDescription(
+  rawDescription: string,
+  status: RoadStatus
+): {
   detail: string;
   alternateRoute: string | null;
   approximateLocation: boolean;
@@ -325,14 +333,14 @@ function parseRoadDescription(rawDescription: string): {
   let cleaned = rawDescription.replace(APPROX_COORDS_RE, ' ').replace(/\s{2,}/g, ' ').trim();
   let alternateRoute: string | null = null;
 
-  const altMatch = ALT_ROUTE_PREFIX_RE.exec(cleaned);
+  const altMatch = status === 'en_evaluacion' ? ALT_ROUTE_PREFIX_RE.exec(cleaned) : null;
   if (altMatch && typeof altMatch.index === 'number') {
     const contentStart = altMatch.index + altMatch[0].length;
     const { routeEnd, removeEnd } = findAlternateRouteEnd(cleaned, contentStart);
     const extracted = cleaned.slice(contentStart, routeEnd).trim().replace(/\.$/, '').trim();
     alternateRoute = extracted.length > 0 ? extracted : null;
 
-    const before = cleaned.slice(0, altMatch.index).trimEnd();
+    const before = cleaned.slice(0, altMatch.index + altMatch[1].length).trimEnd();
     const after = cleaned.slice(removeEnd).trimStart();
     cleaned = [before, after].filter(Boolean).join(' ').replace(/\s{2,}/g, ' ').trim();
   }
@@ -412,8 +420,9 @@ export function parseRoads(payload: unknown): SituationRoad[] {
     const category = readNonEmptyString(item.category);
     if (!category || !ROAD_CATEGORIES.has(category)) continue;
 
-    const status = readNonEmptyString(item.status);
-    if (!status || !ACTIVE_ROAD_STATUSES.has(status)) continue;
+    const rawStatus = readNonEmptyString(item.status);
+    if (!rawStatus || !ACTIVE_ROAD_STATUSES.has(rawStatus)) continue;
+    const status = rawStatus as RoadStatus;
 
     if (!isInfraUrgency(item.urgency)) continue;
 
@@ -438,21 +447,21 @@ export function parseRoads(payload: unknown): SituationRoad[] {
       continue;
     }
 
-    const { detail, alternateRoute, approximateLocation } = parseRoadDescription(description);
-    const sourceLabel = readNonEmptyString(item.assigned_entity);
-    const sourceUrl = parseHttpsUrl(item.source_uri) ?? parseHttpsUrl(item.evidence_url);
+    const { detail, alternateRoute, approximateLocation } = parseRoadDescription(description, status);
+    // `evidence_url` la envía cualquier persona sin revisión: no se presenta como fuente.
+    const sourceUrl = parseHttpsUrl(item.source_uri);
 
     parsed.push({
       id,
       title,
       detail,
       alternateRoute,
+      status,
       urgency: item.urgency,
       province,
       latitude: item.latitude,
       longitude: item.longitude,
       approximateLocation,
-      sourceLabel,
       sourceUrl,
       updatedAt,
     });
@@ -545,6 +554,18 @@ export function formatUpdatedAt(iso: string, now?: Date): string {
   }
   const diffHours = Math.floor(diffMinutes / 60);
   return `hace ${diffHours} h`;
+}
+
+const SAVED_AFTER_MS = 10 * 60 * 1000;
+
+/**
+ * Sin señal, el service worker responde con una copia guardada que conserva su cabecera `Date`.
+ * Devuelve esa fecha si la copia ya es vieja, para no presentarla como actual.
+ */
+export function savedCopyDate(dateHeader: string | null, now: Date = new Date()): string | null {
+  const ts = dateHeader ? Date.parse(dateHeader) : Number.NaN;
+  if (Number.isNaN(ts) || now.getTime() - ts <= SAVED_AFTER_MS) return null;
+  return new Date(ts).toISOString();
 }
 
 export function directionsUrl(lat: number, lng: number): string {

@@ -240,7 +240,7 @@ export default function GovernanceHub({ activeRole }: { activeRole: TacticalRole
       <div className="border-b border-[var(--border-hairline)] pb-5 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div className="max-w-2xl space-y-1.5">
           <p className="text-xs font-medium text-[var(--accent-ink)]">
-            Gobernanza y control antifraude · Auditoría encadenada SHA-256
+            Gobernanza y control antifraude
           </p>
           <h2 id="governance-heading" className="text-2xl font-bold tracking-tight text-[var(--ink-primary)]">
             Registro y verificación de entidades y gestores

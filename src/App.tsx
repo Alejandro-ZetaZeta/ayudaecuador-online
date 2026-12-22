@@ -68,7 +68,7 @@ const VIEW_TITLES: Record<WorkspaceView, string> = {
   intake: 'Reportar',
   timeline: 'Línea de tiempo',
   centers: 'Centros y mapa',
-  infra: 'Vías, alertas y gobernanza',
+  infra: 'Vías y alertas',
   donate: 'Donar',
   volunteers: 'Voluntarios',
   verification: 'Verificar información',
@@ -452,7 +452,6 @@ export default function App() {
                 key={selectedProvince}
                 centers={centers}
                 initialProvince={selectedProvince}
-                showMatches={false}
                 onSelectProvinceFilter={setSelectedProvince}
                 onGoDonate={(prov) => {
                   if (prov) setDonorPresetProvince(prov);
@@ -484,7 +483,7 @@ export default function App() {
               <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 border-b border-[var(--border-hairline)] pb-6">
                 <div className="max-w-2xl space-y-2.5">
                   <p className="text-xs font-medium text-[var(--accent)]">
-                    Backend y panel de gestión · Red ciudadana complementaria al ECU 911
+                    Red ciudadana complementaria al ECU 911
                   </p>
                   <h2 className="fluid-display font-bold tracking-tight text-[var(--ink-primary)]">
                     Coordina ayuda verificada y datos abiertos en Ecuador
@@ -789,7 +788,7 @@ export default function App() {
             <div className="space-y-6">
               <div className="border-b border-[var(--border-hairline)] pb-5 max-w-2xl space-y-2">
                 <p className="text-xs font-medium text-[var(--accent)]">
-                  Privacidad protegida · Aislado de feeds y APIs públicas
+                  Privacidad protegida, fuera de las listas y APIs públicas
                 </p>
                 <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ink-primary)]">
                   Personas y mascotas (Fase 2)

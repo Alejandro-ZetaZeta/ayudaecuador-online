@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, HandHeart, LocateFixed, Megaphone, Users, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useSituation } from '../../hooks/useSituation';
-import { filterByProvince } from '../../lib/situation';
+import { filterByProvince, normalizeText } from '../../lib/situation';
 import { ECUADOR_PROVINCES, type EmergencyAlertLevel, type PreviewCenter } from '../../types/sitedeck';
+import { SkeletonLine } from '../shell/ListSkeleton';
 import EcuadorMap from './EcuadorMap';
 import { AlertList, PointList, RoadList, type ListedPoint } from './SituationLists';
 
@@ -37,6 +38,13 @@ function distanceKm(a: Coordinates, b: Coordinates): number {
   return 12742 * Math.asin(Math.sqrt(h));
 }
 
+/** Lleva la vista y el foco del teclado o del lector de pantalla a la sección. */
+function goToSection(id: string) {
+  const section = document.getElementById(id);
+  section?.focus({ preventScroll: true });
+  section?.scrollIntoView({ block: 'start' });
+}
+
 function plural(count: number, one: string, many: string): string {
   return count === 1 ? one : many;
 }
@@ -56,6 +64,15 @@ export default function CitizenHome({
   const [position, setPosition] = useState<Coordinates | null>(null);
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState('');
+  /** Cada búsqueda tiene su número: una respuesta tardía no pisa lo que la persona eligió después. */
+  const locationRequest = useRef(0);
+
+  useEffect(
+    () => () => {
+      locationRequest.current += 1;
+    },
+    []
+  );
 
   const openCenters = useMemo(
     () => centers.filter((center) => center.operational_status !== 'cerrado_temporal'),
@@ -65,7 +82,7 @@ export default function CitizenHome({
   const visibleRoads = filterByProvince(roads.items, province);
 
   const listed = useMemo<ListedPoint[]>(() => {
-    const inScope = province ? openCenters.filter((center) => center.province === province) : openCenters;
+    const inScope = filterByProvince(openCenters, province);
     if (!position) return inScope.map((center) => ({ center, distanceKm: null }));
     return inScope
       .map((center) => ({ center, distanceKm: distanceKm(position, center) }))
@@ -76,9 +93,10 @@ export default function CitizenHome({
     const levels = new Map<string, EmergencyAlertLevel>();
     for (const alert of alerts.items) {
       for (const name of alert.provinces) {
-        const current = levels.get(name);
+        const key = normalizeText(name);
+        const current = levels.get(key);
         if (!current || LEVEL_ORDER.indexOf(alert.level) < LEVEL_ORDER.indexOf(current)) {
-          levels.set(name, alert.level);
+          levels.set(key, alert.level);
         }
       }
     }
@@ -86,21 +104,26 @@ export default function CitizenHome({
   }, [alerts.items]);
 
   const mapPoints = useMemo(
-    () => openCenters.map((c) => ({ id: c.slug, label: c.name, latitude: c.latitude, longitude: c.longitude })),
+    () => openCenters.map((c) => ({ id: c.slug, latitude: c.latitude, longitude: c.longitude })),
     [openCenters]
   );
   const mapRoads = useMemo(
-    () => roads.items.map((r) => ({ id: r.id, label: r.title, latitude: r.latitude, longitude: r.longitude })),
+    () => roads.items.map((r) => ({ id: r.id, latitude: r.latitude, longitude: r.longitude })),
     [roads.items]
   );
 
   const centersByProvince = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const center of openCenters) counts.set(center.province, (counts.get(center.province) ?? 0) + 1);
+    for (const center of openCenters) {
+      const key = normalizeText(center.province);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
     return counts;
   }, [openCenters]);
 
   const selectProvince = (next: string) => {
+    locationRequest.current += 1;
+    setLocating(false);
     setPosition(null);
     setLocationError('');
     onProvinceChange(next);
@@ -111,16 +134,19 @@ export default function CitizenHome({
       setLocationError('Este navegador no comparte la ubicación. Elige tu provincia en la lista.');
       return;
     }
+    const request = (locationRequest.current += 1);
     setLocating(true);
     setLocationError('');
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
+        if (request !== locationRequest.current) return;
         setLocating(false);
         setPosition({ latitude: coords.latitude, longitude: coords.longitude });
         onProvinceChange('');
-        window.requestAnimationFrame(() => document.getElementById('puntos')?.scrollIntoView({ block: 'start' }));
+        window.requestAnimationFrame(() => goToSection('puntos'));
       },
       () => {
+        if (request !== locationRequest.current) return;
         setLocating(false);
         setLocationError('No pudimos obtener tu ubicación. Elige tu provincia en la lista.');
       },
@@ -130,10 +156,14 @@ export default function CitizenHome({
 
   const place = province || 'Ecuador';
   const counts = [
-    { href: '#alertas', id: 'alertas', value: alerts.status === 'loading' || (alerts.status === 'error' && alerts.items.length === 0) ? null : visibleAlerts.length, one: 'alerta activa', many: 'alertas activas' },
-    { href: '#vias', id: 'vias', value: roads.status === 'loading' || (roads.status === 'error' && roads.items.length === 0) ? null : visibleRoads.length, one: 'vía afectada', many: 'vías afectadas' },
-    { href: '#puntos', id: 'puntos', value: listed.length, one: 'punto de donación', many: 'puntos de donación' },
-  ];
+    { href: '#alertas', id: 'alertas', feed: alerts, value: visibleAlerts.length, one: 'alerta activa', many: 'alertas activas' },
+    { href: '#vias', id: 'vias', feed: roads, value: visibleRoads.length, one: 'vía afectada', many: 'vías afectadas' },
+    { href: '#puntos', id: 'puntos', feed: null, value: listed.length, one: 'punto de donación', many: 'puntos de donación' },
+  ].map(({ feed, ...item }) => ({
+    ...item,
+    waiting: feed?.status === 'loading' && feed.items.length === 0,
+    missing: feed?.status === 'error' && feed.items.length === 0,
+  }));
   const showPoints = Boolean(province || position);
 
   return (
@@ -164,7 +194,7 @@ export default function CitizenHome({
                 id="home-province"
                 value={province}
                 onChange={(event) => selectProvince(event.target.value)}
-                className="nb-input min-h-12 w-full min-w-0 flex-1 px-3 text-base"
+                className="nb-input h-12 w-full min-w-0 px-3 text-base sm:flex-1"
               >
                 <option value="">Todo Ecuador</option>
                 {ECUADOR_PROVINCES.map((name) => (
@@ -196,15 +226,15 @@ export default function CitizenHome({
                   href={item.href}
                   onClick={(event) => {
                     event.preventDefault();
-                    document.getElementById(item.id)?.scrollIntoView({ block: 'start' });
+                    goToSection(item.id);
                   }}
                   className={`group block py-4 pr-2 ${index > 0 ? 'pl-3 sm:pl-5' : ''}`}
                 >
                   <span className="block text-3xl font-bold tabular-nums tracking-tight text-[var(--ink-primary)]">
-                    {item.value ?? '–'}
+                    {item.waiting ? <SkeletonLine width="w-8" /> : item.missing ? '–' : item.value}
                   </span>
                   <span className="text-[0.8125rem] leading-tight text-[var(--ink-secondary)] group-hover:underline sm:text-sm">
-                    {item.value === null ? `${item.many}: sin datos` : plural(item.value, item.one, item.many)}
+                    {item.missing ? `${item.many}: sin datos` : item.waiting ? item.many : plural(item.value, item.one, item.many)}
                   </span>
                 </a>
               </li>
@@ -240,7 +270,7 @@ export default function CitizenHome({
           {province && (
             <Button
               variant="secondary"
-              className="absolute right-0 top-0 h-10 cursor-pointer px-3"
+              className="absolute right-0 top-0 h-11 cursor-pointer px-3"
               onClick={() => selectProvince('')}
             >
               {province}
@@ -255,10 +285,11 @@ export default function CitizenHome({
         <AlertList
           items={visibleAlerts}
           status={alerts.status}
+          savedAt={alerts.savedAt}
           province={province}
           onRetry={reload}
           action={
-            <Button variant="link" className="h-10 cursor-pointer px-0" onClick={() => onOpenInfra('news')}>
+            <Button variant="link" className="h-11 cursor-pointer px-0" onClick={() => onOpenInfra('news')}>
               Ver alertas y noticias
               <ArrowRight aria-hidden="true" />
             </Button>
@@ -267,10 +298,11 @@ export default function CitizenHome({
         <RoadList
           items={visibleRoads}
           status={roads.status}
+          savedAt={roads.savedAt}
           province={province}
           onRetry={reload}
           action={
-            <Button variant="link" className="h-10 cursor-pointer px-0" onClick={() => onOpenInfra('roads')}>
+            <Button variant="link" className="h-11 cursor-pointer px-0" onClick={() => onOpenInfra('roads')}>
               Ver o reportar vías
               <ArrowRight aria-hidden="true" />
             </Button>
@@ -278,12 +310,12 @@ export default function CitizenHome({
         />
       </div>
 
-      <section id="puntos" aria-labelledby="puntos-title" className="scroll-mt-20">
+      <section id="puntos" tabIndex={-1} aria-labelledby="puntos-title" className="scroll-mt-20 outline-none">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-[var(--border-strong)] pb-3">
           <h3 id="puntos-title" className="text-lg font-bold tracking-tight text-[var(--ink-primary)]">
             {position ? 'Puntos de donación más cercanos' : province ? `Puntos de donación en ${province}` : 'Puntos de donación por provincia'}
           </h3>
-          <Button variant="link" className="h-8 cursor-pointer px-0" onClick={onOpenCenters}>
+          <Button variant="link" className="h-11 cursor-pointer px-0 md:h-8" onClick={onOpenCenters}>
             Ver directorio completo
             <ArrowRight aria-hidden="true" />
           </Button>
@@ -312,13 +344,13 @@ export default function CitizenHome({
                   type="button"
                   onClick={() => {
                     selectProvince(name);
-                    document.getElementById('puntos')?.scrollIntoView({ block: 'start' });
+                    window.requestAnimationFrame(() => goToSection('puntos'));
                   }}
                   className="flex h-full min-h-12 w-full cursor-pointer items-center justify-between gap-3 text-left text-sm font-medium text-[var(--ink-primary)] hover:text-[var(--accent-ink)] hover:underline"
                 >
                   {name}
                   <span className="tabular-nums text-[var(--ink-muted)]">
-                    {centersByProvince.get(name) ?? 0}
+                    {centersByProvince.get(normalizeText(name)) ?? 0}
                     <span className="sr-only"> puntos</span>
                   </span>
                 </button>

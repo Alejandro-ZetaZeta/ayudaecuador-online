@@ -29,6 +29,7 @@ import {
   type NeedCategory,
   type RegisteredEmergency,
 } from '../types/sitedeck';
+import ListSkeleton from './shell/ListSkeleton';
 
 interface FactCheckDeskProps {
   activeRole: TacticalRoleId;
@@ -807,7 +808,7 @@ export default function FactCheckDesk({
 
             <div className="surface-panel divide-y divide-slate-100">
               {loading && factChecks.length === 0 ? (
-                <p className="p-6 text-xs text-slate-500">Cargando verificaciones...</p>
+                <ListSkeleton label="Cargando verificaciones" className="divide-y divide-slate-100" />
               ) : factChecks.length === 0 ? (
                 <div className="p-8 text-center space-y-1.5">
                   <p className="text-sm font-medium text-slate-800">

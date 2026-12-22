@@ -481,7 +481,36 @@ html[data-motion="reduced"] *::after {
   }
 }
 
+/* Un texto largo al lado no aplasta el ícono */
+.lucide {
+  flex-shrink: 0;
+}
+
+/* Teléfono: todo se toca sin apuntar y el navegador no hace zoom al escribir */
+@media (max-width: 47.99rem) {
+  main :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"]), select, textarea) {
+    min-height: 44px;
+    font-size: max(1rem, 16px);
+  }
+  main button:not([data-inline-help]),
+  main a.inline-flex {
+    min-height: 44px;
+  }
+  [data-inline-help] {
+    position: relative;
+  }
+  [data-inline-help]::after {
+    position: absolute;
+    inset: -0.75rem;
+    content: "";
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .animate-pulse {
+    animation: none;
+  }
+
   body,
   .nb-btn,
   .nb-input {

@@ -14,6 +14,7 @@ import {
 import type { TacticalRoleId } from '../data/tacticalCatalog';
 import { ECUADOR_PROVINCES, type PreviewCenter } from '../types/sitedeck';
 import WorkerClientHub from './WorkerClientHub';
+import ListSkeleton from './shell/ListSkeleton';
 
 type VolunteerSubTab = 'log' | 'register' | 'directory' | 'worker';
 
@@ -649,7 +650,7 @@ export default function VolunteersHub({
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-6">
         <div className="max-w-2xl space-y-2">
           <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
-            Fase 1 · Operación online y offline con sincronización sin duplicados
+            Funciona con y sin conexión
           </p>
           <h2 id="volunteers-heading" className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
             Red de voluntarios y bitácora de campo
@@ -1075,7 +1076,7 @@ export default function VolunteersHub({
             </div>
 
             {loading ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400 py-6">Cargando bitácora...</p>
+              <ListSkeleton label="Cargando bitácora" className="space-y-3" rowClassName="surface-panel p-5 space-y-3" />
             ) : activities.length === 0 ? (
               <div className="surface-panel p-8 text-center space-y-1">
                 <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
@@ -1095,7 +1096,7 @@ export default function VolunteersHub({
                           {act.folio} · {act.volunteer_code} · {act.volunteer_display_name}
                         </p>
                         <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                          {ACTIVITY_LABEL_MAP[act.category] || act.category} · {act.province}
+                          {ACTIVITY_LABEL_MAP[act.category] || act.category} en {act.province}
                         </h4>
                       </div>
                       <div className="flex flex-wrap items-center gap-3 text-xs shrink-0">
@@ -1223,7 +1224,7 @@ export default function VolunteersHub({
           </div>
 
           {loading ? (
-            <p className="text-sm text-slate-500 dark:text-slate-400 py-6">Cargando red...</p>
+            <ListSkeleton label="Cargando red de voluntarios" className="cq-grid-cards" rowClassName="surface-panel p-5 space-y-3" />
           ) : volunteers.length === 0 ? (
             <div className="surface-panel p-8 text-center space-y-2">
               <p className="text-sm font-medium text-slate-800 dark:text-slate-200">

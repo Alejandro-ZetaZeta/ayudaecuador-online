@@ -13,6 +13,7 @@ import {
   Search,
   ShieldAlert,
 } from 'lucide-react';
+import ListSkeleton from './shell/ListSkeleton';
 
 interface TimelineItem {
   id: string;
@@ -272,10 +273,13 @@ export function ActivityTimelineHub() {
         </div>
       </div>
 
-      {loading && (
-        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-8 text-center text-sm text-[var(--ink-secondary)]">
-          Cargando cronología de eventos...
-        </div>
+      {loading && groupedByDay.length === 0 && (
+        <ListSkeleton
+          label="Cargando cronología de eventos"
+          rows={4}
+          className="space-y-3 pl-4 sm:pl-6"
+          rowClassName="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 space-y-2.5"
+        />
       )}
 
       {error && (
@@ -294,9 +298,9 @@ export function ActivityTimelineHub() {
         {groupedByDay.map(([dayKey, group]) => (
           <div key={dayKey} className="space-y-3">
             <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-2">
-              <h3 className="inline-flex items-center gap-2 text-sm font-semibold capitalize text-[var(--ink-primary)]">
+              <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--ink-primary)]">
                 <CalendarClock className="w-4 h-4 text-[var(--accent)]" />
-                {group.heading}
+                <span className="inline-block first-letter:uppercase">{group.heading}</span>
               </h3>
               <span className="text-xs text-[var(--ink-muted)] tabular-nums">
                 {group.items.length} {group.items.length === 1 ? 'evento' : 'eventos'}

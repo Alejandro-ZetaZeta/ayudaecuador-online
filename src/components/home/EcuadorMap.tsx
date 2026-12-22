@@ -5,11 +5,11 @@ import {
   PROVINCE_SHAPES,
   projectLatLng,
 } from '../../data/ecuadorProvinces';
+import { normalizeText } from '../../lib/situation';
 import type { EmergencyAlertLevel } from '../../types/sitedeck';
 
 export interface MapPoint {
   id: string;
-  label: string;
   latitude: number;
   longitude: number;
 }
@@ -17,12 +17,10 @@ export interface MapPoint {
 interface EcuadorMapProps {
   points: MapPoint[];
   roads?: MapPoint[];
-  /** Nivel de alerta más alto por provincia. */
+  /** Nivel de alerta más alto por provincia, con la clave de `normalizeText`. */
   alertLevels?: Map<string, EmergencyAlertLevel>;
   selectedProvince?: string;
-  selectedPointId?: string | null;
   onSelectProvince?: (province: string) => void;
-  onSelectPoint?: (id: string) => void;
   summary: string;
   className?: string;
 }
@@ -50,12 +48,10 @@ function LegendItem({ swatch, children }: { swatch: React.ReactNode; children: R
  */
 export default function EcuadorMap({
   points,
-  roads = [],
+  roads,
   alertLevels,
   selectedProvince = '',
-  selectedPointId = null,
   onSelectProvince,
-  onSelectPoint,
   summary,
   className = '',
 }: EcuadorMapProps) {
@@ -65,10 +61,9 @@ export default function EcuadorMap({
       return pos ? [{ ...item, ...pos }] : [];
     });
   const placedPoints = useMemo(() => place(points), [points]);
-  const placedRoads = useMemo(() => place(roads), [roads]);
+  const placedRoads = useMemo(() => place(roads ?? []), [roads]);
 
   const selectedShape = PROVINCE_SHAPES.find((shape) => shape.name === selectedProvince);
-  const levels = new Set(alertLevels?.values());
 
   return (
     <figure className={`m-0 ${className}`}>
@@ -88,7 +83,7 @@ export default function EcuadorMap({
         />
         <g strokeLinejoin="round">
           {PROVINCE_SHAPES.map((shape) => {
-            const level = alertLevels?.get(shape.name);
+            const level = alertLevels?.get(normalizeText(shape.name));
             return (
               <path
                 key={shape.name}
@@ -117,25 +112,18 @@ export default function EcuadorMap({
           />
         )}
 
-        <g className={onSelectPoint ? undefined : 'pointer-events-none'}>
-          {placedPoints.map((point) => {
-            const selected = point.id === selectedPointId;
-            return (
-              <circle
-                key={point.id}
-                cx={point.x}
-                cy={point.y}
-                r={selected ? 8 : 4.25}
-                fill="var(--accent)"
-                stroke="var(--surface-elevated)"
-                strokeWidth={selected ? 3 : 1.5}
-                className={onSelectPoint ? 'cursor-pointer' : undefined}
-                onClick={() => onSelectPoint?.(point.id)}
-              >
-                <title>{point.label}</title>
-              </circle>
-            );
-          })}
+        <g className="pointer-events-none">
+          {placedPoints.map((point) => (
+            <circle
+              key={point.id}
+              cx={point.x}
+              cy={point.y}
+              r={4.25}
+              fill="var(--accent)"
+              stroke="var(--surface-elevated)"
+              strokeWidth={1.5}
+            />
+          ))}
         </g>
 
         <g className="pointer-events-none">
@@ -161,18 +149,18 @@ export default function EcuadorMap({
       <figcaption>
         <ul className="flex flex-wrap gap-x-5 gap-y-1.5 pt-3 text-[0.8125rem] text-[var(--ink-secondary)]">
           <LegendItem swatch={<span className="size-2.5 rounded-full bg-[var(--accent)]" />}>Punto de donación</LegendItem>
-          {placedRoads.length > 0 && (
+          {roads && (
             <LegendItem swatch={<span className="size-2.5 rotate-45 rounded-[2px] bg-[var(--alert-red)]" />}>
               Vía o puente afectado (ubicación aproximada)
             </LegendItem>
           )}
-          {levels.has('roja') && (
-            <LegendItem swatch={<span className="size-3.5 rounded-[3px] bg-[var(--alert-red-map)]" />}>Alerta roja</LegendItem>
-          )}
-          {(levels.has('naranja') || levels.has('amarilla')) && (
-            <LegendItem swatch={<span className="size-3.5 rounded-[3px] bg-[var(--alert-orange-map)]" />}>
-              Alerta naranja o amarilla
-            </LegendItem>
+          {alertLevels && (
+            <>
+              <LegendItem swatch={<span className="size-3.5 rounded-[3px] bg-[var(--alert-red-map)]" />}>Alerta roja</LegendItem>
+              <LegendItem swatch={<span className="size-3.5 rounded-[3px] bg-[var(--alert-orange-map)]" />}>
+                Alerta naranja o amarilla
+              </LegendItem>
+            </>
           )}
         </ul>
       </figcaption>

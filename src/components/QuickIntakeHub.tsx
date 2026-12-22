@@ -17,6 +17,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { CuratorTokenBar } from './CuratorTokenBar';
+import ListSkeleton from './shell/ListSkeleton';
 import { curatorAuthHeaders } from '../lib/curatorSession';
 
 type IntakeFlow = 'centros' | 'necesidades' | 'vias_alertas';
@@ -662,7 +663,6 @@ export function QuickIntakeHub({
 
   return (
     <section className="space-y-6">
-      <CuratorTokenBar onSessionChange={(session) => setSessionRole(session.authenticated ? session.role : 'public')} />
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between border-b border-[var(--border-hairline)] pb-4">
         <div className="space-y-1 max-w-3xl">
           <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--ink-primary)]">
@@ -855,6 +855,8 @@ export function QuickIntakeHub({
         </div>
       )}
 
+      <CuratorTokenBar onSessionChange={(session) => setSessionRole(session.authenticated ? session.role : 'public')} />
+
       {/* 3 Public Flows Separation + Phase 2 Notice */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {(
@@ -919,31 +921,34 @@ export function QuickIntakeHub({
         </button>
       </div>
 
-      {loading ? (
-        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-8 text-center text-sm text-[var(--ink-secondary)]">
-          Cargando cola operativa...
-        </div>
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+        <label className="flex-1 space-y-1 text-sm text-[var(--ink-secondary)]">
+          <span>Buscar en la cola</span>
+          <input
+            value={queueQuery}
+            onChange={(e) => setQueueQuery(e.target.value)}
+            placeholder="Título, código, provincia o cantón"
+            className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-sm text-[var(--ink-primary)]"
+          />
+        </label>
+        <button
+          type="button"
+          onClick={reviewNextItem}
+          className="min-h-[44px] px-4 rounded-lg bg-[var(--accent)] text-white text-sm font-semibold cursor-pointer"
+        >
+          Revisar siguiente
+        </button>
+      </div>
+
+      {loading && items.length === 0 ? (
+        <ListSkeleton
+          label="Cargando cola de reportes"
+          rows={4}
+          className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] divide-y divide-[var(--border-hairline)]"
+          rowClassName="space-y-1.5 px-4 py-3"
+        />
       ) : (
         <div className="space-y-4">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-            <label className="flex-1 space-y-1 text-sm text-[var(--ink-secondary)]">
-              <span>Buscar en la cola</span>
-              <input
-                value={queueQuery}
-                onChange={(e) => setQueueQuery(e.target.value)}
-                placeholder="Título, código, provincia o cantón"
-                className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-sm text-[var(--ink-primary)]"
-              />
-            </label>
-            <button
-              type="button"
-              onClick={reviewNextItem}
-              className="min-h-[44px] px-4 rounded-lg bg-[var(--accent)] text-white text-sm font-semibold cursor-pointer"
-            >
-              Revisar siguiente
-            </button>
-          </div>
-
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             <div className="lg:col-span-5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] overflow-hidden">
               <div className="px-4 py-3 border-b border-[var(--border-hairline)] flex items-center justify-between gap-2">

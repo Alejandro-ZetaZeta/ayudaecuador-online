@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import ListSkeleton from './shell/ListSkeleton';
 import { ArrowRight, Check, Copy, ExternalLink, Plus, RefreshCw, Rss, Trash2 } from 'lucide-react';
 import {
   ECUADOR_PROVINCES,
@@ -214,7 +215,7 @@ export default function TacticalNewsPanel({
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-slate-200 pb-5">
         <div className="max-w-2xl">
           <p className="text-xs font-medium text-emerald-700 mb-1.5">
-            RSS 2.0 bidireccional · Emergencias validadas · Verificaciones editoriales
+            Emergencias validadas y verificaciones con su fuente
           </p>
           <h2 className="text-2xl font-bold tracking-tight text-slate-900">
             Noticias, alertas y canales RSS
@@ -498,7 +499,11 @@ export default function TacticalNewsPanel({
 
       <div className="surface-panel divide-y divide-slate-100">
         {loading && !data ? (
-          <p className="p-6 text-xs text-slate-500">Consultando fuentes oficiales y registros validados...</p>
+          <ListSkeleton
+            label="Consultando fuentes oficiales y registros validados"
+            className="divide-y divide-slate-100"
+            rows={4}
+          />
         ) : filteredEntries.length === 0 ? (
           <div className="p-10 text-center space-y-2.5">
             <p className="text-sm font-medium text-slate-800">

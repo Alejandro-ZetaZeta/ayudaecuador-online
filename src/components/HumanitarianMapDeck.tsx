@@ -12,7 +12,6 @@ import {
 } from '@vis.gl/react-google-maps';
 import { Navigation, Route as RouteIcon } from 'lucide-react';
 import type { DonorOriginOption, PreviewCenter } from '../types/sitedeck';
-import EcuadorMap from './home/EcuadorMap';
 import { INFRA_CATEGORY_LABELS, type InfrastructureReport } from './InfrastructureReportsPanel';
 
 type AdvancedMarkerInstance = google.maps.marker.AdvancedMarkerElement;
@@ -349,33 +348,10 @@ export default function HumanitarianMapDeck({
 
   if (!mapsApiKey) {
     return (
-      <div className="space-y-3">
-        <EcuadorMap
-          points={centers.map((c) => ({ id: c.slug, label: c.name, latitude: c.latitude, longitude: c.longitude }))}
-          roads={infrastructureReports
-            .filter(
-              (r) =>
-                (r.category === 'via_colapsada' || r.category === 'puente_afectado') &&
-                r.status !== 'atendido' &&
-                r.status !== 'cerrado'
-            )
-            .map((r) => ({ id: r.id, label: r.title, latitude: r.latitude, longitude: r.longitude }))}
-          selectedPointId={hoveredSlug ?? selectedCenter?.slug ?? null}
-          onSelectPoint={(slug) => {
-            const center = centers.find((c) => c.slug === slug);
-            if (center) onSelectCenter(center);
-          }}
-          summary={`Mapa de Ecuador con ${centers.length} centros. La lista de centros contiene la misma información.`}
-          className="mx-auto max-w-[40rem]"
-        />
-        <p className="text-[0.8125rem] leading-relaxed text-[var(--ink-muted)]">
-          Mapa simplificado que funciona sin conexión. Muestra la ubicación aproximada, no las calles.
-          {import.meta.env.DEV && (
-            <>
-              {' '}
-              Para ver calles y rutas, configura <code>VITE_GOOGLE_MAPS_API_KEY</code>.
-            </>
-          )}
+      <div className="h-[460px] lg:h-[580px] w-full rounded-xl border border-stone-200 bg-stone-100 flex flex-col items-center justify-center p-6 text-center space-y-2">
+        <div className="text-sm font-bold text-stone-900">Google Maps Platform requiere clave configurada</div>
+        <p className="text-xs text-stone-600 max-w-md">
+          Configura <code className="font-mono">VITE_GOOGLE_MAPS_API_KEY</code> en los secretos del entorno para renderizar el mapa interactivo y cálculo de rutas.
         </p>
       </div>
     );

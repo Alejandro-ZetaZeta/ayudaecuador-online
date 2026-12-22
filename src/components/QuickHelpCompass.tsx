@@ -28,8 +28,6 @@ interface SemanticHit {
 interface QuickHelpCompassProps {
   centers: PreviewCenter[];
   initialProvince?: string;
-  /** La portada ya lista los puntos de la provincia; ahí se omite esta franja. */
-  showMatches?: boolean;
   onGoDonate: (province: string) => void;
   onGoVolunteer: (province: string, openWorkerTab?: boolean) => void;
   onGoVerify: () => void;
@@ -98,7 +96,6 @@ const HELP_MODES: Array<{
 export default function QuickHelpCompass({
   centers,
   initialProvince = '',
-  showMatches = true,
   onGoDonate,
   onGoVolunteer,
   onGoVerify,
@@ -404,7 +401,7 @@ export default function QuickHelpCompass({
       </div>
 
       {/* Live matched destinations strip (clean hairline list, zero card-in-card clutter) */}
-      {showMatches && (mode === 'donate' || mode === 'volunteer') && (
+      {(mode === 'donate' || mode === 'volunteer') && (
         <div className="pt-4 border-t border-[var(--border-hairline)] space-y-2">
           <p className="text-xs font-medium text-[var(--ink-muted)]">
             Puntos verificados recomendados{province ? ` en ${province}` : ' (orden oficial: Estado primero)'}
@@ -422,14 +419,14 @@ export default function QuickHelpCompass({
                 >
                   <div className="space-y-0.5">
                     <p className="text-[11px] text-[var(--ink-muted)]">
-                      {center.sector === 'publico' ? 'Oficial · Estado' : center.sector} · {center.province}
+                      {center.sector === 'publico' ? 'Oficial, Estado' : center.sector}, {center.province}
                     </p>
                     <p className="text-sm font-semibold text-[var(--ink-primary)] leading-snug">
                       {center.name}
                     </p>
                     <p className="text-xs text-[var(--ink-muted)] inline-flex items-start gap-1">
                       <MapPin className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
-                      <span>{center.canton} · {center.address_line}</span>
+                      <span>{center.canton}, {center.address_line}</span>
                     </p>
                   </div>
                   <button

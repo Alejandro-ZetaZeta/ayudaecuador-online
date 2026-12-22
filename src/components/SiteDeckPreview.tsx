@@ -485,11 +485,7 @@ export default function SiteDeckPreview({
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-stone-200 pb-5">
         <div className="space-y-1.5 max-w-2xl">
           <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500">
-            <span>Directorio y mapa de ayuda</span>
-            <span aria-hidden="true">·</span>
-            <span>Complementa al ECU 911</span>
-            <span aria-hidden="true">·</span>
-            <span>Solo centros verificados</span>
+            <span>Solo centros verificados. Complementa al ECU 911.</span>
           </div>
           <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-stone-950 text-balance">
             Encuentra un centro verificado
@@ -852,7 +848,7 @@ export default function SiteDeckPreview({
                   Centros Verificados ({filteredCenters.length})
                 </h3>
                 <p className="text-[11px] text-[var(--ink-muted)]">
-                  1.º Público / Estado · 2.º Empresas · 3.º ONG y ciudadanía
+                  Primero Estado, luego empresas, ONG y ciudadanía
                 </p>
               </div>
               <a
@@ -900,7 +896,7 @@ export default function SiteDeckPreview({
                             {(SECTOR_PRIORITY_ORDER[center.sector] ?? 3) + 1}.º {ENTITY_SECTOR_LABELS[center.sector]}
                           </span>
                           <span>
-                            {center.province} · {center.canton}
+                            {center.canton}, {center.province}
                           </span>
                         </span>
                         <span className={statusTone(center.operational_status)}>

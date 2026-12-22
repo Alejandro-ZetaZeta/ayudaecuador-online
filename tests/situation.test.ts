@@ -8,6 +8,7 @@ import {
   latestUpdate,
   parseAlerts,
   parseRoads,
+  savedCopyDate,
 } from '../src/lib/situation.ts';
 import { OFFICIAL_ASAMBLEA_CENTERS } from '../src/data/officialAsambleaCenters.ts';
 import { OFFICIAL_MTDH_CENTERS } from '../src/data/officialMtdhCenters.ts';
@@ -479,12 +480,12 @@ describe('parseRoads', () => {
       title: 'Vía cerrada: Alóag – Santo Domingo km 83',
       detail: 'Cerrada por deslizamientos de tierra según ECU 911 Portoviejo.',
       alternateRoute: 'Las Mercedes – Los Bancos; Calacalí – La Independencia',
+      status: 'en_evaluacion',
       urgency: 'critica',
       province: 'Santo Domingo de los Tsáchilas',
       latitude: -0.415,
       longitude: -78.891,
       approximateLocation: true,
-      sourceLabel: 'ECU 911 Portoviejo / MIT',
       sourceUrl: 'https://x.com/ECU911PVO/status/2135340700812099884',
       updatedAt: '2026-12-22T06:44:00-05:00',
     });
@@ -602,7 +603,7 @@ describe('parseRoads', () => {
         },
         {
           ...validBase,
-          id: 'valida-evidence-https',
+          id: 'evidencia-sin-revisar',
           category: 'via_colapsada',
           status: 'en_evaluacion',
           source_uri: null,
@@ -613,13 +614,54 @@ describe('parseRoads', () => {
 
     assert.equal(roads.length, 2);
     const r1 = roads.find((r) => r.id === 'valida-sin-updated-at');
-    assert.equal(r1?.sourceLabel, null);
     assert.equal(r1?.sourceUrl, null);
     assert.equal(r1?.updatedAt, '2026-12-22T07:00:00-05:00');
 
-    const r2 = roads.find((r) => r.id === 'valida-evidence-https');
-    assert.equal(r2?.sourceLabel, 'ECU 911');
-    assert.equal(r2?.sourceUrl, 'https://www.ecu911.gob.ec/reporte/1');
+    const r2 = roads.find((r) => r.id === 'evidencia-sin-revisar');
+    assert.equal(r2?.sourceUrl, null, 'la evidencia ciudadana no se presenta como fuente');
+  });
+
+  it('solo destaca la ruta alterna si el caso está en evaluación y abre la frase', () => {
+    const report = (id: string, status: string, description: string) => ({
+      id,
+      status,
+      description,
+      category: 'via_colapsada',
+      title: 'Cierre vial',
+      urgency: 'alta',
+      province: 'Manabí',
+      latitude: -1.05,
+      longitude: -80.45,
+      updated_at: '2026-12-22T09:00:00-05:00',
+    });
+    const roads = parseRoads({
+      reports: [
+        report('sin-revisar', 'reportado', 'Vía cortada. Ruta alterna: Jama – Pedernales.'),
+        report('negada', 'en_evaluacion', 'No utilizar la ruta alterna: Jama – Pedernales.'),
+        report('inicio', 'en_evaluacion', 'Ruta alterna: Jama – Pedernales. Paso lento.'),
+      ],
+    });
+    const byId = new Map(roads.map((road) => [road.id, road]));
+
+    assert.equal(byId.get('sin-revisar')?.alternateRoute, null);
+    assert.equal(byId.get('sin-revisar')?.detail, 'Vía cortada. Ruta alterna: Jama – Pedernales.');
+    assert.equal(byId.get('sin-revisar')?.status, 'reportado');
+    assert.equal(byId.get('negada')?.alternateRoute, null);
+    assert.equal(byId.get('negada')?.detail, 'No utilizar la ruta alterna: Jama – Pedernales.');
+    assert.equal(byId.get('inicio')?.alternateRoute, 'Jama – Pedernales');
+    assert.equal(byId.get('inicio')?.detail, 'Paso lento.');
+  });
+});
+
+describe('savedCopyDate', () => {
+  const now = new Date('2026-12-22T15:00:00Z');
+
+  it('avisa cuando la respuesta es una copia guardada y calla cuando es actual', () => {
+    assert.equal(savedCopyDate('Tue, 22 Dec 2026 12:00:00 GMT', now), '2026-12-22T12:00:00.000Z');
+    assert.equal(savedCopyDate('Tue, 22 Dec 2026 14:55:00 GMT', now), null);
+    assert.equal(savedCopyDate('Tue, 22 Dec 2026 15:20:00 GMT', now), null);
+    assert.equal(savedCopyDate(null, now), null);
+    assert.equal(savedCopyDate('sin fecha', now), null);
   });
 });
 
