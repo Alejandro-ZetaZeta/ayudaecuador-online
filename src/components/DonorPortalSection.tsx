@@ -26,6 +26,7 @@ import {
   type PreviewCenter,
   type PriorityMatchItem,
 } from '../types/sitedeck';
+import ListSkeleton from './shell/ListSkeleton';
 
 interface DonorPortalSectionProps {
   centers: PreviewCenter[];
@@ -293,7 +294,7 @@ export default function DonorPortalSection({
     <div className="space-y-6">
       {/* Sub-navigation bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-4">
-        <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg self-start">
+        <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg self-start">
           <button
             type="button"
             onClick={() => setSubTab('donate')}
@@ -652,12 +653,12 @@ export default function DonorPortalSection({
                           )}
                         </div>
 
-                        <div className="flex sm:flex-col items-center sm:items-end gap-2 shrink-0">
-                          <div className="text-right">
+                        <div className="flex sm:flex-col items-center sm:items-end justify-between gap-x-4 gap-y-2 shrink-0">
+                          <div className="sm:text-right">
                             <p className={`text-xl font-bold tabular-nums leading-none ${scoreTone}`}>
                               {item.priority_score}
                             </p>
-                            <p className="text-[11px] text-slate-500 mt-0.5">Prioridad / 100</p>
+                            <p className="text-[11px] text-slate-500 mt-0.5 whitespace-nowrap">de 100</p>
                           </div>
                           <div className="flex items-center gap-2">
                             <span className="text-[11px] text-slate-600 inline-flex items-center gap-1 whitespace-nowrap">
@@ -728,7 +729,7 @@ export default function DonorPortalSection({
 
           <div className="surface-panel overflow-x-auto">
             {lotsLoading && lots.length === 0 ? (
-              <p className="p-6 text-xs text-slate-500">Cargando seguimiento de lotes...</p>
+              <ListSkeleton label="Cargando seguimiento de lotes" className="divide-y divide-slate-100" />
             ) : lots.length === 0 ? (
               <p className="p-6 text-xs text-slate-500">No se encontraron lotes con esos filtros.</p>
             ) : (

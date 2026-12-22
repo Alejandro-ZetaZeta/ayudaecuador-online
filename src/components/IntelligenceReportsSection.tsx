@@ -839,7 +839,7 @@ export default function IntelligenceReportsSection({
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
         <div className="space-y-1 max-w-3xl">
           <div className="flex items-center gap-1.5 text-xs text-[var(--accent)] font-medium">
-            <span>Estudio dinámico multi-ontología · Autogestión IA (Gemini)</span>
+            <span>Estudio de datos con apoyo de IA</span>
             <InfoTooltip
               title="Adaptable a cualquier tipo de dato"
               text="Sustituye los reportes fijos de una sola categoría. Lee en vivo los 6 tipos base, cualquier tipo personalizado creado en Ontología y Atlas, centros oficiales y relaciones del grafo."

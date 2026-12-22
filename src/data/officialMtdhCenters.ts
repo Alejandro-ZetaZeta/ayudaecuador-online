@@ -79,12 +79,12 @@ const MTDH_ROWS: MtdhRow[] = [
 
 export const OFFICIAL_MTDH_CENTERS: PreviewCenter[] = MTDH_ROWS.map((row) => ({
   slug: row.slug,
-  name: `Punto Oficial MTDH · ${row.city} (${row.parish})`,
+  name: `Punto oficial MTDH en ${row.city}${row.parish === row.city ? '' : `, ${row.parish}`}`,
   entity_type: 'ministerio',
   sector: 'publico',
   province: row.province,
   canton: row.city,
-  address_line: `${row.address} · Parroquia ${row.parish}`,
+  address_line: `${row.address}, parroquia ${row.parish}`,
   operating_hours: 'Lunes a Domingo 08h00 a 18h00',
   operational_status: 'activo',
   capacity_level: 'alta',

@@ -1,31 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
-  AlertTriangle,
-  BookOpen,
-  CalendarClock,
   ChevronLeft,
   ChevronRight,
-  Cpu,
-  FileCode2,
-  GitBranch,
-  HandHeart,
-  HeartHandshake,
-  KeyRound,
-  LayoutDashboard,
-  MapPin,
-  Menu,
-  Network,
-  QrCode,
+  Phone,
   Search,
-  ShieldCheck,
   SlidersHorizontal,
-  Users,
-  X,
 } from 'lucide-react';
+import { NavigationDrawer } from '@/components/cilo/b-drawer-12';
 import AccessibilityDrawer from './components/AccessibilityDrawer';
 import { ActivityTimelineHub } from './components/ActivityTimelineHub';
 import ApiMcpHub, { type ApiSubTab } from './components/ApiMcpHub';
+import CitizenHome from './components/home/CitizenHome';
 import CommunityDocsPage from './components/CommunityDocsPage';
 import CommunityRoadmapHub from './components/CommunityRoadmapHub';
 import ConfigurableWidgetDeck, { type WidgetId } from './components/ConfigurableWidgetDeck';
@@ -46,6 +32,9 @@ import QuickHelpCompass from './components/QuickHelpCompass';
 import { QuickIntakeHub } from './components/QuickIntakeHub';
 import ReunificationPhase2Deck from './components/ReunificationPhase2Deck';
 import RoleWorkflowGuide from './components/RoleWorkflowGuide';
+import MobileTabBar from './components/shell/MobileTabBar';
+import NavList from './components/shell/NavList';
+import type { WorkspaceView } from './components/shell/navigation';
 import SiteDeckPreview from './components/SiteDeckPreview';
 import SourceRepositoryHub from './components/SourceRepositoryHub';
 import { StackLicensesEnvHub } from './components/StackLicensesEnvHub';
@@ -69,82 +58,26 @@ import {
   type PreviewCenter,
 } from './types/sitedeck';
 
-type WorkspaceView =
-  | 'overview'
-  | 'intake'
-  | 'timeline'
-  | 'centers'
-  | 'infra'
-  | 'donate'
-  | 'volunteers'
-  | 'verification'
-  | 'paquidermus'
-  | 'mesh'
-  | 'federated'
-  | 'ontology'
-  | 'reunification'
-  | 'reports'
-  | 'stack'
-  | 'api';
-
 type InfraSubTab = 'roads' | 'news' | 'governance';
 type VerificationSubTab = 'sources' | 'desk';
 type ReportsSubTab = 'explorer' | 'builder';
 type StackSubTab = 'stack_env' | 'docs' | 'roadmap';
 
-interface NavGroup {
-  label: string;
-  items: Array<{ id: WorkspaceView; label: string; icon: typeof LayoutDashboard }>;
-}
-
-const NAV_GROUPS: NavGroup[] = [
-  {
-    label: 'Operación',
-    items: [
-      { id: 'overview', label: 'Panel', icon: LayoutDashboard },
-      { id: 'intake', label: 'Reportar / Curar', icon: Activity },
-      { id: 'timeline', label: 'Línea de tiempo', icon: CalendarClock },
-      { id: 'centers', label: 'Centros y mapa', icon: MapPin },
-      { id: 'infra', label: 'Vías y alertas', icon: AlertTriangle },
-      { id: 'donate', label: 'Donar y QR', icon: HandHeart },
-      { id: 'volunteers', label: 'Voluntarios', icon: Users },
-    ],
-  },
-  {
-    label: 'Control y agentes',
-    items: [
-      { id: 'verification', label: 'Verificación', icon: ShieldCheck },
-      { id: 'paquidermus', label: 'Paquidermus y A2A', icon: KeyRound },
-      { id: 'mesh', label: 'Offline, UCAN y QR', icon: QrCode },
-      { id: 'federated', label: 'Arquitectura federada', icon: Network },
-      { id: 'ontology', label: 'Ontología y Atlas', icon: GitBranch },
-      { id: 'reunification', label: 'Personas (Fase 2)', icon: HeartHandshake },
-    ],
-  },
-  {
-    label: 'Datos y despliegue',
-    items: [
-      { id: 'reports', label: 'Informes .lnd', icon: FileCode2 },
-      { id: 'stack', label: 'Stack y docs', icon: BookOpen },
-      { id: 'api', label: 'API y MCP', icon: Cpu },
-    ],
-  },
-];
-
 const VIEW_TITLES: Record<WorkspaceView, string> = {
+  home: 'Inicio',
   overview: 'Panel de gestión',
-  intake: 'Reportar y curación rápida',
-  timeline: 'Línea de tiempo (UTC-5)',
-  centers: 'Centros verificados y mapa',
-  infra: 'Vías, alertas y gobernanza',
-  donate: 'Donar y trazabilidad QR',
-  volunteers: 'Voluntarios y clientes',
-  verification: 'Verificación y fact-check',
+  intake: 'Reportar',
+  timeline: 'Línea de tiempo',
+  centers: 'Centros y mapa',
+  infra: 'Vías y alertas',
+  donate: 'Donar',
+  volunteers: 'Voluntarios',
+  verification: 'Verificar información',
   paquidermus: 'Paquidermus y A2A',
   mesh: 'Offline, UCAN y QR',
   federated: 'Arquitectura federada COE/OCHA',
   ontology: 'Ontología y conectores Atlas / MCP',
-  reunification: 'Personas y mascotas (Fase 2)',
+  reunification: 'Personas y mascotas',
   reports: 'Informes LANDDY .lnd',
   stack: 'Stack, ENV y Docs LEAN',
   api: 'API pública y conectores MCP',
@@ -154,10 +87,11 @@ export default function App() {
   const { setDrawerOpen } = useUiPreferences();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const viewTitleRef = useRef<HTMLHeadingElement>(null);
   const [widgetsEditing, setWidgetsEditing] = useState(false);
   const [highlightedWidgetId, setHighlightedWidgetId] = useState<WidgetId | null>(null);
 
-  const [activeView, setActiveView] = useState<WorkspaceView>('overview');
+  const [activeView, setActiveView] = useState<WorkspaceView>('home');
   const [infraSubTab, setInfraSubTab] = useState<InfraSubTab>('roads');
   const [verificationSubTab, setVerificationSubTab] = useState<VerificationSubTab>('sources');
   const [highlightedSourceCode, setHighlightedSourceCode] = useState<string | null>(null);
@@ -206,7 +140,9 @@ export default function App() {
   const goTo = useCallback((view: WorkspaceView) => {
     setActiveView(view);
     setMobileMenuOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0 });
+    // Quien usa lector de pantalla o teclado empieza en la vista nueva, no en el botón anterior.
+    viewTitleRef.current?.focus({ preventScroll: true });
   }, []);
 
   const jumpToWidget = useCallback((widgetId: WidgetId) => {
@@ -325,22 +261,22 @@ export default function App() {
         {!compact && (
           <button
             type="button"
-            onClick={() => goTo('overview')}
+            onClick={() => goTo('home')}
             className="flex flex-col text-left cursor-pointer min-w-0"
           >
             <span className="text-sm font-bold tracking-tight text-[var(--ink-primary)] truncate">
               ayudaecuador.online
             </span>
             <span className="text-[11px] text-[var(--ink-muted)] truncate">
-              Backend y gestión
+              Red ciudadana de ayuda
             </span>
           </button>
         )}
         {compact && (
           <button
             type="button"
-            onClick={() => goTo('overview')}
-            aria-label="Ir al panel"
+            onClick={() => goTo('home')}
+            aria-label="Ir al inicio"
             className="mx-auto p-1.5 rounded-lg text-[var(--accent)] hover:bg-[var(--surface-subtle)] cursor-pointer"
           >
             <Activity className="w-5 h-5" />
@@ -354,46 +290,10 @@ export default function App() {
         >
           {compact ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
         </button>
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen(false)}
-          aria-label="Cerrar menú"
-          className="lg:hidden p-1.5 rounded-lg text-[var(--ink-muted)] hover:text-[var(--ink-primary)] cursor-pointer"
-        >
-          <X className="w-4 h-4" />
-        </button>
       </div>
 
-      <nav aria-label="Navegación principal" className="flex-1 overflow-y-auto px-2.5 py-3 space-y-5">
-        {NAV_GROUPS.map((group) => (
-          <div key={group.label} className="space-y-1">
-            {!compact && (
-              <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                {group.label}
-              </p>
-            )}
-            {group.items.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeView === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => goTo(item.id)}
-                  title={compact ? item.label : undefined}
-                  className={`w-full min-h-[40px] flex items-center gap-2.5 px-2.5 rounded-lg text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                    isActive
-                      ? 'bg-[var(--accent-soft)] text-[var(--accent-ink)]'
-                      : 'text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]'
-                  } ${compact ? 'justify-center px-0' : ''}`}
-                >
-                  <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  {!compact && <span className="truncate">{item.label}</span>}
-                </button>
-              );
-            })}
-          </div>
-        ))}
+      <nav aria-label="Navegación principal" className="flex-1 overflow-y-auto px-2.5 py-4">
+        <NavList activeView={activeView} compact={compact} onSelect={goTo} />
       </nav>
 
       {!compact && (
@@ -430,6 +330,13 @@ export default function App() {
 
   return (
     <div className="min-h-dvh flex bg-[var(--surface-canvas)] text-[var(--ink-primary)]">
+      <a
+        href="#contenido"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-[var(--surface-elevated)] focus:px-4 focus:py-3 focus:text-sm focus:font-semibold"
+      >
+        Saltar al contenido
+      </a>
+
       {/* Desktop AdventureLog-inspired left sidebar */}
       <aside
         className={`hidden lg:block sticky top-0 h-dvh shrink-0 transition-all duration-200 ${
@@ -439,39 +346,41 @@ export default function App() {
         {renderSidebarContent(sidebarCollapsed)}
       </aside>
 
-      {/* Mobile slide-over drawer */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div
-            className="fixed inset-0 bg-black/40"
-            aria-hidden="true"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          <aside className="relative z-10 w-64 max-w-[82vw] h-full shadow-xl">
-            {renderSidebarContent(false)}
-          </aside>
-        </div>
-      )}
+      <NavigationDrawer
+        open={mobileMenuOpen}
+        onOpenChange={setMobileMenuOpen}
+        title="Menú"
+        closeLabel="Cerrar menú"
+        showTrigger={false}
+      >
+        {(currentLink) => (
+          <NavList activeView={activeView} activeRef={currentLink} onSelect={goTo} />
+        )}
+      </NavigationDrawer>
 
       {/* Right workspace column */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="flex-1 min-w-0 flex flex-col pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0">
         {/* Compact utility top bar */}
         <header className="sticky top-0 z-30 h-14 border-b border-[var(--border-hairline)] bg-[var(--surface-panel)]/95 backdrop-blur px-3 sm:px-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label="Abrir menú lateral"
-              className="lg:hidden min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg border border-[var(--border-hairline)] text-[var(--ink-primary)] cursor-pointer"
+            <h1
+              ref={viewTitleRef}
+              tabIndex={-1}
+              className="text-base font-semibold tracking-tight text-[var(--ink-primary)] truncate outline-none"
             >
-              <Menu className="w-4 h-4" />
-            </button>
-            <h1 className="text-sm sm:text-base font-semibold tracking-tight text-[var(--ink-primary)] truncate">
               {VIEW_TITLES[activeView]}
             </h1>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <a
+              href="tel:911"
+              className="min-h-10 px-3 rounded-lg bg-[var(--alert-red-soft)] text-sm font-semibold text-[var(--alert-red)] inline-flex items-center gap-1.5 whitespace-nowrap hover:underline"
+            >
+              <Phone className="w-4 h-4" aria-hidden="true" />
+              <span className="sm:hidden" aria-hidden="true">911</span>
+              <span className="sr-only sm:not-sr-only">Llamar al 911</span>
+            </a>
             <div className="hidden xl:block">
               <PWAInstallButton />
             </div>
@@ -495,7 +404,7 @@ export default function App() {
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Personalizar pantalla, colores y accesibilidad"
-              className="min-h-[36px] px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs font-medium text-[var(--ink-primary)] inline-flex items-center gap-1.5 cursor-pointer hover:bg-[var(--surface-subtle)] whitespace-nowrap"
+              className="min-h-10 min-w-10 justify-center px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs font-medium text-[var(--ink-primary)] inline-flex items-center gap-1.5 cursor-pointer hover:bg-[var(--surface-subtle)] whitespace-nowrap"
             >
               <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
               <span className="hidden md:inline">Pantalla</span>
@@ -503,7 +412,8 @@ export default function App() {
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
-              className="min-h-[36px] px-3 rounded-lg bg-[var(--accent)] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              aria-label="Buscar centros, provincias y secciones"
+              className="nb-btn nb-btn-primary min-h-10 min-w-10 justify-center px-3 text-xs inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <Search className="w-3.5 h-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Buscar</span>
@@ -513,7 +423,63 @@ export default function App() {
 
         <OfflineBanner />
 
-        <main className="flex-1 w-full max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 cq-shell">
+        <main id="contenido" className="flex-1 w-full max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 cq-shell">
+          {activeView === 'home' && (
+            <div className="space-y-12 sm:space-y-14">
+              <CitizenHome
+                centers={centers}
+                province={selectedProvince}
+                onProvinceChange={setSelectedProvince}
+                onDonate={() => {
+                  setDonorPresetProvince(selectedProvince);
+                  goTo('donate');
+                }}
+                onReport={() => goTo('intake')}
+                onVolunteer={() => {
+                  setVolunteerInitialTab('register');
+                  goTo('volunteers');
+                }}
+                onOpenCenters={() => goTo('centers')}
+                onOpenInfra={(tab) => {
+                  setInfraSubTab(tab);
+                  goTo('infra');
+                }}
+                onFocusCenter={(slug) => {
+                  setExternalFocusRequest({ slug, openDrawer: true, nonce: Date.now() });
+                  goTo('centers');
+                }}
+              />
+
+              <QuickHelpCompass
+                key={selectedProvince}
+                centers={centers}
+                initialProvince={selectedProvince}
+                onSelectProvinceFilter={setSelectedProvince}
+                onGoDonate={(prov) => {
+                  if (prov) setDonorPresetProvince(prov);
+                  goTo('donate');
+                }}
+                onGoVolunteer={(prov, openWorkerTab) => {
+                  if (prov) setSelectedProvince(prov);
+                  setVolunteerInitialTab(openWorkerTab ? 'worker' : 'register');
+                  goTo('volunteers');
+                }}
+                onGoVerify={() => {
+                  setVerificationSubTab('sources');
+                  goTo('verification');
+                }}
+                onGoInfra={() => {
+                  setInfraSubTab('roads');
+                  goTo('infra');
+                }}
+                onFocusCenter={(slug) => {
+                  setActiveView('centers');
+                  setExternalFocusRequest({ slug, openDrawer: true, nonce: Date.now() });
+                }}
+              />
+            </div>
+          )}
+
           {activeView === 'overview' && (
             <div className="space-y-8">
               <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 border-b border-[var(--border-hairline)] pb-6">
@@ -633,32 +599,6 @@ export default function App() {
                   <p className="text-xs text-[var(--ink-secondary)]">Aislado de RSS, .lnd y APIs públicas.</p>
                 </button>
               </div>
-
-              <QuickHelpCompass
-                centers={centers}
-                onSelectProvinceFilter={setSelectedProvince}
-                onGoDonate={(prov) => {
-                  if (prov) setDonorPresetProvince(prov);
-                  goTo('donate');
-                }}
-                onGoVolunteer={(prov, openWorkerTab) => {
-                  if (prov) setSelectedProvince(prov);
-                  setVolunteerInitialTab(openWorkerTab ? 'worker' : 'register');
-                  goTo('volunteers');
-                }}
-                onGoVerify={() => {
-                  setVerificationSubTab('sources');
-                  goTo('verification');
-                }}
-                onGoInfra={() => {
-                  setInfraSubTab('roads');
-                  goTo('infra');
-                }}
-                onFocusCenter={(slug) => {
-                  setActiveView('centers');
-                  setExternalFocusRequest({ slug, openDrawer: true, nonce: Date.now() });
-                }}
-              />
 
               <RoleWorkflowGuide
                 activeRole={activeRole}
@@ -850,7 +790,7 @@ export default function App() {
             <div className="space-y-6">
               <div className="border-b border-[var(--border-hairline)] pb-5 max-w-2xl space-y-2">
                 <p className="text-xs font-medium text-[var(--accent)]">
-                  Privacidad protegida · Aislado de feeds y APIs públicas
+                  Privacidad protegida, fuera de las listas y APIs públicas
                 </p>
                 <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ink-primary)]">
                   Personas y mascotas (Fase 2)
@@ -925,7 +865,7 @@ export default function App() {
                 <CommunityDocsPage
                   onOpenApiTab={() => goTo('api')}
                   onJumpToView={(view) => {
-                    if (view === 'help') goTo('overview');
+                    if (view === 'help') goTo('home');
                     else if (view === 'verification') goTo('verification');
                     else if (view === 'reunification') goTo('reunification');
                     else if (view === 'reports') goTo('reports');
@@ -944,7 +884,7 @@ export default function App() {
               onSelectRole={setActiveRole}
               onInspectConnector={(c) => setInspectedConnector(c)}
               onJumpToReports={() => goTo('reports')}
-              onJumpToHelp={() => goTo('overview')}
+              onJumpToHelp={() => goTo('home')}
               initialTab={apiSubTab}
             />
           )}
@@ -963,7 +903,7 @@ export default function App() {
                 MITNC-1.0
               </a>
               <span aria-hidden="true">·</span>
-              <span>Emergencias: ECU 911</span>
+              <a href="tel:911" className="hover:underline">Emergencias: ECU 911</a>
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <a href="/.well-known/agent.json" target="_blank" rel="noreferrer" className="hover:underline">
@@ -992,6 +932,13 @@ export default function App() {
           </div>
         </footer>
       </div>
+
+      <MobileTabBar
+        activeView={activeView}
+        menuOpen={mobileMenuOpen}
+        onSelect={goTo}
+        onOpenMenu={() => setMobileMenuOpen(true)}
+      />
 
       <TacticalCommandModal
         open={commandOpen}

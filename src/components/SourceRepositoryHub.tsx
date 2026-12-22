@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
+import ListSkeleton from './shell/ListSkeleton';
 import type { TacticalRoleId } from '../data/tacticalCatalog';
 import { ECUADOR_PROVINCES } from '../types/sitedeck';
 
@@ -305,7 +306,7 @@ export default function SourceRepositoryHub({
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-[var(--border-hairline)] pb-5">
         <div className="space-y-1.5 max-w-2xl">
           <p className="text-xs font-medium text-[var(--accent-ink)]">
-            4 niveles de confianza · Evidencia SHA-256 · QR verificador público para noticias y PDFs
+            Cada fuente con su nivel de confianza y su evidencia
           </p>
           <h2 className="text-2xl font-bold tracking-tight text-[var(--ink-primary)]">
             Repositorio de fuentes oficiales y cuarentena antifraude
@@ -391,7 +392,7 @@ export default function SourceRepositoryHub({
       </div>
 
       {loading && !sources.length && (
-        <p className="text-xs text-[var(--ink-muted)]">Cargando repositorio de fuentes...</p>
+        <ListSkeleton label="Cargando repositorio de fuentes" className="space-y-3" rowClassName="surface-panel space-y-2 p-5" />
       )}
 
       {(tab === 'verified' || tab === 'quarantine') && (

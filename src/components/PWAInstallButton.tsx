@@ -132,7 +132,7 @@ export function OfflineBanner() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-4 left-4 right-4 sm:right-auto z-50 rounded-lg border border-[#c9a96e] bg-[#f3e5c6] dark:bg-[#342c1d] dark:border-[#5c4b2d] text-[#4a320d] dark:text-[#ecd29c] px-4 py-2.5 text-xs font-medium shadow-md flex items-center gap-2"
+      className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] lg:bottom-4 left-4 right-4 sm:right-auto z-50 rounded-lg border border-[#c9a96e] bg-[#f3e5c6] dark:bg-[#342c1d] dark:border-[#5c4b2d] text-[#4a320d] dark:text-[#ecd29c] px-4 py-2.5 text-xs font-medium shadow-md flex items-center gap-2"
     >
       <CloudOff className="w-4 h-4 shrink-0" aria-hidden="true" />
       <span>Sin conexión — Mostrando datos guardados en este dispositivo. Los envíos se sincronizarán al volver la red.</span>

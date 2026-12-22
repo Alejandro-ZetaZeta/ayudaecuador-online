@@ -22,6 +22,7 @@ import type {
   ReunificationMatchCandidate,
   ReunificationSummary,
 } from '../types/reunification';
+import ListSkeleton from './shell/ListSkeleton';
 
 interface ReunificationPhase2DeckProps {
   activeRole: TacticalRoleId;
@@ -610,7 +611,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
 
       {/* Sub-navigation & Filters */}
       <section className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg w-fit">
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg w-fit">
           {([
             { id: 'cases', label: `Casos (${cases.length})` },
             { id: 'matches', label: `Coincidencias (${matches.length})` },
@@ -673,7 +674,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
               aria-label="Filtrar por provincia"
               value={provinceFilter}
               onChange={(e) => setProvinceFilter(e.target.value)}
-              className="nb-input px-2.5 py-1.5 text-xs"
+              className="nb-input w-full px-2.5 py-1.5 text-xs sm:w-auto"
             >
               <option value="">Todas las provincias</option>
               {ECUADOR_PROVINCES.map((p) => (
@@ -681,14 +682,14 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
               ))}
             </select>
 
-            <div className="relative">
+            <div className="relative w-full sm:w-auto">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Buscar ropa, zona o raza..."
-                className="nb-input pl-8 pr-3 py-1.5 text-xs w-52"
+                className="nb-input pl-8 pr-3 py-1.5 text-xs w-full sm:w-52"
               />
             </div>
           </div>
@@ -712,7 +713,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
             </div>
 
             {loading ? (
-              <div className="p-8 text-center text-xs text-slate-500">Cargando reportes...</div>
+              <ListSkeleton label="Cargando reportes" className="divide-y divide-slate-100" rowClassName="space-y-1.5 px-4 py-4" />
             ) : cases.length === 0 ? (
               <div className="p-8 text-center text-sm text-slate-600">
                 No hay reportes con estos filtros. Prueba con otra búsqueda.

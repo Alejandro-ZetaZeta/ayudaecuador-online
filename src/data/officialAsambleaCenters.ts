@@ -40,7 +40,7 @@ const ASAMBLEA_ROWS: AsambleaRow[] = [
 
 export const OFFICIAL_ASAMBLEA_CENTERS: PreviewCenter[] = ASAMBLEA_ROWS.map((row) => ({
   slug: row.slug,
-  name: `Casa Legislativa Asamblea Nacional · ${row.province}`,
+  name: `Casa Legislativa de la Asamblea Nacional en ${row.province}`,
   entity_type: 'funcion_legislativa',
   sector: 'publico',
   province: row.province,

@@ -28,6 +28,7 @@ interface SemanticHit {
 
 interface QuickHelpCompassProps {
   centers: PreviewCenter[];
+  initialProvince?: string;
   onGoDonate: (province: string) => void;
   onGoVolunteer: (province: string, openWorkerTab?: boolean) => void;
   onGoVerify: () => void;
@@ -95,6 +96,7 @@ const HELP_MODES: Array<{
 
 export default function QuickHelpCompass({
   centers,
+  initialProvince = '',
   onGoDonate,
   onGoVolunteer,
   onGoVerify,
@@ -104,7 +106,7 @@ export default function QuickHelpCompass({
 }: QuickHelpCompassProps) {
   const [mode, setMode] = useState<HelpModeId>('donate');
   const [resourceId, setResourceId] = useState<string>('agua');
-  const [province, setProvince] = useState<string>('');
+  const [province, setProvince] = useState<string>(initialProvince);
   const [smartQuery, setSmartQuery] = useState<string>('');
   const [searchHits, setSearchHits] = useState<SemanticHit[]>([]);
   const [concepts, setConcepts] = useState<string[]>([]);
@@ -440,14 +442,14 @@ export default function QuickHelpCompass({
                 >
                   <div className="space-y-0.5">
                     <p className="text-[11px] text-[var(--ink-muted)]">
-                      {center.sector === 'publico' ? 'Oficial · Estado' : center.sector} · {center.province}
+                      {center.sector === 'publico' ? 'Oficial, Estado' : center.sector}, {center.province}
                     </p>
                     <p className="text-sm font-semibold text-[var(--ink-primary)] leading-snug">
                       {center.name}
                     </p>
                     <p className="text-xs text-[var(--ink-muted)] inline-flex items-start gap-1">
                       <MapPin className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
-                      <span>{center.canton} · {center.address_line}</span>
+                      <span>{center.canton}, {center.address_line}</span>
                     </p>
                   </div>
                   <button
