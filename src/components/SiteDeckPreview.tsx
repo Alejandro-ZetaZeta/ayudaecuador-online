@@ -485,7 +485,7 @@ export default function SiteDeckPreview({
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-stone-200 pb-5">
         <div className="space-y-1.5 max-w-2xl">
           <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500">
-            <span>Mapa de centros verificados (Google Maps u OpenStreetMap)</span>
+            <span>SiteDeck Espacial con Google Maps Platform + Routes API</span>
             <span aria-hidden="true">·</span>
             <span>Complementaria al ECU 911</span>
             <span aria-hidden="true">·</span>
