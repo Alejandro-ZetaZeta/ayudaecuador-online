@@ -501,8 +501,10 @@ html[data-motion="reduced"] *::after {
   Do not redefine --accent: the app already owns that token as the botanical sage
   (and the user-selected accent palettes). shadcn's bg-accent is a hover surface,
   so --color-accent maps to --accent-soft and pairs with --accent-ink. Chart
-  tokens run faint (--chart-1) to strong (--chart-5). Mapping keeps shadcn
-  utilities working without replacing the paper surfaces, ink, or typography.
+  tokens mix --accent into --surface-panel so the ramp stays faint (--chart-1)
+  to strong (--chart-5) in Paper, Sepia, Charcoal, and high contrast. Mapping
+  keeps shadcn utilities working without replacing the paper surfaces, ink, or
+  typography.
 */
 @theme inline {
   --font-heading: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -558,9 +560,9 @@ html[data-motion="reduced"] *::after {
   --border: var(--border-hairline);
   --input: var(--border-strong);
   --ring: var(--accent);
-  --chart-1: var(--accent-soft-strong);
-  --chart-2: var(--border-strong);
-  --chart-3: var(--ink-muted);
+  --chart-1: color-mix(in srgb, var(--accent) 28%, var(--surface-panel));
+  --chart-2: color-mix(in srgb, var(--accent) 46%, var(--surface-panel));
+  --chart-3: color-mix(in srgb, var(--accent) 68%, var(--surface-panel));
   --chart-4: var(--accent);
   --chart-5: var(--accent-hover);
   --radius: 0.5rem;
