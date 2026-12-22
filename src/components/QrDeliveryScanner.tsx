@@ -1,35 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type PointerEvent } from 'react';
 import { CheckCircle2, CloudOff, Eraser, QrCode, RefreshCw, Wifi } from 'lucide-react';
 import { DONATION_STATUS_LABELS, type DonationLot } from '../types/sitedeck';
+import { acknowledgeQr, enqueueQr, QR_QUEUE_KEY, readQrQueue, sendQr, syncQrQueue, type QueuedQrConfirm } from '../lib/qrQueue';
 
-const QR_QUEUE_KEY = 'ayudaec_offline_qr_queue';
-
-interface QueuedQrConfirm {
-  folio: string;
-  idempotency_key: string;
-  payload: Record<string, unknown>;
-}
-
-function readQrQueue(): QueuedQrConfirm[] {
-  try {
-    const raw = window.localStorage.getItem(QR_QUEUE_KEY);
-    return raw ? (JSON.parse(raw) as QueuedQrConfirm[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveQrQueue(q: QueuedQrConfirm[]) {
-  try {
-    window.localStorage.setItem(QR_QUEUE_KEY, JSON.stringify(q));
-  } catch {
-    // ignore quota errors
-  }
-}
+const storageError = 'No se pudo leer o guardar la cola local. Revisa el espacio disponible y vuelve a intentarlo.';
 
 function extractFolio(rawInput: string): string {
   const trimmed = rawInput.trim();
-  const match = trimmed.match(/DON-EC-\d{8}-[A-F0-9]{4}/i);
+  const match = trimmed.match(/\bDON-EC-\d{8}-[A-F0-9]{4}\b/i);
   if (match) return match[0].toUpperCase();
   return trimmed.toUpperCase();
 }
@@ -56,7 +34,8 @@ export default function QrDeliveryScanner({
   const [photoSha256, setPhotoSha256] = useState('');
   const [hasStroke, setHasStroke] = useState(false);
   const [isOnline, setIsOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
-  const [queue, setQueue] = useState<QueuedQrConfirm[]>(() => (typeof window === 'undefined' ? [] : readQrQueue()));
+  const [queue, setQueue] = useState<QueuedQrConfirm[]>([]);
+  const flushing = useRef(false);
   const [syncing, setSyncing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
@@ -69,50 +48,63 @@ export default function QrDeliveryScanner({
     if (defaultFolio) setFolioInput(defaultFolio);
   }, [defaultFolio]);
 
-  const flushQueue = useCallback(async () => {
-    const pending = readQrQueue();
-    if (pending.length === 0) return;
+  const flushQueue = useCallback(async (manual = false) => {
+    if (flushing.current || !navigator.onLine) return;
+    flushing.current = true;
     setSyncing(true);
-    const left: QueuedQrConfirm[] = [];
-    let synced = 0;
-    for (const item of pending) {
-      try {
-        const res = await fetch(`/api/v1/donations/${encodeURIComponent(item.folio)}/confirm-qr`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Idempotency-Key': item.idempotency_key,
-          },
-          body: JSON.stringify({ ...item.payload, source_mode: 'offline_sync' }),
-        });
-        if (res.ok) synced += 1;
-        else if (res.status >= 500) left.push(item);
-      } catch {
-        left.push(item);
+    try {
+      const result = await syncQrQueue(window.localStorage, manual);
+      setQueue(result.queue);
+      const rejected = result.queue.find(item => item.error);
+      if (rejected) {
+        setNotice({ ok: false, text: rejected.folio + ' · ' + rejected.error });
+      } else if (result.queue.length) {
+        setNotice({ ok: false, text: 'Quedan recepciones pendientes. Se reintentará cuando el servidor lo permita.' });
+      } else if (result.synced) {
+        setNotice({ ok: true, text: `Se sincronizaron ${result.synced} recepciones pendientes.` });
       }
-    }
-    saveQrQueue(left);
-    setQueue(left);
-    setSyncing(false);
-    if (synced > 0) {
-      setNotice({ ok: true, text: `Sincronizadas ${synced} confirmaciones QR pendientes sin duplicados.` });
-      onConfirmed?.();
+      if (result.synced) onConfirmed?.();
+    } catch {
+      setNotice({ ok: false, text: storageError });
+    } finally {
+      flushing.current = false;
+      setSyncing(false);
     }
   }, [onConfirmed]);
 
   useEffect(() => {
-    const onOnline = () => {
-      setIsOnline(true);
-      void flushQueue();
+    const refresh = (event?: StorageEvent) => {
+      if (event?.key && event.key !== QR_QUEUE_KEY) return;
+      try {
+        const pending = readQrQueue(window.localStorage);
+        setQueue(pending);
+        const rejected = pending.find(item => item.error);
+        if (rejected) setNotice({ ok: false, text: rejected.folio + ' · ' + rejected.error });
+      } catch {
+        setNotice({ ok: false, text: storageError });
+      }
     };
+    refresh();
+    const onOnline = () => setIsOnline(true);
     const onOffline = () => setIsOnline(false);
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
+    window.addEventListener('storage', refresh);
     return () => {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
+      window.removeEventListener('storage', refresh);
     };
-  }, [flushQueue]);
+  }, []);
+
+  useEffect(() => {
+    if (!isOnline) return;
+    const retries = queue.filter(item => !item.error).map(item => item.retry_at ?? 0);
+    if (!retries.length) return;
+    const wait = Math.max(0, Math.min(...retries) - Date.now());
+    const timer = window.setTimeout(() => void flushQueue(), Math.min(wait, 2_147_483_647));
+    return () => window.clearTimeout(timer);
+  }, [queue, isOnline, flushQueue]);
 
   // Signature pad helpers
   const getPoint = (e: PointerEvent<HTMLCanvasElement>) => {
@@ -183,12 +175,16 @@ export default function QrDeliveryScanner({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const folio = extractFolio(folioInput);
-    if (!folio || folio.length < 6) {
-      setNotice({ ok: false, text: 'Ingresa o escanea un folio válido (ej. DON-EC-20261222-A1B2) o enlace redir.page.' });
+    if (!/^DON-EC-\d{8}-[A-F0-9]{4}$/.test(folio) || receiverName.trim().length < 2) {
+      setNotice({ ok: false, text: 'Revisa el folio y escribe al menos dos caracteres para el nombre de quien recibe.' });
       return;
     }
 
-    const idempotencyKey = `qr-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    if (queue.some(item => item.folio === folio && !item.error)) {
+      setNotice({ ok: false, text: `La recepción de ${folio} ya está pendiente de sincronización.` });
+      return;
+    }
+    const idempotencyKey = crypto.randomUUID?.() ?? `qr-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const payload = {
       receiver_name: receiverName.trim(),
       receiver_note: receiverNote.trim() || undefined,
@@ -198,49 +194,37 @@ export default function QrDeliveryScanner({
       idempotency_key: idempotencyKey,
     };
 
-    if (!isOnline) {
-      const next = [...readQrQueue(), { folio, idempotency_key: idempotencyKey, payload }];
-      saveQrQueue(next);
-      setQueue(next);
-      setNotice({ ok: true, text: `Sin señal: confirmación de ${folio} guardada offline para sincronizar al volver la red.` });
-      setReceiverNote('');
-      clearSignature();
-      setPhotoName('');
-      setPhotoSha256('');
-      return;
-    }
-
+    const item = { folio, idempotency_key: idempotencyKey, payload };
     setSubmitting(true);
     setNotice(null);
     setConfirmedLot(null);
     try {
-      const res = await fetch(`/api/v1/donations/${encodeURIComponent(folio)}/confirm-qr`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
-        body: JSON.stringify(payload),
-      });
-      const d = (await res.json()) as { donation?: DonationLot; deduplicated?: boolean; error?: string };
-      if (!res.ok) {
-        setNotice({ ok: false, text: d.error || 'No se pudo confirmar la entrega por QR.' });
-        return;
+      const result = isOnline ? await sendQr(item) : null;
+      if (result?.ok) {
+        setConfirmedLot(result.donation);
+        setNotice({
+          ok: true,
+          text: result.deduplicated
+            ? `La recepción de ${folio} ya estaba registrada.`
+            : `Recepción de ${folio} registrada por QR.`,
+        });
+        onConfirmed?.(result.donation);
+        if (queue.some(item => item.folio === folio)) setQueue(acknowledgeQr(window.localStorage, folio));
+      } else {
+        const pending = result ? result.pending : item;
+        if (result && result.pending.error) {
+          setNotice({ ok: false, text: result.pending.error });
+          return;
+        }
+        setQueue(enqueueQr(window.localStorage, pending));
+        setNotice({ ok: true, text: `Recepción de ${folio} guardada en este dispositivo. Pendiente de sincronización.` });
       }
-      setConfirmedLot(d.donation || null);
-      setNotice({
-        ok: true,
-        text: d.deduplicated
-          ? `Entrega ${folio} ya estaba confirmada (evitado duplicado).`
-          : `Entrega ${folio} verificada automáticamente por QR y auditada.`,
-      });
       setReceiverNote('');
       clearSignature();
       setPhotoName('');
       setPhotoSha256('');
-      onConfirmed?.(d.donation);
     } catch {
-      const next = [...readQrQueue(), { folio, idempotency_key: idempotencyKey, payload }];
-      saveQrQueue(next);
-      setQueue(next);
-      setNotice({ ok: true, text: `Servidor inaccesible: confirmación de ${folio} encolada localmente.` });
+      setNotice({ ok: false, text: storageError });
     } finally {
       setSubmitting(false);
     }
@@ -263,7 +247,7 @@ export default function QrDeliveryScanner({
           {isOnline ? <Wifi className="w-4 h-4 text-[var(--accent)]" aria-hidden="true" /> : <CloudOff className="w-4 h-4 text-amber-700" aria-hidden="true" />}
           <span className="tabular-nums">{queue.length} en cola</span>
           {queue.length > 0 && (
-            <button type="button" onClick={() => void flushQueue()} disabled={syncing} className="nb-btn px-2.5 py-1 text-xs inline-flex items-center gap-1 cursor-pointer">
+            <button type="button" onClick={() => void flushQueue(true)} disabled={syncing || !isOnline} className="nb-btn px-2.5 py-1 text-xs inline-flex items-center gap-1 cursor-pointer">
               <RefreshCw className={`w-3 h-3 ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />
               Sincronizar
             </button>
@@ -365,7 +349,7 @@ export default function QrDeliveryScanner({
             disabled={submitting}
             className="nb-btn nb-btn-primary w-full py-2.5 text-xs cursor-pointer disabled:opacity-60"
           >
-            {submitting ? 'Confirmando...' : isOnline ? 'Confirmar entrega verificada por QR' : 'Guardar confirmación offline'}
+            {submitting ? 'Confirmando...' : isOnline ? 'Registrar recepción por QR' : 'Guardar confirmación offline'}
           </button>
         </div>
       </form>

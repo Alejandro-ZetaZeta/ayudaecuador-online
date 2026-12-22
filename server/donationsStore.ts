@@ -437,18 +437,23 @@ export function confirmDonationByQr(input: {
   source_mode: 'online' | 'offline_sync';
   idempotency_key?: string | null;
 }): { lot?: DonationLot; deduplicated?: boolean; error?: string; statusCode?: number } {
+  const clean = input.folio.trim().toUpperCase();
   const key = input.idempotency_key?.trim() || null;
   if (key && qrIdempotencyMap.has(key)) {
     const prevFolio = qrIdempotencyMap.get(key) as string;
+    if (prevFolio !== clean) {
+      return { error: 'La clave de confirmación pertenece a otro folio.', statusCode: 409 };
+    }
     const prevLot = lotsStore.find((l) => l.folio === prevFolio);
     if (prevLot) return { lot: toPublicLot(prevLot), deduplicated: true };
   }
 
-  const clean = input.folio.trim().toUpperCase();
   const lot = lotsStore.find((l) => l.folio === clean);
   if (!lot) {
     return { error: 'Folio QR no encontrado en el registro de entregas.', statusCode: 404 };
   }
+  // Un segundo dispositivo puede reenviar el mismo recibo con una clave nueva.
+  if (lot.qr_confirmation) return { lot: toPublicLot(lot), deduplicated: true };
 
   const now = new Date().toISOString();
   const safeReceiver = input.receiver_name.trim().slice(0, 100);

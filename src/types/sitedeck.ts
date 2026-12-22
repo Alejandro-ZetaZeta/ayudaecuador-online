@@ -382,7 +382,7 @@ export const DONATION_STATUS_LABELS: Record<DonationTrackingStatus, string> = {
   en_transito: 'En tránsito',
   recibido_en_destino: 'Recibido en destino',
   entregado: 'Entregado',
-  verificado: 'Verificado por QR',
+  verificado: 'Verificado',
 };
 
 export interface PriorityMatchItem {
