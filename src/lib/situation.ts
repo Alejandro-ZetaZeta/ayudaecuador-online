@@ -515,7 +515,7 @@ export function latestUpdate(items: Array<{ updatedAt: string }>): string | null
   return bestIso;
 }
 
-function formatAbsoluteGuayaquil(date: Date): string {
+export function formatAbsoluteGuayaquil(date: Date): string {
   const parts = ABSOLUTE_DATE_FORMATTER.formatToParts(date);
   const byType: Record<string, string> = {};
   for (const part of parts) {
