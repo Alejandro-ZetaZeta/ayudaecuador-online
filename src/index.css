@@ -582,3 +582,42 @@ html[data-theme="dark"] {
   --sidebar-primary-foreground: #141614;
   --destructive: #e69d94;
 }
+
+/*
+  Estados de emergencia. Son tokens aparte de --accent para que el color de alerta no cambie
+  cuando la persona elige otro acento. Los tonos *-map son rellenos: nunca llevan texto encima.
+*/
+:root {
+  --alert-red: #a1321f;
+  --alert-red-soft: #f6e2db;
+  --alert-red-map: #e6b3a5;
+  --alert-orange: #7d4a08;
+  --alert-orange-soft: #f6e7cb;
+  --alert-orange-map: #ecd3a0;
+  --map-land: #ddd5c4;
+}
+
+html[data-theme="sepia"] {
+  --alert-red-soft: #f2dacd;
+  --alert-red-map: #dfa892;
+  --alert-orange: #744306;
+  --alert-orange-soft: #f0dfba;
+  --alert-orange-map: #e3c78d;
+  --map-land: #d5c7ab;
+}
+
+.dark,
+html[data-theme="dark"] {
+  --alert-red: #f0a08e;
+  --alert-red-soft: #3b211b;
+  --alert-red-map: #6f3528;
+  --alert-orange: #e9c27c;
+  --alert-orange-soft: #352a17;
+  --alert-orange-map: #5f4820;
+  --map-land: #323a33;
+}
+
+html[data-contrast="high"]:not(.dark) {
+  --alert-red: #7a1c0c;
+  --alert-orange: #5b3400;
+}

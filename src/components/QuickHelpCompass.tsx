@@ -27,6 +27,9 @@ interface SemanticHit {
 
 interface QuickHelpCompassProps {
   centers: PreviewCenter[];
+  initialProvince?: string;
+  /** La portada ya lista los puntos de la provincia; ahí se omite esta franja. */
+  showMatches?: boolean;
   onGoDonate: (province: string) => void;
   onGoVolunteer: (province: string, openWorkerTab?: boolean) => void;
   onGoVerify: () => void;
@@ -94,6 +97,8 @@ const HELP_MODES: Array<{
 
 export default function QuickHelpCompass({
   centers,
+  initialProvince = '',
+  showMatches = true,
   onGoDonate,
   onGoVolunteer,
   onGoVerify,
@@ -103,7 +108,7 @@ export default function QuickHelpCompass({
 }: QuickHelpCompassProps) {
   const [mode, setMode] = useState<HelpModeId>('donate');
   const [resourceId, setResourceId] = useState<string>('agua');
-  const [province, setProvince] = useState<string>('');
+  const [province, setProvince] = useState<string>(initialProvince);
   const [smartQuery, setSmartQuery] = useState<string>('');
   const [searchHits, setSearchHits] = useState<SemanticHit[]>([]);
   const [concepts, setConcepts] = useState<string[]>([]);
@@ -399,7 +404,7 @@ export default function QuickHelpCompass({
       </div>
 
       {/* Live matched destinations strip (clean hairline list, zero card-in-card clutter) */}
-      {(mode === 'donate' || mode === 'volunteer') && (
+      {showMatches && (mode === 'donate' || mode === 'volunteer') && (
         <div className="pt-4 border-t border-[var(--border-hairline)] space-y-2">
           <p className="text-xs font-medium text-[var(--ink-muted)]">
             Puntos verificados recomendados{province ? ` en ${province}` : ' (orden oficial: Estado primero)'}

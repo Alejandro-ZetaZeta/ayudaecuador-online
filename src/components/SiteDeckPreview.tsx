@@ -485,14 +485,14 @@ export default function SiteDeckPreview({
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-stone-200 pb-5">
         <div className="space-y-1.5 max-w-2xl">
           <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500">
-            <span>SiteDeck Espacial con Google Maps Platform + Routes API</span>
+            <span>Directorio y mapa de ayuda</span>
             <span aria-hidden="true">·</span>
-            <span>Complementaria al ECU 911</span>
+            <span>Complementa al ECU 911</span>
             <span aria-hidden="true">·</span>
             <span>Solo centros verificados</span>
           </div>
           <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-stone-950 text-balance">
-            Mapa Interactivo, Rutas de Entrega e Inteligencia Territorial en Tiempo Real
+            Encuentra un centro verificado
           </h2>
         </div>
 
