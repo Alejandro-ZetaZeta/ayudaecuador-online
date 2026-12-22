@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   APIProvider,
   AdvancedMarker,
@@ -13,6 +13,9 @@ import {
 import { Navigation, Route as RouteIcon } from 'lucide-react';
 import type { DonorOriginOption, PreviewCenter } from '../types/sitedeck';
 import { INFRA_CATEGORY_LABELS, type InfrastructureReport } from './InfrastructureReportsPanel';
+import { centerPinPalette } from '../lib/osmFallback';
+
+const OsmFallbackMap = lazy(() => import('./OsmFallbackMap'));
 
 type AdvancedMarkerInstance = google.maps.marker.AdvancedMarkerElement;
 type ComputeRoutesPromise = ReturnType<typeof google.maps.routes.Route.computeRoutes>;
@@ -332,28 +335,28 @@ export default function HumanitarianMapDeck({
     [onRouteMetricsChange]
   );
 
-  const pinPalette = (center: PreviewCenter) => {
-    const hasCritical = center.needs.some((n) => n.urgency === 'critica');
-    if (center.operational_status === 'saturado') {
-      return { background: '#b45309', borderColor: '#78350f', glyphColor: '#ffffff', glyph: 'S' };
-    }
-    if (center.operational_status === 'cerrado_temporal') {
-      return { background: '#57534e', borderColor: '#292524', glyphColor: '#ffffff', glyph: 'C' };
-    }
-    if (hasCritical) {
-      return { background: '#b91c1c', borderColor: '#7f1d1d', glyphColor: '#ffffff', glyph: '!' };
-    }
-    return { background: '#047857', borderColor: '#064e3b', glyphColor: '#ffffff', glyph: '+' };
-  };
-
   if (!mapsApiKey) {
     return (
-      <div className="h-[460px] lg:h-[580px] w-full rounded-xl border border-stone-200 bg-stone-100 flex flex-col items-center justify-center p-6 text-center space-y-2">
-        <div className="text-sm font-bold text-stone-900">Google Maps Platform requiere clave configurada</div>
-        <p className="text-xs text-stone-600 max-w-md">
-          Configura <code className="font-mono">VITE_GOOGLE_MAPS_API_KEY</code> en los secretos del entorno para renderizar el mapa interactivo y cálculo de rutas.
-        </p>
-      </div>
+      <Suspense
+        fallback={
+          <div className="h-[460px] lg:h-[580px] w-full rounded-xl border border-stone-200 bg-stone-100 flex items-center justify-center text-xs text-stone-600">
+            Cargando mapa de OpenStreetMap…
+          </div>
+        }
+      >
+        <OsmFallbackMap
+          centers={centers}
+          infrastructureReports={infrastructureReports}
+          selectedCenter={selectedCenter}
+          donorOrigin={donorOrigin}
+          routeTargetSlug={routeTargetSlug}
+          onSelectCenter={onSelectCenter}
+          onOpenDrawer={onOpenDrawer}
+          onOpenInfraReport={onOpenInfraReport}
+          onRequestRoute={onRequestRoute}
+          onClearRoute={onClearRoute}
+        />
+      </Suspense>
     );
   }
 
@@ -413,7 +416,7 @@ export default function HumanitarianMapDeck({
               const isSelected = selectedCenter?.slug === center.slug || routeTargetSlug === center.slug;
               const isHovered = hoveredSlug === center.slug;
               const zIndex = isSelected ? Z_INDEX_SELECTED : isHovered ? Z_INDEX_HOVER : baseZ;
-              const palette = pinPalette(center);
+              const palette = centerPinPalette(center);
 
               return (
                 <AdvancedMarkerWithRef

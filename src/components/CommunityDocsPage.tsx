@@ -649,7 +649,7 @@ export default function CommunityDocsPage({
                   <tr>
                     <td className="py-2.5 px-4 font-mono text-slate-900">VITE_GOOGLE_MAPS_API_KEY</td>
                     <td className="py-2.5 px-4">Cliente restringida</td>
-                    <td className="py-2.5 px-4">Opcional. Habilita vista cartográfica interactiva con Google Maps.</td>
+                    <td className="py-2.5 px-4">Opcional. Habilita Google Maps; si falta, la app usa OpenStreetMap.</td>
                   </tr>
                 </tbody>
               </table>
