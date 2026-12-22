@@ -13,6 +13,7 @@ FROM node:22-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3000
+ENV PERSISTENCE_DIR=/var/lib/ayudaecuador/data
 
 COPY package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
@@ -22,7 +23,10 @@ COPY --from=builder /app/docs ./docs
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/LICENSE ./LICENSE
 
+RUN mkdir -p /var/lib/ayudaecuador/data && chown -R node:node /var/lib/ayudaecuador
+
 USER node
+VOLUME ["/var/lib/ayudaecuador/data"]
 EXPOSE 3000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \

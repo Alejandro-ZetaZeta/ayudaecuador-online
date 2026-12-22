@@ -34,6 +34,7 @@ if command -v node >/dev/null 2>&1; then
   export PORT
   export NODE_ENV="${NODE_ENV:-production}"
   export APP_MODE="portable-offline"
+  export PERSISTENCE_DIR="${PERSISTENCE_DIR:-$DATA_DIR}"
   exec npx tsx server.ts
 fi
 

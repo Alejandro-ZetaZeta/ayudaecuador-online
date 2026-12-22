@@ -7,4 +7,8 @@ dev-dist
 !.env.example
 *.log
 .aistudio
+.data
+.data*
+*.corrupt-*
+portable-data
 cpanel_deploy

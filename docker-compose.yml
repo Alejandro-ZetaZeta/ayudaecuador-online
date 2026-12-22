@@ -11,6 +11,9 @@ services:
     environment:
       NODE_ENV: production
       PORT: "3000"
+      PERSISTENCE_DIR: /var/lib/ayudaecuador/data
+    volumes:
+      - ayudaecuador_data:/var/lib/ayudaecuador/data
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/v1/health >/dev/null 2>&1 || exit 1"]
       interval: 30s
@@ -53,6 +56,7 @@ services:
       - instatic
 
 volumes:
+  ayudaecuador_data:
   instatic_storage:
   caddy_data:
   caddy_config:
