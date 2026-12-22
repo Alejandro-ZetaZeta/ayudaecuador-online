@@ -2,10 +2,20 @@ const STORAGE_KEY = 'ayudaec_data_saver';
 
 export type DataSaverPreference = 'auto' | 'on' | 'off';
 
+let memoryPreference: DataSaverPreference | null = null;
+
+function isPreference(value: string | null): value is DataSaverPreference {
+  return value === 'on' || value === 'off' || value === 'auto';
+}
+
 export function readDataSaverPreference(): DataSaverPreference {
+  if (memoryPreference) return memoryPreference;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (raw === 'on' || raw === 'off' || raw === 'auto') return raw;
+    if (isPreference(raw)) {
+      memoryPreference = raw;
+      return raw;
+    }
   } catch {
     /* localStorage may be blocked */
   }
@@ -13,10 +23,11 @@ export function readDataSaverPreference(): DataSaverPreference {
 }
 
 export function writeDataSaverPreference(value: DataSaverPreference): void {
+  memoryPreference = value;
   try {
     window.localStorage.setItem(STORAGE_KEY, value);
   } catch {
-    /* ignore quota / privacy mode */
+    /* keep the in-memory preference when persistence is blocked */
   }
 }
 
