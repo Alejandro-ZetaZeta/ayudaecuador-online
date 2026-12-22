@@ -98,6 +98,7 @@ export default function App() {
   const [reportsSubTab, setReportsSubTab] = useState<ReportsSubTab>('explorer');
   const [stackSubTab, setStackSubTab] = useState<StackSubTab>('stack_env');
   const [donorPresetProvince, setDonorPresetProvince] = useState<string>('');
+  const [linkedFolio, setLinkedFolio] = useState('');
   const [donorPresetEmergency, setDonorPresetEmergency] = useState<EmergencyTypeId | ''>('');
   const [volunteerInitialTab, setVolunteerInitialTab] = useState<'register' | 'log' | 'directory' | 'worker'>('register');
   const [apiSubTab, setApiSubTab] = useState<ApiSubTab>('endpoints');
@@ -138,6 +139,10 @@ export default function App() {
   }, []);
 
   const goTo = useCallback((view: WorkspaceView) => {
+    if (window.location.hash.startsWith('#lote-')) {
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+      setLinkedFolio('');
+    }
     setActiveView(view);
     setMobileMenuOpen(false);
     window.scrollTo({ top: 0 });
@@ -164,6 +169,8 @@ export default function App() {
   useEffect(() => {
     const applyHashRoute = () => {
       const hash = window.location.hash || '';
+      const folio = hash.match(/^#lote-(DON-EC-\d{8}-[a-f0-9]{4})$/i)?.[1] ?? '';
+      setLinkedFolio(folio.toUpperCase());
       if (hash.startsWith('#centro-')) {
         const slug = decodeURIComponent(hash.slice('#centro-'.length));
         if (slug) {
@@ -722,6 +729,8 @@ export default function App() {
 
           {activeView === 'donate' && (
             <DonorPortalSection
+              key={linkedFolio}
+              initialFolio={linkedFolio}
               centers={centers}
               initialProvince={donorPresetProvince}
               initialEmergencyType={donorPresetEmergency}

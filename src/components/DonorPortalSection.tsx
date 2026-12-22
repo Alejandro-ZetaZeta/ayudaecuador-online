@@ -30,6 +30,7 @@ import ListSkeleton from './shell/ListSkeleton';
 
 interface DonorPortalSectionProps {
   centers: PreviewCenter[];
+  initialFolio?: string;
   initialProvince?: string;
   initialEmergencyType?: EmergencyTypeId | '';
   onFocusCenter?: (centerSlug: string) => void;
@@ -64,11 +65,12 @@ function sanitizeSvgMarkup(svg: string): string {
 
 export default function DonorPortalSection({
   centers,
+  initialFolio = '',
   initialProvince = '',
   initialEmergencyType = '',
   onFocusCenter,
 }: DonorPortalSectionProps) {
-  const [subTab, setSubTab] = useState<'donate' | 'track'>('donate');
+  const [subTab, setSubTab] = useState<'donate' | 'track'>(initialFolio ? 'track' : 'donate');
 
   // Donor intent & prioritizer state
   const [actorType, setActorType] = useState<DonorActorType>('empresa');
@@ -94,7 +96,7 @@ export default function DonorPortalSection({
   // Tracking lots state
   const [lots, setLots] = useState<DonationLot[]>([]);
   const [lotsLoading, setLotsLoading] = useState(false);
-  const [trackSearch, setTrackSearch] = useState('');
+  const [trackSearch, setTrackSearch] = useState(initialFolio);
   const [trackStatusFilter, setTrackStatusFilter] = useState('');
   const [updatingFolio, setUpdatingFolio] = useState<string | null>(null);
   const [trackError, setTrackError] = useState<string | null>(null);
@@ -164,19 +166,21 @@ export default function DonorPortalSection({
       if (trackSearch.trim()) params.set('q', trackSearch.trim());
       const res = await fetch(`/api/v1/donations?${params.toString()}`);
       const json = await res.json();
-      if (res.ok && Array.isArray(json.donations)) {
-        setLots(json.donations);
-      }
+      if (!res.ok || !Array.isArray(json.donations)) throw new Error('Respuesta de seguimiento no válida');
+      // La búsqueda general también admite coincidencias en el nombre o la descripción.
+      setLots(initialFolio && trackSearch === initialFolio
+        ? json.donations.filter((lot: DonationLot) => lot.folio === initialFolio)
+        : json.donations);
     } catch {
       setTrackError('No se pudo cargar el listado de lotes en este momento.');
     } finally {
       setLotsLoading(false);
     }
-  }, [trackStatusFilter, trackSearch]);
+  }, [initialFolio, trackStatusFilter, trackSearch]);
 
   useEffect(() => {
-    loadMatches();
-  }, [loadMatches]);
+    if (subTab === 'donate') void loadMatches();
+  }, [loadMatches, subTab]);
 
   useEffect(() => {
     loadLots();
@@ -691,7 +695,7 @@ export default function DonorPortalSection({
 
       {subTab === 'track' && (
         <div className="space-y-5">
-          <QrDeliveryScanner onConfirmed={() => void loadLots()} />
+          <QrDeliveryScanner defaultFolio={initialFolio} onConfirmed={() => void loadLots()} />
 
           <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
             <div className="flex flex-col sm:flex-row gap-2.5 flex-1 max-w-2xl">

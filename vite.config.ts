@@ -46,6 +46,8 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          // El servidor resuelve estos enlaces y puede devolver 302, 404 o 410.
+          navigateFallbackDenylist: [/^\/r\//i],
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,txt}'],
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           runtimeCaching: [
