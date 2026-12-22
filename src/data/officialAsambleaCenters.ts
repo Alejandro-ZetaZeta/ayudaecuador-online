@@ -62,6 +62,16 @@ export const OFFICIAL_ASAMBLEA_CENTERS: PreviewCenter[] = ASAMBLEA_ROWS.map((row
     { category: 'agua', item_name: 'Agua embotellada sellada', urgency: 'alta', quantity_needed: 'Según coordinación provincial' },
     { category: 'alimentos', item_name: 'Alimentos no perecibles', urgency: 'alta', quantity_needed: 'Recepción abierta' },
     { category: 'saneamiento', item_name: 'Kits de higiene y primera necesidad', urgency: 'media', quantity_needed: 'Recepción abierta' },
+    { category: 'ropa', item_name: 'Calzado, botas de caucho y zapatos', urgency: 'media', quantity_needed: 'Recepción abierta' },
+  ],
+  media: [
+    {
+      url: ASAMBLEA_POSTER_ASSET,
+      thumb_url: ASAMBLEA_POSTER_ASSET,
+      caption: 'Afiche oficial de Casas Legislativas como centros de acopio',
+      source: 'Asamblea Nacional del Ecuador',
+      relevance: 1,
+    },
   ],
   updates: [
     {

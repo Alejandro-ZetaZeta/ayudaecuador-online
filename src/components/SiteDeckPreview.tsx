@@ -13,6 +13,7 @@ import MapDetailModal, { type MapModalSubject } from './MapDetailModal';
 import OperationalWorkflowsDeck from './OperationalWorkflowsDeck';
 import QrPosterModal from './QrPosterModal';
 import TacticalTooltip from './TacticalTooltip';
+import RichDetailPopover from './RichDetailPopover';
 import type { InfrastructureReport } from './InfrastructureReportsPanel';
 import type { TacticalRoleId } from '../data/tacticalCatalog';
 import { OFFICIAL_ASAMBLEA_CENTERS } from '../data/officialAsambleaCenters';
@@ -903,8 +904,28 @@ export default function SiteDeckPreview({
                             {center.province} · {center.canton}
                           </span>
                         </span>
-                        <span className={statusTone(center.operational_status)}>
-                          {center.operational_status.replace(/_/g, ' ')}
+                        <span className="inline-flex items-center gap-1">
+                          <span className={statusTone(center.operational_status)}>
+                            {center.operational_status.replace(/_/g, ' ')}
+                          </span>
+                          <RichDetailPopover
+                            label={`Datos completos de ${center.name}`}
+                            title={center.name}
+                            media={center.media}
+                            photos={center.photos}
+                            align="right"
+                            fields={[
+                              { label: 'Provincia', value: center.province },
+                              { label: 'Cantón', value: center.canton },
+                              { label: 'Verificación', value: center.verification_tier || 'oficial' },
+                              { label: 'Fuente', value: center.source_label || center.official_source_url || '' },
+                              { label: 'Actualización', value: center.last_confirmed_at || '' },
+                              {
+                                label: 'Necesidades',
+                                value: center.needs.map((n) => `${n.item_name} (${n.urgency})`).join('; '),
+                              },
+                            ]}
+                          />
                         </span>
                       </div>
 

@@ -21,6 +21,7 @@ import {
   type PreviewCenter,
   type RegisteredEmergency,
 } from '../types/sitedeck';
+import { copyTextWithToast, pushToast } from '../lib/toastBus';
 
 interface LndReportBuilderProps {
   centers: PreviewCenter[];
@@ -659,8 +660,15 @@ export default function LndReportBuilder({ centers, onOpenVerification }: LndRep
             : [];
       setMcpHits(hits);
       setMcpMeta({ namespace: json.namespace, mode: json.mode });
+      pushToast({
+        title: hits.length > 0 ? 'Respondió Paquidermus' : 'Paquidermus no devolvió bloques',
+        detail: `${hits.length} resultado${hits.length === 1 ? '' : 's'} en modo ${json.mode || mcpMode}.`,
+        tone: hits.length > 0 ? 'success' : 'warning',
+      });
     } catch (err) {
-      setMcpError(err instanceof Error ? err.message : 'Error consultando el índice.');
+      const message = err instanceof Error ? err.message : 'Error consultando el índice.';
+      setMcpError(message);
+      pushToast({ title: 'Error al consultar Paquidermus', detail: message, tone: 'error' });
     } finally {
       setMcpLoading(false);
     }
@@ -675,16 +683,22 @@ export default function LndReportBuilder({ centers, onOpenVerification }: LndRep
       if (!res.ok || !json.connected) {
         throw new Error(json.error || 'Paquidermus no respondió al sincronizar.');
       }
-      setSyncMessage(`Índice sincronizado (${json.bytes_sent} bytes enviados al namespace ${json.namespace}).`);
+      const files = Array.isArray(json.indexed_files) ? json.indexed_files.join(', ') : 'centers.lnd';
+      const message = `Índice sincronizado (${json.bytes_sent} bytes, ${files}) en ${json.namespace}.`;
+      setSyncMessage(message);
+      pushToast({ title: 'Sincronización con Paquidermus lista', detail: message, tone: 'success' });
     } catch (err) {
-      setSyncMessage(err instanceof Error ? err.message : 'No se pudo sincronizar el índice.');
+      const message = err instanceof Error ? err.message : 'No se pudo sincronizar el índice.';
+      setSyncMessage(message);
+      pushToast({ title: 'No se pudo sincronizar Paquidermus', detail: message, tone: 'error' });
     } finally {
       setSyncLoading(false);
     }
   };
 
   const handleCopy = async (key: string, text: string) => {
-    await navigator.clipboard.writeText(text);
+    const ok = await copyTextWithToast(text, key === 'query' ? 'Consulta copiada' : 'Salida copiada');
+    if (!ok) return;
     setCopiedKey(key);
     window.setTimeout(() => setCopiedKey(null), 1600);
   };
@@ -709,6 +723,7 @@ export default function LndReportBuilder({ centers, onOpenVerification }: LndRep
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
+    pushToast({ title: 'Informe exportado', detail: link.download, tone: 'success' });
   };
 
   const resetFilters = () => {

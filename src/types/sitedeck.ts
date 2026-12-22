@@ -38,6 +38,14 @@ export interface EmergencySourceRef {
   added_at: string;
 }
 
+export interface FederatedMediaRef {
+  url: string;
+  thumb_url?: string;
+  caption?: string;
+  source?: string;
+  relevance?: number;
+}
+
 export interface RegisteredEmergency {
   id: string;
   code: string;
@@ -57,6 +65,8 @@ export interface RegisteredEmergency {
   validation_note: string | null;
   created_at: string;
   updated_at: string;
+  media?: FederatedMediaRef[];
+  photos?: FederatedMediaRef[];
 }
 
 export type FactCheckMediaKind = 'url' | 'imagen' | 'documento' | 'texto';
@@ -176,6 +186,8 @@ export interface PreviewCenter {
   accepted_types: NeedCategory[];
   needs: PreviewNeed[];
   updates: { type: string; time: string; message: string }[];
+  media?: FederatedMediaRef[];
+  photos?: FederatedMediaRef[];
 }
 
 export const SECTOR_PRIORITY_ORDER: Record<EntitySector, number> = {

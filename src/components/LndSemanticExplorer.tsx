@@ -10,6 +10,17 @@ import {
   Search,
   Wifi,
 } from 'lucide-react';
+import RichDetailPopover from './RichDetailPopover';
+import { expandQueryOntology, haystackHasTerm } from '../lib/humanitarianOntology';
+import { parseMediaFromFields } from '../lib/federatedMedia';
+import {
+  countPaquidermusBlocks,
+  detectPaquidermusMode,
+  parsePaquidermusResult,
+  type PaquidermusResultCard,
+  type PaquidermusSearchMode,
+} from '../lib/parsePaquidermus';
+import { pushToast } from '../lib/toastBus';
 
 interface ParsedLndBlock {
   id: string;
@@ -68,6 +79,8 @@ const QUICK_QUESTIONS = [
   '¿Qué insumos médicos o agua se necesitan?',
   '¿Qué verificaciones recientes existen?',
   '¿Cuántos voluntarios hay registrados?',
+  'calzado',
+  '¿Dónde reciben botas de caucho?',
 ];
 
 function parseLndBlocks(raw: string): ParsedLndBlock[] {
@@ -105,70 +118,32 @@ function parseLndBlocks(raw: string): ParsedLndBlock[] {
   return blocks;
 }
 
-function normalizeText(text: string): string {
-  return text
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
-}
-
-const STOPWORDS = new Set([
-  'de',
-  'la',
-  'el',
-  'en',
-  'y',
-  'a',
-  'los',
-  'las',
-  'un',
-  'una',
-  'por',
-  'para',
-  'con',
-  'que',
-  'cual',
-  'cuales',
-  'donde',
-  'hay',
-  'se',
-  'es',
-  'son',
-  'mas',
-  'del',
-  'al',
-  'o',
-]);
-
 function searchLocalBlocks(blocks: ParsedLndBlock[], query: string): ScoredLndResult[] {
-  const clean = normalizeText(query).replace(/[^a-z0-9\s]/g, ' ');
-  const terms = Array.from(
-    new Set(
-      clean
-        .split(/\s+/)
-        .map((t) => t.trim())
-        .filter((t) => t.length >= 2 && !STOPWORDS.has(t))
-    )
-  );
+  const { tokens, expandedTokens } = expandQueryOntology(query);
 
-  if (terms.length === 0) {
+  if (tokens.length === 0) {
     return blocks.slice(0, 12).map((block) => ({ block, score: 1, matchedTerms: [] }));
   }
 
   const scored: ScoredLndResult[] = [];
   for (const block of blocks) {
-    const titleText = normalizeText(
-      `${block.fields.nombre || ''} ${block.fields.titulo || ''} ${block.fields.provincia || ''} ${block.type}`
-    );
-    const bodyText = normalizeText(block.raw);
+    const titleText = `${block.fields.nombre || ''} ${block.fields.titulo || ''} ${block.fields.provincia || ''} ${block.type}`;
+    const bodyText = block.raw;
     let score = 0;
     const matchedTerms: string[] = [];
 
-    for (const term of terms) {
-      if (titleText.includes(term)) {
+    for (const term of tokens) {
+      if (haystackHasTerm(titleText, term)) {
         score += 4;
         matchedTerms.push(term);
-      } else if (bodyText.includes(term)) {
+      } else if (haystackHasTerm(bodyText, term)) {
+        score += 2;
+        matchedTerms.push(term);
+      }
+    }
+    for (const term of expandedTokens) {
+      if (matchedTerms.includes(term)) continue;
+      if (haystackHasTerm(titleText, term) || haystackHasTerm(bodyText, term)) {
         score += 2;
         matchedTerms.push(term);
       }
@@ -212,39 +187,10 @@ function isSafeHttps(url: string | undefined): url is string {
   return url.startsWith('https://') || url.startsWith('http://');
 }
 
-function extractReadableSnippet(rawResult: unknown): string {
-  if (!rawResult) return '';
-  if (typeof rawResult === 'string') return rawResult.trim();
-  if (typeof rawResult === 'object') {
-    const rec = rawResult as Record<string, unknown>;
-    if (typeof rec.answer === 'string') return rec.answer;
-    if (typeof rec.summary === 'string') return rec.summary;
-    if (typeof rec.context === 'string') return rec.context;
-    if (Array.isArray(rec.results) && rec.results.length === 0) return '';
-    if (Array.isArray(rec.hits) && rec.hits.length === 0) return '';
-    try {
-      return JSON.stringify(rawResult, null, 2).slice(0, 2400);
-    } catch {
-      return '';
-    }
-  }
-  return '';
-}
-
-function hasLivePaquidermusHits(rawResult: unknown): boolean {
-  if (!rawResult) return false;
-  if (typeof rawResult === 'string') return rawResult.trim().length > 0;
-  if (typeof rawResult === 'object') {
-    const rec = rawResult as Record<string, unknown>;
-    if (Array.isArray(rec.results)) return rec.results.length > 0;
-    if (Array.isArray(rec.hits)) return rec.hits.length > 0;
-    if (Array.isArray(rec.items)) return rec.items.length > 0;
-    if (Array.isArray(rec.blocks)) return rec.blocks.length > 0;
-    if (typeof rec.answer === 'string') return rec.answer.trim().length > 0;
-    if (typeof rec.context === 'string') return rec.context.trim().length > 0;
-    return Object.keys(rec).length > 0;
-  }
-  return false;
+function modeLabel(mode: PaquidermusSearchMode): string {
+  if (mode === 'hybrid') return 'hybrid';
+  if (mode === 'keyword') return 'keyword';
+  return 'respaldo sinónimos';
 }
 
 export default function LndSemanticExplorer() {
@@ -260,7 +206,8 @@ export default function LndSemanticExplorer() {
   const [question, setQuestion] = useState('');
   const [searching, setSearching] = useState(false);
   const [answerSource, setAnswerSource] = useState<'none' | 'paquidermus' | 'local_lnd'>('none');
-  const [liveAnswerText, setLiveAnswerText] = useState('');
+  const [searchMode, setSearchMode] = useState<PaquidermusSearchMode>('keyword');
+  const [paquidermusCards, setPaquidermusCards] = useState<PaquidermusResultCard[]>([]);
   const [localResults, setLocalResults] = useState<ScoredLndResult[]>([]);
   const [viewMode, setViewMode] = useState<'cards' | 'raw'>('cards');
   const [typeFilter, setTypeFilter] = useState<string>('all');
@@ -298,17 +245,17 @@ export default function LndSemanticExplorer() {
       saveCachedPack(next);
       setPack(next);
       if (manual) {
-        setPackMessage(
-          `Copia offline actualizada (${blocks.length} bloques, ${formatBytes(next.byteSize)}). Ya puedes consultar sin conexión.`
-        );
+        const message = `Copia offline actualizada (${blocks.length} bloques, ${formatBytes(next.byteSize)}). Ya puedes consultar sin conexión.`;
+        setPackMessage(message);
+        pushToast({ title: 'Copia offline guardada', detail: message, tone: 'success' });
       }
     } catch {
       if (manual) {
-        setPackMessage(
-          pack
-            ? 'No se pudo conectar. Sigues usando tu copia local guardada anteriormente.'
-            : 'No hay conexión ni una copia local guardada todavía.'
-        );
+        const message = pack
+          ? 'No se pudo conectar. Sigues usando tu copia local guardada anteriormente.'
+          : 'No hay conexión ni una copia local guardada todavía.';
+        setPackMessage(message);
+        pushToast({ title: 'No se pudo actualizar la copia offline', detail: message, tone: 'error' });
       }
     } finally {
       setSyncingPack(false);
@@ -359,13 +306,23 @@ export default function LndSemanticExplorer() {
     if (q.length < 2) return;
 
     setSearching(true);
-    setLiveAnswerText('');
+    setPaquidermusCards([]);
     const fallbackMatches = searchLocalBlocks(parsedBlocks, q);
 
-    if (!isOnline) {
+    const applyFallback = (reason: string) => {
       setAnswerSource('local_lnd');
+      setSearchMode('respaldo_sinonimos');
       setLocalResults(fallbackMatches);
       setSearching(false);
+      pushToast({
+        title: 'Respondió el respaldo local de sinónimos',
+        detail: reason,
+        tone: fallbackMatches.length > 0 ? 'info' : 'warning',
+      });
+    };
+
+    if (!isOnline) {
+      applyFallback('Sin conexión. La búsqueda usa tu copia local y los sinónimos humanitarios.');
       return;
     }
 
@@ -373,29 +330,36 @@ export default function LndSemanticExplorer() {
       const res = await fetch('/api/integrations/paquidermus/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: q, mode: 'context', limit: 6 }),
+        body: JSON.stringify({ query: q, mode: 'search', limit: 6 }),
       });
 
       if (res.ok) {
-        const data = (await res.json()) as { connected?: boolean; result?: unknown };
-        if (data.connected && hasLivePaquidermusHits(data.result)) {
-          const snippet = extractReadableSnippet(data.result);
-          if (snippet) {
-            setAnswerSource('paquidermus');
-            setLiveAnswerText(snippet);
-            setLocalResults(fallbackMatches);
-            setSearching(false);
-            return;
-          }
+        const data = (await res.json()) as { connected?: boolean; result?: unknown; mode?: string };
+        const cards = parsePaquidermusResult(data.result);
+        if (data.connected && (cards.length > 0 || countPaquidermusBlocks(data.result) > 0)) {
+          const mode = detectPaquidermusMode(data.result, data.mode === 'hybrid' ? 'hybrid' : 'keyword');
+          setAnswerSource('paquidermus');
+          setSearchMode(mode);
+          setPaquidermusCards(cards);
+          setLocalResults([]);
+          setSearching(false);
+          pushToast({
+            title: 'Respondió Paquidermus',
+            detail: `${cards.length} bloque${cards.length === 1 ? '' : 's'} · modo ${modeLabel(mode)}.`,
+            tone: 'success',
+          });
+          return;
         }
       }
     } catch {
-      // Seamless fallback to cached .lnd blocks
+      // Immediate synonym fallback while vectors catch up
     }
 
-    setAnswerSource('local_lnd');
-    setLocalResults(fallbackMatches);
-    setSearching(false);
+    applyFallback(
+      fallbackMatches.length > 0
+        ? 'Paquidermus no devolvió bloques. Se usó el índice local de sinónimos para encontrar coincidencias como calzado y botas.'
+        : 'Paquidermus no devolvió bloques y el respaldo local tampoco encontró coincidencias.'
+    );
   };
 
   const handleAskSubmit = (e: FormEvent) => {
@@ -414,11 +378,49 @@ export default function LndSemanticExplorer() {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+    pushToast({ title: 'Paquete .lnd exportado', detail: a.download, tone: 'success' });
   };
+
+  const renderPaquidermusCard = (card: PaquidermusResultCard) => (
+    <article key={card.id} className="surface-panel p-5 space-y-2.5">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="space-y-0.5">
+          <p className="text-xs font-medium text-[var(--accent-ink)]">
+            {card.province || 'Ecuador'}
+            {card.canton ? ` · ${card.canton}` : ''}
+          </p>
+          <h4 className="text-sm font-semibold text-[var(--ink-primary)]">{card.title}</h4>
+        </div>
+        <span className="rounded-md border border-[var(--border-hairline)] px-2 py-0.5 text-[11px] text-[var(--ink-secondary)]">
+          {modeLabel(card.mode)}
+        </span>
+      </div>
+      {card.excerpt && (
+        <p className="text-sm leading-relaxed text-[var(--ink-secondary)]">{card.excerpt}</p>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border-hairline)] text-[11px] text-[var(--ink-muted)]">
+        <span>{card.source}</span>
+        <RichDetailPopover
+          label={`Datos completos de ${card.title}`}
+          title={card.title}
+          media={card.media}
+          fields={[
+            { label: 'Provincia', value: card.province || '' },
+            { label: 'Cantón', value: card.canton || '' },
+            { label: 'Verificación', value: card.verification || '' },
+            { label: 'Fuente', value: card.source },
+            { label: 'Actualización', value: card.updatedAt || '' },
+            { label: 'Necesidades', value: card.needs || '' },
+          ]}
+        />
+      </div>
+    </article>
+  );
 
   const renderBlockCard = (block: ParsedLndBlock, matchedTerms: string[] = []) => {
     const title = block.fields.nombre || block.fields.titulo || block.id;
     const sourceUrl = block.fields.fuente;
+    const media = parseMediaFromFields(block.fields);
     return (
       <article key={block.id} className="surface-panel p-5 space-y-2.5">
         <div className="flex flex-wrap items-start justify-between gap-2">
@@ -429,11 +431,18 @@ export default function LndSemanticExplorer() {
             </p>
             <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{title}</h4>
           </div>
-          {block.hash && (
-            <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
-              h:{block.hash}
-            </span>
-          )}
+          <div className="flex items-center gap-2">
+            {answerSource === 'local_lnd' && (
+              <span className="rounded-md border border-[var(--border-hairline)] px-2 py-0.5 text-[11px] text-[var(--ink-secondary)]">
+                respaldo sinónimos
+              </span>
+            )}
+            {block.hash && (
+              <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
+                h:{block.hash}
+              </span>
+            )}
+          </div>
         </div>
 
         <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
@@ -505,6 +514,19 @@ export default function LndSemanticExplorer() {
                 <ExternalLink className="w-3 h-3" aria-hidden="true" />
               </a>
             )}
+            <RichDetailPopover
+              label={`Datos completos de ${title}`}
+              title={title}
+              media={media}
+              fields={[
+                { label: 'Provincia', value: block.fields.provincia || '' },
+                { label: 'Cantón', value: block.fields.canton || block.fields.ciudad || '' },
+                { label: 'Verificación', value: block.fields.nivel_verificacion || block.fields.estado_verificacion || block.fields.veredicto || block.fields.estado || '' },
+                { label: 'Fuente', value: block.fields.fuente || '' },
+                { label: 'Actualización', value: block.fields.last_confirmed_at || block.fields.publicado_utc5 || block.fields.fecha || '' },
+                { label: 'Necesidades', value: block.fields.necesidades || block.fields.acepta || '' },
+              ]}
+            />
           </div>
         </div>
       </article>
@@ -583,21 +605,25 @@ export default function LndSemanticExplorer() {
               Origen de la respuesta:{' '}
               <strong className="text-slate-900 dark:text-slate-100">
                 {answerSource === 'paquidermus'
-                  ? 'Paquidermus Index en vivo (MCP)'
-                  : `Búsqueda local .lnd (${isOnline ? 'respaldo verificado' : 'sin conexión'})`}
+                  ? `Paquidermus (${modeLabel(searchMode)})`
+                  : 'Respaldo local de sinónimos'}
               </strong>
               {' · '}Fase 2 (Personas y mascotas) excluida por privacidad.
             </p>
 
-            {liveAnswerText && (
-              <pre className="p-4 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-800 dark:text-slate-200 whitespace-pre-wrap overflow-x-auto leading-relaxed">
-                {liveAnswerText}
-              </pre>
-            )}
-
-            {localResults.length === 0 ? (
+            {answerSource === 'paquidermus' ? (
+              paquidermusCards.length === 0 ? (
+                <p className="text-sm text-slate-600 dark:text-slate-400">
+                  Paquidermus respondió sin bloques estructurados para esta consulta.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {paquidermusCards.map((card) => renderPaquidermusCard(card))}
+                </div>
+              )
+            ) : localResults.length === 0 ? (
               <p className="text-sm text-slate-600 dark:text-slate-400">
-                No se encontraron bloques que coincidan exactamente con esa pregunta en el paquete actual.
+                No se encontraron bloques que coincidan con esa pregunta en el paquete actual.
               </p>
             ) : (
               <div className="space-y-3">

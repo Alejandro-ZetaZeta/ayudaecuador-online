@@ -142,6 +142,8 @@ import {
 } from './server/volunteersStore.ts';
 import { extractCleanDocument } from './server/fastExtract.ts';
 import { searchInProcess } from './server/inProcessIndex.ts';
+import { buildLndCentersFeed, buildOfflinePackLnd } from './server/lndPack.ts';
+import { buildPaquidermusSyncDocuments } from './server/paquidermusSync.ts';
 import {
   buildActivitiesAttributionCsv,
   buildAlertsJsonFeed,
@@ -1027,82 +1029,13 @@ app.get('/api/v1/public/centers.geojson', (_req, res) => {
   });
 });
 
-function buildLndCentersFeed(): string {
-  const now = new Date().toISOString();
-  const lines = [
-    '# Centros de Acopio Verificados — ayudaecuador.online',
-    '',
-    'Feed público de centros oficiales verificados en Ecuador (solo Fase 1, sin datos personales PII bajo LOPDP).',
-    '',
-    `// profile: lnd-1.1 · scope: ayudaecuador · generated_at: ${now} · timezone: America/Guayaquil · pii_redacted: true · only_verified: true`,
-    '',
-    '---',
-    '',
-    '@source ayudaecuador-online',
-    'title: ayudaecuador.online — Directorio de Centros Oficiales Verificados',
-    'type: referencia',
-    'url: https://app.ayudaecuador.online/api/v1/public/centers.lnd',
-    '@@',
-    '',
-  ];
-
-  const safeId = (raw: string) =>
-    raw
-      .toLowerCase()
-      .replace(/[^a-z0-9-]+/g, '-')
-      .replace(/-+/g, '-')
-      .replace(/^-|-$/g, '');
-
-  for (const center of PUBLIC_ALL_CENTERS) {
-    const needsStr = center.needs
-      .filter((n) => n.urgency !== 'cubierta')
-      .map((n) => `[${n.urgency}|${n.category}] ${n.item_name} (${n.quantity_needed})`)
-      .join('; ');
-
-    const claimId = safeId(center.slug);
-    const confirmedAt = center.last_confirmed_at || center.updates?.[0]?.time || EL_NINO_2026_CUTOFF;
-    const summaryText = `${center.name} (${center.province} / ${center.canton}) — ${center.address_line}. Tipo: ${center.entity_type}. Estado: ${center.operational_status}. Horario: ${center.operating_hours}. Confirmado: ${confirmedAt}.`;
-    const bodyLines = [
-      `name: ${center.name}`,
-      `slug: ${claimId}`,
-      `sector: ${center.sector}`,
-      `entity_type: ${center.entity_type}`,
-      `verification_tier: ${center.verification_tier || 'oficial'}`,
-      `operational_status: ${center.operational_status}`,
-      `capacity_level: ${center.capacity_level}`,
-      `province: ${center.province}`,
-      `canton: ${center.canton}`,
-      `address: ${center.address_line}`,
-      `coords: ${center.latitude.toFixed(6)}, ${center.longitude.toFixed(6)}`,
-      `hours: ${center.operating_hours}`,
-      `public_contact: ${center.public_phone || 'ver canal oficial'}`,
-      `source_uri: ${center.official_source_url || 'https://app.ayudaecuador.online/#centro-' + claimId}`,
-      `last_confirmed_at: ${confirmedAt}`,
-      `ttl_hours: ${center.ttl_hours || 48}`,
-      `emergency_types: ${center.emergency_types.join(', ')}`,
-      `accepted_types: ${center.accepted_types.join(', ')}`,
-      `needs: ${needsStr || 'Sin necesidades críticas activas'}`,
-    ];
-    const hash = crypto.createHash('sha256').update(bodyLines.join('\n'), 'utf8').digest('hex');
-
-    lines.push(`@claim ${claimId}`);
-    lines.push(`text: ${summaryText}`);
-    lines.push('certainty: Verified');
-    lines.push('source: ayudaecuador-online');
-    lines.push(`hash: ${hash}`);
-    for (const line of bodyLines) {
-      lines.push(line);
-    }
-    lines.push('@@');
-    lines.push('');
-  }
-
-  return lines.join('\n');
+function currentCentersLndFeed(): string {
+  return buildLndCentersFeed(PUBLIC_ALL_CENTERS, EL_NINO_2026_CUTOFF);
 }
 
 app.get('/api/v1/public/centers.lnd', (_req, res) => {
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-  res.send(buildLndCentersFeed());
+  res.send(currentCentersLndFeed());
 });
 
 app.post('/api/public/validate-ecuador-id', async (req, res) => {
@@ -2263,51 +2196,108 @@ app.post('/api/integrations/paquidermus/sync', async (_req, res) => {
     return;
   }
 
-  const ingestUrl = `${cfg.baseUrl}/ingest/${cfg.namespace}/centers.lnd`;
-  const safe = await validateSafeExternalUrlWithDns(ingestUrl);
+  const documents = buildPaquidermusSyncDocuments({
+    centers: PUBLIC_ALL_CENTERS,
+    emergencies: getActiveValidatedEmergencies(),
+    elNinoRecords: PUBLIC_EL_NINO_RECORDS,
+    factChecks: listFactChecks(),
+    volunteerStats: getVolunteerSummaryStats(),
+    cutoff: EL_NINO_2026_CUTOFF,
+  });
+
+  const ingestBase = `${cfg.baseUrl}/ingest/${cfg.namespace}`;
+  const safe = await validateSafeExternalUrlWithDns(`${ingestBase}/centers.lnd`);
   if (!safe.valid) {
     res.status(400).json({ connected: false, phase2_excluded: true, error: safe.reason });
     return;
   }
 
-  const lndDoc = buildLndCentersFeed();
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8000);
+  const uploadDocument = async (doc: (typeof documents)[number]) => {
+    const ingestUrl = `${ingestBase}/${doc.filename}`;
+    const fileSafe = await validateSafeExternalUrlWithDns(ingestUrl);
+    if (!fileSafe.valid) {
+      return { ok: false as const, status: 400, error: fileSafe.reason, data: null };
+    }
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      const upstream = await fetch(ingestUrl, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          Accept: 'application/json',
+          Authorization: `Bearer ${cfg.adminToken}`,
+        },
+        body: doc.body,
+        redirect: 'manual',
+        signal: controller.signal,
+      });
+      const data = upstream.headers.get('content-type')?.includes('application/json')
+        ? await upstream.json()
+        : null;
+      return { ok: upstream.ok, status: upstream.status, error: null, data };
+    } catch {
+      return { ok: false as const, status: 502, error: `No se pudo subir ${doc.filename}.`, data: null };
+    } finally {
+      clearTimeout(timeout);
+    }
+  };
+
   try {
-    const upstream = await fetch(ingestUrl, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'text/plain; charset=utf-8',
-        Accept: 'application/json',
-        Authorization: `Bearer ${cfg.adminToken}`,
-      },
-      body: lndDoc,
-      redirect: 'manual',
-      signal: controller.signal,
-    });
+    const uploads = [];
+    // El paquete relevante ya incluye centros; se sube primero para que un fallo
+    // posterior no deje el índice sin el bloque de búsqueda principal.
+    const ordered = [...documents].sort((a, b) =>
+      a.filename === 'offline-pack.lnd' ? -1 : b.filename === 'offline-pack.lnd' ? 1 : 0
+    );
 
-    const data = upstream.headers.get('content-type')?.includes('application/json')
-      ? await upstream.json()
-      : null;
+    for (const doc of ordered) {
+      let result = await uploadDocument(doc);
+      if (!result.ok) result = await uploadDocument(doc);
+      uploads.push({
+        filename: doc.filename,
+        ok: result.ok,
+        http_status: result.status,
+        bytes_sent: doc.bytes,
+        sha256_sent: doc.sha256,
+        response: result.data,
+      });
+      if (!result.ok) {
+        const uploaded = uploads.filter((item) => item.ok).map((item) => item.filename);
+        res.status(result.status === 400 ? 400 : 502).json({
+          connected: false,
+          partial: uploaded.length > 0,
+          http_status: result.status,
+          namespace: cfg.namespace,
+          phase2_excluded: true,
+          documents: uploads.map(({ response: _response, ...rest }) => rest),
+          indexed_files: uploaded,
+          error: result.error || `Paquidermus rechazó ${doc.filename}. Reintenta la sincronización para completar el índice.`,
+        });
+        return;
+      }
+    }
 
-    res.status(upstream.ok ? 200 : 502).json({
-      connected: upstream.ok,
-      http_status: upstream.status,
+    const bytesSent = documents.reduce((sum, doc) => sum + doc.bytes, 0);
+    res.json({
+      connected: true,
+      partial: false,
+      http_status: 200,
       namespace: cfg.namespace,
       phase2_excluded: true,
-      bytes_sent: Buffer.byteLength(lndDoc, 'utf8'),
-      sha256_sent: crypto.createHash('sha256').update(lndDoc, 'utf8').digest('hex'),
-      response: data,
+      bytes_sent: bytesSent,
+      sha256_sent: documents[0]?.sha256,
+      documents: uploads.map(({ response: _response, ...rest }) => rest),
+      indexed_files: documents.map((doc) => doc.filename),
     });
   } catch {
     res.status(502).json({
       connected: false,
+      partial: false,
       namespace: cfg.namespace,
       phase2_excluded: true,
       error: 'Error al sincronizar el feed .lnd con Paquidermus Index.',
     });
-  } finally {
-    clearTimeout(timeout);
   }
 });
 
@@ -4181,118 +4171,14 @@ app.get('/api/v1/datos-abiertos/search', async (req, res) => {
 
 // Single self-contained LANDDY .lnd 1.1 pack for online + offline search & viewing
 app.get('/api/v1/public/offline-pack.lnd', (_req, res) => {
-  const now = new Date().toISOString();
-  const blocks: string[] = [
-    `# ayudaecuador.online — Paquete verificable LANDDY .lnd 1.1 (Fase 1, sin PII)`,
-    `// perfil: lnd-1.1 · generado: ${now} · licencia: MITNC-1.0 · aporte: entusideas.com`,
-    '',
-  ];
-
-  const makeHash = (text: string) =>
-    crypto.createHash('sha256').update(text, 'utf8').digest('hex');
-
-  const safeBlockId = (prefix: string, raw: string) =>
-    `${prefix}-${raw}`
-      .toLowerCase()
-      .replace(/[^a-z0-9-]+/g, '-')
-      .replace(/-+/g, '-')
-      .replace(/^-|-$/g, '');
-
-  for (const c of PUBLIC_ALL_CENTERS) {
-    const needsSummary = c.needs
-      .map((n) => `${n.item_name} [${n.category}/${n.urgency}] (${n.quantity_needed})`)
-      .join('; ');
-    const blockId = safeBlockId('centro', c.slug);
-    const confirmedAt = c.last_confirmed_at || c.updates?.[0]?.time || EL_NINO_2026_CUTOFF;
-    const body = [
-      `id: ${blockId}`,
-      `tipo: centro_oficial_verificado`,
-      `nombre: ${c.name}`,
-      `sector: ${c.sector}`,
-      `nivel_verificacion: ${c.verification_tier || 'oficial'}`,
-      `provincia: ${c.province}`,
-      `canton: ${c.canton}`,
-      `direccion: ${c.address_line}`,
-      `contacto_publico: ${c.public_phone || 'ver canal oficial'}`,
-      `estado: ${c.operational_status}`,
-      `horario: ${c.operating_hours}`,
-      `last_confirmed_at: ${confirmedAt}`,
-      `ttl_horas: ${c.ttl_hours || 48}`,
-      `acepta: ${c.accepted_types.join(', ')}`,
-      `necesidades: ${needsSummary || 'Sin urgencias registradas'}`,
-      `fuente: ${c.official_source_url || 'https://app.ayudaecuador.online/#centro-' + c.slug}`,
-    ].join('\n');
-    blocks.push(`@block ${blockId}\n${body}\nhash: ${makeHash(body)}\n@@\n`);
-  }
-
-  for (const em of getActiveValidatedEmergencies()) {
-    const blockId = safeBlockId('emergencia', em.code);
-    const body = [
-      `id: ${blockId}`,
-      `tipo: emergencia_validada`,
-      `titulo: ${em.title}`,
-      `alerta: ${em.alert_level}`,
-      `categoria: ${em.category}`,
-      `provincia: ${em.provinces.join(', ')}`,
-      `entidad: ${em.issuing_org}`,
-      `fecha: ${em.event_date}`,
-      `resumen: ${em.summary}`,
-      `fuente: ${em.sources[0]?.url || ''}`,
-    ].join('\n');
-    blocks.push(`@block ${blockId}\n${body}\nhash: ${makeHash(body)}\n@@\n`);
-  }
-
-  // Public curated El Niño 2026 records (STRICTLY excluding Phase 2 protected cases)
-  for (const r of PUBLIC_EL_NINO_RECORDS) {
-    const blockId = safeBlockId('elnino', r.id);
-    const body = [
-      `id: ${blockId}`,
-      `tipo: elnino_${r.category}`,
-      `titulo: ${r.title}`,
-      `provincia: ${r.province}`,
-      `ciudad: ${r.city}`,
-      `direccion_o_ref: ${r.address_or_ref || 'sin dato'}`,
-      `contacto_publico: ${r.public_contact || 'sin dato'}`,
-      `horario: ${r.operating_hours || 'sin dato'}`,
-      `estado_verificacion: ${r.verification_status}`,
-      `verificar: ${r.needs_verification ? 'si' : 'no'}`,
-      `publicado_utc5: ${r.published_at}`,
-      `resumen: ${r.summary}`,
-      `fuente: ${r.source_uri}`,
-    ].join('\n');
-    blocks.push(`@block ${blockId}\n${body}\nhash: ${makeHash(body)}\n@@\n`);
-  }
-
-  for (const fc of listFactChecks().filter((f) => f.verdict !== 'en_revision')) {
-    const blockId = safeBlockId('verificacion', fc.folio);
-    const body = [
-      `id: ${blockId}`,
-      `tipo: verificacion_periodistica`,
-      `titulo: ${fc.headline}`,
-      `veredicto: ${FACT_CHECK_VERDICT_LABELS[fc.verdict]}`,
-      `provincia: ${fc.province}`,
-      `plataforma: ${fc.platform}`,
-      `resumen: ${fc.explanation || fc.claim_summary}`,
-      `sha256: ${fc.content_sha256}`,
-      `fuente: ${fc.reference_sources[0]?.url || fc.source_url || ''}`,
-    ].join('\n');
-    blocks.push(`@block ${blockId}\n${body}\nhash: ${makeHash(body)}\n@@\n`);
-  }
-
-  const volStats = getVolunteerSummaryStats();
-  const volBody = [
-    `id: resumen-voluntariado`,
-    `tipo: resumen_voluntarios`,
-    `titulo: Capacidad de red de voluntarios (sin PII)`,
-    `provincia: Ecuador`,
-    `voluntarios_registrados: ${volStats.total_volunteers}`,
-    `actividades_bitacora: ${volStats.total_activities}`,
-    `horas_verificadas: ${volStats.verified_hours}`,
-    `provincias_con_cobertura: ${volStats.provinces_covered}`,
-  ].join('\n');
-  blocks.push(`@block resumen-voluntariado\n${volBody}\nhash: ${makeHash(volBody)}\n@@\n`);
-
-  const output = blocks.join('\n');
+  const output = buildOfflinePackLnd({
+    centers: PUBLIC_ALL_CENTERS,
+    emergencies: getActiveValidatedEmergencies(),
+    elNinoRecords: PUBLIC_EL_NINO_RECORDS,
+    factChecks: listFactChecks(),
+    volunteerStats: getVolunteerSummaryStats(),
+    cutoff: EL_NINO_2026_CUTOFF,
+  });
   const fullSha = crypto.createHash('sha256').update(output, 'utf8').digest('hex');
 
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');

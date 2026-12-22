@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import {
   BookOpen,
   Contrast,
+  ImageOff,
   LayoutGrid,
   Moon,
   Palette,
@@ -10,6 +11,7 @@ import {
   Type,
   X,
 } from 'lucide-react';
+import DataSaverToggle from './DataSaverToggle';
 import {
   useUiPreferences,
   type AccentPreference,
@@ -246,6 +248,17 @@ export default function AccessibilityDrawer({ onOpenWidgetEditor }: Accessibilit
                 );
               })}
             </div>
+          </fieldset>
+
+          <fieldset className="space-y-2.5">
+            <legend className="flex items-center gap-2 text-xs font-semibold text-[var(--ink-primary)]">
+              <ImageOff className="w-3.5 h-3.5" aria-hidden="true" />
+              Fotos y ahorro de datos
+            </legend>
+            <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
+              En zonas con poca señal, las fotos federadas se cargan solo si las pides. También se respeta el ahorro de datos del navegador.
+            </p>
+            <DataSaverToggle />
           </fieldset>
 
           {/* Density & Motion */}

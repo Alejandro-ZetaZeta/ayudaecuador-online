@@ -1,6 +1,13 @@
 import type { PreviewCenter } from '../src/types/sitedeck.ts';
 import type { SourceRecord } from './sourcesStore.ts';
 import type { VolunteerActivityRecord } from './volunteersStore.ts';
+import {
+  expandQueryOntology,
+  haystackHasTerm,
+  normalizeOntologyText,
+} from '../src/lib/humanitarianOntology.ts';
+
+export { expandQueryOntology };
 
 export interface SemanticSearchHit {
   kind: 'center' | 'source' | 'activity';
@@ -13,63 +20,6 @@ export interface SemanticSearchHit {
   matched_terms: string[];
   expanded_concepts: string[];
   href_hash?: string;
-}
-
-/**
- * Lightweight humanitarian ontology inspired by auto-ontology-mcp.
- * Maps citizen plain-language words to canonical operational concepts in Ecuador.
- */
-const ONTOLOGY_GROUPS: Array<{ concept: string; synonyms: string[] }> = [
-  { concept: 'agua', synonyms: ['agua', 'botellon', 'sed', 'beber', 'potable', 'hidratacion', 'suero', 'galon', 'cisterna'] },
-  { concept: 'alimentos', synonyms: ['comida', 'alimentos', 'viveres', 'enlatados', 'arroz', 'atun', 'leche', 'canasta', 'cocina', 'raciones', 'hambre'] },
-  { concept: 'medicina', synonyms: ['medicina', 'remedios', 'insulina', 'fiebre', 'salud', 'doctor', 'hospital', 'primeros', 'auxilios', 'botiquin', 'vacuna', 'curitas'] },
-  { concept: 'albergue', synonyms: ['albergue', 'refugio', 'dormir', 'carpa', 'colchon', 'colchoneta', 'cobija', 'frazada', 'techo', 'desalojados'] },
-  { concept: 'logistica', synonyms: ['transporte', 'camioneta', '4x4', 'camion', 'flete', 'llevar', 'traslado', 'bodega', 'lancha', 'diesel', 'gasolina'] },
-  { concept: 'ropa', synonyms: ['ropa', 'zapatos', 'botas', 'abrigo', 'poncho', 'impermeable', 'saco', 'panales', 'bebes'] },
-  { concept: 'saneamiento', synonyms: ['aseo', 'higiene', 'jabon', 'cloro', 'toallas', 'repelente', 'desinfectante', 'bano', 'limpieza'] },
-  { concept: 'rescate', synonyms: ['rescate', 'atrapado', 'inundacion', 'derrumbe', 'puente', 'via', 'cerrada', 'bomberos', 'emergencia', 'evacuacion'] },
-  { concept: 'energia', synonyms: ['luz', 'energia', 'generador', 'linterna', 'pilas', 'bateria', 'cargador', 'solar', 'planta'] },
-  { concept: 'conectividad', synonyms: ['internet', 'wifi', 'radio', 'senal', 'antena', 'comunicacion', 'starlink', 'telefono'] },
-  { concept: 'veterinaria', synonyms: ['perro', 'gato', 'mascota', 'mascotas', 'animal', 'veterinario', 'croquetas'] },
-  { concept: 'voluntarios', synonyms: ['voluntario', 'ayudar', 'tiempo', 'manos', 'turno', 'brigada', 'apoyo', 'pc', 'computador', 'celular', 'remoto'] },
-];
-
-function normalize(text: string): string {
-  return text
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-export function expandQueryOntology(rawQuery: string): {
-  tokens: string[];
-  expandedTokens: string[];
-  concepts: string[];
-} {
-  const tokens = normalize(rawQuery)
-    .split(' ')
-    .filter((t) => t.length >= 2);
-  const expanded = new Set<string>(tokens);
-  const concepts = new Set<string>();
-
-  for (const group of ONTOLOGY_GROUPS) {
-    const matched = tokens.some((tok) =>
-      group.synonyms.some((syn) => syn === tok || syn.includes(tok) || tok.includes(syn))
-    );
-    if (matched) {
-      concepts.add(group.concept);
-      group.synonyms.forEach((syn) => expanded.add(syn));
-    }
-  }
-
-  return {
-    tokens,
-    expandedTokens: Array.from(expanded),
-    concepts: Array.from(concepts),
-  };
 }
 
 /**
@@ -91,7 +41,7 @@ export function searchInProcess(
   hits: SemanticSearchHit[];
 } {
   const limit = Math.max(1, Math.min(40, options?.limit || 18));
-  const provFilter = normalize(options?.province || '');
+  const provFilter = normalizeOntologyText(options?.province || '');
   const { tokens, expandedTokens, concepts } = expandQueryOntology(rawQuery);
   const totalIndexed = data.centers.length + data.sources.length + data.activities.length;
 
@@ -102,29 +52,28 @@ export function searchInProcess(
   const hits: SemanticSearchHit[] = [];
 
   for (const c of data.centers) {
-    if (provFilter && normalize(c.province) !== provFilter) continue;
+    if (provFilter && normalizeOntologyText(c.province) !== provFilter) continue;
     const needsText = c.needs.map((n) => `${n.category} ${n.item_name} ${n.urgency}`).join(' ');
-    const hay = normalize(`${c.name} ${c.province} ${c.canton} ${c.address_line} ${c.entity_type} ${c.sector} ${needsText}`);
+    const hay = `${c.name} ${c.province} ${c.canton} ${c.address_line} ${c.entity_type} ${c.sector} ${needsText}`;
     let score = 0;
     const matched = new Set<string>();
 
     for (const tok of tokens) {
-      if (hay.includes(tok)) {
+      if (haystackHasTerm(hay, tok)) {
         score += 10;
         matched.add(tok);
       }
-      if (normalize(c.province).includes(tok) || normalize(c.canton).includes(tok)) {
+      if (haystackHasTerm(c.province, tok) || haystackHasTerm(c.canton, tok)) {
         score += 8;
       }
     }
     for (const exp of expandedTokens) {
-      if (hay.includes(exp) && !matched.has(exp)) {
+      if (haystackHasTerm(hay, exp) && !matched.has(exp)) {
         score += 4;
         matched.add(exp);
       }
     }
     if (score > 0) {
-      // Official hierarchy boost: State/Public first, then Private, NGO, Citizen
       const hierarchyBoost = c.sector === 'publico' ? 6 : c.sector === 'privado' ? 3 : c.sector === 'ong' ? 2 : 0;
       const criticalBoost = c.needs.some((n) => n.urgency === 'critica') ? 3 : 0;
       hits.push({
@@ -143,18 +92,18 @@ export function searchInProcess(
   }
 
   for (const s of data.sources) {
-    if (provFilter && normalize(s.province) !== provFilter) continue;
-    const hay = normalize(`${s.code} ${s.title} ${s.issuer_name} ${s.province} ${s.canton} ${s.items_summary} ${s.address_summary}`);
+    if (provFilter && normalizeOntologyText(s.province) !== provFilter) continue;
+    const hay = `${s.code} ${s.title} ${s.issuer_name} ${s.province} ${s.canton} ${s.items_summary} ${s.address_summary}`;
     let score = 0;
     const matched = new Set<string>();
     for (const tok of tokens) {
-      if (hay.includes(tok)) {
+      if (haystackHasTerm(hay, tok)) {
         score += 8;
         matched.add(tok);
       }
     }
     for (const exp of expandedTokens) {
-      if (hay.includes(exp) && !matched.has(exp)) {
+      if (haystackHasTerm(hay, exp) && !matched.has(exp)) {
         score += 3;
         matched.add(exp);
       }
@@ -177,18 +126,18 @@ export function searchInProcess(
   }
 
   for (const a of data.activities) {
-    if (provFilter && normalize(a.province) !== provFilter) continue;
-    const hay = normalize(`${a.folio} ${a.volunteer_code} ${a.category} ${a.summary} ${a.province}`);
+    if (provFilter && normalizeOntologyText(a.province) !== provFilter) continue;
+    const hay = `${a.folio} ${a.volunteer_code} ${a.category} ${a.summary} ${a.province}`;
     let score = 0;
     const matched = new Set<string>();
     for (const tok of tokens) {
-      if (hay.includes(tok)) {
+      if (haystackHasTerm(hay, tok)) {
         score += 7;
         matched.add(tok);
       }
     }
     for (const exp of expandedTokens) {
-      if (hay.includes(exp) && !matched.has(exp)) {
+      if (haystackHasTerm(hay, exp) && !matched.has(exp)) {
         score += 2.5;
         matched.add(exp);
       }

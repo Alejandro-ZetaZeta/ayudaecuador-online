@@ -1,6 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { KeyRound } from 'lucide-react';
+import { createAuthSessionGate } from '../lib/authSessionGate';
 import { openCuratorSession, readCuratorSession, readCuratorToken } from '../lib/curatorSession';
+import { pushToast } from '../lib/toastBus';
 
 export function CuratorTokenBar({
   onSessionChange,
@@ -12,29 +14,55 @@ export function CuratorTokenBar({
     readCuratorToken() ? 'Credencial de curación cargada en esta sesión.' : null
   );
   const [busy, setBusy] = useState(false);
+  const gateRef = useRef(createAuthSessionGate());
+  const onSessionChangeRef = useRef(onSessionChange);
+  onSessionChangeRef.current = onSessionChange;
 
   useEffect(() => {
-    void readCuratorSession().then((session) => {
-      onSessionChange?.(session);
+    const generation = gateRef.current.begin();
+    const controller = new AbortController();
+    void readCuratorSession(controller.signal).then((session) => {
+      if (!gateRef.current.isCurrent(generation)) return;
+      onSessionChangeRef.current?.(session);
       if (session.authenticated) setStatus(`Sesión de curación activa (${session.role}).`);
     });
-  }, [onSessionChange]);
+    return () => {
+      controller.abort();
+      gateRef.current.invalidate();
+    };
+  }, []);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    const generation = gateRef.current.invalidate();
     setBusy(true);
     try {
       const result = await openCuratorSession(token);
+      if (!gateRef.current.isCurrent(generation)) return;
       if (!result.ok) {
         setStatus(result.error || 'No se pudo validar el token.');
-        onSessionChange?.({ authenticated: false, role: 'public' });
+        onSessionChangeRef.current?.({ authenticated: false, role: 'public' });
+        pushToast({
+          title: 'No se pudo abrir la sesión de curador',
+          detail: result.error || 'Revisa el token e inténtalo de nuevo.',
+          tone: 'error',
+        });
         return;
       }
       const session = await readCuratorSession();
-      onSessionChange?.(session);
-      setStatus(token.trim() ? `Sesión de curación activa (${result.role || session.role}).` : 'Sesión de curación cerrada.');
+      if (!gateRef.current.isCurrent(generation)) return;
+      onSessionChangeRef.current?.(session);
+      const nextStatus = token.trim()
+        ? `Sesión de curación activa (${result.role || session.role}).`
+        : 'Sesión de curación cerrada.';
+      setStatus(nextStatus);
+      pushToast({
+        title: token.trim() ? 'Sesión de curador activa' : 'Sesión de curador cerrada',
+        detail: nextStatus,
+        tone: 'success',
+      });
     } finally {
-      setBusy(false);
+      if (gateRef.current.isCurrent(generation)) setBusy(false);
     }
   }
 
