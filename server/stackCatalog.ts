@@ -323,7 +323,7 @@ export const ENV_VARIABLES_CATALOG: EnvVariableDoc[] = [
     defaultValue: '60',
     example: '60',
     description: 'Días máximos de retención automática para registros de personas/mascotas (tope 180 días).',
-    manual: 'Por principio de minimización LOPDP, usa entre 15 y 45 días salvo orden expresa de autoridad competente. Al superar el plazo el caso expira para depuración.',
+    manual: 'La política de privacidad promete 60 días por defecto. Si usas otro plazo, cambia también ese texto. Al superar el plazo el caso expira para depuración.',
     testHint: 'Define un entero entre 1 y 180.',
   },
 
