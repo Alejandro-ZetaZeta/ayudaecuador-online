@@ -310,7 +310,7 @@ export default function DonorPortalSection({
         label="Donaciones"
         value={subTab}
         onChange={setSubTab}
-        tabs={[{ id: 'donate', label: 'Registrar' }, { id: 'track', label: 'Seguimiento', count: lots.length }, { id: 'confirm', label: 'Confirmar entrega' }]}
+        tabs={[{ id: 'donate', label: 'Registrar' }, { id: 'track', label: 'Seguimiento', count: lots.length }, { id: 'confirm', label: 'Confirmar recepción' }]}
       />
 
       {subTab === 'donate' && createdLot && (
