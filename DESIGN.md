@@ -24,7 +24,7 @@ La idea visual son las **señales de carretera**: amarillo con negro para pedir 
 | `#mapa` | Dónde está cada cosa: centros, albergues, vías, alertas y necesidades |
 | `#datos` | Los mismos registros para medios e instituciones: resumen, descarga, cómo citar y API |
 | `#vias`, `#albergues`, `#alertas`, `#necesidades` | Abren `#mapa` con esa capa elegida |
-| `#provincias` | Qué pasa en una provincia: alertas, vías y puntos de donación. En el teléfono, el mapa dibujado va al final |
+| `#provincias` | Qué pasa en una provincia: alertas, vías y puntos de donación. En el teléfono, el mapa dibujado va después de las vías |
 | `#quienes-somos` | Quiénes somos, de dónde salen los datos y contacto |
 
 Cualquier otra dirección abre el panel, que se descarga aparte. Es público: sin credencial, su inicio explica qué se puede ver y hacer; con credencial, muestra lo que está por atender.

@@ -231,6 +231,19 @@ export default function CitizenHome({
               </a>
             </li>
           ))}
+          <li className="pub-provincia__tomap">
+            <a
+              href="#mapa-provincia"
+              onClick={(event) => {
+                event.preventDefault();
+                goToSection('mapa-provincia');
+              }}
+              className="pub-news__row"
+            >
+              <span className="pub-news__name">Ver en el mapa</span>
+              <ArrowRight size={22} strokeWidth={2.25} aria-hidden="true" />
+            </a>
+          </li>
         </ul>
       </section>
 
@@ -260,6 +273,17 @@ export default function CitizenHome({
           }
         />
       </div>
+
+      <section id="mapa-provincia" tabIndex={-1} aria-label="Mapa de provincias" className="pub-provincia__map scroll-mt-20 outline-none">
+        <EcuadorMap
+          points={mapPoints}
+          roads={mapRoads}
+          alertLevels={alertLevels}
+          selectedProvince={province}
+          onSelectProvince={selectProvince}
+          summary={`Mapa de Ecuador con ${mapPoints.length} puntos de donación y ${mapRoads.length} vías o puentes afectados. Usa la lista de provincias para filtrar.`}
+        />
+      </section>
 
       <section id="puntos" tabIndex={-1} aria-labelledby="puntos-title" className="scroll-mt-20 outline-none">
         <div className="pub-provincia__head">
@@ -322,17 +346,6 @@ export default function CitizenHome({
           loading={[roads, alerts].some((feed) => feed.status === 'loading' && feed.items.length === 0)}
         />
       )}
-
-      <div className="pub-provincia__map">
-        <EcuadorMap
-          points={mapPoints}
-          roads={mapRoads}
-          alertLevels={alertLevels}
-          selectedProvince={province}
-          onSelectProvince={selectProvince}
-          summary={`Mapa de Ecuador con ${mapPoints.length} puntos de donación y ${mapRoads.length} vías o puentes afectados. Usa la lista de provincias para filtrar.`}
-        />
-      </div>
     </div>
   );
 }

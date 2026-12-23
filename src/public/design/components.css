@@ -331,7 +331,8 @@ textarea.pub-input { min-height: 8rem; resize: vertical; }
 }
 
 @media (min-width: 1024px) {
-  /* En el teléfono el mapa va al final; aquí cabe junto a la provincia elegida. */
+  /* En el teléfono el mapa va después de las vías; aquí cabe junto a la provincia elegida. */
+  .pub-provincia__tomap { display: none; }
   .pub-provincia, .pub-provincia__feeds { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--pub-s7); }
   .pub-provincia > * { grid-column: 1 / -1; }
   .pub-provincia > .pub-provincia__top { grid-area: 1 / 1; }
