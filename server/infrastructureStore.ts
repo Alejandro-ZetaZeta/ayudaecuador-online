@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { EL_NINO_2026_RECORDS } from './elNino2026Seed.ts';
-import { loadPersisted, mergeSavedWithSeeds, savePersisted } from './persistence.ts';
+import { loadPersisted, mergeSavedWithSeeds, refreshUntouched, savePersisted } from './persistence.ts';
 
 export type InfraCategory =
   | 'dano_estructural'
@@ -85,13 +85,15 @@ function seedElNinoRoads(): InfrastructureReport[] {
     where: string;
     assigned: string | null;
   }> = [
-    { seedId: 'v-03', folio: 'INF-EC-2026-V03', category: 'via_colapsada', urgency: 'critica', status: 'en_evaluacion', lat: -0.29397, lng: -79.06069, where: 'La fuente dice km 83. Marcamos esa zona contando desde Alóag.', assigned: 'ECU 911 Portoviejo / MIT' },
+    { seedId: 'v-03', folio: 'INF-EC-2026-V03', category: 'via_colapsada', urgency: 'critica', status: 'en_evaluacion', lat: -0.29397, lng: -79.06069, where: 'La fuente dice km 82 y 83. Marcamos esa zona contando desde Alóag.', assigned: 'ECU 911 Portoviejo / MIT' },
     { seedId: 'v-05', folio: 'INF-EC-2026-V05', category: 'via_colapsada', urgency: 'critica', status: 'en_evaluacion', lat: -0.52299, lng: -80.43987, where: 'La fuente nombra el tramo San Vicente – Canoa. Marcamos la zona de Briceño.', assigned: 'Ministerio de Infraestructura y Transporte' },
     { seedId: 'v-06', folio: 'INF-EC-2026-V06', category: 'via_colapsada', urgency: 'alta', status: 'en_evaluacion', lat: -2.02458, lng: -80.72030, where: 'La fuente dice «a la altura de Colonche», sin punto exacto.', assigned: 'ECU 911 Zonal 5-8' },
-    { seedId: 'v-07', folio: 'INF-EC-2026-V07', category: 'via_colapsada', urgency: 'alta', status: 'en_evaluacion', lat: -1.81866, lng: -79.12828, where: 'La fuente nombra el tramo San Miguel – Balsapamba, sin punto exacto.', assigned: 'Ministerio de Infraestructura y Transporte' },
-    { seedId: 'v-10', folio: 'INF-EC-2026-V10', category: 'puente_afectado', urgency: 'critica', status: 'reportado', lat: -1.84484, lng: -79.54795, where: 'La fuente nombra la vía Babahoyo – Jujan, sin punto exacto.', assigned: 'ECU 911 / SNGR Los Ríos' },
+    { seedId: 'v-07', folio: 'INF-EC-2026-V07', category: 'via_colapsada', urgency: 'media', status: 'en_evaluacion', lat: -1.81866, lng: -79.12828, where: 'La fuente nombra Huilluloma, entre San Miguel y Balsapamba, sin punto exacto.', assigned: 'Ministerio de Infraestructura y Transporte' },
+    { seedId: 'v-10', folio: 'INF-EC-2026-V10', category: 'puente_afectado', urgency: 'alta', status: 'reportado', lat: -1.84484, lng: -79.54795, where: 'La fuente nombra la vía Babahoyo – Jujan, sin punto exacto.', assigned: 'ECU 911 / SNGR Los Ríos' },
     { seedId: 'v-11', folio: 'INF-EC-2026-V11', category: 'via_colapsada', urgency: 'media', status: 'reportado', lat: -1.07084, lng: -80.55263, where: 'La fuente nombra la vía Montecristi – Portoviejo, sin punto exacto.', assigned: 'Oromar TV (reporte medio)' },
     { seedId: 'v-12', folio: 'INF-EC-2026-V12', category: 'via_colapsada', urgency: 'alta', status: 'reportado', lat: -1.60995, lng: -80.83247, where: 'La fuente nombra la vía Ayampe – Puerto López, sin punto exacto.', assigned: 'ECU 911 Portoviejo' },
+    { seedId: 'v-16', folio: 'INF-EC-2026-V16', category: 'via_colapsada', urgency: 'critica', status: 'en_evaluacion', lat: -0.85412, lng: -80.46919, where: 'La fuente nombra la vía Cañitas – Charapotó. Marcamos el recinto Cañitas.', assigned: 'ECU 911 Portoviejo' },
+    { seedId: 'v-17', folio: 'INF-EC-2026-V17', category: 'via_colapsada', urgency: 'critica', status: 'en_evaluacion', lat: -1.67175, lng: -79.46260, where: 'La fuente nombra el ingreso a Caracol. Marcamos el centro de la parroquia.', assigned: 'ECU 911 / Prefectura de Los Ríos' },
   ];
 
   const out: InfrastructureReport[] = [];
@@ -123,11 +125,12 @@ function seedElNinoRoads(): InfrastructureReport[] {
       created_at: rec.published_at,
       updated_at: rec.published_at,
       history: [
+        ...(rec.earlier ?? []).map((e) => ({ status: def.status, timestamp: e.published_at, actor_role: 'curated_seed', note: `Antes: ${e.title}. Fuente: ${e.source_name}, ${e.source_uri}` })),
         {
           status: def.status,
           timestamp: rec.published_at,
           actor_role: 'curated_seed',
-          note: `Importado desde ${rec.source_name} (corte 22 dic 2026 UTC-5).${rec.verification_note ? ` ${rec.verification_note}` : ''}`,
+          note: `Importado desde ${rec.source_name} (${rec.published_at.slice(0, 10)}).${rec.verification_note ? ` ${rec.verification_note}` : ''}`,
         },
       ],
     });
@@ -146,7 +149,7 @@ if (Array.isArray(savedInfrastructure) && savedInfrastructure.length > 0) {
   const validSaved = savedInfrastructure.filter((item) => item && typeof item.id === 'string');
   // La ubicación de los datos base sale del código: así una corrección llega aunque ya estén guardados.
   const seeds = new Map(infraStore.map((item) => [item.id, item]));
-  const located = validSaved.map((item) => {
+  const located = refreshUntouched(infraStore, validSaved).map((item) => {
     const seed = seeds.get(item.id);
     return seed ? { ...item, latitude: seed.latitude, longitude: seed.longitude, location_note: seed.location_note } : item;
   });

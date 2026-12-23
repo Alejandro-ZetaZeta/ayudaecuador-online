@@ -87,7 +87,7 @@ export const TACTICAL_ROLES: TacticalRoleSpec[] = [
         endpoint: '/api/public/centers',
         precondition: 'Filtro opcional por province, category, urgency u operational_status',
         humanGateRequired: false,
-        sideEffects: ['Lectura en caché APCu L1 / Redis L2 (45s)'],
+        sideEffects: ['Solo lectura'],
         targetSection: 'sitedeck',
       },
       {
@@ -656,7 +656,7 @@ export const INTEGRATION_CONNECTORS: IntegrationConnectorSpec[] = [
     direction: 'Salida (Push / Pull)',
     protocol: 'application/geo+json (RFC 7946)',
     endpoint: '/api/v1/public/centers.geojson',
-    authMode: 'Público · Caché APCu L1 + Redis L2',
+    authMode: 'Público',
     securityControls: [
       'Solo coordenadas verificadas dentro de bounding box Ecuador',
       'Excluye por completo documentos e identificadores personales',

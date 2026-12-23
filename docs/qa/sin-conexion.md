@@ -1,0 +1,33 @@
+# Guiones sin conexión
+
+Con un teléfono que pierde la señal. Cómo se usan: [README](README.md).
+
+## SIN-01 · Un pedido sin señal espera y sale solo
+
+- **Rol:** visitante
+- **Pasos:** abrir «Necesito ayuda», cortar la conexión, llenar y enviar. Recuperar la señal.
+- **Resultado esperado:** sale «Lo guardamos en tu teléfono». Al volver la señal se envía solo y muestra su código. El equipo recibe un pedido, con la hora en que se escribió.
+
+## SIN-02 · No se duplican pedidos
+
+- **Rol:** visitante
+- **Pasos:** enviar un pedido y perder la señal justo después de que el servidor lo recibió. Pulsar «Enviar ahora». En otro pedido, pulsar dos veces «Pedir ayuda».
+- **Resultado esperado:** el equipo ve cada pedido una sola vez.
+
+## SIN-03 · Borrar un pedido que espera
+
+- **Rol:** visitante
+- **Pasos:** con un pedido en espera, pulsar «Borrar» y confirmar. Recuperar la señal.
+- **Resultado esperado:** pide confirmar antes de borrar. No se envía nada.
+
+## SIN-04 · El pedido sigue ahí al cerrar y abrir
+
+- **Rol:** visitante
+- **Pasos:** guardar un pedido sin señal, cerrar la página y abrir otra cuando vuelve la señal.
+- **Resultado esperado:** el pedido se envía desde la página nueva.
+
+## SIN-05 · Abrir la web sin señal
+
+- **Rol:** visitante
+- **Pasos:** entrar una vez con señal. Cortar la conexión y volver a abrir la web.
+- **Resultado esperado:** la portada y «Necesito ayuda» abren. Un aviso dice que no hay conexión.
