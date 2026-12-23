@@ -365,3 +365,56 @@ html[data-density="compact"] .pub.adm { --pub-s4: 0.75rem; --pub-s5: 1.125rem; -
 
 /* En oscuro la sombra no separa la ventana del fondo. */
 html.dark .adm-dialog { border: 1px solid var(--pub-control); }
+
+/* Hoja por provincia (src/components/home/ProvinceSheetBar.tsx). */
+.print-sheet {
+  display: none;
+}
+
+@media print {
+  body {
+    background-color: #ffffff;
+    color: #0f172a;
+  }
+
+  /* Hoja por provincia: solo ella sale en el papel, en negro y sin el resto de la app. */
+  body.printing-sheet > :not(.print-sheet) {
+    display: none !important;
+  }
+
+  body.printing-sheet > .print-sheet {
+    display: block;
+    color: #000000;
+    font-size: 11pt;
+    line-height: 1.4;
+  }
+
+  .print-sheet h1 {
+    font-size: 20pt;
+    font-weight: 700;
+  }
+
+  .print-sheet h2 {
+    margin-top: 12pt;
+    font-size: 13pt;
+    font-weight: 700;
+    break-after: avoid;
+  }
+
+  .print-sheet ul {
+    margin: 4pt 0;
+    padding-left: 14pt;
+    list-style: disc;
+  }
+
+  .print-sheet li {
+    margin-bottom: 3pt;
+    break-inside: avoid;
+  }
+
+  .print-sheet .print-sheet-emergency {
+    margin: 8pt 0;
+    font-size: 15pt;
+    font-weight: 700;
+  }
+}
