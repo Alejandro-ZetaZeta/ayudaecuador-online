@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   Camera,
   CheckCircle2,
@@ -22,6 +22,8 @@ import type {
   ReunificationMatchCandidate,
   ReunificationSummary,
 } from '../types/reunification';
+import { CuratorTokenBar } from './CuratorTokenBar';
+import { curatorAuthHeaders, openCuratorSession } from '../lib/curatorSession';
 import ListSkeleton from './shell/ListSkeleton';
 
 interface ReunificationPhase2DeckProps {
@@ -145,8 +147,38 @@ function formatDate(iso: string): string {
   }
 }
 
-export default function ReunificationPhase2Deck({ activeRole }: ReunificationPhase2DeckProps) {
-  const canModerate = activeRole === 'super_admin' || activeRole === 'official_media';
+export default function ReunificationPhase2Deck(_props: ReunificationPhase2DeckProps) {
+  const [team, setTeam] = useState(false);
+  const [reviewer, setReviewer] = useState('');
+  const reviewing = team && (reviewer === 'super_admin' || reviewer === 'official_media');
+
+  return (
+    <div className="space-y-4">
+      <button
+        type="button"
+        aria-expanded={team}
+        className="nb-btn px-3 min-h-11 text-sm"
+        onClick={() => {
+          if (team) {
+            setReviewer('');
+            void openCuratorSession('');
+          }
+          setTeam(!team);
+        }}
+      >
+        {team ? 'Cerrar revisión y salir' : 'Acceso del equipo de revisión'}
+      </button>
+      {team && (
+        <CuratorTokenBar onSessionChange={session => setReviewer(session.authenticated ? session.role : '')} />
+      )}
+      {team && !reviewing && <p className="text-sm" role="status">Se requiere una credencial de revisión.</p>}
+      <CaseDirectory key={reviewing ? reviewer : 'public'} canModerate={reviewing} />
+    </div>
+  );
+}
+
+function CaseDirectory({ canModerate }: { canModerate: boolean }) {
+  const requestVersion = useRef(0);
 
   const [subTab, setSubTab] = useState<'cases' | 'matches' | 'claims'>('cases');
   const [kindFilter, setKindFilter] = useState<'all' | ReunificationKind>('all');
@@ -178,7 +210,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
   const [photoTip, setPhotoTip] = useState<string | null>(null);
   const [formKind, setFormKind] = useState<ReunificationKind>('pet');
   const [formDirection, setFormDirection] = useState<ReunificationDirection>('missing');
-  const [formIsMinor, setFormIsMinor] = useState(false);
+  const [formIsMinor, setFormIsMinor] = useState<boolean | null>(null);
   const [formName, setFormName] = useState('');
   const [formAge, setFormAge] = useState('');
   const [formProfile, setFormProfile] = useState('Perro mestizo');
@@ -193,6 +225,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
   const [formReporterContact, setFormReporterContact] = useState('');
   const [formPhotoUrl, setFormPhotoUrl] = useState<string | null>(null);
   const [formPhotoName, setFormPhotoName] = useState<string | null>(null);
+  const canAttachPhoto = formKind === 'pet' || formIsMinor === false;
   const [formConsent, setFormConsent] = useState(false);
   const [formGuardianAuth, setFormGuardianAuth] = useState(false);
 
@@ -208,6 +241,14 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
   const [claimConsent, setClaimConsent] = useState(false);
 
   const loadData = useCallback(async () => {
+    const version = ++requestVersion.current;
+    if (canModerate) {
+      setCases([]);
+      setMatches([]);
+      setClaims([]);
+      setSummary(null);
+      setClaimTarget(null);
+    }
     setLoading(true);
     setLoadError(null);
     try {
@@ -217,8 +258,13 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
       if (provinceFilter) params.set('province', provinceFilter);
       if (searchQuery.trim()) params.set('q', searchQuery.trim());
 
-      const res = await fetch(`/api/v2/reunification/cases?${params.toString()}`);
+      if (canModerate) params.set('review', '1');
+      const res = await fetch(`/api/v2/reunification/cases?${params.toString()}`, {
+        headers: canModerate ? curatorAuthHeaders() : {},
+        cache: 'no-store',
+      });
       const data = await res.json();
+      if (version !== requestVersion.current) return;
       if (!res.ok) {
         setLoadError(data.error || 'No se pudieron cargar los reportes.');
         return;
@@ -232,15 +278,19 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
         return data.cases?.[0]?.id ?? null;
       });
     } catch {
-      setLoadError('No se pudo conectar con el servidor.');
+      if (version === requestVersion.current) setLoadError('No se pudo conectar con el servidor.');
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) setLoading(false);
     }
-  }, [kindFilter, directionFilter, provinceFilter, searchQuery]);
+  }, [canModerate, kindFilter, directionFilter, provinceFilter, searchQuery]);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    const timer = window.setTimeout(loadData, searchQuery.trim() ? 250 : 0);
+    return () => {
+      requestVersion.current++;
+      window.clearTimeout(timer);
+    };
+  }, [loadData, searchQuery]);
 
   const selectedCase = cases.find((c) => c.id === selectedCaseId) || null;
   const selectedCaseMatches = selectedCase
@@ -249,6 +299,12 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
       )
     : [];
 
+  const clearPhoto = () => {
+    setFormPhotoUrl(null);
+    setFormPhotoName(null);
+    setPhotoTip(null);
+  };
+
   const handlePhotoUpload = async (
     event: ChangeEvent<HTMLInputElement>,
     target: 'form' | 'query'
@@ -256,7 +312,9 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
     const file = event.target.files?.[0];
     if (!file) return;
     try {
+      const input = event.currentTarget;
       const cleanDataUrl = await stripExifAndResizeImage(file);
+      if (!input.isConnected || input.files?.[0] !== file) return;
       if (target === 'form') {
         setFormPhotoUrl(cleanDataUrl);
         setFormPhotoName(file.name);
@@ -275,7 +333,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
   };
 
   const handleAnalyzeFormPhoto = async () => {
-    if (!formPhotoUrl) return;
+    if (!formPhotoUrl || !canAttachPhoto) return;
     setPhotoAnalyzing(true);
     setFormError(null);
     setPhotoTip(null);
@@ -304,6 +362,40 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
     }
   };
 
+  const closeReport = () => {
+    setFormOpen(false);
+    setFormName('');
+    setFormAge('');
+    setFormDesc('');
+    setFormMarks('');
+    setFormClothing('');
+    setFormSecret('');
+    setFormProvince('Manabí');
+    setFormCanton('');
+    setFormZone('');
+    setFormReporterName('');
+    setFormReporterContact('');
+    clearPhoto();
+    setFormConsent(false);
+    setFormGuardianAuth(false);
+    setFormIsMinor(null);
+    setFormError(null);
+    setFormKind('pet');
+    setFormProfile('Perro mestizo');
+    setFormDirection('missing');
+  };
+
+  const closeClaim = () => {
+    setClaimTarget(null);
+    setClaimName('');
+    setClaimContact('');
+    setClaimProof('');
+    setClaimRelation('Familiar directo');
+    setClaimIdAgreed(false);
+    setClaimConsent(false);
+    setClaimError(null);
+  };
+
   const handleCreateCase = async (e: FormEvent) => {
     e.preventDefault();
     setFormSubmitting(true);
@@ -329,7 +421,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
           last_seen_at: new Date().toISOString(),
           reporter_name: formReporterName,
           reporter_contact: formReporterContact,
-          photo_data_url: formPhotoUrl,
+          photo_data_url: canAttachPhoto ? formPhotoUrl : null,
           photo_public_mode:
             formKind === 'person' && formIsMinor
               ? 'hidden_minor'
@@ -345,28 +437,13 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
         setFormError(data.error || 'No se pudo guardar el reporte.');
         return;
       }
-      setFormOpen(false);
-      setFormName('');
-      setFormAge('');
-      setFormDesc('');
-      setFormMarks('');
-      setFormClothing('');
-      setFormSecret('');
-      setFormCanton('');
-      setFormZone('');
-      setFormReporterName('');
-      setFormReporterContact('');
-      setFormPhotoUrl(null);
-      setFormPhotoName(null);
-      setPhotoTip(null);
-      setFormConsent(false);
-      setFormGuardianAuth(false);
+      closeReport();
       setFeedback({
         type: 'ok',
         text: `Reporte ${data.case.case_code} recibido. Queda en revisión humana y tu contacto y detalle secreto están protegidos.`,
       });
       await loadData();
-      setSelectedCaseId(data.case.id);
+      if (canModerate) setSelectedCaseId(data.case.id);
     } catch {
       setFormError('No se pudo conectar con el servidor.');
     } finally {
@@ -412,7 +489,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
     try {
       const res = await fetch(`/api/v2/reunification/cases/${claimTarget.id}/claims`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           relationship_type: claimRelation,
           claimant_name: claimName,
@@ -427,14 +504,9 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
         setClaimError(data.error || 'No se pudo enviar la solicitud.');
         return;
       }
-      setClaimTarget(null);
-      setClaimName('');
-      setClaimContact('');
-      setClaimProof('');
-      setClaimIdAgreed(false);
-      setClaimConsent(false);
+      closeClaim();
       setFeedback({ type: 'ok', text: data.message });
-      setSubTab('claims');
+      if (canModerate) setSubTab('claims');
       await loadData();
     } catch {
       setClaimError('Error de conexión al enviar tu solicitud.');
@@ -450,9 +522,8 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
     try {
       const res = await fetch(`/api/v2/reunification/cases/${caseId}/moderate`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
-          actor_role: activeRole,
           decision,
           note: 'Revisión realizada por equipo autorizado.',
         }),
@@ -473,9 +544,8 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
     try {
       const res = await fetch(`/api/v2/reunification/matches/${matchId}/review`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
-          actor_role: activeRole,
           decision,
           note:
             decision === 'confirm_reunion'
@@ -503,18 +573,21 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
 
   const handleReviewClaim = async (
     claimId: string,
-    decision: 'authorize_supervised' | 'more_proof_needed' | 'reject'
+    decision: 'authorize_supervised' | 'more_proof_needed' | 'reject',
+    checks?: FormData
   ) => {
     try {
       const res = await fetch(`/api/v2/reunification/claims/${claimId}/review`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
-          actor_role: activeRole,
           decision,
+          identity_verified: checks?.has('identity'),
+          relationship_verified: checks?.has('relationship'),
+          authority_present: checks?.has('authority'),
           note:
             decision === 'authorize_supervised'
-              ? 'Detalle privado verificado. Coordinar encuentro con cédula en punto oficial.'
+              ? 'Se autorizó un encuentro supervisado.'
               : decision === 'more_proof_needed'
                 ? 'Faltan detalles verificables o documento de respaldo.'
                 : 'Los datos aportados no coinciden con el registro privado.',
@@ -570,14 +643,18 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
             <p className="text-2xl font-bold text-slate-900 tabular-nums">{summary?.active_pets ?? 0}</p>
             <p className="text-xs text-slate-500">Mascotas activas</p>
           </div>
-          <div>
-            <p className="text-2xl font-bold text-slate-900 tabular-nums">{summary?.pending_review ?? 0}</p>
-            <p className="text-xs text-slate-500">Por revisar</p>
-          </div>
-          <div>
-            <p className="text-2xl font-bold text-slate-900 tabular-nums">{summary?.pending_claims ?? 0}</p>
-            <p className="text-xs text-slate-500">Reclamos por verificar</p>
-          </div>
+          {canModerate && (
+            <>
+              <div>
+                <p className="text-2xl font-bold text-slate-900 tabular-nums">{summary?.pending_review ?? 0}</p>
+                <p className="text-xs text-slate-500">Por revisar</p>
+              </div>
+              <div>
+                <p className="text-2xl font-bold text-slate-900 tabular-nums">{summary?.pending_claims ?? 0}</p>
+                <p className="text-xs text-slate-500">Reclamos por verificar</p>
+              </div>
+            </>
+          )}
         </div>
 
         <button
@@ -616,7 +693,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
             { id: 'cases', label: `Casos (${cases.length})` },
             { id: 'matches', label: `Coincidencias (${matches.length})` },
             { id: 'claims', label: `Reclamos seguros (${claims.length})` },
-          ] as const).map((tab) => (
+          ] as const).filter(tab => canModerate || tab.id === 'cases').map((tab) => (
             <button
               key={tab.id}
               type="button"
@@ -754,7 +831,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                       {item.is_minor && (
                         <p className="text-xs text-amber-800 mt-1.5 flex items-center gap-1.5 font-medium">
                           <EyeOff className="w-3.5 h-3.5" />
-                          Menor protegido: foto oculta y entrega solo con DINAPEN / autoridad
+                          Expediente privado de menor. Requiere verificación presencial con la autoridad.
                         </p>
                       )}
                     </button>
@@ -827,7 +904,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                 </div>
 
                 {/* Primary citizen CTA: anti-impersonation claim */}
-                <button
+                {['active', 'potential_match'].includes(selectedCase.status) && <button
                   type="button"
                   onClick={() => {
                     setClaimTarget(selectedCase);
@@ -836,13 +913,14 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                   className="nb-btn nb-btn-primary w-full px-4 py-2.5 text-xs inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <ShieldCheck className="w-4 h-4" />
-                  {selectedCase.subject_kind === 'person'
-                    ? 'Creo que es mi familiar (verificar identidad)'
-                    : 'Creo que es mi mascota (verificar propiedad)'}
-                </button>
+                  {selectedCase.is_minor ? 'Registrar verificación de un familiar' :
+                    selectedCase.subject_kind === 'person'
+                      ? 'Creo que es mi familiar (verificar identidad)'
+                      : 'Creo que es mi mascota (verificar propiedad)'}
+                </button>}
 
                 {/* Photo matching block */}
-                <div className="border-t border-slate-100 pt-4 space-y-3">
+                {!selectedCase.is_minor && <div className="border-t border-slate-100 pt-4 space-y-3">
                   <p className="text-xs font-semibold text-slate-900">Comparar con una foto (IA)</p>
                   <p className="text-xs text-slate-600 leading-relaxed">
                     Sube o toma una foto de referencia para que la IA compare ropa, tatuajes, manchas o collar contra los casos opuestos.
@@ -900,7 +978,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                       ))}
                     </div>
                   )}
-                </div>
+                </div>}
 
                 {/* Authorized reviewer actions */}
                 {canModerate && (
@@ -913,7 +991,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                           onClick={() => handleModerate(selectedCase.id, 'approve')}
                           className="nb-btn nb-btn-primary px-3 py-1.5 text-xs cursor-pointer"
                         >
-                          Aprobar y publicar
+                          {selectedCase.is_minor ? 'Activar en privado' : 'Aprobar y publicar'}
                         </button>
                       )}
                       {selectedCase.status !== 'reunited' && (
@@ -1004,7 +1082,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
           <div className="border-b border-slate-100 pb-3">
             <h2 className="text-sm font-semibold text-slate-900">Solicitudes de verificación de entrega</h2>
             <p className="text-xs text-slate-600 mt-1">
-              Los reclamos guardan la prueba privada y el contacto de forma cifrada. Ningún teléfono o dirección se libera hasta que un revisor humano confirme la identidad.
+              Los reclamos guardan la prueba privada y el contacto de forma cifrada. La autorización registra una comprobación presencial. Los contactos no se muestran aquí.
             </p>
           </div>
           {claims.length === 0 ? (
@@ -1032,11 +1110,21 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                         {clm.reviewer_note}
                       </p>
                     )}
-                    {canModerate && clm.status === 'pending_verification' && (
-                      <div className="flex flex-wrap gap-2 pt-1">
+                    {canModerate && (clm.status === 'pending_verification' || clm.status === 'more_proof_needed') && (
+                      <form className="flex flex-wrap gap-2 pt-1" onSubmit={e => {
+                        e.preventDefault();
+                        void handleReviewClaim(clm.id, 'authorize_supervised', new FormData(e.currentTarget));
+                      }}>
+                        {clm.is_minor && (
+                          <fieldset className="basis-full space-y-2 text-sm">
+                            <legend className="font-medium">Comprobaciones presenciales</legend>
+                            <label className="block"><input type="checkbox" required name="identity" /> Verifiqué la identidad.</label>
+                            <label className="block"><input type="checkbox" required name="relationship" /> Comprobé el vínculo familiar.</label>
+                            <label className="block"><input type="checkbox" required name="authority" /> La autoridad competente está presente.</label>
+                          </fieldset>
+                        )}
                         <button
-                          type="button"
-                          onClick={() => handleReviewClaim(clm.id, 'authorize_supervised')}
+                          type="submit"
                           className="nb-btn nb-btn-primary px-3 py-1.5 text-xs cursor-pointer"
                         >
                           Autorizar encuentro supervisado
@@ -1055,7 +1143,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                         >
                           Rechazar
                         </button>
-                      </div>
+                      </form>
                     )}
                   </div>
                 );
@@ -1069,7 +1157,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
       {formOpen && (
         <div
           className="fixed inset-0 z-50 bg-slate-950/55 flex items-center justify-center p-4 overflow-y-auto"
-          onClick={() => setFormOpen(false)}
+          onClick={closeReport}
         >
           <form
             onSubmit={handleCreateCase}
@@ -1085,7 +1173,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
               </div>
               <button
                 type="button"
-                onClick={() => setFormOpen(false)}
+                onClick={closeReport}
                 className="p-1.5 text-slate-500 hover:text-slate-900 cursor-pointer"
                 aria-label="Cerrar formulario"
               >
@@ -1100,8 +1188,11 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                   <button
                     type="button"
                     onClick={() => {
+                      if (formKind === 'pet') return;
+                      clearPhoto();
                       setFormKind('pet');
-                      setFormIsMinor(false);
+                      setFormIsMinor(null);
+                      setFormGuardianAuth(false);
                       setFormProfile('Perro mestizo');
                     }}
                     className={`py-1.5 text-xs font-medium rounded-md cursor-pointer ${
@@ -1113,8 +1204,10 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                   <button
                     type="button"
                     onClick={() => {
+                      if (formKind === 'person') return;
+                      clearPhoto();
                       setFormKind('person');
-                      setFormProfile('Adulto');
+                      setFormProfile('Persona');
                     }}
                     className={`py-1.5 text-xs font-medium rounded-md cursor-pointer ${
                       formKind === 'person' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
@@ -1150,18 +1243,29 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
             </div>
 
             {formKind === 'person' && (
-              <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={formIsMinor}
-                  onChange={(e) => setFormIsMinor(e.target.checked)}
-                  className="accent-emerald-700"
-                />
-                <span>Es menor de 18 años (se ocultará su foto al público y solo se publicarán iniciales)</span>
+              <label className="block space-y-1 text-sm">
+                <span>Edad de la persona</span>
+                <select
+                  required
+                  className="nb-input w-full"
+                  value={formIsMinor === null ? '' : formIsMinor ? 'minor' : 'adult'}
+                  onChange={e => {
+                    clearPhoto();
+                    const value = e.target.value;
+                    setFormIsMinor(value === '' ? null : value === 'minor');
+                    setFormProfile(value === 'adult' ? 'Adulto' : 'Persona');
+                    setFormGuardianAuth(false);
+                  }}
+                >
+                  <option value="">Selecciona una opción</option>
+                  <option value="minor">Menor de 18 años o edad por confirmar</option>
+                  <option value="adult">Mayor de edad</option>
+                </select>
+                {formIsMinor && <span className="block">El expediente se mantiene privado incluso después de su aprobación.</span>}
               </label>
             )}
 
-            {/* Photo upload + AI analyzer */}
+            {canAttachPhoto && (
             <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="text-xs">
@@ -1206,6 +1310,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                 </p>
               )}
             </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <label className="space-y-1">
@@ -1309,7 +1414,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                 placeholder={
                   formKind === 'pet'
                     ? 'Ej: número de microchip, veterinaria, seña oculta en el abdomen o truco único al llamarla.'
-                    : 'Ej: lunar oculto, apodo familiar, medicamento exacto o escuela.'
+                    : 'Una referencia familiar. Evita datos médicos, direcciones y documentos.'
                 }
               />
             </label>
@@ -1363,7 +1468,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setFormOpen(false)}
+                onClick={closeReport}
                 className="nb-btn px-4 py-2 text-xs cursor-pointer"
               >
                 Cancelar
@@ -1384,7 +1489,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
       {claimTarget && (
         <div
           className="fixed inset-0 z-50 bg-slate-950/55 flex items-center justify-center p-4 overflow-y-auto"
-          onClick={() => setClaimTarget(null)}
+          onClick={closeClaim}
         >
           <form
             onSubmit={handleSubmitClaim}
@@ -1400,7 +1505,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
               </div>
               <button
                 type="button"
-                onClick={() => setClaimTarget(null)}
+                onClick={closeClaim}
                 className="p-1 text-slate-500 hover:text-slate-900 cursor-pointer"
                 aria-label="Cerrar"
               >
@@ -1462,7 +1567,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                 placeholder={
                   claimTarget.subject_kind === 'pet'
                     ? 'Número de microchip, veterinaria, seña oculta o marca en la placa...'
-                    : 'Marca de nacimiento no pública, apodo familiar, medicamento, escuela o referencia de foto previa...'
+                    : 'Una referencia compartida. Evita datos médicos, direcciones y documentos.'
                 }
               />
             </label>
@@ -1493,7 +1598,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setClaimTarget(null)}
+                onClick={closeClaim}
                 className="nb-btn px-4 py-2 text-xs cursor-pointer"
               >
                 Cancelar

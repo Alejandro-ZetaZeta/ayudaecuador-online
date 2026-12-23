@@ -419,21 +419,58 @@ export function toPublicCase(rec: InternalReunificationRecord): PublicReunificat
   };
 }
 
-export function getSummary(): ReunificationSummary {
+export function isCurrentCase(rec: InternalReunificationRecord): boolean {
+  return (rec.status === 'active' || rec.status === 'potential_match') && Date.parse(rec.expires_at) > Date.now();
+}
+
+// Un rol interno solo llega desde la sesión verificada por el servidor.
+export function mayReadCase(rec: InternalReunificationRecord, role: string): boolean {
+  if (!(Date.parse(rec.expires_at) > Date.now())) return false;
+  if (rec.is_minor) return role === 'super_admin';
+  return role === 'super_admin' || role === 'official_media' || isCurrentCase(rec);
+}
+
+function visibleIds(role: string) {
+  return new Set(records.filter(r => mayReadCase(r, role)).map(r => r.id));
+}
+
+function removeCases(expired: InternalReunificationRecord[]): void {
+  if (expired.length === 0) return;
+  const ids = new Set(expired.map(rec => rec.id));
+  const codes = new Set(expired.map(rec => rec.case_code));
+  function drop<T>(list: T[], shouldRemove: (item: T) => boolean) {
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (shouldRemove(list[i])) list.splice(i, 1);
+    }
+  }
+  drop(records, rec => ids.has(rec.id));
+  drop(claims, c => ids.has(c.case_id));
+  drop(matches, m => ids.has(m.source_case_id) || ids.has(m.candidate_case_id));
+  drop(auditLogs, e => e.case_code !== null && codes.has(e.case_code));
+}
+
+export function purgeExpiredReunification(now = Date.now()): number {
+  const expired = records.filter(rec => !(Date.parse(rec.expires_at) > now));
+  removeCases(expired);
+  return expired.length;
+}
+
+setInterval(purgeExpiredReunification, 60 * 60 * 1000).unref();
+
+export function getSummary(role = 'public'): ReunificationSummary {
+  const visible = records.filter(r => mayReadCase(r, role));
+  const ids = new Set(visible.map(r => r.id));
+  const reviewer = role === 'super_admin' || role === 'official_media';
   return {
-    total_cases: records.length,
-    active_persons: records.filter(
-      (r) => r.subject_kind === 'person' && (r.status === 'active' || r.status === 'potential_match')
-    ).length,
-    active_pets: records.filter(
-      (r) => r.subject_kind === 'pet' && (r.status === 'active' || r.status === 'potential_match')
-    ).length,
-    pending_review: records.filter((r) => r.status === 'pending_review').length,
-    reunited: records.filter((r) => r.status === 'reunited').length,
-    pending_ai_matches: matches.filter((m) => m.human_status === 'pending_human_review').length,
-    pending_claims: claims.filter(
-      (c) => c.status === 'pending_verification' || c.status === 'more_proof_needed'
-    ).length,
+    total_cases: visible.length,
+    active_persons: visible.filter(r => r.subject_kind === 'person' && isCurrentCase(r)).length,
+    active_pets: visible.filter(r => r.subject_kind === 'pet' && isCurrentCase(r)).length,
+    pending_review: visible.filter(r => r.status === 'pending_review').length,
+    reunited: visible.filter(r => r.status === 'reunited').length,
+    pending_ai_matches: reviewer ? matches.filter(m => ids.has(m.source_case_id) && ids.has(m.candidate_case_id)
+      && m.human_status === 'pending_human_review').length : 0,
+    pending_claims: reviewer ? claims.filter(c => ids.has(c.case_id)
+      && (c.status === 'pending_verification' || c.status === 'more_proof_needed')).length : 0,
   };
 }
 
@@ -443,7 +480,7 @@ export function listPublicCases(filters: {
   province?: string;
   status?: string;
   q?: string;
-}): PublicReunificationCase[] {
+}, role = 'public'): PublicReunificationCase[] {
   const kind = filters.kind?.trim().toLowerCase();
   const direction = filters.direction?.trim().toLowerCase();
   const province = filters.province?.trim().toLowerCase();
@@ -452,6 +489,7 @@ export function listPublicCases(filters: {
 
   return records
     .filter((rec) => {
+      if (!mayReadCase(rec, role)) return false;
       if (kind && kind !== 'all' && rec.subject_kind !== kind) return false;
       if (direction && direction !== 'all' && rec.direction !== direction) return false;
       if (province && rec.province.toLowerCase() !== province) return false;
@@ -475,7 +513,16 @@ export function listPublicCases(filters: {
       return true;
     })
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
-    .map(toPublicCase);
+    .map(rec => {
+      const view = toPublicCase(rec);
+      if (role === 'super_admin' || role === 'official_media') return view;
+      return {
+        ...view,
+        photo_preview_url: rec.photo_public_mode === 'visible' ? view.photo_preview_url : null,
+        review_note: null,
+        reviewed_by_role: null,
+      };
+    });
 }
 
 export function getInternalRecordById(id: string): InternalReunificationRecord | undefined {
@@ -491,9 +538,10 @@ export function listOppositeActiveCandidates(
   return records.filter(
     (r) =>
       r.id !== excludeId &&
+      !r.is_minor &&
       r.subject_kind === kind &&
       r.direction === targetDirection &&
-      (r.status === 'active' || r.status === 'potential_match')
+      isCurrentCase(r)
   );
 }
 
@@ -578,9 +626,9 @@ export function createReunificationRecord(input: {
       ? encryptPrivateField(input.private_verification_detail.trim().slice(0, 500))
       : null,
     photo_public_mode: effectivePhotoMode,
-    photo_data_url: input.photo_data_url,
-    photo_mime_type: input.photo_mime_type,
-    photo_base64: input.photo_base64,
+    photo_data_url: isMinor ? null : input.photo_data_url,
+    photo_mime_type: isMinor ? null : input.photo_mime_type,
+    photo_base64: isMinor ? null : input.photo_base64,
     exif_stripped: true,
     lopdp_consent_version: 'lopdp-ec-2026.1',
     guardian_authorization: isMinor ? input.guardian_authorization : false,
@@ -597,7 +645,7 @@ export function createReunificationRecord(input: {
     caseCode,
     'reporter',
     'case_submitted_pending_review',
-    `Nuevo reporte ${input.subject_kind}/${input.direction} en ${input.province} (contacto cifrado AES-256-GCM${isMinor ? ', menor protegido' : ''}).`
+    'Se recibió un reporte para revisión.'
   );
 
   return toPublicCase(record);
@@ -627,10 +675,15 @@ export function moderateRecord(
     rec.case_code,
     actorRole,
     `case_${decision}`,
-    `Estado cambiado a ${rec.status}${note ? `: ${note.trim().slice(0, 120)}` : ''}.`
+    `Estado cambiado a ${rec.status}.`
   );
 
-  return toPublicCase(rec);
+  const result = toPublicCase(rec);
+  if (rec.is_minor && decision !== 'approve') {
+    removeCases([rec]);
+    addAudit(null, actorRole, 'minor_case_closed', 'Expediente y datos asociados retirados.');
+  }
+  return result;
 }
 
 export function upsertAiMatchCandidate(input: {
@@ -682,13 +735,16 @@ export function upsertAiMatchCandidate(input: {
     input.source.case_code,
     'ai_copilot',
     'ai_candidate_match_suggested',
-    `Candidato ${input.candidate.case_code} (${input.affinity_band}) enviado a compuerta humana.`
+    'Se solicitó la revisión humana de una sugerencia.'
   );
   return created;
 }
 
-export function listMatches(): ReunificationMatchCandidate[] {
-  return matches.slice(0, 40);
+export function listMatches(role = 'public'): ReunificationMatchCandidate[] {
+  if (role !== 'super_admin' && role !== 'official_media') return [];
+  const ids = new Set(records.filter(r => !r.is_minor && Date.parse(r.expires_at) > Date.now()
+    && (r.status === 'active' || r.status === 'potential_match')).map(r => r.id));
+  return matches.filter(m => ids.has(m.source_case_id) && ids.has(m.candidate_case_id)).slice(0, 40);
 }
 
 export function reviewMatchCandidate(
@@ -699,6 +755,11 @@ export function reviewMatchCandidate(
 ): ReunificationMatchCandidate | null {
   const match = matches.find((m) => m.id === matchId);
   if (!match) return null;
+  const source = getInternalRecordById(match.source_case_id);
+  const candidate = getInternalRecordById(match.candidate_case_id);
+  if (!source || !candidate || source.is_minor || candidate.is_minor
+    || !isCurrentCase(source) || !isCurrentCase(candidate)
+    || !mayReadCase(source, actorRole) || !mayReadCase(candidate, actorRole)) return null;
 
   const statusMap: Record<typeof decision, MatchHumanStatus> = {
     confirm_reunion: 'confirmed_reunion',
@@ -710,17 +771,15 @@ export function reviewMatchCandidate(
   match.human_reviewer_note = note.trim().slice(0, 400) || null;
 
   if (decision === 'confirm_reunion') {
-    const src = records.find((r) => r.id === match.source_case_id);
-    const cand = records.find((r) => r.id === match.candidate_case_id);
-    if (src) src.status = 'potential_match';
-    if (cand) cand.status = 'potential_match';
+    source.status = 'potential_match';
+    candidate.status = 'potential_match';
   }
 
   addAudit(
     match.source_case_code,
     actorRole,
     decision === 'confirm_reunion' ? 'match_confirmed_for_reunion' : 'match_dismissed',
-    `Par ${match.source_case_code} ↔ ${match.candidate_case_code}: ${match.human_status}.`
+    `Revisión humana de coincidencia: ${match.human_status}.`
   );
 
   return match;
@@ -745,8 +804,19 @@ function toPublicClaim(claim: InternalClaimRecord): PublicClaimRecord {
   };
 }
 
-export function listPublicClaims(): PublicClaimRecord[] {
-  return claims.slice(0, 50).map(toPublicClaim);
+export function listPublicClaims(role: string): PublicClaimRecord[] {
+  if (role !== 'super_admin' && role !== 'official_media') return [];
+  const ids = visibleIds(role);
+  return claims.filter(c => ids.has(c.case_id)).slice(0, 50).map(toPublicClaim);
+}
+
+export function hasSupervisedClaim(caseId: string) {
+  return claims.some(c => c.case_id === caseId && c.status === 'authorized_supervised');
+}
+
+export function findClaimCase(id: string) {
+  const claim = claims.find(c => c.id === id);
+  return claim && getInternalRecordById(claim.case_id);
 }
 
 export function createClaimRequest(input: {
@@ -784,7 +854,7 @@ export function createClaimRequest(input: {
     input.caseRecord.case_code,
     'claimant',
     'claim_submitted_for_verification',
-    `Solicitud de verificación ${claimCode} recibida (${input.relationship_type}). Prueba cifrada; contacto no expuesto.`
+    'Solicitud de verificación recibida.'
   );
   return toPublicClaim(created);
 }

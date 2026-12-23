@@ -16,14 +16,15 @@ Este documento define la arquitectura, salvaguardas **LOPDP del Ecuador**, aisla
 
 1. **Protección reforzada de menores de edad (Art. 21 LOPDP):**
    - El campo `is_minor = true` exige declaración expresa de representante legal o autoridad (`guardian_authorization = true`).
-   - En la vista pública, el nombre se presenta enmascarado por iniciales (`public_display_name`), la zona se limita al sector/cantón aproximado y la fotografía entra en modo `hidden_minor` o `blurred_pending` hasta validación humana.
+   - En Node, `is_minor` es obligatorio para personas. Si no se ha confirmado la edad, selecciona la opción protegida. El expediente de un menor se recibe sin foto y permanece privado tras la aprobación. Solo `super_admin` puede consultarlo y registrar la verificación presencial.
+   - Para autorizar un encuentro supervisado, el revisor debe confirmar la identidad, el vínculo y la presencia de la autoridad. El sistema registra su declaración y exige esa autorización para cerrar por reunificación. No verifica documentos ni contacta automáticamente a una institución.
 2. **Cifrado de contacto y datos identificativos:**
    - Nombre completo real y teléfono/correo del reportante se cifran con **AES-256-GCM** en el servidor (clave dedicada `PHASE2_CONTACT_KEY` / `APP_KEY` en Laravel) y **jamás** se retornan en `GET /api/v2/reunification/cases`.
    - Las direcciones IP se registran únicamente como resumen **HMAC-SHA256** (`LOPDP_HMAC_KEY`).
 3. **Eliminación de metadatos EXIF:**
    - Las imágenes cargadas desde navegador se re-codifican en `<canvas>` antes de enviarse (eliminando EXIF/GPS/modelo de cámara) y el servidor valida MIME real y tamaño máximo. En Laravel se re-codifican con `GD`/`Imagick` antes de guardar en almacenamiento privado (`storage/app/phase2_private`).
 4. **Retención máxima y auto-anonimización:**
-   - Todo caso nace con `expires_at = now() + 60 días` (`PHASE2_RETENTION_DAYS=60`). Un cron programado anonimiza contactos y archiva casos cerrados o vencidos.
+   - Node conserva esta fase en memoria. Al reiniciar el proceso se pierden sus cambios. El servidor descarta los expedientes vencidos en cada petición y cada hora (por defecto, `PHASE2_RETENTION_DAYS=60`). Rechazar, archivar o marcar como reunido a un menor retira su expediente, reclamos, coincidencias y entradas vinculadas. Queda un evento de cierre sin identificación.
 5. **Compuerta humana obligatoria (Human-in-the-Loop):**
    - Los reportes nuevos siempre ingresan en `status = 'pending_review'`.
    - El motor multimodal IA (`POST /api/v2/reunification/ai-match`) **solo sugiere candidatos** (`affinity_band: alta | media | baja`, señales coincidentes, divergencias y lista de verificación). **Nunca** publica un caso ni confirma un reencuentro automáticamente.
@@ -34,7 +35,7 @@ Este documento define la arquitectura, salvaguardas **LOPDP del Ecuador**, aisla
 - `POST /api/v2/reunification/cases` — Registro de nuevo caso (requiere `lopdp_consent_accepted: true`; para menores exige `guardian_authorization: true`). Entra siempre en `pending_review`.
 - `POST /api/v2/reunification/cases/:id/moderate` — Compuerta humana (`super_admin` o `official_media`) para aprobar, rechazar, marcar `reunited` o archivar.
 - `POST /api/v2/reunification/ai-match` — Emparejamiento multimodal servidor-a-servidor (texto + imagen opcional) contra casos activos en sentido opuesto (`missing` <-> `found`).
-- `GET /api/v2/reunification/matches` — Lista de candidatos IA pendientes o revisados por humanos.
+- En Node, `GET /api/v2/reunification/cases?review=1` requiere una credencial de `CURATOR_TOKENS`. El rol `official_media` solo revisa adultos y mascotas. La consulta normal excluye los casos pendientes, cerrados, vencidos y de menores incluso con sesión abierta. Las coincidencias y reclamos se limitan al equipo autorizado y la bitácora a `super_admin`.
 - `POST /api/v2/reunification/matches/:id/review` — Confirmación o descarte humano de una coincidencia sugerida por IA.
 
 ## 4. Variables de Entorno Adicionales (Laravel / cPanel)

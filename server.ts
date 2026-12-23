@@ -262,6 +262,11 @@ import {
   addAudit,
   createClaimRequest,
   createReunificationRecord,
+  findClaimCase,
+  hasSupervisedClaim,
+  isCurrentCase,
+  mayReadCase,
+  purgeExpiredReunification,
   getInternalRecordById,
   getSummary as getReunificationSummary,
   listAuditLogs as listReunificationAuditLogs,
@@ -4709,6 +4714,19 @@ app.get('/portable/cpanel-python/:filename', (req, res) => {
 const PHASE2_MODERATOR_ROLES = new Set(['super_admin', 'official_media']);
 const PHASE2_DECISIONS = new Set(['approve', 'reject', 'mark_reunited', 'archive']);
 
+function reunificationReviewer(req: Request, res: Response) {
+  const actor = resolveActor(req);
+  if (actor.authenticated && PHASE2_MODERATOR_ROLES.has(actor.role)) return actor.role;
+  res.status(actor.authenticated ? 403 : 401).json({ error: 'Se requiere una credencial de revisión de reunificación.' });
+  return null;
+}
+
+app.use('/api/v2/reunification', (_req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  purgeExpiredReunification();
+  next();
+});
+
 app.get('/api/v2/reunification/cases', (req, res) => {
   const kind = typeof req.query.kind === 'string' ? req.query.kind : undefined;
   const direction = typeof req.query.direction === 'string' ? req.query.direction : undefined;
@@ -4716,13 +4734,20 @@ app.get('/api/v2/reunification/cases', (req, res) => {
   const status = typeof req.query.status === 'string' ? req.query.status : undefined;
   const q = typeof req.query.q === 'string' ? req.query.q : undefined;
 
+  // La consulta normal sigue siendo pública incluso en un navegador con sesión del equipo.
+  const role = req.query.review === '1' ? reunificationReviewer(req, res) : 'public';
+  if (!role) return;
+  const cases = listReunificationCases({ kind, direction, province, status, q }, role);
+  if (role !== 'public') {
+    addAudit(null, role, 'private_cases_read', 'Consulta de la bandeja privada de reunificación.');
+  }
   res.json({
     lopdp_policy: LOPDP_CONSENT_VERSION,
-    summary: getReunificationSummary(),
-    cases: listReunificationCases({ kind, direction, province, status, q }),
-    matches: listReunificationMatches(),
-    claims: listPublicClaims(),
-    audit_logs: listReunificationAuditLogs(),
+    summary: getReunificationSummary(role),
+    cases,
+    matches: listReunificationMatches(role),
+    claims: listPublicClaims(role),
+    audit_logs: role === 'super_admin' ? listReunificationAuditLogs() : [],
   });
 });
 
@@ -4754,8 +4779,16 @@ app.post('/api/v2/reunification/cases', (req, res) => {
     res.status(422).json({ error: 'Selecciona si corresponde a persona o mascota, y si está extraviada o encontrada.' });
     return;
   }
+  if (subjectKind === 'person' && typeof body.is_minor !== 'boolean') {
+    res.status(422).json({ error: 'Indica si la persona es menor de edad para proteger su expediente.' });
+    return;
+  }
   if (!consentAccepted) {
     res.status(422).json({ error: 'Debes aceptar el consentimiento informado LOPDP Ecuador para registrar el caso.' });
+    return;
+  }
+  if (isMinor && body.photo_data_url) {
+    res.status(422).json({ error: 'Para proteger a menores, registra el reporte sin fotografía.' });
     return;
   }
   if (isMinor && !guardianAuthorization) {
@@ -4830,7 +4863,7 @@ app.post('/api/v2/reunification/cases', (req, res) => {
   });
 
   res.status(201).json({
-    case: created,
+    case: { id: created.id, case_code: created.case_code, status: created.status },
     summary: getReunificationSummary(),
     message: 'Reporte recibido para revisión humana. Tu contacto y detalle de verificación se guardan cifrados y nunca se publican.',
   });
@@ -4910,7 +4943,7 @@ app.post('/api/v2/reunification/analyze-photo', async (req, res) => {
 
 app.post('/api/v2/reunification/cases/:id/claims', createRateLimiter('phase2_claims', 10, 60_000), (req, res) => {
   const caseRecord = getInternalRecordById(req.params.id);
-  if (!caseRecord) {
+  if (!caseRecord || !isCurrentCase(caseRecord) || !mayReadCase(caseRecord, resolveActor(req).role)) {
     res.status(404).json({ error: 'Caso no encontrado.' });
     return;
   }
@@ -4967,22 +5000,28 @@ app.post('/api/v2/reunification/cases/:id/claims', createRateLimiter('phase2_cla
 });
 
 app.post('/api/v2/reunification/claims/:id/review', (req, res) => {
-  const actorRole = typeof req.body?.actor_role === 'string' ? req.body.actor_role.trim() : '';
+  const actorRole = reunificationReviewer(req, res);
+  if (!actorRole) return;
   const decision = typeof req.body?.decision === 'string' ? req.body.decision.trim() : '';
   const note = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
 
-  if (!PHASE2_MODERATOR_ROLES.has(actorRole)) {
-    res.status(403).json({
-      error: 'Solo un revisor autorizado (super_admin u official_media) puede decidir sobre reclamos de entrega.',
-    });
-    return;
-  }
   if (
     decision !== 'authorize_supervised' &&
     decision !== 'more_proof_needed' &&
     decision !== 'reject'
   ) {
     res.status(422).json({ error: 'Decisión inválida.' });
+    return;
+  }
+
+  const target = findClaimCase(req.params.id);
+  if (!target || !isCurrentCase(target) || !mayReadCase(target, actorRole)) {
+    res.status(404).json({ error: 'Solicitud de verificación no encontrada.' });
+    return;
+  }
+  if (target.is_minor && decision === 'authorize_supervised' &&
+      !(req.body.identity_verified === true && req.body.relationship_verified === true && req.body.authority_present === true)) {
+    res.status(422).json({ error: 'Confirma en persona la identidad y el vínculo en presencia de la autoridad competente.' });
     return;
   }
 
@@ -4999,23 +5038,28 @@ app.post('/api/v2/reunification/claims/:id/review', (req, res) => {
 
   res.json({
     claim: updated,
-    summary: getReunificationSummary(),
+    summary: getReunificationSummary(actorRole),
   });
 });
 
 app.post('/api/v2/reunification/cases/:id/moderate', (req, res) => {
-  const actorRole = typeof req.body?.actor_role === 'string' ? req.body.actor_role.trim() : '';
+  const actorRole = reunificationReviewer(req, res);
+  if (!actorRole) return;
   const decision = typeof req.body?.decision === 'string' ? req.body.decision.trim() : '';
   const note = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
 
-  if (!PHASE2_MODERATOR_ROLES.has(actorRole)) {
-    res.status(403).json({
-      error: 'Compuerta humana denegada: solo los roles super_admin u official_media pueden moderar casos de Fase 2.',
-    });
-    return;
-  }
   if (!PHASE2_DECISIONS.has(decision)) {
     res.status(422).json({ error: 'Decisión de moderación no válida.' });
+    return;
+  }
+
+  const record = getInternalRecordById(req.params.id);
+  if (!record || !mayReadCase(record, actorRole)) {
+    res.status(404).json({ error: 'Caso no encontrado en Fase 2.' });
+    return;
+  }
+  if (record.is_minor && decision === 'mark_reunited' && !hasSupervisedClaim(record.id)) {
+    res.status(409).json({ error: 'Primero se requiere un encuentro supervisado con identidad y vínculo verificados.' });
     return;
   }
 
@@ -5031,22 +5075,17 @@ app.post('/api/v2/reunification/cases/:id/moderate', (req, res) => {
   }
 
   res.json({
-    case: updated,
-    summary: getReunificationSummary(),
+    case: updated.is_minor ? { id: updated.id, case_code: updated.case_code, status: updated.status } : updated,
+    summary: getReunificationSummary(actorRole),
   });
 });
 
 app.post('/api/v2/reunification/matches/:id/review', (req, res) => {
-  const actorRole = typeof req.body?.actor_role === 'string' ? req.body.actor_role.trim() : '';
+  const actorRole = reunificationReviewer(req, res);
+  if (!actorRole) return;
   const decision = typeof req.body?.decision === 'string' ? req.body.decision.trim() : '';
   const note = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
 
-  if (!PHASE2_MODERATOR_ROLES.has(actorRole)) {
-    res.status(403).json({
-      error: 'Solo un revisor humano autorizado (super_admin u official_media) puede confirmar o descartar coincidencias.',
-    });
-    return;
-  }
   if (decision !== 'confirm_reunion' && decision !== 'dismiss') {
     res.status(422).json({ error: 'Decisión inválida. Usa confirm_reunion o dismiss.' });
     return;
@@ -5060,7 +5099,7 @@ app.post('/api/v2/reunification/matches/:id/review', (req, res) => {
 
   res.json({
     match: updated,
-    summary: getReunificationSummary(),
+    summary: getReunificationSummary(actorRole),
   });
 });
 
@@ -5069,7 +5108,7 @@ app.post('/api/v2/reunification/ai-match', async (req, res) => {
     const sourceCaseId = typeof req.body?.source_case_id === 'string' ? req.body.source_case_id.trim() : '';
     const sourceRecord = getInternalRecordById(sourceCaseId);
 
-    if (!sourceRecord) {
+    if (!sourceRecord || sourceRecord.is_minor || !isCurrentCase(sourceRecord)) {
       res.status(404).json({ error: 'Selecciona un caso válido de Fase 2 para buscar coincidencias.' });
       return;
     }
