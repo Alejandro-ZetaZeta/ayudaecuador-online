@@ -73,7 +73,7 @@ export default function TeamHome({
         if (c.stale > 0) next.push({ title: 'Datos vencidos', meta: 'Pasó su plazo sin que nadie los confirme', count: c.stale, target: 'intake', tab: 'publicados' });
       }
       if (infra.status === 'fulfilled') {
-        const open = (infra.value.reports as { status: string; urgency: string }[]).filter((r) => !['resuelto', 'descartado', 'falso_reporte'].includes(r.status));
+        const open = (infra.value.reports as { status: string; urgency: string }[]).filter((r) => !['atendido', 'cerrado'].includes(r.status));
         const critical = open.filter((r) => r.urgency === 'critica').length;
         if (open.length > 0) next.push({ title: 'Vías y daños sin resolver', meta: critical ? `${critical} ${critical === 1 ? 'es crítico' : 'son críticos'}` : 'Ninguno es crítico', count: open.length, target: 'infra' });
       }
