@@ -37,6 +37,14 @@ docker compose --profile proxy up -d --build
 La app guarda donaciones, reportes ciudadanos, emergencias, vías, verificaciones, enlaces cortos, fuentes, voluntarios, gobernanza, mensajería, operaciones federadas, ontología, fuentes RSS, apps y claves de Paquidermus y Fase 2 en snapshots JSON dentro de `PERSISTENCE_DIR`. En Docker Compose la ruta es `/var/lib/ayudaecuador/data` y está montada en el volumen `ayudaecuador_data`.
 
 - No uses `docker compose down -v` en producción: borra el volumen y con él los datos.
-- Respalda el volumen con regularidad, por ejemplo: `docker run --rm -v ayudaecuador_data:/data -v "$PWD":/backup alpine tar czf /backup/ayudaecuador-data-$(date +%F).tgz -C /data .`
+- Las fotos y los pedidos de ayuda van aparte, en `UPLOADS_DIR` (volumen `private_uploads`). Respalda las dos carpetas con regularidad:
+
+  ```bash
+  umask 077
+  docker exec ayudaecuador-backend tar czf - -C / var/lib/ayudaecuador/data app/data/uploads > "ayudaecuador-$(date +%F).tgz"
+  tar tzf "ayudaecuador-$(date +%F).tgz" | head   # comprueba que no esté vacía
+  ```
+
+- La copia tiene datos personales: guárdala en otro equipo y en privado. Guarda aparte `LOPDP_HMAC_KEY` y `PHASE2_CONTACT_KEY`; sin ellas, lo cifrado no se puede leer.
 - Define `LOPDP_HMAC_KEY`, `RECEIPT_SIGNING_KEY` y `PHASE2_CONTACT_KEY` estables antes de activar la persistencia en producción. Si faltan, los contactos cifrados y las firmas de recibos no sobreviven a un reinicio.
 - El backend está pensado para una sola instancia o réplica mientras use snapshots completos. No compartas `PERSISTENCE_DIR` entre procesos.

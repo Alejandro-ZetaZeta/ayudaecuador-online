@@ -1,5 +1,7 @@
 # Arquitectura y Diseño Técnico — ayudaecuador.online (Fase 1 + IA + Medios por Capas + Paquidermus MCP / `.lnd`)
 
+> **Este documento describe la versión PHP de `cpanel_deploy/`, que no es la que está en línea.** La app en línea usa Node.js y guarda los datos en archivos JSON, sin MariaDB, Redis ni APCu. Lo que corre hoy está en el [README](../README.md) y en la [guía de colaboradores](DOCUMENTACION_COLABORADORES.md#4-arquitectura-del-proyecto-desarrolladores).
+
 ## 1. Infraestructura Real del Servidor y Uso Óptimo
 
 El hosting cPanel dispone de **PHP 8.4, Apache 2.4, MariaDB 10.6, APCu, Redis, Memcached y Perl**:

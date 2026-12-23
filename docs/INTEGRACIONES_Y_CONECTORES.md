@@ -4,6 +4,8 @@
 
 Esta guía documenta cómo conectar **ayudaecuador.online** con plataformas externas, crear nuevos adaptadores de ingesta (redes sociales, mensajería, ERP, GIS, alertas oficiales CAP-XML y servidores MCP) y mantener intactas las garantías de seguridad (**anti-SSRF**, **RBAC**, **cero PII pública**).
 
+> **Buena parte de esta guía describe la versión PHP de `cpanel_deploy/`** (Laravel, MariaDB, Redis, APCu, tareas `artisan`). La app en línea usa Node.js y archivos JSON. Antes de integrar, comprueba que la ruta exista en `GET /api/v1/openapi.json` y pruébala: la app en línea todavía no envía webhooks ni notificaciones por su cuenta.
+
 ---
 
 ## 1. Mapa de Conectores y Protocolos Nativos

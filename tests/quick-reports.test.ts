@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { TEST_ADMIN_TOKEN, curatorTokenHeader, jsonFetch, startTestServer, type StartedServer } from './helpers.ts';
+import { TEST_ADMIN_TOKEN, TEST_CURATOR_TOKEN, curatorTokenHeader, jsonFetch, startTestServer, type StartedServer } from './helpers.ts';
 
 const PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
@@ -64,12 +64,50 @@ describe('reportes rápidos privados', { timeout: 60000 }, () => {
     assert.equal(big.res.status, 201);
     const fake = await post({ ...report, photos: [`data:image/png;base64,${Buffer.from('<script>').toString('base64')}`] });
     assert.equal(fake.res.status, 422);
-    assert.equal((await fetch(`${url}/${big.body.id}`, { method: 'DELETE', ...admin })).status, 204);
+    const item = `${url}/${big.body.id}`;
+    const coordinator = { headers: curatorTokenHeader(TEST_CURATOR_TOKEN) };
+    const patch = (body: unknown) => jsonFetch(item, { method: 'PATCH', ...coordinator, body: JSON.stringify(body) });
+    assert.equal((await fetch(item, { method: 'DELETE', ...admin })).status, 409, 'primero se archiva');
+    assert.equal((await patch({ archived: 'sí' })).res.status, 422);
+    await Promise.all([patch({ status: 'en_atencion' }), patch({ archived: true }), patch({ archived: true })]);
+    const { report: kept } = (await patch({ archived: true })).body as any;
+    assert.ok(kept.archived_at);
+    assert.deepEqual(kept.history.map((h: any) => h.action), ['en_atencion', 'archivado']);
+    assert.equal(kept.photos.length, 3);
+    assert.equal((await fetch(item, { method: 'DELETE', ...coordinator })).status, 403);
+    const [erased] = await Promise.all([fetch(item, { method: 'DELETE', ...admin }), patch({ status: 'resuelto' })]);
+    assert.equal(erased.status, 204);
+    assert.equal((await fs.readdir(path.join(dir, 'reports'))).length, 1, 'un cambio simultáneo no revive lo borrado');
     assert.equal((await fs.readdir(path.join(dir, 'photos'))).length, 1);
+  });
+
+  it('anota cuándo se escribió si esperó sin señal, y descarta horas imposibles', async () => {
+    const late = new Date(Date.now() - 3 * 3_600_000).toISOString();
+    for (const [n, written_at] of [late, '2099-01-01T00:00:00Z', 'x'].entries()) {
+      assert.equal((await post({ ...help, photos: [], idempotency_key: `tarde-${n}`, written_at })).res.status, 201);
+    }
+    const saved = ((await jsonFetch(url, admin)).body as any).reports.filter((r: any) => r.idempotency_key.startsWith('tarde-'));
+    assert.deepEqual(saved.map((r: any) => r.written_at).filter(Boolean), [late]);
   });
 
   it('pide ubicación y teléfono con mensajes claros', async () => {
     assert.equal((await post({ ...help, idempotency_key: 'k-2', phone: '' })).res.status, 422);
     assert.equal((await post({ ...help, idempotency_key: 'k-3', province: '', place: '' })).res.status, 422);
+  });
+
+  it('la campana cuenta solo pedidos de ayuda sin atender y no muestra datos', async () => {
+    assert.equal((await jsonFetch(`${url}/summary`)).res.status, 401);
+    const summary = async () => (await jsonFetch(`${url}/summary`, admin)).body as { waiting: number; latest: string };
+    const before = await summary();
+    const { body } = await post({ ...help, photos: [], idempotency_key: 'k-campana' });
+    await post({ kind: 'reporte', topic: 'via_cerrada', details: 'Vía cerrada', province: 'Manabí', place: 'Entrada al pueblo', idempotency_key: 'k-campana-2' });
+    const now = await summary();
+    assert.deepEqual(Object.keys(now).sort(), ['latest', 'waiting']);
+    assert.equal(now.waiting, before.waiting + 1);
+    assert.ok(now.latest > before.latest);
+    const patch = (set: unknown) => jsonFetch(`${url}/${body.id}`, { method: 'PATCH', headers: { ...admin.headers, 'Content-Type': 'application/json' }, body: JSON.stringify(set) });
+    assert.equal((await patch({ status: 'en_atencion' })).res.status, 200);
+    assert.equal((await summary()).waiting, before.waiting);
+    assert.equal((await jsonFetch(`${url}/${body.id}`, { method: 'PATCH', headers: { ...admin.headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ archived: true }) })).res.status, 200);
   });
 });

@@ -165,6 +165,8 @@ c-manabi-sur,medicina,Sales de rehidratación oral,alta,300,sobres,Solicitud bri
 
 Apprise API permite enviar alertas operativas hacia Telegram, Discord, Slack, correo SMTP, Matrix, SMS, ntfy o webhooks desde **un solo endpoint interno**.
 
+> **Pendiente:** la app todavía no envía nada a Apprise. Esta sección es el diseño acordado.
+
 - **Variables de entorno en servidor** (nunca en cliente):
   - `APPRISE_API_URL` (ej. `https://notify.ayudaecuador.online`)
   - `APPRISE_CONFIG_KEY` (clave de perfil/configuración en Apprise, opcional si se usan URLs sin estado)

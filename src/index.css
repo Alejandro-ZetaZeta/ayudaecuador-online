@@ -361,7 +361,11 @@ html[data-density="compact"] .pub.adm { --pub-s4: 0.75rem; --pub-s5: 1.125rem; -
 
 /* Dos campos juntos: las cajas quedan a la misma altura aunque una ayuda ocupe más líneas. */
 .adm-fields--two { align-items: end; }
-@media (max-width: 30rem) { .adm-top__tools > :last-child svg { display: none; } }
+@media (max-width: 30rem) {
+  .adm-top__tools { gap: 0; }
+  .adm-top__tools .adm-icon { padding: 0 0.4rem; }
+  .adm-top__tools > :last-child svg { display: none; }
+}
 
 /* En oscuro la sombra no separa la ventana del fondo. */
 html.dark .adm-dialog { border: 1px solid var(--pub-control); }
@@ -418,3 +422,8 @@ html.dark .adm-dialog { border: 1px solid var(--pub-control); }
     font-weight: 700;
   }
 }
+
+/* Campana de pedidos de ayuda y su aviso. */
+.adm-bell { min-width: 1.625rem; padding: 0.1rem 0.4rem; border-radius: 999px; background: var(--pub-yellow); color: var(--pub-on-yellow); font-weight: 800; text-align: center; }
+.adm-bell--stale { background: var(--pub-sunken); color: var(--pub-ink); }
+.adm-toast { position: fixed; z-index: 40; right: var(--pub-s4); bottom: calc(var(--pub-s4) + env(safe-area-inset-bottom)); width: min(24rem, calc(100vw - 2 * var(--pub-s4))); border-radius: var(--pub-r-control); background: var(--pub-ground); }
