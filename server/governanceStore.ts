@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { loadPersisted, savePersisted } from './persistence.ts';
 
 export type EntityApprovalStatus =
   | 'pendiente'
@@ -188,6 +189,7 @@ export function appendAuditLog(input: {
   });
 
   auditLog.push(frozen);
+  persistGovernanceState();
   return frozen;
 }
 
@@ -229,6 +231,79 @@ export function verifyAuditChain(): { valid: boolean; total: number; head_hash: 
 // Entity / Center Manager Registry (starts clean, zero fabricated entities)
 // ---------------------------------------------------------------------------
 const entityAppsStore: InternalEntityApplication[] = [];
+
+// ---------------------------------------------------------------------------
+// Persistencia durable del estado de gobernanza (auditoría y entidades)
+// ---------------------------------------------------------------------------
+interface GovernancePersistedState {
+  audit_log: ImmutableAuditEntry[];
+  entity_applications: InternalEntityApplication[];
+}
+
+function persistGovernanceState(): void {
+  savePersisted<GovernancePersistedState>('governance', {
+    audit_log: auditLog,
+    entity_applications: entityAppsStore,
+  });
+}
+
+function isPersistedAuditEntry(value: unknown): value is ImmutableAuditEntry {
+  if (!value || typeof value !== 'object') return false;
+  const entry = value as Record<string, unknown>;
+  return (
+    typeof entry.seq === 'number' &&
+    Number.isInteger(entry.seq) &&
+    entry.seq > 0 &&
+    typeof entry.id === 'string' &&
+    typeof entry.timestamp === 'string' &&
+    typeof entry.actor_role === 'string' &&
+    typeof entry.actor_label === 'string' &&
+    typeof entry.ip_masked === 'string' &&
+    typeof entry.user_agent === 'string' &&
+    typeof entry.action === 'string' &&
+    typeof entry.target_type === 'string' &&
+    typeof entry.target_id === 'string' &&
+    typeof entry.note === 'string' &&
+    typeof entry.prev_hash === 'string' &&
+    typeof entry.entry_hash === 'string'
+  );
+}
+
+function isPersistedEntityApplication(value: unknown): value is InternalEntityApplication {
+  if (!value || typeof value !== 'object') return false;
+  const app = value as Record<string, unknown>;
+  return (
+    typeof app.id === 'string' &&
+    typeof app.code === 'string' &&
+    typeof app.name === 'string' &&
+    typeof app.sector === 'string' &&
+    typeof app.ruc_or_id_hash === 'string' &&
+    typeof app.ruc_masked === 'string' &&
+    typeof app.private_contact_enc === 'string' &&
+    Array.isArray(app.documents) &&
+    typeof app.status === 'string' &&
+    typeof app.created_at === 'string' &&
+    typeof app.updated_at === 'string'
+  );
+}
+
+const savedGovernance = loadPersisted<GovernancePersistedState>('governance');
+if (savedGovernance) {
+  if (Array.isArray(savedGovernance.audit_log)) {
+    const validEntries = savedGovernance.audit_log.filter(isPersistedAuditEntry);
+    // Solo se hidrata si todas las entradas tienen forma válida, para no
+    // romper la cadena de hashes descartando elementos intermedios.
+    if (validEntries.length === savedGovernance.audit_log.length) {
+      auditLog.splice(0, auditLog.length, ...validEntries.map((entry) => Object.freeze({ ...entry })));
+    } else {
+      console.error('[gobernanza] Snapshot de auditoría con entradas inválidas; se ignora.');
+    }
+  }
+  if (Array.isArray(savedGovernance.entity_applications)) {
+    const validApps = savedGovernance.entity_applications.filter(isPersistedEntityApplication);
+    entityAppsStore.splice(0, entityAppsStore.length, ...validApps.map((app) => ({ ...app })));
+  }
+}
 
 function toPublicApp(app: InternalEntityApplication): PublicEntityApplication {
   return {
@@ -321,6 +396,7 @@ export function registerEntityApplication(input: {
   };
 
   entityAppsStore.unshift(record);
+  persistGovernanceState();
   appendAuditLog({
     actor_role: 'applicant',
     actor_label: toShortDisplayName(record.representative_name),
@@ -360,6 +436,7 @@ export function transitionEntityStatus(input: {
   app.review_note = input.note?.trim().slice(0, 240) || null;
   app.updated_at = new Date().toISOString();
 
+  persistGovernanceState();
   appendAuditLog({
     actor_role: input.actor_role,
     actor_label: input.actor_label,
@@ -396,6 +473,7 @@ export function assignEntityManager(input: {
   app.assigned_manager_label = toShortDisplayName(input.manager_label);
   app.updated_at = new Date().toISOString();
 
+  persistGovernanceState();
   appendAuditLog({
     actor_role: input.actor_role,
     actor_label: input.actor_label,

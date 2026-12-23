@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { listSources } from './sourcesStore.ts';
+import { loadPersisted, savePersisted } from './persistence.ts';
 
 export type VolunteerSkill =
   | 'logistica'
@@ -147,25 +148,215 @@ const VALID_WORKER_KINDS = new Set<WorkerKind>([
   'pc_cliente',
   'bot_verificado',
 ]);
+const VALID_ACTIVITY_STATUSES = new Set<ActivitySyncStatus>([
+  'pendiente_verificacion',
+  'verificado',
+  'rechazado',
+]);
+const VALID_TASK_STATUSES = new Set<WorkerMicroTask['status']>([
+  'disponible',
+  'asignada',
+  'enviada_revision',
+]);
 
 // Server-only signing key (falls back to in-memory random bytes when env var is unset)
 const RECEIPT_SIGNING_KEY =
   process.env.RECEIPT_SIGNING_KEY?.trim() || crypto.randomBytes(32).toString('hex');
 const GENESIS_HASH = '0'.repeat(64);
 
+// El contacto privado del voluntario no se guarda en claro en el snapshot.
+// Usa la misma derivación que donationsStore para que LOPDP_HMAC_KEY sea la
+// clave de cifrado en reposo en producción.
+const VOLUNTEER_CONTACT_ENC_PREFIX = 'enc:v1:';
+const VOLUNTEER_CONTACT_KEY = crypto
+  .createHash('sha256')
+  .update(process.env.LOPDP_HMAC_KEY?.trim() || 'ephemeral-dev-donations-key')
+  .digest();
+
+function encryptVolunteerContact(plain: string): string {
+  if (!plain) return '';
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', VOLUNTEER_CONTACT_KEY, iv);
+  const encrypted = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${VOLUNTEER_CONTACT_ENC_PREFIX}${iv.toString('hex')}:${tag.toString('hex')}:${encrypted.toString('hex')}`;
+}
+
+function decryptVolunteerContact(stored: string): string {
+  if (!stored) return '';
+  // Compatibilidad con snapshots antiguos que guardaban el contacto en claro.
+  if (!stored.startsWith(VOLUNTEER_CONTACT_ENC_PREFIX)) return stored;
+  try {
+    const payload = stored.slice(VOLUNTEER_CONTACT_ENC_PREFIX.length);
+    const [ivHex, tagHex, dataHex] = payload.split(':');
+    if (!ivHex || !tagHex || !dataHex) throw new Error('formato inválido');
+    const decipher = crypto.createDecipheriv(
+      'aes-256-gcm',
+      VOLUNTEER_CONTACT_KEY,
+      Buffer.from(ivHex, 'hex')
+    );
+    decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
+    return Buffer.concat([
+      decipher.update(Buffer.from(dataHex, 'hex')),
+      decipher.final(),
+    ]).toString('utf8');
+  } catch {
+    console.error('[voluntarios] No se pudo descifrar un contacto privado; se omite.');
+    return '';
+  }
+}
+
 // Intentionally starts clean with zero invented volunteers or fake activity logs.
 const volunteersStore: VolunteerRecordInternal[] = [];
 const activitiesStore: VolunteerActivityRecord[] = [];
-const workerTasksState = new Map<
-  string,
-  {
-    status: WorkerMicroTask['status'];
-    claimed_by_code: string | null;
-    claimed_at: string | null;
-    submitted_folio: string | null;
-    result_sha256: string | null;
+
+type WorkerTaskState = {
+  status: WorkerMicroTask['status'];
+  claimed_by_code: string | null;
+  claimed_at: string | null;
+  submitted_folio: string | null;
+  result_sha256: string | null;
+};
+
+const workerTasksState = new Map<string, WorkerTaskState>();
+
+interface VolunteersPersistedState {
+  volunteers: VolunteerRecordInternal[];
+  activities: VolunteerActivityRecord[];
+  worker_tasks: Array<[string, WorkerTaskState]>;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isStringOrNull(value: unknown): value is string | null {
+  return value === null || typeof value === 'string';
+}
+
+function isValidVolunteerShape(raw: unknown): raw is VolunteerRecordInternal {
+  if (!isPlainObject(raw)) return false;
+  return (
+    typeof raw.id === 'string' &&
+    raw.id.length > 0 &&
+    typeof raw.code === 'string' &&
+    raw.code.length > 0 &&
+    isStringOrNull(raw.idempotency_key) &&
+    typeof raw.full_name === 'string' &&
+    typeof raw.public_display_name === 'string' &&
+    typeof raw.province === 'string' &&
+    typeof raw.canton === 'string' &&
+    Array.isArray(raw.skills) &&
+    raw.skills.every((skill) => typeof skill === 'string') &&
+    typeof raw.availability === 'string' &&
+    VALID_AVAIL.has(raw.availability as VolunteerAvailability) &&
+    typeof raw.organization === 'string' &&
+    typeof raw.private_contact === 'string' &&
+    typeof raw.registered_at === 'string' &&
+    isStringOrNull(raw.offline_created_at)
+  );
+}
+
+function isValidActivityShape(raw: unknown): raw is VolunteerActivityRecord {
+  if (!isPlainObject(raw)) return false;
+  return (
+    typeof raw.id === 'string' &&
+    raw.id.length > 0 &&
+    typeof raw.folio === 'string' &&
+    raw.folio.length > 0 &&
+    typeof raw.chain_index === 'number' &&
+    Number.isInteger(raw.chain_index) &&
+    raw.chain_index >= 1 &&
+    isStringOrNull(raw.idempotency_key) &&
+    typeof raw.volunteer_code === 'string' &&
+    typeof raw.volunteer_display_name === 'string' &&
+    typeof raw.worker_kind === 'string' &&
+    VALID_WORKER_KINDS.has(raw.worker_kind as WorkerKind) &&
+    isStringOrNull(raw.worker_device_id) &&
+    typeof raw.province === 'string' &&
+    isStringOrNull(raw.center_slug) &&
+    typeof raw.category === 'string' &&
+    VALID_ACT_CATS.has(raw.category as ActivityCategory) &&
+    typeof raw.summary === 'string' &&
+    typeof raw.hours === 'number' &&
+    Number.isFinite(raw.hours) &&
+    typeof raw.status === 'string' &&
+    VALID_ACTIVITY_STATUSES.has(raw.status as ActivitySyncStatus) &&
+    isStringOrNull(raw.evidence_sha256) &&
+    typeof raw.content_fingerprint === 'string' &&
+    isStringOrNull(raw.possible_duplicate_of_folio) &&
+    typeof raw.prev_receipt_hash === 'string' &&
+    typeof raw.receipt_hash === 'string' &&
+    typeof raw.receipt_hmac === 'string' &&
+    (raw.source_mode === 'online' || raw.source_mode === 'offline_sync') &&
+    typeof raw.client_created_at === 'string' &&
+    typeof raw.synced_at === 'string' &&
+    isStringOrNull(raw.verified_by_role) &&
+    isStringOrNull(raw.verified_note)
+  );
+}
+
+function isValidWorkerTaskStateShape(raw: unknown): raw is WorkerTaskState {
+  if (!isPlainObject(raw)) return false;
+  return (
+    typeof raw.status === 'string' &&
+    VALID_TASK_STATUSES.has(raw.status as WorkerMicroTask['status']) &&
+    isStringOrNull(raw.claimed_by_code) &&
+    isStringOrNull(raw.claimed_at) &&
+    isStringOrNull(raw.submitted_folio) &&
+    isStringOrNull(raw.result_sha256)
+  );
+}
+
+function persistVolunteersState(): void {
+  const volunteersForDisk = volunteersStore.map((volunteer) => ({
+    ...volunteer,
+    private_contact: encryptVolunteerContact(volunteer.private_contact),
+  }));
+  savePersisted<VolunteersPersistedState>('volunteers', {
+    volunteers: volunteersForDisk,
+    activities: activitiesStore,
+    worker_tasks: Array.from(workerTasksState.entries()),
+  });
+}
+
+const savedVolunteersState = loadPersisted<VolunteersPersistedState>('volunteers');
+if (isPlainObject(savedVolunteersState)) {
+  if (Array.isArray(savedVolunteersState.volunteers)) {
+    const seenIds = new Set<string>();
+    const seenCodes = new Set<string>();
+    for (const raw of savedVolunteersState.volunteers) {
+      if (!isValidVolunteerShape(raw)) continue;
+      if (seenIds.has(raw.id) || seenCodes.has(raw.code)) continue;
+      seenIds.add(raw.id);
+      seenCodes.add(raw.code);
+      volunteersStore.push({
+        ...raw,
+        private_contact: decryptVolunteerContact(raw.private_contact),
+      });
+    }
   }
->();
+  if (Array.isArray(savedVolunteersState.activities)) {
+    const seenIds = new Set<string>();
+    const seenFolios = new Set<string>();
+    for (const raw of savedVolunteersState.activities) {
+      if (!isValidActivityShape(raw)) continue;
+      if (seenIds.has(raw.id) || seenFolios.has(raw.folio)) continue;
+      seenIds.add(raw.id);
+      seenFolios.add(raw.folio);
+      activitiesStore.push(raw);
+    }
+  }
+  if (Array.isArray(savedVolunteersState.worker_tasks)) {
+    for (const entry of savedVolunteersState.worker_tasks) {
+      if (!Array.isArray(entry) || entry.length !== 2) continue;
+      const [taskId, state] = entry;
+      if (typeof taskId !== 'string' || !taskId) continue;
+      if (!isValidWorkerTaskStateShape(state)) continue;
+      if (!workerTasksState.has(taskId)) workerTasksState.set(taskId, state);
+    }
+  }
+}
 
 function toPublicDisplayName(fullName: string): string {
   const parts = fullName.trim().split(/\s+/).filter(Boolean);
@@ -295,6 +486,7 @@ export function registerVolunteer(input: {
   };
 
   volunteersStore.unshift(record);
+  persistVolunteersState();
   return { volunteer: toPublicProfile(record), deduplicated: false };
 }
 
@@ -456,6 +648,7 @@ export function logVolunteerActivity(input: {
   };
 
   activitiesStore.unshift(record);
+  persistVolunteersState();
   return { activity: record, deduplicated: false };
 }
 
@@ -591,6 +784,7 @@ export function verifyVolunteerActivity(
   act.status = status;
   act.verified_by_role = actorRole;
   act.verified_note = note?.trim().slice(0, 240) || null;
+  persistVolunteersState();
   return act;
 }
 
@@ -683,6 +877,7 @@ export function claimWorkerTask(taskId: string, volunteerCode: string): WorkerMi
     submitted_folio: task.submitted_folio,
     result_sha256: task.result_sha256,
   });
+  persistVolunteersState();
 
   return listWorkerTasks().find((t) => t.task_id === taskId) || null;
 }
@@ -734,6 +929,7 @@ export function submitWorkerTaskResult(input: {
     submitted_folio: activity.folio,
     result_sha256: computedHash,
   });
+  persistVolunteersState();
 
   return {
     task: listWorkerTasks().find((t) => t.task_id === task.task_id) || task,
