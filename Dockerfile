@@ -14,7 +14,9 @@ FROM node:22-alpine AS builder
 WORKDIR /app
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY . .
-RUN npm run build
+# Clave pública del navegador (restringida por dominio). Sin ella el mapa usa OpenStreetMap.
+ARG VITE_GOOGLE_MAPS_API_KEY=""
+RUN VITE_GOOGLE_MAPS_API_KEY="$VITE_GOOGLE_MAPS_API_KEY" npm run build
 
 # Mantener el servidor fuera de los archivos públicos de la etapa builder.
 FROM builder AS server
@@ -25,6 +27,7 @@ WORKDIR /app
 RUN mkdir -p .data && chown node:node .data
 ENV NODE_ENV=production
 ENV PORT=3000
+ENV PERSISTENCE_DIR=/var/lib/ayudaecuador/data
 
 COPY --from=production /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./
@@ -39,6 +42,9 @@ COPY --from=builder /app/LICENSE ./LICENSE
 # Pedidos de ayuda y fotos privadas: montar un volumen aquí para no perderlos
 ENV UPLOADS_DIR=/app/data/uploads
 RUN mkdir -p /app/data/uploads && chown -R node:node /app/data
+
+# Donaciones, reportes y muro: montar otro volumen aquí, o cada despliegue los borra
+RUN mkdir -p /var/lib/ayudaecuador/data && chown -R node:node /var/lib/ayudaecuador
 
 USER node
 EXPOSE 3000

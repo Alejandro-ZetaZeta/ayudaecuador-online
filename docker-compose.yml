@@ -2,6 +2,7 @@
 services:
   backend:
     build: .
+    image: ${APP_IMAGE:-ayudaecuador:local}
     container_name: ayudaecuador-backend
     restart: unless-stopped
     ports:
@@ -11,7 +12,9 @@ services:
     environment:
       NODE_ENV: production
       PORT: "3000"
+      PERSISTENCE_DIR: /var/lib/ayudaecuador/data
     volumes:
+      - ayudaecuador_data:/var/lib/ayudaecuador/data
       - private_uploads:/app/data/uploads
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/v1/health >/dev/null && wget -qO- http://127.0.0.1:3000/ >/dev/null || exit 1"]
@@ -55,6 +58,7 @@ services:
       - instatic
 
 volumes:
+  ayudaecuador_data:
   private_uploads:
   instatic_storage:
   caddy_data:

@@ -2,7 +2,7 @@
 # Ejecutar desde la raíz. No requiere un archivo .env ni publica puertos.
 set -eu
 image="${1:-ayudaecuador:prueba}"
-docker build -t "$image" .
+docker build --build-arg VITE_GOOGLE_MAPS_API_KEY -t "$image" .
 container=$(docker run -d --network none -e PORT=3100 -e PERSISTENCE_DISABLED=1 "$image")
 trap 'docker rm -fv "$container" >/dev/null' EXIT
 

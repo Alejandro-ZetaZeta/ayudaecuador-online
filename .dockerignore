@@ -14,3 +14,7 @@ dev-dist
 portable-data
 cpanel_deploy
 /data
+
+# Copias que deja scripts/desplegar.sh en el servidor (datos personales y claves)
+datos-antes-del-primer-despliegue/
+*.anterior
