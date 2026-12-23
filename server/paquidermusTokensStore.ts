@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { setAsideDiscarded } from './discardedRecords.ts';
 import { loadPersisted, savePersisted } from './persistence.ts';
 
 export type PaquidermusRole = 'reader' | 'contributor' | 'verifier' | 'admin';
@@ -69,6 +70,8 @@ const SNAPSHOT = 'paquidermus_apps';
 const USAGE_SAVE_INTERVAL_MS = 60_000;
 
 const appsStore: PaquidermusAppRecord[] = [];
+/** Lo que no se reconoció al cargar. Debe quedar en una copia antes de volver a guardar. */
+const discardedRows: unknown[] = [];
 let lastUsageSaveAt = 0;
 
 const isDate = (value: unknown): value is string =>
@@ -103,17 +106,29 @@ function hydrateApps(): void {
   const rows = Array.isArray(saved) ? saved : [saved];
   for (const row of rows) {
     if (isValidRecord(row) && !appsStore.some((a) => a.id === row.id)) appsStore.push(row);
+    else discardedRows.push(row);
   }
-  const discarded = rows.length - appsStore.length;
+  const discarded = discardedRows.length;
   if (discarded > 0) {
-    console.error(`[persistencia] Apps de Paquidermus: ${discarded} registro(s) no válidos se ignoraron.`);
+    console.error(
+      `[persistencia] Apps de Paquidermus: ${discarded} registro(s) no válidos se ignoraron. ` +
+        (keepDiscarded()
+          ? `Hay una copia en ${SNAPSHOT}.descartados-*.json.`
+          : 'No se pudo guardar una copia: no se escribirá encima hasta lograrlo.')
+    );
   }
+}
+
+function keepDiscarded(): boolean {
+  if (!setAsideDiscarded(SNAPSHOT, discardedRows)) return false;
+  discardedRows.length = 0;
+  return true;
 }
 
 hydrateApps();
 
 function saveApps(): boolean {
-  return savePersisted<PaquidermusAppRecord[]>(SNAPSHOT, appsStore);
+  return keepDiscarded() && savePersisted<PaquidermusAppRecord[]>(SNAPSHOT, appsStore);
 }
 
 function hashToken(raw: string): string {

@@ -9,10 +9,11 @@ type Body = Record<string, any>;
 const APPS = '/api/v1/paquidermus/apps';
 
 /** Servidor con su propia carpeta de datos, que se puede reiniciar. */
-async function setup(env: Record<string, string> = {}, seed?: unknown[]) {
+async function setup(env: Record<string, string> = {}, seed?: unknown[], prepare?: (dir: string) => void) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ayudaec-persist-paquidermus-'));
   const file = path.join(dir, 'paquidermus_apps.json');
   if (seed) fs.writeFileSync(file, JSON.stringify({ version: 1, saved_at: new Date().toISOString(), data: seed }));
+  prepare?.(dir);
   const fullEnv = { PERSISTENCE_DIR: dir, ...env };
   let server: StartedServer = await startTestServer(fullEnv);
 
@@ -179,6 +180,74 @@ test('al arrancar, un registro dañado o vencido no concede acceso', { timeout: 
     assert.equal(await s.verify(key('valida')), 200);
     assert.equal(await s.verify(key('vencida')), 401);
     for (const n of Object.keys(broken)) assert.equal(await s.verify(key(n)), 401, n);
+  } finally {
+    await s.close();
+  }
+});
+
+test('ninguna app creada con la propia API se pierde al reiniciar', { timeout: 60000 }, async () => {
+  const s = await setup();
+  try {
+    const odd: Body[] = [
+      { expiry_days: 'nunca' }, { expiry_days: 0.5 }, { expiry_days: 99999 }, { expiry_days: -3 },
+      { scopes: [] }, { scopes: ['inventado'] }, { scopes: ['read:lnd', 'read:lnd', 7, null] },
+      { role: 'root' }, { role: 9 }, { namespace: '¡¡¡' }, { namespace: '' }, { organization: '   ' },
+      { name: 'Ñandú 🚑'.repeat(40) }, { notes: 'ayer en la noche\n'.repeat(60) }, { notes: 5 },
+    ];
+    // Nombres repetidos a propósito: son apps distintas.
+    for (const extra of [...odd, ...odd]) {
+      const { status, body } = await s.admin('POST', APPS, { name: 'Misma app', organization: 'Prueba', ...extra });
+      assert.equal(status, 201, JSON.stringify(body));
+    }
+    const [first, second] = await s.list();
+    assert.equal((await s.admin('POST', `${APPS}/${first.id}/rotate`, {})).status, 200);
+    assert.equal((await s.admin('POST', `${APPS}/${second.id}/revoke`, {})).status, 200);
+    const before = await s.list();
+    assert.equal(before.length, odd.length * 2);
+
+    await s.restart();
+    assert.deepEqual(await s.list(), before);
+    assert.deepEqual(fs.readdirSync(s.dir).filter((f) => f.includes('descartados')), []);
+  } finally {
+    await s.close();
+  }
+});
+
+test('lo que no se reconoce queda en una copia antes de volver a guardar', { timeout: 60000 }, async () => {
+  const strange = savedApp('pq_aec_live_rara', { status: 'en pausa', notes: 'dato que hay que poder recuperar' });
+  const s = await setup({}, [savedApp('pq_aec_live_buena'), strange]);
+  const copies = () => fs.readdirSync(s.dir).filter((f) => f.startsWith('paquidermus_apps.descartados-'));
+  try {
+    assert.equal(copies().length, 1);
+    const copy = path.join(s.dir, copies()[0]);
+    assert.deepEqual(JSON.parse(fs.readFileSync(copy, 'utf8')).data, [strange]);
+    assert.equal(fs.statSync(copy).mode & 0o777, 0o600);
+
+    await s.restart();
+    assert.equal(copies().length, 1, 'reiniciar no repite la copia');
+
+    assert.equal((await s.register('App nueva')).status, 201);
+    assert.ok(!fs.readFileSync(s.file, 'utf8').includes('en pausa'));
+    await s.restart();
+    assert.equal((await s.list()).length, 2);
+    assert.deepEqual(JSON.parse(fs.readFileSync(copy, 'utf8')).data, [strange], 'la copia sigue ahí');
+  } finally {
+    await s.close();
+  }
+});
+
+test('si no se puede guardar la copia, no se escribe encima del original', { timeout: 60000 }, async () => {
+  const strange = savedApp('pq_aec_live_rara', { status: 'en pausa' });
+  const rows = [savedApp('pq_aec_live_buena'), strange];
+  const print = sha256Hex(JSON.stringify([strange])).slice(0, 12);
+  const s = await setup({}, rows, (dir) => fs.mkdirSync(path.join(dir, `paquidermus_apps.descartados-${print}.json`)));
+  try {
+    assert.equal((await s.register('App nueva')).status, 503);
+    assert.deepEqual(JSON.parse(fs.readFileSync(s.file, 'utf8')).data, rows);
+
+    fs.rmdirSync(path.join(s.dir, `paquidermus_apps.descartados-${print}.json`));
+    assert.equal((await s.register('App nueva')).status, 201);
+    assert.equal((await s.list()).length, 2);
   } finally {
     await s.close();
   }
