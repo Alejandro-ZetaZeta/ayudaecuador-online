@@ -61,7 +61,8 @@ Este proyecto se distribuye bajo la licencia **MIT + NO CLAUDE License (MITNC-1.
 1. Elige si donas como persona, empresa u organización.
 2. Selecciona las categorías útiles (agua, alimentos, medicinas, kits de higiene, energía, veterinaria, etc.) y tu provincia.
 3. El sistema prioriza automáticamente las entidades activas según urgencia reportada y emergencias **validadas** en esa provincia.
-4. Al registrar tu aporte se genera un folio `DON-EC-...` con un **código QR imprimible** para pegar en cajas o lotes y actualizar estados (`comprometido`, `en_transito`, `recibido`, `entregado`).
+4. Al registrar tu aporte se genera un folio `DON-EC-...` con un **código QR imprimible** para pegar en cajas o lotes. Al confirmar la recepción se registra `recibido_en_destino`. La entrega y la verificación final son pasos separados.
+5. Si falta conexión, conserva los datos de la aplicación y vuelve a abrir el seguimiento en el mismo dispositivo. Espera a que se vacíe la cola antes de borrar datos del navegador.
 
 ### 3.3 Consultar noticias y alertas verificadas (`Ayuda → Noticias y alertas`)
 - Reúne únicamente **RSS oficial en vivo** (como SNGR cuando está accesible), **emergencias registradas y validadas con fuente HTTPS**, y **verificaciones periodísticas publicadas**.
@@ -213,6 +214,7 @@ Todas las rutas viven bajo `/api/` y devuelven JSON salvo los feeds `.lnd`, `LIC
 - `GET /api/v1/donations` — listado de lotes registrados.
 - `POST /api/v1/donations` — crear lote y generar folio `DON-EC-...`.
 - `PATCH /api/v1/donations/:folio/status` — actualizar estado logístico del lote.
+- `POST /api/v1/donations/:folio/confirm-qr` registra una recepción por folio. Los reintentos conservan `Idempotency-Key`. Usar esa clave con otro folio devuelve 409. Ante un 429 la cola respeta `Retry-After`. Si falla la escritura, el servidor devuelve 503 y permite repetir el envío. El seguimiento público omite el nombre y la nota del receptor y la huella de la foto.
 - `GET /api/v1/donations/:folio/qr` — generación de QR SVG/enlace de seguimiento.
 
 ### 6.4 Emergencias validadas, verificación periodística e inteligencia táctica

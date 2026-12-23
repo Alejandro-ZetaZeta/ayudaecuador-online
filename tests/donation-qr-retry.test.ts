@@ -1,16 +1,24 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { startTestServer, type StartedServer } from './helpers.ts';
+import { curatorTokenHeader, startTestServer, TEST_ADMIN_TOKEN, type StartedServer } from './helpers.ts';
 
-// La misma prueba cubre el reinicio cuando el servidor incluye el almacén persistente.
-const persistent = existsSync(new URL('../server/persistence.ts', import.meta.url));
+const sample = {
+  actor_type: 'organizacion',
+  donor_name: 'Organización ficticia',
+  donor_contact: 'prueba@example.invalid',
+  intent: 'donar_bienes',
+  category: 'agua',
+  item_description: 'Agua embotellada de prueba',
+  quantity: '20 cajas',
+  origin_province: 'Pichincha',
+  target_center_slug: 'mtdh-pichincha-quito-norte',
+};
 
-test('una recepción conserva un único evento al reenviar el QR' + (persistent ? ' tras reiniciar' : ''), {
+test('una recepción conserva un único evento al reenviar el QR tras reiniciar', {
   timeout: 60_000,
 }, async () => {
   const dir = await mkdtemp(join(tmpdir(), 'ayudaec-qr-reinicio-'));
@@ -31,7 +39,10 @@ test('una recepción conserva un único evento al reenviar el QR' + (persistent 
     const res = await fetch(baseUrl + '/api/v1/donations/' + encodeURIComponent(folio) + '/confirm-qr', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': requestKey },
-      body: JSON.stringify({ receiver_name: 'Bodega de prueba', source_mode: 'offline_sync' }),
+      body: JSON.stringify({
+        receiver_name: 'Bodega de prueba', receiver_note: 'Nota privada de prueba',
+        evidence_photo_sha256: 'abcd'.repeat(16), source_mode: 'offline_sync',
+      }),
     });
     assert.equal(res.status, 200, 'El servidor debe reconocer el lote y aceptar la recepción');
     return res.json() as Promise<{
@@ -51,45 +62,68 @@ test('una recepción conserva un único evento al reenviar el QR' + (persistent 
     const res = await fetch(server.baseUrl + '/api/v1/donations', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        actor_type: 'organizacion',
-        donor_name: 'Organización ficticia',
-        donor_contact: 'prueba@example.invalid',
-        intent: 'donar_bienes',
-        category: 'agua',
-        item_description: 'Agua embotellada de prueba',
-        quantity: '20 cajas',
-        origin_province: 'Pichincha',
-        target_center_slug: 'mtdh-pichincha-quito-norte',
-      }),
+      body: JSON.stringify(sample),
     });
     assert.equal(res.status, 201);
     const { donation } = (await res.json()) as { donation: { folio: string; short_url: string } };
     assert.match(donation.short_url, /^\/r\//);
+    // Simular una escritura fallida sin cambiar permisos ni perder la instantánea anterior.
+    const snapshot = join(dir, 'donations.json');
+    await rename(snapshot, snapshot + '.before');
+    await mkdir(snapshot);
+    const failed = await fetch(server.baseUrl + '/api/v1/donations/' + donation.folio + '/confirm-qr', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+      body: JSON.stringify({ receiver_name: 'Bodega de prueba' }),
+    });
+    assert.equal(failed.status, 503);
+    const state = await (await fetch(server.baseUrl + '/api/v1/donations')).json();
+    assert.equal(state.donations[0].status, 'comprometido');
+    assert.equal(state.donations[0].qr_confirmation, undefined);
+    assert.equal(state.donations[0].history.length, 1);
+    await rmdir(snapshot);
+    await rename(snapshot + '.before', snapshot);
     const first = await confirm(server.baseUrl, donation.folio);
     assert.equal(first.deduplicated, false);
     assert.match(first.message, /Recepción .* registrada por QR/);
-    assert.equal(first.donation.status, 'verificado');
+    assert.equal(first.donation.status, 'recibido_en_destino');
     assert.ok(first.donation.qr_confirmation.confirmed_at);
+    const privateData = /Bodega de prueba|Nota privada de prueba|abcdabcd|receiver_name|receiver_note|evidence_photo_sha256/;
+    assert.doesNotMatch(JSON.stringify(first), privateData);
 
     // La bodega pierde la respuesta. Al reconectarse reenvía la misma operación.
-    if (persistent) {
-      await server.stop();
-      server = await startTestServer(env);
-    }
+    await server.stop();
+    // Las versiones anteriores interpolaban datos del receptor en el historial público.
+    const saved = JSON.parse(await readFile(snapshot, 'utf8'));
+    assert.equal(saved.data.lots[0].qr_confirmation.receiver_name, 'Bodega de prueba');
+    saved.data.lots[0].history.at(-1).note = 'Recepción confirmada por QR por Bodega de prueba — Nota privada de prueba.';
+    await writeFile(snapshot, JSON.stringify(saved));
+    server = await startTestServer(env);
     const retry = await confirm(server.baseUrl, donation.folio);
     assert.equal(retry.deduplicated, true);
     assert.equal(retry.donation.folio, donation.folio);
-    assert.equal(retry.donation.status, 'verificado');
+    assert.equal(retry.donation.status, 'recibido_en_destino');
     assert.deepEqual(retry.donation.qr_confirmation, first.donation.qr_confirmation);
     assert.deepEqual(retry.donation.history, first.donation.history);
-    assert.equal(retry.donation.history.filter(event => event.status === 'verificado').length, 1);
+    assert.equal(retry.donation.history.filter(event => event.status === 'recibido_en_destino').length, 1);
+    assert.doesNotMatch(await (await fetch(server.baseUrl + '/api/v1/donations')).text(), privateData);
 
     // Dos teléfonos pueden enviar la misma recepción con claves distintas.
     const anotherDevice = await confirm(server.baseUrl, donation.folio, randomUUID());
     assert.equal(anotherDevice.deduplicated, true);
     assert.deepEqual(anotherDevice.donation.qr_confirmation, first.donation.qr_confirmation);
     assert.deepEqual(anotherDevice.donation.history, first.donation.history);
+
+    const delivered = await fetch(server.baseUrl + '/api/v1/donations/' + donation.folio + '/status', {
+      method: 'PATCH',
+      headers: curatorTokenHeader(TEST_ADMIN_TOKEN),
+      body: JSON.stringify({ status: 'entregado' }),
+    });
+    assert.equal(delivered.status, 200);
+    const late = await confirm(server.baseUrl, donation.folio, randomUUID());
+    assert.equal(late.donation.status, 'entregado');
+    assert.equal(late.donation.history.length, 3);
+    assert.doesNotMatch(JSON.stringify(late), privateData);
 
     const conflict = await fetch(server.baseUrl + '/api/v1/donations/DON-EC-20000101-AAAA/confirm-qr', {
       method: 'POST',
@@ -107,5 +141,40 @@ test('una recepción conserva un único evento al reenviar el QR' + (persistent 
   } finally {
     await server?.stop();
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('la primera lectura tardía respeta el estado logístico y la verificación independiente', async t => {
+  const server = await startTestServer({
+    PERSISTENCE_DISABLED: '1', REDIR_API_KEY: '', REDIR_OAUTH_ACCESS_TOKEN: '',
+  });
+  t.after(() => server.stop());
+  const url = server.baseUrl + '/api/v1/donations';
+  for (const path of [
+    ['almacenado'], ['en_transito'], ['recibido_en_destino'],
+    ['recibido_en_destino', 'entregado'], ['recibido_en_destino', 'entregado', 'verificado'],
+  ]) {
+    const created = await fetch(url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sample),
+    });
+    assert.equal(created.status, 201);
+    const { donation } = await created.json();
+    const lot = url + '/' + donation.folio;
+    for (const status of path) {
+      const step = await fetch(lot + '/status', {
+        method: 'PATCH', headers: curatorTokenHeader(TEST_ADMIN_TOKEN), body: JSON.stringify({ status }),
+      });
+      assert.equal(step.status, 200, status);
+    }
+    const received = await fetch(lot + '/confirm-qr', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ receiver_name: 'Turno de prueba' }),
+    });
+    assert.equal(received.status, 200);
+    const record = (await received.json()).donation;
+    const expected = path.includes('recibido_en_destino') ? path : [...path, 'recibido_en_destino'];
+    assert.equal(record.status, expected.at(-1));
+    assert.deepEqual(record.history.map((entry: { status: string }) => entry.status), ['comprometido', ...expected]);
+    assert.ok(record.qr_confirmation.confirmed_at);
   }
 });

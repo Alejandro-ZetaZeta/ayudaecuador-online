@@ -70,7 +70,9 @@ export async function sendQr(item: QueuedQrConfirm, request = fetch, offlineSync
     retryAfter = res.headers.get('Retry-After');
     throttled = res.status === 429;
     const data = await res.json().catch(() => null);
-    if (res.ok && data?.donation?.folio === item.folio && data.donation.qr_confirmation?.confirmed_at) {
+    const confirmedAt = data?.donation?.qr_confirmation?.confirmed_at;
+    if (res.ok && data?.donation?.folio === item.folio &&
+        typeof confirmedAt === 'string' && Number.isFinite(Date.parse(confirmedAt))) {
       return { ok: true, donation: data.donation, deduplicated: Boolean(data.deduplicated) };
     }
     if (res.status >= 400 && res.status < 500 && !throttled && res.status !== 408) {

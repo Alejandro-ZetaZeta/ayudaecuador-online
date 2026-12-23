@@ -240,10 +240,11 @@ export default function QrDeliveryScanner({
         <div className="space-y-0.5">
           <h3 id="qr-scan-heading" className="text-base font-semibold text-[var(--ink-primary)] inline-flex items-center gap-2">
             <QrCode className="w-4 h-4 text-[var(--accent-ink)]" aria-hidden="true" />
-            <span>Confirmar entrega por escaneo QR</span>
+            <span>Registrar la recepción en destino</span>
           </h3>
           <p className="text-xs text-[var(--ink-muted)]">
-            Pega el enlace <span className="font-mono">redir.page/qr/...</span> o escribe el folio <span className="font-mono">DON-EC-...</span>. Funciona con o sin internet.
+            Escribe el folio <span className="font-mono">DON-EC-...</span> o pega un enlace que lo contenga.
+            La distribución final se verifica por separado.
           </p>
         </div>
 
@@ -290,7 +291,7 @@ export default function QrDeliveryScanner({
                 required
                 value={folioInput}
                 onChange={(e) => setFolioInput(e.target.value)}
-                placeholder="DON-EC-20261222-A1B2 o https://redir.page/qr/..."
+                placeholder="DON-EC-20261222-A1B2"
                 className="nb-input w-full px-3 py-2 text-xs font-mono"
               />
             </label>

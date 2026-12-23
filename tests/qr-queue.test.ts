@@ -59,6 +59,7 @@ test('una respuesta incompleta, de otro lote o temporal nunca borra el recibo', 
     () => new Response('<html>'),
     () => accepted(second.folio),
     () => Response.json({ donation: { folio: first.folio, qr_confirmation: {} } }),
+    () => Response.json({ donation: { folio: first.folio, qr_confirmation: { confirmed_at: 'pendiente' } } }),
     () => Response.json({ donation: { folio: first.folio } }),
     () => { throw new TypeError('Sin señal'); },
   ]) {

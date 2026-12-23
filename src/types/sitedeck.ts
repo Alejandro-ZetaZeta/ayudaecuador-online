@@ -425,10 +425,7 @@ export interface DonationLot {
   history: { status: DonationTrackingStatus; timestamp: string; note: string }[];
   qr_confirmation?: {
     confirmed_at: string;
-    receiver_name: string;
-    receiver_note: string | null;
     has_signature: boolean;
-    evidence_photo_sha256: string | null;
     source_mode: 'online' | 'offline_sync';
   };
 }
