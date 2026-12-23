@@ -14,6 +14,7 @@ import QuickHelpCompass from './components/QuickHelpCompass';
 import type { IntakeTab } from './components/QuickIntakeHub';
 import TacticalCommandModal from './components/TacticalCommandModal';
 import ViewBoundary from './components/shell/ViewBoundary';
+import PanelHome from './components/PanelHome';
 import TeamHome from './components/TeamHome';
 import { Dialog, More, PageHeader, SelectField, Tabs } from './components/ui/admin';
 import { readCuratorSession } from './lib/curatorSession';
@@ -124,6 +125,8 @@ const VIEW_HEAD: Record<WorkspaceView, [title: string, lead?: string]> = {
   stack: ['Sistema y documentos'],
   api: ['API y MCP', 'Conecta otros sistemas con los datos públicos.'],
 };
+
+const VISITOR_HEAD: [string, string] = ['Panel de información', 'Está abierto a todos. Úsalo para informarte, participar o usar los datos.'];
 
 /** Dirección de cada vista: se puede compartir, y el botón Atrás funciona. */
 const VIEW_HASH: Record<WorkspaceView, string> = {
@@ -292,13 +295,14 @@ export default function App() {
 
   const navItem = (item: NavItem, compact: boolean) => {
     const Icon = item.icon;
+    const label = item.id === 'overview' && sessionRole === 'public' ? 'Inicio' : item.label;
     return (
       <a
         key={item.id}
         href={`#${VIEW_HASH[item.id]}`}
         className="adm-nav__item"
         aria-current={activeView === item.id ? 'page' : undefined}
-        title={compact ? item.label : undefined}
+        title={compact ? label : undefined}
         onClick={(e) => {
           if (e.metaKey || e.ctrlKey || e.shiftKey) return;
           e.preventDefault();
@@ -306,7 +310,7 @@ export default function App() {
         }}
       >
         <Icon strokeWidth={2} aria-hidden="true" />
-        <span className={compact ? 'pub-sr' : undefined}>{item.label}</span>
+        <span className={compact ? 'pub-sr' : undefined}>{label}</span>
       </a>
     );
   };
@@ -335,7 +339,7 @@ export default function App() {
           <summary className="adm-nav__item" title="Técnico">
             {compact ? <Cpu aria-label="Técnico" /> : <>Técnico <ChevronDown className="adm-row__chevron ml-auto" aria-hidden="true" /></>}
           </summary>
-          <div className="adm-nav" style={compact ? { paddingLeft: 0 } : undefined}>{NAV_TECH.map((item) => navItem(item, compact))}</div>
+          <div className="adm-nav" style={compact ? { paddingLeft: 0 } : undefined}>{NAV_TECH.filter((t) => t.id !== 'paquidermus' || sessionRole !== 'public' || activeView === t.id).map((item) => navItem(item, compact))}</div>
         </details>
       </nav>
       {!compact && (
@@ -347,62 +351,9 @@ export default function App() {
     </div>
   );
 
-  const [viewTitle, viewLead] = VIEW_HEAD[activeView];
+  const [viewTitle, viewLead] = activeView === 'overview' && sessionRole === 'public' ? VISITOR_HEAD : VIEW_HEAD[activeView];
   const signedIn = sessionRole !== 'public';
-
-  return (
-    <div className="pub adm" data-collapsed={sidebarCollapsed || undefined}>
-      <aside className="adm-aside hidden lg:block">{renderSidebar(sidebarCollapsed)}</aside>
-
-      {mobileMenuOpen && (
-        <div
-          className="adm-drawer lg:hidden"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Menú"
-          onClick={(e) => { if (e.target === e.currentTarget) setMobileMenuOpen(false); }}
-          onKeyDown={(e) => { if (e.key === 'Escape') setMobileMenuOpen(false); }}
-        >
-          <div>{renderSidebar(false)}</div>
-        </div>
-      )}
-
-      <div className="adm-body">
-        <header className="adm-top">
-          <button type="button" className="adm-icon lg:hidden" aria-label="Abrir el menú" onClick={() => setMobileMenuOpen(true)}>
-            <Menu size={24} aria-hidden="true" /> <span aria-hidden="true">Menú</span>
-          </button>
-          <div className="adm-top__tools">
-            <button type="button" className="adm-icon" aria-label="Buscar" onClick={() => setCommandOpen(true)}>
-              <Search size={22} aria-hidden="true" /> <span className="hidden md:inline">Buscar</span>
-            </button>
-            <button type="button" className="adm-icon" aria-label="Pantalla y lectura" onClick={() => setDrawerOpen(true)}>
-              <SlidersHorizontal size={22} aria-hidden="true" /> <span className="hidden md:inline">Pantalla</span>
-            </button>
-            <button type="button" className={signedIn ? 'adm-icon' : 'pub-btn pub-btn--primary pub-btn--compact'} onClick={() => setSessionOpen(true)}>
-              <UserRound size={22} aria-hidden="true" /> {signedIn ? ROLE_NAMES[sessionRole] || sessionRole : 'Entrar'}
-            </button>
-          </div>
-        </header>
-
-        <OfflineBanner />
-
-        <main className="adm-main cq-shell">
-          <PageHeader title={viewTitle} lead={viewLead} />
-
-          <ViewBoundary key={activeView}>
-          {activeView === 'overview' && (
-            <TeamHome
-              canSeePrivate={sessionRole === 'coordinator' || sessionRole === 'super_admin'}
-              canSeeRights={sessionRole === 'super_admin'}
-              onOpenSession={() => setSessionOpen(true)}
-              onGo={(view, tab) => {
-                setIntakeTab(tab ?? 'privados');
-                if (view === 'infra') setInfraSubTab('roads');
-                if (view === 'verification') setVerificationSubTab('sources');
-                goTo(view);
-              }}
-            >
+  const overviewTools = (
               <div>
                 <More summary="Buscar un centro o una forma de ayudar">
               <QuickHelpCompass
@@ -481,7 +432,65 @@ export default function App() {
               />
                 </More>
               </div>
+  );
+
+  return (
+    <div className="pub adm" data-collapsed={sidebarCollapsed || undefined}>
+      <aside className="adm-aside hidden lg:block">{renderSidebar(sidebarCollapsed)}</aside>
+
+      {mobileMenuOpen && (
+        <div
+          className="adm-drawer lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menú"
+          onClick={(e) => { if (e.target === e.currentTarget) setMobileMenuOpen(false); }}
+          onKeyDown={(e) => { if (e.key === 'Escape') setMobileMenuOpen(false); }}
+        >
+          <div>{renderSidebar(false)}</div>
+        </div>
+      )}
+
+      <div className="adm-body">
+        <header className="adm-top">
+          <button type="button" className="adm-icon lg:hidden" aria-label="Abrir el menú" onClick={() => setMobileMenuOpen(true)}>
+            <Menu size={24} aria-hidden="true" /> <span aria-hidden="true">Menú</span>
+          </button>
+          <div className="adm-top__tools">
+            <button type="button" className="adm-icon" aria-label="Buscar" onClick={() => setCommandOpen(true)}>
+              <Search size={22} aria-hidden="true" /> <span className="hidden md:inline">Buscar</span>
+            </button>
+            <button type="button" className="adm-icon" aria-label="Pantalla y lectura" onClick={() => setDrawerOpen(true)}>
+              <SlidersHorizontal size={22} aria-hidden="true" /> <span className="hidden md:inline">Pantalla</span>
+            </button>
+            <button type="button" className={signedIn ? 'adm-icon' : 'pub-btn pub-btn--primary pub-btn--compact'} onClick={() => setSessionOpen(true)}>
+              <UserRound size={22} aria-hidden="true" /> {signedIn ? ROLE_NAMES[sessionRole] || sessionRole : 'Entrar'}
+            </button>
+          </div>
+        </header>
+
+        <OfflineBanner />
+
+        <main className="adm-main cq-shell">
+          <PageHeader title={viewTitle} lead={viewLead} />
+
+          <ViewBoundary key={activeView}>
+          {activeView === 'overview' && (
+            signedIn ? (
+            <TeamHome
+              canSeePrivate={sessionRole === 'coordinator' || sessionRole === 'super_admin'}
+              canSeeRights={sessionRole === 'super_admin'}
+              onOpenSession={() => setSessionOpen(true)}
+              onGo={(view, tab) => {
+                setIntakeTab(tab ?? 'privados');
+                if (view === 'infra') setInfraSubTab('roads');
+                if (view === 'verification') setVerificationSubTab('sources');
+                goTo(view);
+              }}
+            >
+              {overviewTools}
             </TeamHome>
+            ) : <PanelHome onOpenSession={() => setSessionOpen(true)}>{overviewTools}</PanelHome>
           )}
 
           {activeView === 'intake' && (

@@ -110,7 +110,7 @@ export default function Datos() {
       <section aria-labelledby="datos-conectar">
         <h2 className="pub-h2" id="datos-conectar">Conectar otro sistema</h2>
         <div className="pub-stack">
-          <p className="pub-prose">Para equipos técnicos. No hace falta una clave.</p>
+          <p className="pub-prose">Para equipos técnicos. No hace falta una clave. En el <a href="#api">panel</a> están todas las direcciones.</p>
           <ul className="pub-stack">
             <li><OutLink href="/api/v1/feeds/emergencies.rss">Avisos de emergencias (RSS)</OutLink></li>
             <li><OutLink href="/api/v1/public/centers.geojson">Centros oficiales en mapa (GeoJSON)</OutLink></li>

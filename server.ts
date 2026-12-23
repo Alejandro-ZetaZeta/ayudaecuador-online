@@ -3819,7 +3819,8 @@ app.get('/api/v1/volunteers/activities', (req, res) => {
   const province = typeof req.query.province === 'string' ? req.query.province : undefined;
   const status = typeof req.query.status === 'string' ? req.query.status : undefined;
   const volunteerCode = typeof req.query.volunteer_code === 'string' ? req.query.volunteer_code : undefined;
-  const activities = listPublicActivities({ province, status, volunteer_code: volunteerCode });
+  // El texto lo escribe cualquiera y puede traer teléfonos: sin revisar, solo lo ve el equipo
+  const activities = listPublicActivities({ province, status: hasRole(req, CENTER_TEAM) ? status : 'verificado', volunteer_code: volunteerCode });
   res.json({
     count: activities.length,
     summary: getVolunteerSummaryStats(),
@@ -4067,7 +4068,7 @@ app.get('/api/v1/search/semantic', (req, res) => {
     {
       centers: PUBLIC_ALL_CENTERS,
       sources: publicSources(),
-      activities: listPublicActivities(),
+      activities: listPublicActivities({ status: 'verificado' }),
     },
     { limit, province }
   );
@@ -4084,19 +4085,19 @@ app.get('/api/v1/public/centers.csv', (_req, res) => {
 app.get('/api/v1/public/activities.csv', (_req, res) => {
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="ayudaecuador-bitacora-firmada.csv"');
-  res.send(buildActivitiesAttributionCsv(listPublicActivities()));
+  res.send(buildActivitiesAttributionCsv(listPublicActivities({ status: 'verificado' })));
 });
 
 app.get('/api/v1/public/alerts.json', (req, res) => {
   const origin = resolvePublicOrigin(req);
   res.setHeader('Content-Type', 'application/feed+json; charset=utf-8');
-  res.json(buildAlertsJsonFeed(origin, PUBLIC_ALL_CENTERS, publicSources(), listPublicActivities()));
+  res.json(buildAlertsJsonFeed(origin, PUBLIC_ALL_CENTERS, publicSources(), listPublicActivities({ status: 'verificado' })));
 });
 
 app.get('/api/v1/public/feeds-manifest.json', (req, res) => {
   const origin = resolvePublicOrigin(req);
   const sources = publicSources();
-  const activities = listPublicActivities();
+  const activities = listPublicActivities({ status: 'verificado' });
   const centersCsv = buildCentersCsv(PUBLIC_ALL_CENTERS);
   const activitiesCsv = buildActivitiesAttributionCsv(activities);
   const alertsJson = JSON.stringify(buildAlertsJsonFeed(origin, PUBLIC_ALL_CENTERS, sources, activities));

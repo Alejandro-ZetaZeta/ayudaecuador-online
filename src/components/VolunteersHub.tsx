@@ -686,7 +686,7 @@ export default function VolunteersHub({
         >
           <Toolbar>{provinceFilter}</Toolbar>
           {loading && activities.length === 0 && <Skeleton rows={4} />}
-          {!loading && activities.length === 0 && <Empty title="No hay actividades registradas">Registra una entrega, un turno o una verificación.</Empty>}
+          {!loading && activities.length === 0 && <Empty title={canVerify ? 'No hay actividades registradas' : 'No hay actividades validadas'}>Registra una entrega, un turno o una verificación. Sale aquí cuando el equipo la valida.</Empty>}
           {activities.length > 0 && !canVerify && <p className="pub-soft">Validan las horas los coordinadores, los centros, los medios acreditados y el súper administrador.</p>}
           {activities.length > 0 && (
             <List label="Actividades">

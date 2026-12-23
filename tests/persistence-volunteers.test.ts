@@ -187,8 +187,10 @@ test('persiste voluntarios, actividades, cadena de recibos y tareas al reiniciar
     assert.equal(persistedVolunteer.verified_hours, 2);
     assert.equal(persistedVolunteer.activities_count, 2);
 
-    const activities = await get(
-      `/api/v1/volunteers/activities?volunteer_code=${encodeURIComponent(volunteerCode)}`
+    // La segunda sigue sin validar: solo la ve el equipo.
+    const { body: activities } = await jsonFetch(
+      `${server.baseUrl}/api/v1/volunteers/activities?volunteer_code=${encodeURIComponent(volunteerCode)}`,
+      { headers: teamHeaders('coordinator') }
     );
     const activityItems = activities.activities as Array<Record<string, any>>;
     assert.equal(activityItems.length, 2);

@@ -45,7 +45,7 @@ export default function Home() {
         </nav>
         <div className="pub-entries">
           <Entry to="mapa" icon={MapIcon} name={hasMap ? 'Ver el mapa de la emergencia' : 'Ver la lista de la emergencia'} sub="Vías cerradas, albergues, alertas y centros" />
-          <Entry to="datos" icon={ChartColumn} name="Ver los datos" sub="Para medios, instituciones y organizaciones" />
+          <Entry to="panel" icon={ChartColumn} name="Panel de información" sub="Noticias, voluntarios y datos abiertos" />
         </div>
       </div>
       <HomeMore />

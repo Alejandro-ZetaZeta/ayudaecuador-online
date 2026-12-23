@@ -43,7 +43,7 @@ export type PublicView = keyof typeof PUBLIC_VIEWS;
 
 /** Direcciones que abren el mapa con otra capa elegida. */
 const LAYER_OF: Partial<Record<PublicView, LayerId>> = { mapa: 'centros', vias: 'vias', albergues: 'albergues', alertas: 'alertas', necesidades: 'necesidades' };
-const NAV: PublicView[] = ['ayuda', 'donar', 'reportar', 'mapa', 'datos'];
+const NAV: PublicView[] = ['ayuda', 'donar', 'reportar', 'mapa'];
 const CHROME = { paper: '#ffffff', sepia: '#fbf4e4', dark: '#0d131d' };
 
 /** Ubicación para ordenar centros. Solo vive en memoria; no se envía a ningún lado. */
@@ -101,6 +101,7 @@ export default function PublicApp({ view }: { view: PublicView }) {
               {NAV.map((v) => (
                 <a key={v} href={`#${v}`} aria-current={v === (LAYER_OF[view] ? 'mapa' : view) ? 'page' : undefined}>{PUBLIC_VIEWS[v]}</a>
               ))}
+              <a href="#panel">Panel</a>
             </nav>
             <Call911 compact />
           </div>
@@ -143,7 +144,7 @@ export default function PublicApp({ view }: { view: PublicView }) {
               <a className="pub-link" href="#terminos">Términos de uso</a>
               <a className="pub-link" href="#privacidad">Privacidad</a>
               <button type="button" className="pub-link" onClick={() => setPrivacy(true)}>Tus datos y derechos</button>
-              <a className="pub-link" href="#panel">Acceso del equipo</a>
+              <a className="pub-link" href="#panel">Panel de información y acceso del equipo</a>
               <button type="button" className="pub-link" onClick={() => updatePref('theme', dark ? 'paper' : 'dark')}>
                 {dark ? 'Pantalla clara' : 'Pantalla oscura'}
               </button>
