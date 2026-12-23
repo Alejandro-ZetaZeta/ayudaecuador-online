@@ -34,7 +34,7 @@ docker compose --profile proxy up -d --build
 
 ## Persistencia y respaldos
 
-La app guarda donaciones, reportes ciudadanos, emergencias, vías, verificaciones, enlaces cortos, fuentes, voluntarios, gobernanza, mensajería, operaciones federadas y Fase 2 en snapshots JSON dentro de `PERSISTENCE_DIR`. En Docker Compose la ruta es `/var/lib/ayudaecuador/data` y está montada en el volumen `ayudaecuador_data`.
+La app guarda donaciones, reportes ciudadanos, emergencias, vías, verificaciones, enlaces cortos, fuentes, voluntarios, gobernanza, mensajería, operaciones federadas, ontología, fuentes RSS y Fase 2 en snapshots JSON dentro de `PERSISTENCE_DIR`. En Docker Compose la ruta es `/var/lib/ayudaecuador/data` y está montada en el volumen `ayudaecuador_data`.
 
 - No uses `docker compose down -v` en producción: borra el volumen y con él los datos.
 - Las fotos y los pedidos de ayuda van aparte, en `UPLOADS_DIR` (volumen `private_uploads`). Respalda las dos carpetas con regularidad:

@@ -124,7 +124,7 @@ portable/          Paquetes para llevar a otro servidor
 ## Limitaciones conocidas
 
 - Los datos viven en archivos, no en una base de datos: usa **un solo servidor** por carpeta de datos.
-- La mensajería, las donaciones y los reportes se conservan al reiniciar. Las cargas en custodia también. La hoja de ruta comunitaria, los permisos sin conexión (UCAN), los tipos de datos y las claves de otras aplicaciones siguen en memoria: se pierden al reiniciar.
+- La mensajería, las donaciones, los reportes, las cargas en custodia, la ontología y las fuentes RSS agregadas se conservan al reiniciar. Las ideas de la comunidad, los reportes de agentes (A2A), las apps y sus claves, y las credenciales sin conexión (UCAN) siguen en memoria.
 - La app no envía correos. Los [avisos al equipo por WhatsApp](docs/AVISOS_WHATSAPP.md) están apagados hasta configurarlos: mientras tanto, los pedidos nuevos solo se ven con el panel abierto.
 - Quien pide ayuda recibe un código, pero todavía no puede consultar el estado.
 - Sin conexión se puede consultar lo ya cargado. Un pedido enviado sin señal espera en el teléfono y sale al volver la conexión, pero la persona debe tener la página abierta o volver a abrirla.
