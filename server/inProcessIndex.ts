@@ -54,7 +54,8 @@ export function searchInProcess(
   for (const c of data.centers) {
     if (provFilter && normalizeOntologyText(c.province) !== provFilter) continue;
     const needsText = c.needs.map((n) => `${n.category} ${n.item_name} ${n.urgency}`).join(' ');
-    const hay = `${c.name} ${c.province} ${c.canton} ${c.address_line} ${c.entity_type} ${c.sector} ${needsText}`;
+    const items = c.accepted_items?.join(' ') || '';
+    const hay = `${c.name} ${c.province} ${c.canton} ${c.address_line} ${c.entity_type} ${c.sector} ${needsText} ${items}`;
     let score = 0;
     const matched = new Set<string>();
 

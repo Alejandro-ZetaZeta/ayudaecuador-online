@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import {
   FACT_CHECK_VERDICT_LABELS,
+  matchesCenterNeeds,
   sortCentersByHierarchy,
   type DonationTrackingStatus,
   type EmergencySourceRef,
@@ -971,8 +972,7 @@ app.get('/api/public/centers', (req, res) => {
   const filtered = PUBLIC_ALL_CENTERS.filter((c) => {
     if (province && c.province.toLowerCase() !== province) return false;
     if (operationalStatus && c.operational_status !== operationalStatus) return false;
-    if (category && !c.needs.some((n) => n.category === category && n.urgency !== 'cubierta')) return false;
-    if (urgency && !c.needs.some((n) => n.urgency === urgency)) return false;
+    if (!matchesCenterNeeds(c, category, urgency)) return false;
     return true;
   });
 
@@ -1016,6 +1016,8 @@ app.get('/api/v1/public/centers.geojson', (_req, res) => {
       operating_hours: c.operating_hours,
       operational_status: c.operational_status,
       verification_status: 'verified',
+      accepted_types: c.accepted_types,
+      accepted_items: c.accepted_items,
       active_needs: c.needs.filter((n) => n.urgency !== 'cubierta'),
     },
   }));
@@ -2413,6 +2415,10 @@ const VALID_EMERGENCY_IDS = new Set<EmergencyTypeId>([
 
 app.post('/api/v1/donations/match', (req, res) => {
   const category = req.body?.category ? normalizeCategory(req.body.category) : '';
+  if (category && category !== String(req.body.category).trim().toLowerCase()) {
+    res.status(422).json({ error: 'Categoría de donación no reconocida.' });
+    return;
+  }
   const province = typeof req.body?.province === 'string' ? req.body.province.trim().slice(0, 80) : '';
   const rawEm = typeof req.body?.emergency_type === 'string' ? req.body.emergency_type.trim() : '';
   const emergencyType = VALID_EMERGENCY_IDS.has(rawEm as EmergencyTypeId)
@@ -2434,8 +2440,8 @@ app.post('/api/v1/donations/match', (req, res) => {
     prioritizer_factors: [
       'Coincidencia exacta con necesidad activa o tipo de donación aceptado',
       'Nivel de urgencia reportado por la entidad (crítica / alta / media)',
-      'Nivel de alerta oficial SNGR / IGEPN en la provincia',
-      'Capacidad operativa disponible y cercanía provincial',
+      'Alertas de la provincia y del tipo de emergencia para pedidos vigentes',
+      'Capacidad vigente y provincia de destino seleccionada',
     ],
     matches,
   });

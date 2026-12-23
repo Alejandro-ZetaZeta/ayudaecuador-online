@@ -26,6 +26,7 @@ import {
   INITIAL_PENDING_REQUESTS,
   SECTOR_PRIORITY_ORDER,
   VERIFIED_SAMPLE_CENTERS,
+  matchesCenterNeeds,
   sortCentersByHierarchy,
   type DonorOriginOption,
   type IntelligenceReportItem,
@@ -215,23 +216,12 @@ export default function SiteDeckPreview({
       if (selectedProvince && c.province !== selectedProvince) return false;
       if (selectedSector && c.sector !== selectedSector) return false;
       if (onlyActive && c.operational_status !== 'activo') return false;
-      if (
-        selectedUrgency &&
-        !c.needs.some((n) => n.urgency === selectedUrgency)
-      ) {
-        return false;
-      }
-      if (
-        selectedCategory &&
-        !c.needs.some((n) => n.category === selectedCategory && n.urgency !== 'cubierta')
-      ) {
-        return false;
-      }
+      if (!matchesCenterNeeds(c, selectedCategory, selectedUrgency)) return false;
       if (searchText.trim()) {
         const q = searchText.toLowerCase();
         const blob = `${c.name} ${c.province} ${c.canton} ${c.address_line} ${c.needs
           .map((n) => n.item_name)
-          .join(' ')}`.toLowerCase();
+          .join(' ')} ${c.accepted_items?.join(' ') ?? ''}`.toLowerCase();
         if (!blob.includes(q)) return false;
       }
       return true;
@@ -917,8 +907,9 @@ export default function SiteDeckPreview({
                               { label: 'Fuente', value: center.source_label || center.official_source_url || '' },
                               { label: 'Actualización', value: center.last_confirmed_at || '' },
                               {
-                                label: 'Necesidades',
-                                value: center.needs.map((n) => `${n.item_name} (${n.urgency})`).join('; '),
+                                label: center.needs.length ? 'Necesidades' : 'Artículos que recibe',
+                                value: center.needs.map((n) => `${n.item_name} (${n.urgency})`).join('; ') ||
+                                  center.accepted_items?.join('; ') || 'Por confirmar',
                               },
                             ]}
                           />
@@ -945,6 +936,9 @@ export default function SiteDeckPreview({
                       </div>
 
                       <div className="pt-2 border-t border-stone-100 space-y-1">
+                        {!center.needs.length && center.accepted_items?.length ? (
+                          <p className="text-xs text-stone-600">Recibe {center.accepted_items.join(' · ')}</p>
+                        ) : null}
                         {center.needs.slice(0, 2).map((n) => (
                           <div
                             key={`${center.slug}-${n.item_name}`}
@@ -965,7 +959,7 @@ export default function SiteDeckPreview({
                             {routeMetrics.distanceKm} km · ~{routeMetrics.durationMinutes} min
                           </span>
                         ) : (
-                          <span className="text-stone-400">Listo para despacho</span>
+                          <span className="text-stone-600">Confirma el cupo antes de salir</span>
                         )}
 
                         <div className="flex items-center gap-1.5">
@@ -1101,7 +1095,7 @@ export default function SiteDeckPreview({
                           {c.operational_status.replace(/_/g, ' ')}
                         </td>
                         <td className={`py-3 px-4 ${urgencyTone(c.needs[0]?.urgency || 'media')}`}>
-                          {c.needs[0]?.item_name} ({c.needs[0]?.urgency || 'media'})
+                          {c.needs[0] ? `${c.needs[0].item_name} (${c.needs[0].urgency})` : 'Por confirmar'}
                         </td>
                         <td className="py-3 px-4 text-[var(--ink-secondary)] whitespace-nowrap">
                           {c.operating_hours}

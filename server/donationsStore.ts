@@ -16,6 +16,7 @@ import {
 } from '../src/types/sitedeck.ts';
 import { OFFICIAL_ASAMBLEA_CENTERS } from '../src/data/officialAsambleaCenters.ts';
 import { OFFICIAL_MTDH_CENTERS } from '../src/data/officialMtdhCenters.ts';
+import { normalizeOntologyText } from '../src/lib/humanitarianOntology.ts';
 import { getActiveValidatedEmergencies } from './editorialStore.ts';
 import { getOrCreateShortLink } from './shortLinksStore.ts';
 import { loadPersisted, savePersisted } from './persistence.ts';
@@ -78,17 +79,19 @@ function encryptPrivateContact(plain: string): string {
   return `${iv.toString('hex')}:${tag.toString('hex')}:${encrypted.toString('hex')}`;
 }
 
-function getValidatedAlertBoost(center: PreviewCenter): { boost: number; label: string | null } {
-  const activeEmergencies = getActiveValidatedEmergencies();
+function getValidatedAlertBoost(
+  center: PreviewCenter,
+  activeEmergencies: ReturnType<typeof getActiveValidatedEmergencies>,
+): { boost: number; label: string | null } {
   let maxBoost = 0;
   let bestLabel: string | null = null;
 
   for (const em of activeEmergencies) {
     const matchesProvince = em.provinces.some(
-      (p) => p.toLowerCase() === center.province.toLowerCase()
+      (p) => normalizeOntologyText(p) === normalizeOntologyText(center.province)
     );
     const matchesCategory = center.emergency_types.includes(em.category);
-    if (!matchesProvince && !matchesCategory) continue;
+    if (!matchesProvince || !matchesCategory) continue;
 
     const base =
       em.alert_level === 'roja'
@@ -100,10 +103,10 @@ function getValidatedAlertBoost(center: PreviewCenter): { boost: number; label: 
             : em.alert_level === 'blanca'
               ? 5
               : 3;
-    const boost = matchesProvince ? base : Math.max(2, Math.floor(base / 2));
-    if (boost > maxBoost) {
-      maxBoost = boost;
-      bestLabel = `${EMERGENCY_ALERT_LABELS[em.alert_level]} validada: ${em.title}`;
+    if (base > maxBoost) {
+      maxBoost = base;
+      const status = em.status === 'en_monitoreo' ? 'en monitoreo' : 'validada';
+      bestLabel = `${EMERGENCY_ALERT_LABELS[em.alert_level]} ${status}: ${em.title}`;
     }
   }
   return { boost: maxBoost, label: bestLabel };
@@ -136,27 +139,39 @@ export function computePriorityMatches(input: {
   province?: string;
   emergency_type?: EmergencyTypeId | '';
   limit?: number;
-}): PriorityMatchItem[] {
+}, centers: readonly PreviewCenter[] = ALL_DONATION_CENTERS): PriorityMatchItem[] {
   const category = input.category || '';
-  const province = (input.province || '').trim();
+  const province = normalizeOntologyText(input.province || '');
   const emergencyType = input.emergency_type || '';
   const limit = Math.max(1, Math.min(20, input.limit || 8));
 
   const results: PriorityMatchItem[] = [];
+  const now = Date.now();
+  const alerts = getActiveValidatedEmergencies().filter(em =>
+    (!emergencyType || em.category === emergencyType) &&
+    (!category || !em.recommended_categories.length || em.recommended_categories.includes(category))
+  );
 
-  for (const center of ALL_DONATION_CENTERS) {
+  for (const center of centers) {
     if (center.operational_status === 'cerrado_temporal') continue;
+    if (province && normalizeOntologyText(center.province) !== province) continue;
 
     let score = 0;
     const reasons: string[] = [];
 
-    const matchingNeeds = category
-      ? center.needs.filter((n) => n.category === category && n.urgency !== 'cubierta')
-      : center.needs.filter((n) => n.urgency !== 'cubierta');
+    const confirmedAt = Date.parse(center.last_confirmed_at ?? '');
+    const validUntil = confirmedAt + (center.ttl_hours ?? 0) * 3_600_000;
+    const current = confirmedAt <= now && now < validUntil;
+    const matchingNeeds = center.needs.filter(n =>
+      current && n.urgency !== 'cubierta' && (!category || n.category === category)
+    );
 
     const sortedNeeds = [...matchingNeeds].sort((a, b) => urgencyRank(b.urgency) - urgencyRank(a.urgency));
     const bestNeed = sortedNeeds[0] || null;
     const acceptsCategory = category ? center.accepted_types.includes(category) : true;
+    if (!bestNeed && !acceptsCategory) continue;
+    if (!current) reasons.push('Confirmar horario, cupo y necesidades antes de salir');
+    else if (!bestNeed) reasons.push('Confirmar cantidades con el centro antes de salir');
 
     if (category) {
       if (bestNeed) {
@@ -183,38 +198,35 @@ export function computePriorityMatches(input: {
       }
     }
 
-    if (emergencyType && center.emergency_types.includes(emergencyType)) {
+    if (bestNeed && emergencyType && center.emergency_types.includes(emergencyType)) {
       score += 14;
       reasons.push(`Atiende ${EMERGENCY_CATEGORY_LABELS[emergencyType].toLowerCase()}`);
     }
 
-    const alertInfo = getValidatedAlertBoost(center);
-    if (alertInfo.boost > 0) {
+    if (bestNeed) {
+      const alertInfo = getValidatedAlertBoost(center, alerts);
       score += alertInfo.boost;
       if (alertInfo.label) reasons.push(alertInfo.label);
     }
 
-    if (center.operational_status === 'activo') {
+    if (current && center.operational_status === 'activo') {
       score += center.capacity_level === 'alta' ? 18 : 13;
       reasons.push(
         center.capacity_level === 'alta'
           ? 'Activo con alta capacidad de recepción'
           : 'Operativo para recepción'
       );
-    } else {
+    } else if (current) {
       score += 4;
       reasons.push('Saturado: confirmar cupo antes de enviar');
     }
 
-    if (province && center.province.toLowerCase() === province.toLowerCase()) {
+    if (province) {
       score += 12;
       reasons.push(`Ubicado en ${center.province}`);
     }
 
     const cappedScore = Math.min(100, Math.round(score));
-    if (category && !bestNeed && !acceptsCategory) {
-      continue;
-    }
 
     const priorityBand: PriorityMatchItem['priority_band'] =
       cappedScore >= 75 ? 'critica' : cappedScore >= 52 ? 'alta' : 'media';
@@ -301,12 +313,10 @@ export function createDonationLot(input: {
     return { error: 'La entidad destino seleccionada no está en el directorio verificado.' };
   }
 
-  const matches = computePriorityMatches({
+  const [matchInfo] = computePriorityMatches({
     category: input.category,
     province: center.province,
-    limit: 20,
-  });
-  const matchInfo = matches.find((m) => m.center_slug === center.slug);
+  }, [center]);
   const priorityScore = matchInfo?.priority_score ?? 60;
   const priorityReason =
     matchInfo?.reasons.slice(0, 3).join(' · ') ||

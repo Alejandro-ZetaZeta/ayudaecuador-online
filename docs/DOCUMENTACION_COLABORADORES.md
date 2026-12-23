@@ -209,7 +209,8 @@ Todas las rutas viven bajo `/api/` y devuelven JSON salvo los feeds `.lnd`, `LIC
 - `POST /api/public/validate-ecuador-id` — verificación de estructura Módulo 10/11 (cédula/RUC).
 
 ### 6.3 Donaciones y seguimiento QR
-- `POST /api/v1/donations/match` — priorizador automático según provincia, categorías y emergencias validadas.
+- `POST /api/v1/donations/match` filtra por provincia de destino y categoría. Una categoría desconocida devuelve 422. Solo los pedidos vigentes reciben puntos por urgencia y alertas de su zona. Al vencer `last_confirmed_at + ttl_hours` se pide reconfirmar antes de salir.
+- `accepted_types` y `accepted_items` describen lo que recibe un punto. `needs` contiene los pedidos publicados. Una lista vacía indica que falta un pedido confirmado. El directorio permite buscar por categoría de recepción y el filtro de urgencia exige un pedido de esa misma categoría.
 - `GET /api/v1/donations` — listado de lotes registrados.
 - `POST /api/v1/donations` — crear lote y generar folio `DON-EC-...`.
 - `PATCH /api/v1/donations/:folio/status` — actualizar estado logístico del lote.

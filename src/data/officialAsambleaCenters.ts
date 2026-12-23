@@ -58,12 +58,13 @@ export const OFFICIAL_ASAMBLEA_CENTERS: PreviewCenter[] = ASAMBLEA_ROWS.map((row
   ttl_hours: 48,
   emergency_types: ['inundaciones', 'deslizamientos'],
   accepted_types: ['agua', 'alimentos', 'saneamiento', 'ropa', 'albergue', 'medicina'],
-  needs: [
-    { category: 'agua', item_name: 'Agua embotellada sellada', urgency: 'alta', quantity_needed: 'Según coordinación provincial' },
-    { category: 'alimentos', item_name: 'Alimentos no perecibles', urgency: 'alta', quantity_needed: 'Recepción abierta' },
-    { category: 'saneamiento', item_name: 'Kits de higiene y primera necesidad', urgency: 'media', quantity_needed: 'Recepción abierta' },
-    { category: 'ropa', item_name: 'Calzado, botas de caucho y zapatos', urgency: 'media', quantity_needed: 'Recepción abierta' },
+  accepted_items: [
+    'Agua embotellada sellada',
+    'Alimentos no perecibles',
+    'Kits de higiene y primera necesidad',
+    'Calzado, botas de caucho y zapatos',
   ],
+  needs: [],
   media: [
     {
       url: ASAMBLEA_POSTER_ASSET,

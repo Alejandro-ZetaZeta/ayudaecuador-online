@@ -255,10 +255,15 @@ export default function MapDetailModal({
               </div>
 
               <div className="space-y-2">
-                <h3 className="text-sm font-semibold text-[var(--ink-primary)]">Necesidades prioritarias</h3>
+                <h3 className="text-sm font-semibold text-[var(--ink-primary)]">
+                  {subject.center.needs.length ? 'Necesidades prioritarias' : 'Artículos que recibe · confirma cantidades antes de salir'}
+                </h3>
                 <div className="rounded-lg border border-[var(--border-hairline)] overflow-x-auto">
                   <table className="w-full text-left border-collapse">
                     <tbody className="divide-y divide-[var(--border-hairline)]">
+                      {!subject.center.needs.length && (
+                        <tr><td className="py-2.5 px-3">{subject.center.accepted_items?.join(' · ') || 'Por confirmar'}</td></tr>
+                      )}
                       {subject.center.needs.map((n) => (
                         <tr key={`${n.category}-${n.item_name}`}>
                           <td className="py-2.5 px-3 font-medium text-[var(--ink-primary)]">{n.item_name}</td>

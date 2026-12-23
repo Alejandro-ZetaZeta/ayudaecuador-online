@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -87,6 +87,8 @@ export default function DonorPortalSection({
   // Server responses
   const [matches, setMatches] = useState<PriorityMatchItem[]>([]);
   const [matchesLoading, setMatchesLoading] = useState(false);
+  const [matchError, setMatchError] = useState('');
+  const matchRequest = useRef<AbortController | null>(null);
   const [submitLoading, setSubmitLoading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [createdLot, setCreatedLot] = useState<DonationLot | null>(null);
@@ -129,10 +131,16 @@ export default function DonorPortalSection({
   };
 
   const loadMatches = useCallback(async () => {
+    matchRequest.current?.abort();
+    const controller = new AbortController();
+    matchRequest.current = controller;
+    setMatches([]);
+    setMatchError('');
     setMatchesLoading(true);
     try {
       const res = await fetch('/api/v1/donations/match', {
         method: 'POST',
+        signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           category,
@@ -142,6 +150,7 @@ export default function DonorPortalSection({
         }),
       });
       const json = await res.json();
+      if (controller.signal.aborted) return;
       if (res.ok && Array.isArray(json.matches)) {
         setMatches(json.matches);
         setSelectedMatchSlug((prev) =>
@@ -149,9 +158,13 @@ export default function DonorPortalSection({
             ? prev
             : json.matches[0]?.center_slug || ''
         );
+      } else {
+        setMatchError('No se pudieron consultar los puntos de acopio.');
       }
+    } catch {
+      if (!controller.signal.aborted) setMatchError('Revisa tu conexión antes de elegir un destino.');
     } finally {
-      setMatchesLoading(false);
+      if (!controller.signal.aborted) setMatchesLoading(false);
     }
   }, [category, province, emergencyType]);
 
@@ -222,7 +235,8 @@ export default function DonorPortalSection({
           category,
           item_description: itemDescription,
           quantity,
-          origin_province: province || 'Pichincha',
+          // La selección indica el destino. El formulario no pide el origen del donante.
+          origin_province: '',
           target_center_slug: selectedMatch.center_slug,
         }),
       });
@@ -342,7 +356,7 @@ export default function DonorPortalSection({
                   1. ¿Quién dona y qué deseas aportar?
                 </h2>
                 <p className="text-xs text-slate-500 mt-1">
-                  El sistema ordena automáticamente las entidades verificadas que realmente aceptan y necesitan tu aporte.
+                  Busca puntos de acopio que acepten tu aporte y revisa si tienen un pedido vigente.
                 </p>
               </div>
 
@@ -435,7 +449,7 @@ export default function DonorPortalSection({
 
                 <div className="space-y-1.5">
                   <label htmlFor="donor-province" className="text-xs font-medium text-slate-600 block">
-                    Tu provincia o destino
+                    Provincia del punto de acopio
                   </label>
                   <select
                     id="donor-province"
@@ -589,7 +603,7 @@ export default function DonorPortalSection({
                   2. Entidades verificadas priorizadas automáticamente
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Ordenadas por urgencia real, tipo aceptado, nivel de alerta oficial y capacidad disponible.
+                  Un punto puede recibir donaciones sin tener un pedido vigente. Confirma las cantidades antes de salir.
                 </p>
               </div>
               <span className="text-xs text-slate-500 tabular-nums shrink-0">
@@ -600,14 +614,14 @@ export default function DonorPortalSection({
             {matches.length === 0 && !matchesLoading ? (
               <div className="surface-panel p-8 text-center space-y-2">
                 <p className="text-sm font-medium text-slate-800">
-                  Ninguna entidad registró esta categoría exacta en la provincia seleccionada.
+                  {matchError || 'Ninguna entidad registró esta categoría en la zona seleccionada.'}
                 </p>
                 <button
                   type="button"
-                  onClick={() => setProvince('')}
+                  onClick={() => matchError ? void loadMatches() : setProvince('')}
                   className="nb-btn px-4 py-2 text-xs cursor-pointer"
                 >
-                  Buscar en todo Ecuador
+                  {matchError ? 'Volver a intentar' : 'Buscar en todo Ecuador'}
                 </button>
               </div>
             ) : (
