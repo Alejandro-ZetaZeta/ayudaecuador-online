@@ -93,7 +93,7 @@ describe('permisos en el servidor', () => {
   it('un caso de persona se protege antes y después de aprobarse', async () => {
     const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64)]).toString('base64');
     const sent = await call('POST', '/api/v2/reunification/cases', {
-      subject_kind: 'person', direction: 'missing', full_name: 'Prueba María Zambrano Quijije',
+      subject_kind: 'person', direction: 'missing', full_name: 'Prueba María Zambrano Quijije', is_minor: false,
       physical_description: 'PRUEBA descripción suficiente', province: 'Manabí', canton: 'Manta', last_seen_zone: 'Centro',
       reporter_name: 'Familiar Prueba', reporter_contact: '0991234567', lopdp_consent_accepted: true,
       photo_data_url: `data:image/jpeg;base64,${jpeg}`,
@@ -115,7 +115,7 @@ describe('permisos en el servidor', () => {
     assert.equal(seen.photo_preview_url, null);
     assert.equal(seen.review_note, null);
     assert.ok(!((await list('?q=Quijije')).cases as unknown[]).length);
-    assert.equal((await list('', admin) as { cases: { id: string; review_note: string }[] }).cases.find((c) => c.id === id)?.review_note, 'NOTA INTERNA');
+    assert.equal((await list('?review=1', admin) as { cases: { id: string; review_note: string }[] }).cases.find((c) => c.id === id)?.review_note, 'NOTA INTERNA');
   });
 
   it('nada de personas se envía a Google salvo que se encienda', async () => {

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\Phase2;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -14,39 +16,43 @@ use Illuminate\Support\Str;
 /**
  * Fase 2: Módulo aislado de reunificación de personas y mascotas.
  * Usa exclusivamente la conexión MariaDB `reunification` (ayudaec_phase2_reunification).
- * Cumple LOPDP Ecuador: protección reforzada de menores, cifrado de contactos y compuerta humana.
+ * El directorio público y la bandeja de revisión tienen permisos distintos.
  */
 class ReunificationController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $query = DB::connection('reunification')
-            ->table('reunification_cases')
-            ->select([
-                'uuid as id',
-                'case_code',
-                'subject_kind',
-                'direction',
-                'is_minor',
-                'public_display_name',
-                'approximate_age',
-                'species_or_profile',
-                'physical_description',
-                'distinctive_marks',
-                'clothing_or_collar',
-                'province',
-                'canton',
-                'last_seen_zone',
-                'last_seen_at',
-                'photo_public_mode',
-                'exif_stripped',
-                'status',
-                'review_note',
-                'reviewed_by_role',
-                'expires_at',
-                'created_at',
-            ]);
+        $query = $this->currentCases()
+            ->where('is_minor', false)
+            ->whereIn('status', ['active', 'potential_match']);
 
+        return $this->listing($request, $query);
+    }
+
+    public function review(Request $request): JsonResponse
+    {
+        $this->audit($request->user(), 'private_cases_read', 'Consulta de la bandeja privada.');
+
+        return $this->listing($request, $this->currentCases()->addSelect(['review_note', 'reviewed_by_role']));
+    }
+
+    private function currentCases(): Builder
+    {
+        return DB::connection('reunification')->table('reunification_cases')
+            ->whereNull('anonymized_at')
+            ->where('expires_at', '>', now())
+            ->whereIn('status', ['pending_review', 'active', 'potential_match'])
+            ->select([
+                'uuid as id', 'case_code', 'subject_kind', 'direction', 'is_minor',
+                'public_display_name', 'approximate_age', 'species_or_profile',
+                'physical_description', 'distinctive_marks', 'clothing_or_collar',
+                'province', 'canton', 'last_seen_zone', 'last_seen_at', 'photo_public_mode',
+                'exif_stripped', 'status', 'expires_at', 'created_at',
+            ]);
+    }
+
+    private function listing(Request $request, Builder $query): JsonResponse
+    {
         if ($kind = $request->query('kind')) {
             $query->where('subject_kind', $kind);
         }
@@ -75,7 +81,7 @@ class ReunificationController extends Controller
         $data = $request->validate([
             'subject_kind' => ['required', 'in:person,pet'],
             'direction' => ['required', 'in:missing,found'],
-            'is_minor' => ['boolean'],
+            'is_minor' => ['required_if:subject_kind,person', 'boolean'],
             'full_name' => ['required', 'string', 'min:2', 'max:120'],
             'approximate_age' => ['required', 'string', 'max:40'],
             'species_or_profile' => ['required', 'string', 'max:80'],
@@ -93,6 +99,9 @@ class ReunificationController extends Controller
         ]);
 
         $isMinor = $data['subject_kind'] === 'person' && (bool) ($data['is_minor'] ?? false);
+        if ($isMinor && ($request->filled('photo_data_url') || $request->hasFile('photo'))) {
+            return response()->json(['error' => 'Registra el caso de un menor sin fotografía.'], 422);
+        }
         if ($isMinor && empty($data['guardian_authorization'])) {
             return response()->json([
                 'error' => 'Para reportar a un menor de edad se requiere autorización expresa del representante legal o autoridad competente (Art. 21 LOPDP).',
@@ -107,7 +116,7 @@ class ReunificationController extends Controller
         $caseCode = sprintf('REU-%s-%s-%s', $prefix, now()->format('Y'), strtoupper(Str::random(4)));
         $uuid = (string) Str::uuid();
         $hmacKey = (string) config('ayuda.lopdp_hmac_key', config('app.key'));
-        $retentionDays = max(7, min(180, (int) env('PHASE2_RETENTION_DAYS', 60)));
+        $retentionDays = max(7, min(180, (int) config('ayuda.lopdp.phase2_retention_days', 60)));
 
         DB::connection('reunification')->table('reunification_cases')->insert([
             'uuid' => $uuid,
@@ -125,13 +134,13 @@ class ReunificationController extends Controller
             'province' => $data['province'],
             'canton' => $data['canton'],
             'last_seen_zone' => $data['last_seen_zone'],
-            'last_seen_at' => $data['last_seen_at'],
+            'last_seen_at' => $request->date('last_seen_at')->setTimezone(config('app.timezone')),
             'reporter_name_encrypted' => Crypt::encryptString($data['reporter_name']),
             'reporter_contact_encrypted' => Crypt::encryptString($data['reporter_contact']),
             'reporter_ip_hmac' => hash_hmac('sha256', (string) $request->ip(), $hmacKey),
             'photo_public_mode' => $isMinor ? 'hidden_minor' : 'blurred_pending',
             'exif_stripped' => 1,
-            'lopdp_consent_version' => (string) config('ayuda.lopdp_consent_version', 'lopdp-ec-2026.1'),
+            'lopdp_consent_version' => (string) config('ayuda.lopdp.consent_version', 'lopdp-ec-2026.1'),
             'lopdp_consent_at' => now(),
             'guardian_authorization' => $isMinor ? 1 : 0,
             'status' => 'pending_review',
@@ -142,7 +151,9 @@ class ReunificationController extends Controller
             'id' => $uuid,
             'case_code' => $caseCode,
             'status' => 'pending_review',
-            'message' => 'Caso recibido en base aislada Fase 2. Requiere validación humana antes de publicarse.',
+            'message' => $isMinor
+                ? 'Expediente privado recibido. Permanece reservado tras la revisión.'
+                : 'Caso recibido en base aislada Fase 2. Requiere validación humana antes de publicarse.',
         ], 201);
     }
 
@@ -161,32 +172,61 @@ class ReunificationController extends Controller
         ];
 
         $user = $request->user();
-        $updated = DB::connection('reunification')
-            ->table('reunification_cases')
-            ->where('uuid', $uuid)
-            ->update([
-                'status' => $map[$data['decision']],
-                'reviewed_by_role' => $user?->role ?? 'super_admin',
-                'reviewed_by_ref' => (string) ($user?->id ?? 'system'),
-                'review_note' => $data['note'] ?? null,
-                'reviewed_at' => now(),
-            ]);
+        $status = $map[$data['decision']];
+        $db = DB::connection('reunification');
 
-        if (! $updated) {
-            return response()->json(['error' => 'Caso no encontrado en Fase 2.'], 404);
-        }
+        return $db->transaction(function () use ($db, $user, $uuid, $status, $data, $request): JsonResponse {
+            $case = $this->currentCases()
+                ->when(! $user->isSuperAdmin(), fn (Builder $query) => $query->where('is_minor', false))
+                ->where('uuid', $uuid)->lockForUpdate()->first();
+            if (! $case) {
+                return response()->json(['error' => 'Caso no encontrado en Fase 2.'], 404);
+            }
 
-        return response()->json([
-            'id' => $uuid,
-            'status' => $map[$data['decision']],
+            if ($case->is_minor && $status === 'reunited'
+                && ($case->status === 'pending_review'
+                    || $request->input('identity_verified') !== true
+                    || $request->input('relationship_verified') !== true
+                    || $request->input('authority_present') !== true)) {
+                return response()->json([
+                    'error' => 'Activa el expediente y verifica presencialmente la identidad y el vínculo junto a la autoridad.',
+                ], 409);
+            }
+
+            $target = $db->table('reunification_cases')->where('uuid', $uuid);
+            if ($case->is_minor && $status !== 'active') {
+                // Ambas claves foráneas de las coincidencias tienen ON DELETE CASCADE.
+                $target->delete();
+                $this->audit($user, 'minor_case_closed', 'Cierre de expediente privado por '.$status.'.');
+            } else {
+                $target->update([
+                    'status' => $status,
+                    'reviewed_by_role' => $user->role,
+                    'reviewed_by_ref' => (string) $user->getAuthIdentifier(),
+                    'review_note' => $data['note'] ?? null,
+                    'reviewed_at' => now(),
+                ]);
+            }
+
+            return response()->json(['id' => $uuid, 'status' => $status]);
+        });
+    }
+
+    private function audit(User $user, string $action, string $details): void
+    {
+        DB::connection('reunification')->table('reunification_audit_logs')->insert([
+            'actor_role' => $user->role,
+            'actor_ref' => hash_hmac('sha256', (string) $user->getAuthIdentifier(), (string) config('app.key')),
+            'action' => $action,
+            'details_sanitized' => $details,
         ]);
     }
 
     private function maskMinorInitials(string $fullName): string
     {
         $parts = array_slice(preg_split('/\s+/', trim($fullName)) ?: [], 0, 3);
-        $initials = array_map(fn (string $p) => mb_strtoupper(mb_substr($p, 0, 1)) . '.', array_filter($parts));
+        $initials = array_map(fn (string $p) => mb_strtoupper(mb_substr($p, 0, 1)).'.', array_filter($parts));
 
-        return implode(' ', $initials) . ' (menor protegido)';
+        return implode(' ', $initials).' (menor protegido)';
     }
 }
