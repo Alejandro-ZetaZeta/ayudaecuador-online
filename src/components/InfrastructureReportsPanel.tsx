@@ -7,6 +7,7 @@ import {
   Actions, Button, Dialog, Empty, Facts, Fields, List, LoadError, Notice, OutLink, Page, Row, Section, SelectField, Skeleton, Status,
   TextAreaField, TextField, type Tone,
 } from './ui/admin';
+import { curatorAuthHeaders } from '../lib/curatorSession';
 
 export type InfraCategory =
   | 'dano_estructural'
@@ -246,9 +247,8 @@ export default function InfrastructureReportsPanel({
   const handleAdvanceStatus = async (id: string, status: InfraStatus) => {
     const res = await fetch(`/api/v1/infrastructure/${encodeURIComponent(id)}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
-        actor_role: activeRole,
         status,
         assigned_entity: status === 'en_evaluacion' ? 'Equipo técnico / GAD' : undefined,
       }),

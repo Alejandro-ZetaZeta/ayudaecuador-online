@@ -179,7 +179,8 @@ export default function App() {
   const onSession = useCallback((session: { role: string }) => {
     setSessionRole(session.role);
     // El panel muestra de entrada las herramientas del rol con el que entraste.
-    setActiveRole(TACTICAL_ROLES.find((r) => r.id === session.role)?.id ?? 'public');
+    const roleId = session.role === 'field_reporter' ? 'reporter' : session.role;
+    setActiveRole(TACTICAL_ROLES.find((r) => r.id === roleId)?.id ?? 'public');
   }, []);
   useEffect(() => { void readCuratorSession().then(onSession); }, [onSession]);
 

@@ -211,10 +211,11 @@ import {
   issueCuratorSessionCookie,
   requireCurator,
   requireOntologyAdmin,
+  requireRole,
   resolveActor,
   resolveRoleFromToken,
 } from './server/auth/actor.ts';
-import { hasRole, installRouteGuards, isTeam, PHASE2_MODERATORS, trustServerRole } from './server/auth/routeGuards.ts';
+import { CENTER_TEAM, hasRole, installRouteGuards, isTeam, PHASE2_MODERATORS, trustServerRole } from './server/auth/routeGuards.ts';
 import {
   getAtlasOntologyDocument,
   getAtlasObject,
@@ -1895,7 +1896,7 @@ app.post('/api/v1/sources', (req, res) => {
   const addressSummary = typeof req.body?.address_summary === 'string' ? req.body.address_summary.trim() : '';
   const itemsSummary = typeof req.body?.items_summary === 'string' ? req.body.items_summary.trim() : '';
   const sourceUrl = typeof req.body?.source_url === 'string' && req.body.source_url.trim() ? req.body.source_url.trim() : null;
-  const actorRole = typeof req.body?.actor_role === 'string' ? req.body.actor_role.trim() : 'public';
+  const actorRole = resolveActor(req).role;
   const rawKind = typeof req.body?.origin_kind === 'string' ? req.body.origin_kind : 'post_x';
   const validKinds: SourceOriginKind[] = ['pdf_oficial', 'imagen_oficial', 'collage_no_verificado', 'post_x', 'rss_oficial', 'medio_privado'];
   const originKind: SourceOriginKind = validKinds.includes(rawKind as SourceOriginKind) ? (rawKind as SourceOriginKind) : 'post_x';
@@ -1936,13 +1937,21 @@ app.post('/api/v1/sources', (req, res) => {
   });
 });
 
+const SOURCE_REVIEWER_ROLES = new Set(['super_admin', 'coordinator', 'official_media']);
+
 app.patch('/api/v1/sources/:code/review', (req, res) => {
+  const actor = requireRole(
+    req,
+    res,
+    SOURCE_REVIEWER_ROLES,
+    'Solo Coordinador, Periodista verificado o Super Admin pueden cambiar el estado de una fuente.'
+  );
+  if (!actor) return;
   const action = typeof req.body?.action === 'string' ? req.body.action : '';
   if (!['approve', 'revoke', 'mark_duplicate', 'restore_quarantine'].includes(action)) {
     res.status(400).json({ error: 'Acción de revisión inválida.' });
     return;
   }
-  const actorRole = typeof req.body?.actor_role === 'string' ? req.body.actor_role.trim() : 'public';
   const reason = typeof req.body?.reason === 'string' ? req.body.reason : '';
   const newTierRaw = Number(req.body?.new_tier || 0);
   const newTier: TrustTier | undefined = [1, 2, 3].includes(newTierRaw) ? (newTierRaw as TrustTier) : undefined;
@@ -1951,7 +1960,7 @@ app.patch('/api/v1/sources/:code/review', (req, res) => {
   const result = reviewSourceRecord({
     codeOrId: req.params.code,
     action: action as 'approve' | 'revoke' | 'mark_duplicate' | 'restore_quarantine',
-    actor_role: actorRole,
+    actor_role: actor.role,
     reason,
     new_tier: newTier,
     duplicate_of_code: dupOf,
@@ -2549,7 +2558,7 @@ app.patch('/api/v1/donations/:folio/status', (req, res) => {
     return;
   }
   appendAuditLog({
-    actor_role: typeof req.body?.actor_role === 'string' ? req.body.actor_role : 'operator',
+    actor_role: resolveActor(req).role,
     actor_label: 'Seguimiento de donación',
     ip: req.ip,
     user_agent: req.headers['user-agent'],
@@ -2914,7 +2923,7 @@ app.post('/api/v1/emergencies', async (req, res) => {
   const recommendedCategories = Array.isArray(body.recommended_categories)
     ? (body.recommended_categories as NeedCategory[]).slice(0, 13)
     : [];
-  const actorRole = typeof body.actor_role === 'string' ? body.actor_role.trim() : 'public';
+  const actorRole = resolveActor(req).role;
   const validateNow = body.validate_now === true;
 
   if (title.length < 5 || title.length > 160) {
@@ -2980,18 +2989,19 @@ app.post('/api/v1/emergencies', async (req, res) => {
 });
 
 app.patch('/api/v1/emergencies/:id/status', async (req, res) => {
-  const actorRole = typeof req.body?.actor_role === 'string' ? req.body.actor_role.trim() : '';
+  const actor = requireRole(
+    req,
+    res,
+    EDITORIAL_ROLES,
+    'Solo periodistas verificados (official_media) o super_admin pueden validar o cerrar emergencias.'
+  );
+  if (!actor) return;
+  const actorRole = actor.role;
   const nextStatus = typeof req.body?.status === 'string' ? req.body.status.trim() : '';
   const note = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
   const extraUrl = typeof req.body?.source_url === 'string' ? req.body.source_url.trim() : '';
   const extraLabel = typeof req.body?.source_label === 'string' ? req.body.source_label.trim() : '';
 
-  if (!EDITORIAL_ROLES.has(actorRole)) {
-    res.status(403).json({
-      error: 'Solo periodistas verificados (official_media) o super_admin pueden validar o cerrar emergencias.',
-    });
-    return;
-  }
   if (!isValidEmergencyStatus(nextStatus)) {
     res.status(422).json({ error: 'Estado de emergencia inválido.' });
     return;
@@ -3149,7 +3159,7 @@ app.post('/api/v1/factcheck', async (req, res) => {
   const submittedByName = typeof body.submitted_by_name === 'string' && body.submitted_by_name.trim()
     ? body.submitted_by_name.trim().slice(0, 120)
     : 'Redacción verificada';
-  const actorRole = typeof body.actor_role === 'string' ? body.actor_role.trim() : 'public';
+  const actorRole = resolveActor(req).role;
 
   if (headline.length < 5 || headline.length > 180) {
     res.status(422).json({ error: 'Escribe un titular claro del contenido a verificar (5 a 180 caracteres).' });
@@ -3235,7 +3245,14 @@ app.post('/api/v1/factcheck', async (req, res) => {
 });
 
 app.patch('/api/v1/factcheck/:id/review', async (req, res) => {
-  const actorRole = typeof req.body?.actor_role === 'string' ? req.body.actor_role.trim() : '';
+  const actor = requireRole(
+    req,
+    res,
+    EDITORIAL_ROLES,
+    'Solo periodistas verificados (official_media) o super_admin pueden emitir o modificar veredictos públicos.'
+  );
+  if (!actor) return;
+  const actorRole = actor.role;
   const verdict = req.body?.verdict;
   const explanation = typeof req.body?.explanation === 'string' ? req.body.explanation.trim() : '';
   const refUrl = typeof req.body?.reference_source_url === 'string' ? req.body.reference_source_url.trim() : '';
@@ -3243,12 +3260,6 @@ app.patch('/api/v1/factcheck/:id/review', async (req, res) => {
     ? req.body.reference_source_label.trim().slice(0, 120)
     : 'Fuente de contraste';
 
-  if (!EDITORIAL_ROLES.has(actorRole)) {
-    res.status(403).json({
-      error: 'Solo periodistas verificados (official_media) o super_admin pueden emitir o modificar veredictos públicos.',
-    });
-    return;
-  }
   if (!isValidVerdict(verdict)) {
     res.status(422).json({ error: 'Veredicto inválido.' });
     return;
@@ -3293,13 +3304,13 @@ app.get('/api/v1/intelligence/rss-sources', (_req, res) => {
 });
 
 app.post('/api/v1/intelligence/rss-sources', async (req, res) => {
-  const actorRole = typeof req.body?.actor_role === 'string' ? req.body.actor_role.trim() : 'public';
-  if (!EDITORIAL_ROLES.has(actorRole)) {
-    res.status(403).json({
-      error: 'Solo periodistas verificados (official_media) o super_admin pueden agregar nuevas fuentes RSS.',
-    });
-    return;
-  }
+  const actor = requireRole(
+    req,
+    res,
+    EDITORIAL_ROLES,
+    'Solo periodistas verificados (official_media) o super_admin pueden agregar nuevas fuentes RSS.'
+  );
+  if (!actor) return;
   const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 80) : '';
   const url = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
   const province = typeof req.body?.province === 'string' && req.body.province.trim()
@@ -3339,17 +3350,13 @@ app.post('/api/v1/intelligence/rss-sources', async (req, res) => {
 });
 
 app.delete('/api/v1/intelligence/rss-sources/:id', (req, res) => {
-  const actorRole = typeof req.body?.actor_role === 'string'
-    ? req.body.actor_role.trim()
-    : typeof req.query.actor_role === 'string'
-      ? req.query.actor_role.trim()
-      : 'public';
-  if (!EDITORIAL_ROLES.has(actorRole)) {
-    res.status(403).json({
-      error: 'Solo periodistas verificados (official_media) o super_admin pueden quitar fuentes RSS.',
-    });
-    return;
-  }
+  const actor = requireRole(
+    req,
+    res,
+    EDITORIAL_ROLES,
+    'Solo periodistas verificados (official_media) o super_admin pueden quitar fuentes RSS.'
+  );
+  if (!actor) return;
   const idx = rssSourcesStore.findIndex((s) => s.id === req.params.id);
   if (idx === -1) {
     res.status(404).json({ error: 'Fuente RSS no encontrada.' });
@@ -3955,13 +3962,14 @@ app.post('/api/v1/volunteers/worker-tasks/:taskId/submit', (req, res) => {
 });
 
 app.patch('/api/v1/volunteers/activities/:id/verify', (req, res) => {
-  const actorRole = typeof req.body?.actor_role === 'string' ? req.body.actor_role.trim() : 'public';
-  if (!VOLUNTEER_VERIFIER_ROLES.has(actorRole)) {
-    res.status(403).json({
-      error: 'Solo coordinadores, administradores de centro, medios verificados o super_admin pueden validar horas.',
-    });
-    return;
-  }
+  const actor = requireRole(
+    req,
+    res,
+    VOLUNTEER_VERIFIER_ROLES,
+    'Solo coordinadores, administradores de centro, medios verificados o super_admin pueden validar horas.'
+  );
+  if (!actor) return;
+  const actorRole = actor.role;
   const nextStatus = req.body?.status === 'rechazado' ? 'rechazado' : 'verificado';
   const note = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
   const updated = verifyVolunteerActivity(req.params.id, nextStatus, actorRole, note);
@@ -4205,6 +4213,7 @@ app.get('/api/v1/public/offline-pack.lnd', (_req, res) => {
 // 6F. Governance: Entity Verification, Center Manager Assignment & Immutable Audit Log
 // ---------------------------------------------------------------------------
 const GOVERNANCE_ADMIN_ROLES = new Set(['super_admin', 'coordinator', 'official_media']);
+const CENTER_OPERATION_ROLES = new Set([...GOVERNANCE_ADMIN_ROLES, 'center_admin']);
 const VALID_SECTORS = new Set<GovernanceSector>(['publico', 'privado', 'ong', 'ciudadano']);
 const VALID_ENTITY_STATUSES = new Set<EntityApprovalStatus>([
   'pendiente',
@@ -4272,13 +4281,14 @@ app.post('/api/v1/governance/entities', (req, res) => {
 });
 
 app.patch('/api/v1/governance/entities/:id/status', (req, res) => {
-  const actorRole = typeof req.body?.actor_role === 'string' ? req.body.actor_role.trim() : 'public';
-  if (!GOVERNANCE_ADMIN_ROLES.has(actorRole)) {
-    res.status(403).json({
-      error: 'Solo un rol superior (super_admin, coordinador o medio acreditado) puede aprobar o suspender entidades.',
-    });
-    return;
-  }
+  const actor = requireRole(
+    req,
+    res,
+    GOVERNANCE_ADMIN_ROLES,
+    'Solo un rol superior (super_admin, coordinador o medio acreditado) puede aprobar o suspender entidades.'
+  );
+  if (!actor) return;
+  const actorRole = actor.role;
   const nextStatus = typeof req.body?.status === 'string' ? req.body.status.trim() : '';
   if (!VALID_ENTITY_STATUSES.has(nextStatus as EntityApprovalStatus)) {
     res.status(422).json({ error: 'Estado de aprobación no válido.' });
@@ -4289,7 +4299,7 @@ app.patch('/api/v1/governance/entities/:id/status', (req, res) => {
     id: req.params.id,
     next_status: nextStatus as EntityApprovalStatus,
     actor_role: actorRole,
-    actor_label: typeof req.body?.actor_label === 'string' ? req.body.actor_label : actorRole,
+    actor_label: `Rol ${actorRole}`,
     note: typeof req.body?.note === 'string' ? req.body.note : undefined,
     ip: req.ip,
     user_agent: req.headers['user-agent'],
@@ -4302,11 +4312,14 @@ app.patch('/api/v1/governance/entities/:id/status', (req, res) => {
 });
 
 app.post('/api/v1/governance/entities/:id/assign-manager', (req, res) => {
-  const actorRole = typeof req.body?.actor_role === 'string' ? req.body.actor_role.trim() : 'public';
-  if (!GOVERNANCE_ADMIN_ROLES.has(actorRole)) {
-    res.status(403).json({ error: 'No tienes permisos para asignar un Gestor de Centro.' });
-    return;
-  }
+  const actor = requireRole(
+    req,
+    res,
+    GOVERNANCE_ADMIN_ROLES,
+    'No tienes permisos para asignar un Gestor de Centro.'
+  );
+  if (!actor) return;
+  const actorRole = actor.role;
   const managerLabel = typeof req.body?.manager_label === 'string' ? req.body.manager_label.trim() : '';
   if (managerLabel.length < 3) {
     res.status(422).json({ error: 'Indica el nombre o alias del Gestor de Centro.' });
@@ -4317,7 +4330,7 @@ app.post('/api/v1/governance/entities/:id/assign-manager', (req, res) => {
     id: req.params.id,
     manager_label: managerLabel,
     actor_role: actorRole,
-    actor_label: typeof req.body?.actor_label === 'string' ? req.body.actor_label : actorRole,
+    actor_label: `Rol ${actorRole}`,
     ip: req.ip,
     user_agent: req.headers['user-agent'],
   });
@@ -4352,7 +4365,7 @@ app.get('/api/v1/infrastructure', (req, res) => {
     urgency: typeof req.query.urgency === 'string' ? req.query.urgency : undefined,
     status: typeof req.query.status === 'string' ? req.query.status : undefined,
   });
-  if (!isTeam(req)) {
+  if (!hasRole(req, CENTER_TEAM)) {
     // Un reporte ciudadano sale al público cuando el equipo lo revisa o cuando trae fuente
     const visible = items
       .filter((r) => r.source_uri || r.status !== 'reportado')
@@ -4424,11 +4437,14 @@ app.post('/api/v1/infrastructure', (req, res) => {
 });
 
 app.patch('/api/v1/infrastructure/:id', (req, res) => {
-  const actorRole = typeof req.body?.actor_role === 'string' ? req.body.actor_role.trim() : 'public';
-  if (!GOVERNANCE_ADMIN_ROLES.has(actorRole) && actorRole !== 'center_admin') {
-    res.status(403).json({ error: 'No tienes permisos para actualizar el estado de atención.' });
-    return;
-  }
+  const actor = requireRole(
+    req,
+    res,
+    CENTER_OPERATION_ROLES,
+    'No tienes permisos para actualizar el estado de atención.'
+  );
+  if (!actor) return;
+  const actorRole = actor.role;
   const status = isValidInfraStatus(req.body?.status) ? req.body.status : 'en_evaluacion';
   const updated = updateInfrastructureReport({
     id: req.params.id,
@@ -4495,8 +4511,7 @@ app.post('/api/v1/identity/session', createRateLimiter('identity_session', 20, 6
 
 app.get('/api/v1/messages/threads', (req, res) => {
   const session = resolveSessionFromAuthHeader(req.headers.authorization);
-  const viewerRole = typeof req.query.actor_role === 'string' ? req.query.actor_role : 'public';
-  const isModerator = GOVERNANCE_ADMIN_ROLES.has(viewerRole) || viewerRole === 'center_admin';
+  const isModerator = CENTER_OPERATION_ROLES.has(resolveActor(req).role);
   if (!session && !isModerator) {
     res.status(401).json({ error: 'Inicia tu identidad verificada para consultar conversaciones.' });
     return;
@@ -4547,8 +4562,8 @@ app.post('/api/v1/messages/threads', (req, res) => {
 
 app.post('/api/v1/messages/threads/:id/reply', (req, res) => {
   const session = resolveSessionFromAuthHeader(req.headers.authorization);
-  const actorRole = typeof req.body?.actor_role === 'string' ? req.body.actor_role.trim() : '';
-  const isModerator = GOVERNANCE_ADMIN_ROLES.has(actorRole) || actorRole === 'center_admin';
+  const actorRole = resolveActor(req).role;
+  const isModerator = CENTER_OPERATION_ROLES.has(actorRole);
   const bodyText = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
   if (bodyText.length < 2) {
     res.status(422).json({ error: 'Escribe una respuesta.' });
@@ -4567,8 +4582,8 @@ app.post('/api/v1/messages/threads/:id/reply', (req, res) => {
   }
 
   appendAuditLog({
-    actor_role: session ? session.role_declared : actorRole,
-    actor_label: session ? session.display_name : actorRole,
+    actor_role: isModerator || !session ? actorRole : session.role_declared,
+    actor_label: isModerator || !session ? `Rol ${actorRole}` : session.display_name,
     ip: req.ip,
     user_agent: req.headers['user-agent'],
     action: 'message.replied',
@@ -4582,8 +4597,8 @@ app.post('/api/v1/messages/threads/:id/reply', (req, res) => {
 
 app.patch('/api/v1/messages/threads/:id/flag', (req, res) => {
   const session = resolveSessionFromAuthHeader(req.headers.authorization);
-  const actorRole = typeof req.body?.actor_role === 'string' ? req.body.actor_role.trim() : 'public';
-  const isModerator = GOVERNANCE_ADMIN_ROLES.has(actorRole) || actorRole === 'center_admin';
+  const actorRole = resolveActor(req).role;
+  const isModerator = CENTER_OPERATION_ROLES.has(actorRole);
   const nextStatus = req.body?.status === 'bloqueado' ? 'bloqueado' : 'denunciado';
   if (nextStatus === 'bloqueado' && !isModerator) {
     res.status(403).json({ error: 'Solo moderadores o gestores verificados pueden bloquear hilos.' });
@@ -4593,16 +4608,23 @@ app.patch('/api/v1/messages/threads/:id/flag', (req, res) => {
     res.status(401).json({ error: 'Identificación requerida para denunciar una conversación.' });
     return;
   }
+  const visible = listThreadsForActor({ session, isModerator }).find(
+    (thread) => thread.id === req.params.id || thread.folio === req.params.id
+  );
+  if (visible?.status === 'bloqueado' && !isModerator) {
+    res.status(403).json({ error: 'Esta conversación está bloqueada; solo moderación puede cambiarla.' });
+    return;
+  }
   const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : 'Posible uso indebido / fraude';
-  const updated = flagOrBlockThread({ thread_id: req.params.id, status: nextStatus, reason });
+  const updated = visible && flagOrBlockThread({ thread_id: req.params.id, status: nextStatus, reason });
   if (!updated) {
     res.status(404).json({ error: 'Conversación no encontrada.' });
     return;
   }
 
   appendAuditLog({
-    actor_role: session ? session.role_declared : actorRole,
-    actor_label: session ? session.display_name : actorRole,
+    actor_role: isModerator || !session ? actorRole : session.role_declared,
+    actor_label: isModerator || !session ? `Rol ${actorRole}` : session.display_name,
     ip: req.ip,
     user_agent: req.headers['user-agent'],
     action: `message.thread_${nextStatus}`,
@@ -5011,16 +5033,17 @@ app.post('/api/v2/reunification/cases/:id/claims', createRateLimiter('phase2_cla
 });
 
 app.post('/api/v2/reunification/claims/:id/review', (req, res) => {
-  const actorRole = typeof req.body?.actor_role === 'string' ? req.body.actor_role.trim() : '';
+  const actor = requireRole(
+    req,
+    res,
+    PHASE2_MODERATOR_ROLES,
+    'Solo un revisor autorizado (super_admin u official_media) puede decidir sobre reclamos de entrega.'
+  );
+  if (!actor) return;
+  const actorRole = actor.role;
   const decision = typeof req.body?.decision === 'string' ? req.body.decision.trim() : '';
   const note = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
 
-  if (!PHASE2_MODERATOR_ROLES.has(actorRole)) {
-    res.status(403).json({
-      error: 'Solo un revisor autorizado (super_admin u official_media) puede decidir sobre reclamos de entrega.',
-    });
-    return;
-  }
   if (
     decision !== 'authorize_supervised' &&
     decision !== 'more_proof_needed' &&
@@ -5048,16 +5071,17 @@ app.post('/api/v2/reunification/claims/:id/review', (req, res) => {
 });
 
 app.post('/api/v2/reunification/cases/:id/moderate', (req, res) => {
-  const actorRole = typeof req.body?.actor_role === 'string' ? req.body.actor_role.trim() : '';
+  const actor = requireRole(
+    req,
+    res,
+    PHASE2_MODERATOR_ROLES,
+    'Compuerta humana denegada: solo los roles super_admin u official_media pueden moderar casos de Fase 2.'
+  );
+  if (!actor) return;
+  const actorRole = actor.role;
   const decision = typeof req.body?.decision === 'string' ? req.body.decision.trim() : '';
   const note = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
 
-  if (!PHASE2_MODERATOR_ROLES.has(actorRole)) {
-    res.status(403).json({
-      error: 'Compuerta humana denegada: solo los roles super_admin u official_media pueden moderar casos de Fase 2.',
-    });
-    return;
-  }
   if (!PHASE2_DECISIONS.has(decision)) {
     res.status(422).json({ error: 'Decisión de moderación no válida.' });
     return;
@@ -5081,16 +5105,17 @@ app.post('/api/v2/reunification/cases/:id/moderate', (req, res) => {
 });
 
 app.post('/api/v2/reunification/matches/:id/review', (req, res) => {
-  const actorRole = typeof req.body?.actor_role === 'string' ? req.body.actor_role.trim() : '';
+  const actor = requireRole(
+    req,
+    res,
+    PHASE2_MODERATOR_ROLES,
+    'Solo un revisor humano autorizado (super_admin u official_media) puede confirmar o descartar coincidencias.'
+  );
+  if (!actor) return;
+  const actorRole = actor.role;
   const decision = typeof req.body?.decision === 'string' ? req.body.decision.trim() : '';
   const note = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
 
-  if (!PHASE2_MODERATOR_ROLES.has(actorRole)) {
-    res.status(403).json({
-      error: 'Solo un revisor humano autorizado (super_admin u official_media) puede confirmar o descartar coincidencias.',
-    });
-    return;
-  }
   if (decision !== 'confirm_reunion' && decision !== 'dismiss') {
     res.status(422).json({ error: 'Decisión inválida. Usa confirm_reunion o dismiss.' });
     return;
@@ -5417,13 +5442,14 @@ app.get('/api/v1/paquidermus/apps', (_req, res) => {
 });
 
 app.post('/api/v1/paquidermus/apps', (req, res) => {
-  const actorRole = typeof req.body?.actor_role === 'string' ? req.body.actor_role.trim() : '';
-  if (!PAQUIDERMUS_ADMIN_ROLES.has(actorRole)) {
-    res.status(403).json({
-      error: 'Solo los roles super_admin o coordinator pueden registrar apps y emitir tokens de Paquidermus.',
-    });
-    return;
-  }
+  const actor = requireRole(
+    req,
+    res,
+    PAQUIDERMUS_ADMIN_ROLES,
+    'Solo los roles super_admin o coordinator pueden registrar apps y emitir tokens de Paquidermus.'
+  );
+  if (!actor) return;
+  const actorRole = actor.role;
   const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
   const organization = typeof req.body?.organization === 'string' ? req.body.organization.trim() : '';
   if (!name || name.length < 3) {
@@ -5449,11 +5475,13 @@ app.post('/api/v1/paquidermus/apps', (req, res) => {
 });
 
 app.post('/api/v1/paquidermus/apps/:id/rotate', (req, res) => {
-  const actorRole = typeof req.body?.actor_role === 'string' ? req.body.actor_role.trim() : '';
-  if (!PAQUIDERMUS_ADMIN_ROLES.has(actorRole)) {
-    res.status(403).json({ error: 'Solo super_admin o coordinator pueden rotar tokens.' });
-    return;
-  }
+  const actor = requireRole(
+    req,
+    res,
+    PAQUIDERMUS_ADMIN_ROLES,
+    'Solo super_admin o coordinator pueden rotar tokens.'
+  );
+  if (!actor) return;
   const rotated = rotatePaquidermusAppToken(req.params.id);
   if (!rotated) {
     res.status(404).json({ error: 'App no encontrada.' });
@@ -5466,11 +5494,13 @@ app.post('/api/v1/paquidermus/apps/:id/rotate', (req, res) => {
 });
 
 app.post('/api/v1/paquidermus/apps/:id/revoke', (req, res) => {
-  const actorRole = typeof req.body?.actor_role === 'string' ? req.body.actor_role.trim() : '';
-  if (!PAQUIDERMUS_ADMIN_ROLES.has(actorRole)) {
-    res.status(403).json({ error: 'Solo super_admin o coordinator pueden revocar apps.' });
-    return;
-  }
+  const actor = requireRole(
+    req,
+    res,
+    PAQUIDERMUS_ADMIN_ROLES,
+    'Solo super_admin o coordinator pueden revocar apps.'
+  );
+  if (!actor) return;
   const revoked = revokePaquidermusApp(req.params.id);
   if (!revoked) {
     res.status(404).json({ error: 'App no encontrada.' });
@@ -6418,15 +6448,23 @@ app.post('/api/v1/ucan/principal', (req, res) => {
 
 app.post('/api/v1/ucan/issue', (req, res) => {
   const body = req.body ?? {};
-  const actorRole = typeof body.actor_role === 'string' ? body.actor_role.trim() : 'public';
   const parentToken = typeof body.parent_token === 'string' ? body.parent_token.trim() : '';
 
-  // Issuing root tokens requires a coordinator/curator role; delegated attenuation is allowed if parent_token verifies.
-  if (!parentToken && !INTAKE_CURATOR_ROLES.has(actorRole)) {
-    res.status(403).json({
-      error:
-        'Para emitir un token raíz cambia el rol superior a Coordinador, Medio Oficial, Reportero o Super Admin (o pega un token padre para delegar permisos atenuados).',
-    });
+  // The node only signs without a credential when it narrows a token it issued itself.
+  // A caller delegating with its own seed signs with its own key, so it needs no credential.
+  const callerSigns = typeof body.issuer_private_seed_b64url === 'string' && body.issuer_private_seed_b64url.trim() !== '';
+  const canDelegate =
+    parentToken !== '' &&
+    (callerSigns || verifyCapabilityToken(parentToken).payload?.iss === getNodeIdentity().did);
+  if (
+    !canDelegate &&
+    !requireRole(
+      req,
+      res,
+      INTAKE_CURATOR_ROLES,
+      'Tu credencial no permite emitir un token raíz. Pega un token padre para delegar permisos atenuados.'
+    )
+  ) {
     return;
   }
 
@@ -6476,13 +6514,14 @@ app.post('/api/v1/ucan/verify', (req, res) => {
 
 app.post('/api/v1/ucan/revoke', (req, res) => {
   const body = req.body ?? {};
-  const actorRole = typeof body.actor_role === 'string' ? body.actor_role.trim() : 'public';
-  if (!INTAKE_CURATOR_ROLES.has(actorRole)) {
-    res.status(403).json({
-      error: 'Solo roles de curación/coordinación pueden revocar tokens en la lista CRL.',
-    });
-    return;
-  }
+  const actor = requireRole(
+    req,
+    res,
+    INTAKE_CURATOR_ROLES,
+    'Solo roles de curación/coordinación pueden revocar tokens en la lista CRL.'
+  );
+  if (!actor) return;
+  const actorRole = actor.role;
   const target = typeof body.target === 'string' ? body.target : '';
   const reason = typeof body.reason === 'string' ? body.reason : 'Revocado por verificación';
   try {
@@ -6530,13 +6569,13 @@ app.get('/api/v1/redir/status', (_req, res) => {
 
 app.post('/api/v1/redir/branded-domain', async (req, res) => {
   const body = req.body ?? {};
-  const actorRole = typeof body.actor_role === 'string' ? body.actor_role.trim() : 'public';
-  if (!INTAKE_CURATOR_ROLES.has(actorRole)) {
-    res.status(403).json({
-      error: 'Solo Coordinador o Super Admin puede registrar o validar un dominio de marca en redir.page.',
-    });
-    return;
-  }
+  const actor = requireRole(
+    req,
+    res,
+    INTAKE_CURATOR_ROLES,
+    'Solo Coordinador o Super Admin puede registrar o validar un dominio de marca en redir.page.'
+  );
+  if (!actor) return;
   const domain = typeof body.domain === 'string' ? body.domain : '';
   try {
     const outcome = await createBrandedDomainProxy(domain, validateSafeExternalUrlWithDns);
@@ -6548,7 +6587,7 @@ app.post('/api/v1/redir/branded-domain', async (req, res) => {
 
 app.post('/api/v1/redir/custom-link', async (req, res) => {
   const body = req.body ?? {};
-  const actorRole = typeof body.actor_role === 'string' ? body.actor_role.trim() : 'public';
+  const actorRole = resolveActor(req).role;
   const kindRaw = typeof body.kind === 'string' ? body.kind.trim() : 'center';
   if (!UCAN_VALID_SHORT_KINDS.has(kindRaw)) {
     res.status(422).json({
@@ -6627,6 +6666,24 @@ function mapFederatedRole(raw: unknown): FederatedRole {
   return FEDERATED_ROLE_MAP[key] || 'public_user';
 }
 
+const FEDERATED_ROLE_RANK: Record<FederatedRole, number> = {
+  public_user: 0,
+  verified_family: 1,
+  reporter: 1,
+  center_admin: 2,
+  coordinator: 3,
+  super_admin: 4,
+};
+
+/** A relayed event keeps its declared role only up to the role of the credential that sends it. */
+function capFederatedRole(declared: FederatedRole, credential: FederatedRole): FederatedRole {
+  return FEDERATED_ROLE_RANK[declared] <= FEDERATED_ROLE_RANK[credential] ? declared : credential;
+}
+
+const CUSTODY_OPERATOR_ROLES = new Set([...CENTER_OPERATION_ROLES, 'field_reporter']);
+const CUSTODY_FORBIDDEN_MESSAGE =
+  'Solo Coordinador, Admin de Centro, Reportero, Medio verificado o Super Admin pueden operar la custodia QR.';
+
 app.get('/api/v1/federated/topology', (_req, res) => {
   res.json(getFederatedTopologySnapshot());
 });
@@ -6642,6 +6699,7 @@ app.post('/api/v1/federated/deltas/sync', (req, res) => {
     res.status(422).json({ error: 'Envía events[] con al menos un delta para sincronizar.' });
     return;
   }
+  const credentialRole = mapFederatedRole(resolveActor(req).role);
   const normalized: SyncDeltaEvent[] = rawEvents.map((e: Record<string, unknown>) => ({
     event_id: String(e?.event_id || ''),
     idempotency_key: String(e?.idempotency_key || ''),
@@ -6672,7 +6730,7 @@ app.post('/api/v1/federated/deltas/sync', (req, res) => {
     prev_state: String(e?.prev_state || 'unknown'),
     next_state: String(e?.next_state || 'updated'),
     actor_did: String(e?.actor_did || 'did:key:anonymous'),
-    actor_role: mapFederatedRole(e?.actor_role),
+    actor_role: capFederatedRole(mapFederatedRole(e?.actor_role), credentialRole),
     human_signed: Boolean(e?.human_signed),
     reason: String(e?.reason || ''),
     payload_hash: String(e?.payload_hash || ''),
@@ -6743,14 +6801,10 @@ app.get('/api/v1/federated/edge-pack/:province', (req, res) => {
 });
 
 app.post('/api/v1/federated/custody/create', async (req, res) => {
+  const actor = requireRole(req, res, CUSTODY_OPERATOR_ROLES, CUSTODY_FORBIDDEN_MESSAGE);
+  if (!actor) return;
+  const actorRole = mapFederatedRole(actor.role);
   const body = req.body ?? {};
-  const actorRole = mapFederatedRole(body.actor_role);
-  if (actorRole === 'public_user') {
-    res.status(403).json({
-      error: 'Cambia tu rol a Coordinador, Admin de Centro, Reportero o Super Admin para abrir custodia QR.',
-    });
-    return;
-  }
   const cargo = typeof body.cargo_summary === 'string' ? body.cargo_summary.trim() : '';
   const origin = typeof body.origin_center === 'string' ? body.origin_center.trim() : '';
   const dest = typeof body.destination_center === 'string' ? body.destination_center.trim() : '';
@@ -6773,6 +6827,8 @@ app.post('/api/v1/federated/custody/create', async (req, res) => {
 });
 
 app.post('/api/v1/federated/custody/:lotId/transition', (req, res) => {
+  const actor = requireRole(req, res, CUSTODY_OPERATOR_ROLES, CUSTODY_FORBIDDEN_MESSAGE);
+  if (!actor) return;
   const body = req.body ?? {};
   const nextRaw = typeof body.next_status === 'string' ? body.next_status.trim() : '';
   if (!FEDERATED_VALID_CUSTODY.has(nextRaw as CustodyStatus)) {
@@ -6783,7 +6839,7 @@ app.post('/api/v1/federated/custody/:lotId/transition', (req, res) => {
     const lot = transitionCustodyLot({
       lot_id: req.params.lotId,
       next_status: nextRaw as CustodyStatus,
-      actor_role: mapFederatedRole(body.actor_role),
+      actor_role: mapFederatedRole(actor.role),
       actor_id: typeof body.actor_id === 'string' ? body.actor_id.trim() : 'operador',
       location_label: typeof body.location_label === 'string' ? body.location_label.trim() : '',
       note: typeof body.note === 'string' ? body.note.trim() : '',

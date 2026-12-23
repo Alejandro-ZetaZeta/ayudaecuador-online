@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { jsonFetch, startTestServer, type StartedServer } from './helpers.ts';
+import { jsonFetch, sha256Hex, startTestServer, type StartedServer } from './helpers.ts';
 
 test('persiste donaciones, reportes, emergencias, verificaciones y enlaces al reiniciar', { timeout: 90000 }, async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ayudaec-persist-'));
-  const env = { PERSISTENCE_DIR: dataDir };
+  // El público no ve reportes sin revisar: la prueba los lee con una credencial del equipo.
+  const teamToken = 'persistence-test-token';
+  const env = { PERSISTENCE_DIR: dataDir, CURATOR_TOKENS: `super_admin:${sha256Hex(teamToken)}` };
   let server: StartedServer | null = await startTestServer(env);
 
   try {
@@ -103,7 +105,9 @@ test('persiste donaciones, reportes, emergencias, verificaciones y enlaces al re
     server = await startTestServer(env);
 
     const get = async (route: string) => {
-      const { res, body } = await jsonFetch(`${server!.baseUrl}${route}`);
+      const { res, body } = await jsonFetch(`${server!.baseUrl}${route}`, {
+        headers: { Authorization: `Bearer ${teamToken}` },
+      });
       assert.equal(res.status, 200, `${route} respondió ${res.status}`);
       return body as Record<string, any>;
     };

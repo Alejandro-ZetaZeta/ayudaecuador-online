@@ -8,6 +8,7 @@ import {
   Actions, Button, Check, Dialog, Empty, Facts, Fields, List, More, Notice, Page, Row, Section, SelectField, Skeleton, Status, Tabs,
   TextAreaField, TextField, Toolbar, type Tone,
 } from './ui/admin';
+import { curatorAuthHeaders } from '../lib/curatorSession';
 
 type VolunteerSubTab = 'log' | 'register' | 'directory' | 'worker';
 
@@ -614,9 +615,8 @@ export default function VolunteersHub({
     try {
       const res = await fetch(`/api/v1/volunteers/activities/${encodeURIComponent(id)}/verify`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
-          actor_role: activeRole,
           status,
           note:
             status === 'verificado'

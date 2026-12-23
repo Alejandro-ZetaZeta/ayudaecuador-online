@@ -8,6 +8,7 @@ export const ROLE_NAMES: Record<string, string> = {
   coordinator: 'Coordinación',
   official_media: 'Medio oficial',
   field_reporter: 'Reportero de campo',
+  center_admin: 'Gestor de centro',
   public: 'Público',
 };
 

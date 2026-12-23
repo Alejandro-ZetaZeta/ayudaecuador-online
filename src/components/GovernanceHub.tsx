@@ -7,6 +7,7 @@ import {
   Actions, Button, Dialog, Empty, Facts, Fields, List, LoadError, More, Notice, Page, Row, Section, SelectField, Skeleton, Status, TextField,
   type Tone,
 } from './ui/admin';
+import { curatorAuthHeaders } from '../lib/curatorSession';
 
 type EntityStatus = 'pendiente' | 'en_revision' | 'verificado' | 'rechazado' | 'suspendido';
 type GovSector = 'publico' | 'privado' | 'ong' | 'ciudadano';
@@ -212,10 +213,8 @@ export default function GovernanceHub({ activeRole }: { activeRole: TacticalRole
   const handleStatusChange = async (id: string, nextStatus: EntityStatus) => {
     const res = await fetch(`/api/v1/governance/entities/${encodeURIComponent(id)}/status`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
-        actor_role: activeRole,
-        actor_label: `Rol ${activeRole}`,
         status: nextStatus,
         note: `Revisión operativa -> ${STATUS_LABELS[nextStatus]}.`,
       }),
@@ -237,8 +236,8 @@ export default function GovernanceHub({ activeRole }: { activeRole: TacticalRole
     }
     const res = await fetch(`/api/v1/governance/entities/${encodeURIComponent(id)}/assign-manager`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ actor_role: activeRole, actor_label: `Rol ${activeRole}`, manager_label: label }),
+      headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ manager_label: label }),
     });
     const d = (await res.json()) as { error?: string };
     if (!res.ok) {

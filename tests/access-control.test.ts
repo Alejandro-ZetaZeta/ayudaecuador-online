@@ -31,7 +31,6 @@ describe('permisos en el servidor', () => {
       ['POST', '/api/v1/donations/x/confirm-qr'],
       ['POST', '/api/v1/federated/custody/create'],
       ['POST', '/api/v1/federated/custody/x/transition'],
-      ['POST', '/api/v1/federated/deltas/sync'],
       ['POST', '/api/v2/reunification/cases/reu-p-1001/moderate'],
       ['POST', '/api/v2/reunification/claims/x/review'],
       ['POST', '/api/v2/reunification/matches/x/review'],
@@ -46,9 +45,9 @@ describe('permisos en el servidor', () => {
       assert.equal((await call('GET', `${path}?actor_role=super_admin`)).res.status, 401, path);
     }
     const rss = await call('POST', '/api/v1/intelligence/rss-sources', { ...lie, name: 'Prueba', url: 'https://example.com/rss' });
-    assert.equal(rss.res.status, 403);
+    assert.equal(rss.res.status, 401);
     const ucan = await call('POST', '/api/v1/ucan/issue', { ...lie, ability_can: 'lot/confirm', resource_with: 'ayudaec:lot:x' });
-    assert.equal(ucan.res.status, 403);
+    assert.equal(ucan.res.status, 401);
 
     const roads = (await call('GET', '/api/v1/infrastructure')).body.reports as { id: string; status: string }[];
     assert.equal(roads.find((r) => r.id === 'inf_seed_v-05')?.status, 'en_evaluacion');

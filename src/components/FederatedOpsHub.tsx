@@ -5,6 +5,7 @@ import {
   Page, Row, Section, SelectField, Skeleton, Status, Tabs, TextAreaField, TextField,
 } from './ui/admin';
 import type { TacticalRoleId } from '../data/tacticalCatalog';
+import { curatorAuthHeaders } from '../lib/curatorSession';
 
 type FedTab = 'custody' | 'triage' | 'edge' | 'topology' | 'files';
 
@@ -203,7 +204,7 @@ export function FederatedOpsHub({ actorRole }: { actorRole: TacticalRoleId }) {
     try {
       const res = await fetch('/api/v1/federated/deltas/sync', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           events: [
             {
@@ -312,12 +313,11 @@ export function FederatedOpsHub({ actorRole }: { actorRole: TacticalRoleId }) {
     try {
       const res = await fetch('/api/v1/federated/custody/create', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           cargo_summary: cargoSummary,
           origin_center: originCenter,
           destination_center: destCenter,
-          actor_role: actorRole,
         }),
       });
       const data = await res.json();
@@ -339,10 +339,9 @@ export function FederatedOpsHub({ actorRole }: { actorRole: TacticalRoleId }) {
     try {
       const res = await fetch(`/api/v1/federated/custody/${encodeURIComponent(lotId)}/transition`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           next_status: nextStatus,
-          actor_role: actorRole,
           location_label: nextStatus === 'delivered_verified' ? destCenter : originCenter,
           note: `Verificación física: ${nextStatus}`,
         }),

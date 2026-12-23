@@ -4,7 +4,8 @@ import { resolveActor, type ActorRole } from './actor.ts';
 /**
  * El navegador no decide quién es. Todo `actor_role` que llegue en el cuerpo o en la dirección se
  * reemplaza por el rol de la sesión verificada; sin sesión, es `public`. Las rutas que ya comparan
- * `actor_role` quedan protegidas sin tener que cambiarlas una por una.
+ * `actor_role` quedan protegidas sin tener que cambiarlas una por una. Los eventos de nodos federados
+ * no se tocan: su ruta limita cada uno al permiso de la credencial, sin subirlo.
  */
 export function trustServerRole(req: Request, _res: Response, next: NextFunction): void {
   const { role } = resolveActor(req);
@@ -13,16 +14,14 @@ export function trustServerRole(req: Request, _res: Response, next: NextFunction
     const fields = body as Record<string, unknown>;
     fields.actor_role = role;
     if ('actor_label' in fields) fields.actor_label = role;
-    const deltas = Array.isArray(fields.events) ? fields.events : [fields.event];
-    for (const delta of deltas) {
-      if (delta && typeof delta === 'object') (delta as Record<string, unknown>).actor_role = role;
-    }
   }
   if ('actor_role' in req.query) req.query.actor_role = role;
   next();
 }
 
 const TEAM: ActorRole[] = ['super_admin', 'coordinator', 'official_media', 'field_reporter'];
+/** Quienes reciben y entregan ayuda: el equipo y los gestores de centro. */
+export const CENTER_TEAM: ActorRole[] = [...TEAM, 'center_admin'];
 const ADMINS: ActorRole[] = ['super_admin', 'coordinator'];
 const REVIEWERS: ActorRole[] = ['super_admin', 'coordinator', 'official_media'];
 export const PHASE2_MODERATORS: ActorRole[] = ['super_admin', 'official_media'];
@@ -50,39 +49,22 @@ export function hasRole(req: Request, roles: ActorRole[]): boolean {
 }
 export const isTeam = (req: Request) => hasRole(req, TEAM);
 
-/** Debe llamarse antes de declarar las rutas: Express las recorre en orden. */
+/**
+ * Rutas que `requireRole` no cubre dentro de su propio manejador. Debe llamarse antes de declararlas:
+ * Express las recorre en orden.
+ */
 export function installRouteGuards(app: Express): void {
-  // Cambian lo que ve la gente
-  app.patch('/api/v1/infrastructure/:id', only(REVIEWERS));
-  app.patch('/api/v1/emergencies/:id/status', only(PHASE2_MODERATORS));
-  app.patch('/api/v1/factcheck/:id/review', only(PHASE2_MODERATORS));
-  app.patch('/api/v1/sources/:code/review', only(REVIEWERS));
-  app.post('/api/v1/intake/:id/action', only(TEAM));
-  app.patch('/api/v1/volunteers/activities/:id/verify', only(REVIEWERS));
-  app.patch('/api/v1/governance/entities/:id/status', only(REVIEWERS));
-  app.post('/api/v1/governance/entities/:id/assign-manager', only(REVIEWERS));
+  // Donaciones
+  app.patch('/api/v1/donations/:folio/status', only(CENTER_TEAM));
+  app.post('/api/v1/donations/:folio/confirm-qr', only(CENTER_TEAM));
 
-  // Donaciones y custodia
-  app.patch('/api/v1/donations/:folio/status', only(TEAM));
-  app.post('/api/v1/donations/:folio/confirm-qr', only(TEAM));
-  app.post('/api/v1/federated/custody/create', only(TEAM));
-  app.post('/api/v1/federated/custody/:lotId/transition', only(TEAM));
-  app.post('/api/v1/federated/deltas/sync', only(TEAM));
-
-  // Personas desaparecidas
-  app.post('/api/v2/reunification/cases/:id/moderate', only(PHASE2_MODERATORS));
-  app.post('/api/v2/reunification/matches/:id/review', only(PHASE2_MODERATORS));
-  app.post('/api/v2/reunification/claims/:id/review', only(PHASE2_MODERATORS));
+  // Cruces de personas desaparecidas con IA
   app.post('/api/v2/reunification/ai-match', only(PHASE2_MODERATORS));
 
-  // Claves, servicios externos y registros internos
+  // Servicios externos y registros internos
   app.get('/api/v1/audit', only(REVIEWERS));
   app.get('/api/v1/a2a/reports', only(TEAM));
   app.get('/api/v1/paquidermus/apps', only(ADMINS));
-  app.post('/api/v1/paquidermus/apps', only(ADMINS));
-  app.post('/api/v1/paquidermus/apps/:id/rotate', only(ADMINS));
-  app.post('/api/v1/paquidermus/apps/:id/revoke', only(ADMINS));
   app.post('/api/integrations/paquidermus/sync', only(ADMINS));
   app.post('/api/v1/redir/custom-link', only(TEAM));
-  app.post('/api/v1/redir/branded-domain', only(ADMINS));
 }

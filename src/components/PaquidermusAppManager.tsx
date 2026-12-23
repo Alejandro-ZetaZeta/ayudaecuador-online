@@ -4,6 +4,7 @@ import {
   Actions, Button, Check, Empty, Facts, Fields, List, More, Notice, OutLink,
   Page, Row, Section, SelectField, Skeleton, Status, TextAreaField, TextField,
 } from './ui/admin';
+import { curatorAuthHeaders } from '../lib/curatorSession';
 
 type PaquidermusRole = 'reader' | 'contributor' | 'verifier' | 'admin';
 
@@ -171,9 +172,8 @@ export function PaquidermusAppManager({ actorRole }: { actorRole: string }) {
     setFeedback(null);
     const res = await fetch('/api/v1/paquidermus/apps', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
-        actor_role: actorRole,
         name,
         organization,
         namespace,
@@ -201,8 +201,8 @@ export function PaquidermusAppManager({ actorRole }: { actorRole: string }) {
     setError(null);
     const res = await fetch(`/api/v1/paquidermus/apps/${id}/rotate`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ actor_role: actorRole }),
+      headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({}),
     });
     const d = await res.json();
     if (!res.ok) {
@@ -218,8 +218,8 @@ export function PaquidermusAppManager({ actorRole }: { actorRole: string }) {
     setError(null);
     const res = await fetch(`/api/v1/paquidermus/apps/${id}/revoke`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ actor_role: actorRole }),
+      headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({}),
     });
     const d = await res.json();
     if (!res.ok) {

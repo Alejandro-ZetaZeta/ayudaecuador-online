@@ -5,6 +5,7 @@ import {
   Page, Row, Section, SelectField, Status, Tabs, TextAreaField, TextField,
 } from './ui/admin';
 import type { TacticalRoleId } from '../data/tacticalCatalog';
+import { curatorAuthHeaders } from '../lib/curatorSession';
 
 type MeshTab = 'issue' | 'verify' | 'mesh' | 'redir';
 
@@ -272,9 +273,8 @@ export function UcantoMeshHub({ actorRole }: { actorRole: TacticalRoleId }) {
     try {
       const res = await fetch('/api/v1/ucan/issue', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
-          actor_role: actorRole,
           ability_can: ability,
           resource_with: resourceWith,
           ttl_hours: Number(ttlHours) || 24,
@@ -336,8 +336,8 @@ export function UcantoMeshHub({ actorRole }: { actorRole: TacticalRoleId }) {
     try {
       const res = await fetch('/api/v1/ucan/revoke', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ actor_role: actorRole, target, reason: revokeReason }),
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ target, reason: revokeReason }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'No se pudo revocar.');
@@ -411,8 +411,8 @@ export function UcantoMeshHub({ actorRole }: { actorRole: TacticalRoleId }) {
     try {
       const res = await fetch('/api/v1/redir/branded-domain', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ actor_role: actorRole, domain: domainInput }),
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ domain: domainInput }),
       });
       const data = await res.json();
       if (!res.ok && !data.dns_instructions) {
@@ -436,9 +436,8 @@ export function UcantoMeshHub({ actorRole }: { actorRole: TacticalRoleId }) {
     try {
       const res = await fetch('/api/v1/redir/custom-link', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
-          actor_role: actorRole,
           kind: linkKind,
           target_key: linkTargetKey,
           label: linkLabel,
