@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { OFFICIAL_ASAMBLEA_CENTERS } from '../data/officialAsambleaCenters';
 import { OFFICIAL_MTDH_CENTERS } from '../data/officialMtdhCenters';
-import type { PreviewCenter } from '../types/sitedeck';
+import { NEED_CATEGORY_LABEL, type OfficialBulletinItem, type PreviewCenter } from '../types/sitedeck';
 
 export interface Coords { lat: number; lng: number; accuracy: number }
 
@@ -162,6 +162,8 @@ function toCenter(c: PreviewCenter): Item {
   const address = c.address_line.replace(/\s*\(ref\.[^)]*\)/i, '');
   // Google suele llevar a otra calle si se le da la dirección escrita: solo se usa cuando no hay punto verificado.
   const verified = c.location_precision === 'verificada';
+  const official = org !== c.name;
+  const wanted = c.needs.filter((n) => n.urgency !== 'cubierta').map((n) => `${n.item_name} (${n.quantity_needed.toLowerCase()})`);
   const written = [...new Set([address.split(/, parroquia /i)[0], c.canton, c.province, 'Ecuador'])].join(', ');
   return {
     id: c.slug,
@@ -171,7 +173,10 @@ function toCenter(c: PreviewCenter): Item {
     point,
     state: c.operational_status === 'saturado' ? { tone: 'warn', label: 'Lleno por ahora' } : undefined,
     text: org,
-    facts: [['Horario', /consultar/i.test(c.operating_hours)
+    facts: [
+      ...(wanted.length ? [['Necesita ahora', wanted.join(', ')] as [string, string]] : []),
+      ...(official ? [] : [['Recibe', c.accepted_types.map((t) => NEED_CATEGORY_LABEL[t]).join(', ')] as [string, string]]),
+      ['Horario', /consultar/i.test(c.operating_hours)
       ? 'no publicado, averigua antes de ir'
       : c.operating_hours.replace(/lunes a domingo/i, 'todos los días,').replace(/(\d{1,2})h(\d{2})/g, '$1:$2')],
       ...(verified ? [] : [['Ubicación', 'el punto del mapa es aproximado. Guíate por la dirección.'] as [string, string]])],
@@ -179,7 +184,7 @@ function toCenter(c: PreviewCenter): Item {
     freshHours: c.ttl_hours ?? FRESH.lugar,
     source: httpsOnly(c.official_source_url),
     action: { label: 'Cómo llegar', href: directionsUrl(verified ? `${point.lat},${point.lng}` : written) },
-    accepts: c.accepted_types,
+    accepts: official ? c.accepted_types : undefined,
   };
 }
 
@@ -263,6 +268,24 @@ const readAlerts = (body: any): Item[] =>
       freshHours: FRESH.via,
       source: httpsOnly(e.sources?.[0]?.url),
     }));
+
+/** Avisos que escribe el equipo. Los urgentes van primero. */
+const readBulletins = (body: any): Item[] =>
+  (body.bulletins as OfficialBulletinItem[])
+    .map((b) => ({
+      id: b.id,
+      title: b.title,
+      sub: `${b.organization}. ${b.scope_label}. ${formatWhen(b.published_at)}`,
+      provinces: b.media_tier === 'nacional' ? [] : [b.scope_label.split(', ').at(-1)!],
+      point: null,
+      state: b.severity === 'urgente' ? { tone: 'danger' as const, label: 'Urgente' } : undefined,
+      text: b.body,
+      facts: [],
+      at: b.published_at,
+      freshHours: 24,
+      source: null,
+    }))
+    .sort((a, b) => Number(!!b.state) - Number(!!a.state));
 
 /* ---------- Registros revisados por el equipo ---------- */
 
@@ -375,19 +398,21 @@ export function useSituation(): Record<Exclude<LayerId, 'centros'>, Layer> {
   const roads = useApi('/api/v1/infrastructure', readRoads);
   const alerts = useApi('/api/v1/emergencies', readAlerts);
   const reviewed = useReviewed();
+  const bulletins = useApi('/api/public/bulletins', readBulletins).data;
   return useMemo(() => {
     const only = (key: 'albergues' | 'necesidades'): Layer => ({
       items: reviewed.data && [...reviewed.data[key]].sort(byPlace), failed: reviewed.failed, retry: reviewed.retry,
     });
+    const news = merge(alerts, reviewed.data?.alertas);
     return {
       albergues: only('albergues'),
       vias: merge(roads, reviewed.data?.vias),
-      alertas: merge(alerts, reviewed.data?.alertas),
+      alertas: { ...news, items: news.items && [...(bulletins ?? []), ...news.items] },
       necesidades: only('necesidades'),
     };
     // Cada carga cambia estos valores y solo estos.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roads.data, roads.failed, alerts.data, alerts.failed, reviewed.data, reviewed.failed]);
+  }, [roads.data, roads.failed, alerts.data, alerts.failed, reviewed.data, reviewed.failed, bulletins]);
 }
 
 export function useLayers(): Record<LayerId, Layer> {

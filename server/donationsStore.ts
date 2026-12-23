@@ -16,18 +16,12 @@ import {
   type PreviewNeed,
   type PriorityMatchItem,
 } from '../src/types/sitedeck.ts';
-import { OFFICIAL_ASAMBLEA_CENTERS } from '../src/data/officialAsambleaCenters.ts';
-import { OFFICIAL_MTDH_CENTERS } from '../src/data/officialMtdhCenters.ts';
 import { normalizeOntologyText } from '../src/lib/humanitarianOntology.ts';
+import { publicCenters } from './centersStore.ts';
 import { getActiveValidatedEmergencies } from './editorialStore.ts';
 import { getOrCreateShortLink } from './shortLinksStore.ts';
 import type { ConsentRecord } from './consent.ts';
 import { loadPersisted, savePersisted } from './persistence.ts';
-
-const ALL_DONATION_CENTERS: PreviewCenter[] = [
-  ...OFFICIAL_MTDH_CENTERS,
-  ...OFFICIAL_ASAMBLEA_CENTERS,
-];
 
 interface InternalDonationLot extends DonationLot {
   private_contact_enc: string;
@@ -149,7 +143,7 @@ export function computePriorityMatches(input: {
   province?: string;
   emergency_type?: EmergencyTypeId | '';
   limit?: number;
-}, centers: readonly PreviewCenter[] = ALL_DONATION_CENTERS): PriorityMatchItem[] {
+}, centers: readonly PreviewCenter[] = publicCenters): PriorityMatchItem[] {
   const category = input.category || '';
   const province = normalizeOntologyText(input.province || '');
   const emergencyType = input.emergency_type || '';
@@ -301,8 +295,8 @@ export function listPublicDonationLots(filters?: {
   status?: string;
   category?: string;
   q?: string;
-  /** El equipo ve todo. El público ve lo que un centro ya confirmó, sin nombres salvo permiso. */
-  team?: boolean;
+  /** De qué centros se ve todo. De los demás, solo lo que el centro ya confirmó, sin nombres salvo permiso. */
+  team?: (centerSlug: string) => boolean;
 }): DonationLot[] {
   const st = (filters?.status || '').trim().toLowerCase();
   const cat = (filters?.category || '').trim().toLowerCase();
@@ -310,17 +304,18 @@ export function listPublicDonationLots(filters?: {
 
   return lotsStore
     .filter((lot) => {
-      if (!filters?.team && lot.status === 'comprometido') return false;
+      const team = filters?.team?.(lot.target_center_slug);
+      if (!team && lot.status === 'comprometido') return false;
       if (st && lot.status !== st) return false;
       if (cat && lot.category !== cat) return false;
       if (q) {
-        const hay = `${lot.folio} ${filters?.team || lot.donor_public ? lot.donor_name : ''} ${lot.item_description} ${lot.target_center_name} ${lot.target_province}`.toLowerCase();
+        const hay = `${lot.folio} ${team || lot.donor_public ? lot.donor_name : ''} ${lot.item_description} ${lot.target_center_name} ${lot.target_province}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     })
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
-    .map(filters?.team ? toTeamLot : toPublicLot);
+    .map((lot) => (filters?.team?.(lot.target_center_slug) ? toTeamLot(lot) : toPublicLot(lot)));
 }
 
 export function getPublicDonationLot(folio: string): DonationLot | null {
@@ -343,9 +338,12 @@ export function createDonationLot(input: {
   origin_province: string;
   target_center_slug: string;
 }): DonationLot | { error: string } {
-  const center = ALL_DONATION_CENTERS.find((c) => c.slug === input.target_center_slug);
+  const center = publicCenters.find((c) => c.slug === input.target_center_slug);
   if (!center) {
     return { error: 'La entidad destino seleccionada no está en el directorio verificado.' };
+  }
+  if (center.operational_status === 'cerrado_temporal') {
+    return { error: 'Ese centro está cerrado por ahora. Elige otro.' };
   }
 
   const [matchInfo] = computePriorityMatches({

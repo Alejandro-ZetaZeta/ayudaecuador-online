@@ -178,7 +178,13 @@ export interface ResolvedActor {
   source: 'bearer' | 'cookie' | 'sso' | 'public';
   /** Solo con cuenta propia: la credencial compartida no dice quién es. */
   name?: string;
+  /** Identifica la cuenta o la credencial, para saber qué centros tiene asignados. */
+  account?: string;
 }
+
+export const ssoAccount = (sub: string) => `sso:${sub}`;
+/** Una credencial compartida se identifica por el inicio de su huella: no permite reconstruirla. */
+export const sharedAccount = (hash: string) => `credencial:${hash.slice(0, 16)}`;
 
 /** Cómo aparece en la auditoría quien hizo el cambio. */
 export const actorLabel = (actor: ResolvedActor) => actor.name ?? `Rol ${actor.role}`;
@@ -190,7 +196,7 @@ export const actorLabel = (actor: ResolvedActor) => actor.name ?? `Rol ${actor.r
 export function resolveActor(req: Request): ResolvedActor {
   for (const token of presentedTokens(req)) {
     const role = resolveRoleFromToken(token);
-    if (role) return { role, authenticated: true, source: 'bearer' };
+    if (role) return { role, authenticated: true, source: 'bearer', account: sharedAccount(sha256Hex(token)) };
   }
 
   const secret = sessionSecret();
@@ -199,8 +205,8 @@ export function resolveActor(req: Request): ResolvedActor {
     const session = readSession(cookie, secret);
     if (session && sessionStillBound(session)) {
       return session.sub
-        ? { role: session.role, authenticated: true, source: 'sso', name: session.name }
-        : { role: session.role, authenticated: true, source: 'cookie' };
+        ? { role: session.role, authenticated: true, source: 'sso', name: session.name, account: ssoAccount(session.sub) }
+        : { role: session.role, authenticated: true, source: 'cookie', account: sharedAccount(session.token_hash!) };
     }
   }
 

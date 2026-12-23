@@ -1,8 +1,9 @@
 import { Router, type Request, type Response } from 'express';
 import * as oidc from 'openid-client';
 import {
-  clearLoginCookie, issueLoginCookie, issueSsoSessionCookie, readLoginCookie, ssoConfigured, type ActorRole,
+  clearLoginCookie, issueLoginCookie, issueSsoSessionCookie, readLoginCookie, ssoAccount, ssoConfigured, type ActorRole,
 } from './actor.ts';
+import { rememberManager } from '../centersStore.ts';
 
 /**
  * Entrar con usuario y contraseña mediante Authentik (OpenID Connect, código de autorización con PKCE).
@@ -128,8 +129,13 @@ export function createSsoRouter(): Router {
       }
       const role = roleFromGroups(person.groups);
       if (!role) return fail(res, 'sin-rol', attempt.view);
-      const name = [person.name, person.preferred_username].find((v) => typeof v === 'string' && v.trim()) as string | undefined;
-      issueSsoSessionCookie(res, { role, sub: person.sub, name: (name ?? 'Equipo').trim().slice(0, 60) });
+      const found = [person.name, person.preferred_username].find((v) => typeof v === 'string' && v.trim()) as string | undefined;
+      const name = (found ?? 'Equipo').trim().slice(0, 60);
+      if (role === 'center_admin') {
+        // Si no se pudo anotar, igual entra: se anota la próxima vez
+        try { rememberManager(ssoAccount(person.sub), name); } catch (err) { log('no se pudo anotar al gestor', err); }
+      }
+      issueSsoSessionCookie(res, { role, sub: person.sub, name });
       res.redirect(302, `/#${attempt.view}`);
     } catch (err) {
       log('no se pudo completar', err);

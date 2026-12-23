@@ -1,0 +1,131 @@
+import { Router, type ErrorRequestHandler, type Request } from 'express';
+import { NEED_CATEGORIES, type NeedCategory, type PreviewNeed } from '../src/types/sitedeck.ts';
+import { actorLabel, requireRole, type ResolvedActor } from './auth/actor.ts';
+import {
+  addCenterNeeds, assignManager, coverCenterNeed, findCenter, isSettableStatus, listBulletins, listManagers, NotSavedError,
+  publishBulletin, setCenterStatus, withdrawBulletin, worksAtCenter,
+} from './centersStore.ts';
+import { appendAuditLog } from './governanceStore.ts';
+
+const REVIEWERS = new Set(['super_admin', 'coordinator', 'official_media']);
+const OPERATORS = new Set([...REVIEWERS, 'center_admin']);
+const ADMINS = new Set(['super_admin', 'coordinator']);
+const CATEGORY_IDS = new Set<string>(NEED_CATEGORIES.map((c) => c.id));
+const URGENCIES = new Set(['critica', 'alta', 'media']);
+
+const text = (value: unknown, max: number) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
+export const isNeedCategory = (value: unknown): value is NeedCategory => typeof value === 'string' && CATEGORY_IDS.has(value);
+
+function readNeed(raw: unknown): PreviewNeed | null {
+  const n = (raw ?? {}) as Record<string, unknown>;
+  const item = text(n.item_name, 120);
+  if (!isNeedCategory(n.category) || item.length < 2) return null;
+  return {
+    category: n.category,
+    item_name: item,
+    urgency: URGENCIES.has(n.urgency as string) ? n.urgency as PreviewNeed['urgency'] : 'alta',
+    quantity_needed: text(n.quantity_needed, 80) || 'Por confirmar',
+  };
+}
+
+function audit(req: Request, actor: ResolvedActor, action: string, target_type: string, target_id: string, note: string): void {
+  appendAuditLog({
+    actor_role: actor.role, actor_label: actorLabel(actor), ip: req.ip, user_agent: req.get('user-agent'), action, target_type, target_id, note,
+  });
+}
+
+export const OTHER_CENTER = 'Tu cuenta no tiene asignado este centro. Pide a coordinación que te lo asigne.';
+
+/** Cambios en los centros y avisos del equipo. */
+export function createCentersRouter(): Router {
+  const router = Router();
+
+  router.patch('/v1/centers/:slug', (req, res) => {
+    const actor = requireRole(req, res, OPERATORS, 'Tu credencial no puede cambiar centros.');
+    if (!actor) return;
+    const center = findCenter(req.params.slug);
+    if (!center) return void res.status(404).json({ error: 'No encontramos ese centro.' });
+    if (!worksAtCenter(actor, center.slug)) return void res.status(403).json({ error: OTHER_CENTER });
+    const by = actorLabel(actor);
+    const { operational_status: status, add_needs: add, cover_need: cover } = req.body ?? {};
+
+    if (status !== undefined) {
+      if (!isSettableStatus(status)) return void res.status(422).json({ error: 'Ese estado no existe.' });
+      if (status !== center.operational_status) {
+        setCenterStatus(center, status, by);
+        audit(req, actor, `center.status_${status}`, 'center', center.slug, `${center.operational_status} -> ${status}`);
+      }
+    } else if (Array.isArray(add) && add.length > 0 && add.length <= 30) {
+      const needs = add.map(readNeed).filter((n) => n !== null);
+      if (needs.length !== add.length) return void res.status(422).json({ error: 'Escribe qué necesita y elige el tipo.' });
+      if (!addCenterNeeds(center, needs, by)) {
+        return void res.status(409).json({ error: 'Este centro ya tiene demasiados pedidos abiertos. Marca primero los que ya se cubrieron.' });
+      }
+      audit(req, actor, 'center.needs_added', 'center', center.slug, needs.map((n) => `${n.item_name} (${n.quantity_needed})`).join(', '));
+    } else if (cover) {
+      if (!isNeedCategory(cover.category) || !coverCenterNeed(center, { category: cover.category, item_name: text(cover.item_name, 120) }, by)) {
+        return void res.status(404).json({ error: 'Ese pedido ya no está abierto.' });
+      }
+      audit(req, actor, 'center.need_covered', 'center', center.slug, text(cover.item_name, 120));
+    } else {
+      return void res.status(422).json({ error: 'No enviaste ningún cambio.' });
+    }
+    res.json({ center: findCenter(center.slug) });
+  });
+
+  router.get('/v1/center-managers', (req, res) => {
+    if (!requireRole(req, res, ADMINS, 'Solo coordinación puede ver quién gestiona cada centro.')) return;
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.json({ managers: listManagers() });
+  });
+
+  router.put('/v1/centers/:slug/managers', (req, res) => {
+    const actor = requireRole(req, res, ADMINS, 'Solo coordinación puede asignar gestores.');
+    if (!actor) return;
+    const center = findCenter(req.params.slug);
+    const manager = center && assignManager(center.slug, text(req.body?.account, 200), req.body?.assigned === true, actorLabel(actor));
+    if (!center || !manager) return void res.status(404).json({ error: 'No encontramos ese centro o esa cuenta.' });
+    audit(req, actor, req.body.assigned === true ? 'center.manager_assigned' : 'center.manager_removed', 'center', center.slug, manager.name);
+    res.json({ managers: listManagers() });
+  });
+
+  router.get('/public/bulletins', (_req, res) => void res.json({ bulletins: listBulletins() }));
+
+  router.post('/v1/bulletins', (req, res) => {
+    const actor = requireRole(req, res, REVIEWERS, 'Tu credencial no puede publicar avisos.');
+    if (!actor) return;
+    const title = text(req.body?.title, 140);
+    const body = text(req.body?.body, 1500);
+    const tier = req.body?.media_tier;
+    const scope = text(req.body?.scope_label, 80);
+    if (title.length < 5 || body.length < 10) return void res.status(422).json({ error: 'Escribe un título y un mensaje un poco más largos.' });
+    if (!['nacional', 'provincial', 'cantonal'].includes(tier) || (tier !== 'nacional' && !scope)) {
+      return void res.status(422).json({ error: 'Indica para qué lugar es el aviso.' });
+    }
+    const bulletin = publishBulletin({
+      title,
+      body,
+      media_tier: tier,
+      scope_label: tier === 'nacional' ? 'Todo Ecuador' : scope,
+      organization: text(req.body?.organization, 100) || 'Equipo de Ayuda Ecuador',
+      severity: ['informativo', 'alerta', 'urgente'].includes(req.body?.severity) ? req.body.severity : 'informativo',
+    }, actorLabel(actor));
+    audit(req, actor, 'bulletin.published', 'bulletin', bulletin.id, title);
+    res.status(201).json({ bulletin });
+  });
+
+  router.post('/v1/bulletins/:id/withdraw', (req, res) => {
+    const actor = requireRole(req, res, REVIEWERS, 'Tu credencial no puede retirar avisos.');
+    if (!actor) return;
+    if (!withdrawBulletin(req.params.id, actorLabel(actor))) return void res.status(404).json({ error: 'Ese aviso ya no está publicado.' });
+    audit(req, actor, 'bulletin.withdrawn', 'bulletin', req.params.id, 'Aviso retirado. Queda guardado.');
+    res.json({ ok: true });
+  });
+
+  const notSaved: ErrorRequestHandler = (err, _req, res, next) => {
+    if (!(err instanceof NotSavedError)) return next(err);
+    res.status(503).json({ error: 'No pudimos guardar el cambio. Vuelve a intentarlo.' });
+  };
+  router.use(notSaved);
+  return router;
+}

@@ -175,7 +175,7 @@ export interface PreviewCenter {
   capacity_level: 'alta' | 'media' | 'limitada';
   latitude: number;
   longitude: number;
-  /** 'verificada': enlace oficial del Ministerio, código de ubicación o cruce de calles en OpenStreetMap. */
+  /** 'verificada': enlace oficial del Ministerio, código de ubicación, cruce de calles en OpenStreetMap o revisión del equipo al aprobar el centro. */
   location_precision?: 'verificada' | 'aproximada';
   public_phone?: string;
   official_source_url?: string;
@@ -479,80 +479,9 @@ export interface IntelligenceFeedEntry {
   verdict?: FactCheckVerdict;
 }
 
-export type ReportPlatform =
-  | 'x_twitter'
-  | 'facebook'
-  | 'tiktok'
-  | 'instagram'
-  | 'telegram'
-  | 'youtube'
-  | 'rss_oficial';
-
-export type ReportStatus =
-  | 'pending_review'
-  | 'verified_published'
-  | 'linked_to_center'
-  | 'rejected';
-
-export interface IntelligenceReportItem {
-  id: string;
-  title: string;
-  summary: string;
-  province: string;
-  canton: string;
-  source_url: string;
-  platform: ReportPlatform;
-  handle: string;
-  reported_at: string;
-  status: ReportStatus;
-  suggested_tier: 'nacional' | 'provincial' | 'cantonal';
-  ai_result?: {
-    recommended_media_tier: string;
-    detected_province: string;
-    topic_category: string;
-    urgency: string;
-    rss_source_assessment: string;
-    moderation_checklist: string[];
-    url_valid: boolean;
-    url_reason: string;
-    latency_ms: number;
-  };
-}
-
 // Sample centers intentionally removed for clean production.
 // Only verified official sources (MTDH, Asamblea Nacional) and curated submissions enter the app.
 export const VERIFIED_SAMPLE_CENTERS: PreviewCenter[] = [];
-
-export const INITIAL_INTELLIGENCE_REPORTS: IntelligenceReportItem[] = [];
-
-export interface PendingCenterRequest {
-  id: string;
-  name: string;
-  entity_type: string;
-  ruc_or_id: string;
-  province: string;
-  canton: string;
-  address_line: string;
-  operating_hours: string;
-  latitude: number;
-  longitude: number;
-  representative_name: string;
-  evidence_note: string;
-  submitted_at: string;
-  sri_check?: {
-    valid: boolean;
-    type: string;
-    reason: string;
-    source: string;
-  };
-  ai_triage?: {
-    risk_level: string;
-    suggested_action: string;
-    geo_coherence: string;
-    audit_note_draft: string;
-    latency_ms: number;
-  };
-}
 
 export interface OfficialBulletinItem {
   id: string;
@@ -564,7 +493,3 @@ export interface OfficialBulletinItem {
   body: string;
   published_at: string;
 }
-
-export const INITIAL_PENDING_REQUESTS: PendingCenterRequest[] = [];
-
-export const INITIAL_BULLETINS: OfficialBulletinItem[] = [];

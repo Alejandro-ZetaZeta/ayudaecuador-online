@@ -1,9 +1,9 @@
 import FederatedPhoto from './FederatedPhoto';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpDown } from 'lucide-react';
 import HumanitarianMapDeck from './HumanitarianMapDeck';
 import IntelligenceReportsSection from './IntelligenceReportsSection';
-import { CENTER_STATUS, URGENCY_WORDS } from './centerWords';
+import { acceptedText, CENTER_STATUS, URGENCY_WORDS } from './centerWords';
 import MapDetailModal, { type MapModalSubject } from './MapDetailModal';
 import OperationalWorkflowsDeck from './OperationalWorkflowsDeck';
 import QrPosterModal from './QrPosterModal';
@@ -18,15 +18,9 @@ import { OFFICIAL_ASAMBLEA_CENTERS } from '../data/officialAsambleaCenters';
 import { MTDH_2026_PDF_URL, OFFICIAL_MTDH_CENTERS } from '../data/officialMtdhCenters';
 import {
   ENTITY_SECTOR_LABELS,
-  INITIAL_BULLETINS,
-  INITIAL_INTELLIGENCE_REPORTS,
-  INITIAL_PENDING_REQUESTS,
   SECTOR_PRIORITY_ORDER,
   matchesCenterNeeds,
   sortCentersByHierarchy,
-  type IntelligenceReportItem,
-  type OfficialBulletinItem,
-  type PendingCenterRequest,
   type PreviewCenter,
   type PreviewNeed,
 } from '../types/sitedeck';
@@ -35,17 +29,12 @@ import { directionsUrl } from '../lib/situation';
 
 interface SiteDeckPreviewProps {
   quotaExceeded: boolean;
-  onOpenPrivacy: () => void;
   selectedProvince: string;
   onSelectProvince: (province: string) => void;
   activeRole: TacticalRoleId;
   infrastructureReports?: InfrastructureReport[];
   externalFocusRequest?: { slug: string; openDrawer: boolean; nonce: number } | null;
-  onCountsChange?: (counts: {
-    centers: PreviewCenter[];
-    pendingCenters: number;
-    pendingReports: number;
-  }) => void;
+  onCentersChange?: (centers: PreviewCenter[]) => void;
 }
 
 const CATEGORIES: { id: string; label: string }[] = [
@@ -67,13 +56,12 @@ const CATEGORIES: { id: string; label: string }[] = [
 
 export default function SiteDeckPreview({
   quotaExceeded,
-  onOpenPrivacy,
   selectedProvince,
   onSelectProvince,
   activeRole,
   infrastructureReports = [],
   externalFocusRequest,
-  onCountsChange,
+  onCentersChange,
 }: SiteDeckPreviewProps) {
   const [selectedCategory, setSelectedCategory] = useState('');
   const [selectedSector, setSelectedSector] = useState('');
@@ -85,10 +73,11 @@ export default function SiteDeckPreview({
     key: 'hierarchy' | 'name' | 'location' | 'status' | 'urgency' | 'hours';
     dir: 'asc' | 'desc';
   }>({ key: 'hierarchy', dir: 'asc' });
-  const [tab, setTab] = useState<'centros' | 'solicitudes' | 'ciudadania'>('centros');
+  const [tab, setTab] = useState<'centros' | 'solicitudes' | 'ciudadania'>(() => (window.location.hash === '#solicitudes' ? 'solicitudes' : 'centros'));
   const [limit, setLimit] = useState(20);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshNote, setRefreshNote] = useState<string | null>(null);
+  const focused = useRef(0);
   const [wide] = useState(() => window.matchMedia('(min-width: 1024px)').matches);
 
   // Live Spatial Catalog & Operational Workflows State (public-first hierarchy)
@@ -96,19 +85,12 @@ export default function SiteDeckPreview({
     sortCentersByHierarchy([...OFFICIAL_MTDH_CENTERS, ...OFFICIAL_ASAMBLEA_CENTERS])
   );
   const [localInfra, setLocalInfra] = useState<InfrastructureReport[]>(infrastructureReports);
-  const [pendingRequests, setPendingRequests] = useState<PendingCenterRequest[]>(
-    INITIAL_PENDING_REQUESTS
-  );
-  const [bulletins, setBulletins] = useState<OfficialBulletinItem[]>(INITIAL_BULLETINS);
 
   // Map State
   const [selectedCenter, setSelectedCenter] = useState<PreviewCenter | null>(null);
   const [modalSubject, setModalSubject] = useState<MapModalSubject | null>(null);
   const [qrPosterCenter, setQrPosterCenter] = useState<PreviewCenter | null>(null);
   const [hoveredSlug, setHoveredSlug] = useState<string | null>(null);
-
-  // Interactive Intelligence Reports Stream
-  const [reports, setReports] = useState<IntelligenceReportItem[]>(INITIAL_INTELLIGENCE_REPORTS);
 
   // Live Gemini Citizen Matcher
   const [donorQuery, setDonorQuery] = useState(
@@ -122,19 +104,13 @@ export default function SiteDeckPreview({
     result: { answer: string; recommended_slugs: string[]; practical_tip: string };
   } | null>(null);
 
-  useEffect(() => {
-    onCountsChange?.({
-      centers,
-      pendingCenters: pendingRequests.length,
-      pendingReports: reports.filter((r) => r.status === 'pending_review').length,
-    });
-  }, [centers, pendingRequests, reports, onCountsChange]);
+  useEffect(() => onCentersChange?.(centers), [centers, onCentersChange]);
 
   useEffect(() => {
     setLocalInfra(infrastructureReports);
   }, [infrastructureReports]);
 
-  /** Trae los datos del servidor. Los centros agregados en esta sesión se conservan. */
+  /** Trae los datos del servidor. Si no responde, se queda la última copia. */
   const refresh = useCallback(async () => {
     setRefreshing(true);
     const [c, i] = await Promise.allSettled([
@@ -143,8 +119,14 @@ export default function SiteDeckPreview({
     ]);
     if (c.status === 'fulfilled' && c.value.centers?.length) {
       const fresh = (c.value.centers as PreviewCenter[]).map((x) => ({ ...x, public_phone: undefined }));
-      const known = new Set(fresh.map((x) => x.slug));
-      setCenters((prev) => sortCentersByHierarchy([...fresh, ...prev.filter((x) => !known.has(x.slug))]));
+      setCenters(sortCentersByHierarchy(fresh));
+      const current = (slug: string) => fresh.find((x) => x.slug === slug);
+      setSelectedCenter((prev) => (prev && (current(prev.slug) ?? null)));
+      setModalSubject((prev) => {
+        if (prev?.kind !== 'center') return prev;
+        const center = current(prev.center.slug);
+        return center ? { kind: 'center', center } : null;
+      });
     }
     if (i.status === 'fulfilled' && i.value.reports) setLocalInfra(i.value.reports);
     setRefreshNote(
@@ -157,9 +139,11 @@ export default function SiteDeckPreview({
   useEffect(() => void refresh(), [refresh]);
 
   useEffect(() => {
-    if (!externalFocusRequest) return;
+    // Una sola vez por enlace: los centros se vuelven a pedir con cada cambio
+    if (!externalFocusRequest || focused.current === externalFocusRequest.nonce) return;
     const found = centers.find((c) => c.slug === externalFocusRequest.slug);
     if (found) {
+      focused.current = externalFocusRequest.nonce;
       setSelectedCenter(found);
       setTab('centros');
       if (externalFocusRequest.openDrawer) {
@@ -257,119 +241,6 @@ export default function SiteDeckPreview({
     }
   };
 
-  const handleAddReport = useCallback((report: IntelligenceReportItem) => {
-    setReports((prev) => [report, ...prev]);
-  }, []);
-
-  const handleUpdateReport = useCallback(
-    (id: string, patch: Partial<IntelligenceReportItem>) => {
-      setReports((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
-    },
-    []
-  );
-
-  const handleSubmitPendingRequest = useCallback((req: PendingCenterRequest) => {
-    setPendingRequests((prev) => [req, ...prev]);
-  }, []);
-
-  const handleUpdatePendingRequest = useCallback(
-    (id: string, patch: Partial<PendingCenterRequest>) => {
-      setPendingRequests((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
-    },
-    []
-  );
-
-  const handleApproveCenter = useCallback((req: PendingCenterRequest) => {
-    const slugBase = req.name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '')
-      .slice(0, 42);
-    const sector =
-      req.entity_type === 'municipio' || req.entity_type === 'universidad'
-        ? 'publico'
-        : req.entity_type.startsWith('empresa')
-          ? 'privado'
-          : req.entity_type === 'ong'
-            ? 'ong'
-            : 'ciudadano';
-    const newCenter: PreviewCenter = {
-      slug: `${slugBase || 'centro'}-${Date.now().toString().slice(-4)}`,
-      name: req.name,
-      entity_type: req.entity_type,
-      sector,
-      province: req.province,
-      canton: req.canton,
-      address_line: req.address_line,
-      operating_hours: req.operating_hours,
-      operational_status: 'activo',
-      capacity_level: 'media',
-      latitude: req.latitude,
-      longitude: req.longitude,
-      emergency_types: ['inundaciones'],
-      accepted_types: ['agua', 'alimentos', 'medicina', 'saneamiento', 'ropa', 'logistica'],
-      needs: [
-        {
-          category: 'agua',
-          item_name: 'Agua embotellada y kits básicos de apertura',
-          urgency: 'alta',
-          quantity_needed: 'Por definir en recepción',
-        },
-      ],
-      updates: [
-        {
-          type: 'Verificación',
-          time: 'Ahora mismo',
-          message: `Centro aprobado tras auditoría documental (RUC/ID ${req.ruc_or_id}).`,
-        },
-      ],
-    };
-    setPendingRequests((prev) => prev.filter((p) => p.id !== req.id));
-    setCenters((prev) => sortCentersByHierarchy([newCenter, ...prev]));
-    setSelectedCenter(newCenter);
-    onSelectProvince('');
-    setSelectedCategory('');
-  }, [onSelectProvince]);
-
-  const handleRejectCenter = useCallback((id: string) => {
-    setPendingRequests((prev) => prev.filter((p) => p.id !== id));
-  }, []);
-
-  const handlePublishBulletin = useCallback((bulletin: OfficialBulletinItem) => {
-    setBulletins((prev) => [bulletin, ...prev]);
-  }, []);
-
-  const handleUpdateCenterStatus = useCallback(
-    (slug: string, status: PreviewCenter['operational_status']) => {
-      setCenters((prev) =>
-        prev.map((c) => (c.slug === slug ? { ...c, operational_status: status } : c))
-      );
-      setSelectedCenter((prev) =>
-        prev && prev.slug === slug ? { ...prev, operational_status: status } : prev
-      );
-      setModalSubject((prev) =>
-        prev && prev.kind === 'center' && prev.center.slug === slug
-          ? { kind: 'center', center: { ...prev.center, operational_status: status } }
-          : prev
-      );
-    },
-    []
-  );
-
-  const handleAddCenterNeeds = useCallback((slug: string, needs: PreviewNeed[]) => {
-    setCenters((prev) =>
-      prev.map((c) => (c.slug === slug ? { ...c, needs: [...needs, ...c.needs] } : c))
-    );
-    setSelectedCenter((prev) =>
-      prev && prev.slug === slug ? { ...prev, needs: [...needs, ...prev.needs] } : prev
-    );
-    setModalSubject((prev) =>
-      prev && prev.kind === 'center' && prev.center.slug === slug
-        ? { kind: 'center', center: { ...prev.center, needs: [...needs, ...prev.center.needs] } }
-        : prev
-    );
-  }, []);
-
   const status = (c: PreviewCenter) => {
     const [label, tone] = CENTER_STATUS[c.operational_status] ?? [c.operational_status, 'neutral' as Tone];
     return <Status tone={tone}>{label}</Status>;
@@ -409,8 +280,8 @@ export default function SiteDeckPreview({
                 ['Dirección', c.address_line],
                 c.location_precision !== 'verificada' && ['En el mapa', 'El punto es aproximado. Guíate por la dirección.'],
                 ['Horario', c.operating_hours],
-                ['Necesita', c.needs.slice(0, 3).map((n) => `${n.item_name} (${URGENCY_WORDS[n.urgency] ?? n.urgency})`).join(', ')],
-                !c.needs.length && ['Recibe', c.accepted_items?.join(', ') || 'Por confirmar'],
+                ['Necesita', c.needs.filter((n) => n.urgency !== 'cubierta').slice(0, 3).map((n) => `${n.item_name} (${URGENCY_WORDS[n.urgency] ?? n.urgency})`).join(', ')],
+                !c.needs.some((n) => n.urgency !== 'cubierta') && ['Recibe', acceptedText(c)],
                 ['Administra', ENTITY_SECTOR_LABELS[c.sector]],
               ]}
             />
@@ -439,7 +310,7 @@ export default function SiteDeckPreview({
         onChange={setTab}
         tabs={[
           { id: 'centros', label: 'Centros', count: centers.length },
-          { id: 'solicitudes', label: 'Solicitudes y avisos', count: pendingRequests.length },
+          { id: 'solicitudes', label: 'Solicitudes y avisos' },
           { id: 'ciudadania', label: 'Lo que dice la gente' },
         ]}
       />
@@ -552,34 +423,16 @@ export default function SiteDeckPreview({
 
       {tab === 'ciudadania' && (
         <IntelligenceReportsSection
-          allCenters={centers}
           selectedCategory={selectedCategory}
           selectedProvince={selectedProvince}
-          reports={reports}
           onToggleCategory={setSelectedCategory}
           onToggleProvince={onSelectProvince}
-          onAddReport={handleAddReport}
-          onUpdateReport={handleUpdateReport}
-          onOpenPrivacy={onOpenPrivacy}
           canUseAi={activeRole !== 'public'}
         />
       )}
 
       {tab === 'solicitudes' && (
-        <OperationalWorkflowsDeck
-          centers={centers}
-          pendingRequests={pendingRequests}
-          bulletins={bulletins}
-          onSubmitPendingRequest={handleSubmitPendingRequest}
-          onUpdatePendingRequest={handleUpdatePendingRequest}
-          onApproveCenter={handleApproveCenter}
-          onRejectCenter={handleRejectCenter}
-          onPublishBulletin={handlePublishBulletin}
-          onUpdateCenterStatus={handleUpdateCenterStatus}
-          onAddCenterNeeds={handleAddCenterNeeds}
-          onOpenPrivacy={onOpenPrivacy}
-          canUseAi={activeRole !== 'public'}
-        />
+        <OperationalWorkflowsDeck key={activeRole} activeRole={activeRole} centers={centers} onChanged={() => void refresh()} />
       )}
 
       <MapDetailModal

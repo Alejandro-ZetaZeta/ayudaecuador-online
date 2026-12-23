@@ -3,11 +3,11 @@ import { MapPin } from 'lucide-react';
 import type { TacticalRoleId } from '../data/tacticalCatalog';
 import { ENTITY_SECTOR_LABELS, type PreviewCenter } from '../types/sitedeck';
 import { INFRA_CATEGORY_LABELS, type InfrastructureReport } from './InfrastructureReportsPanel';
-import { CENTER_STATUS, URGENCY_WORDS } from './centerWords';
+import { acceptedText, CENTER_STATUS, URGENCY_WORDS } from './centerWords';
 import { Actions, Button, ButtonLink, CopyButton, Dialog, Facts, List, More, OutLink, Row, Section, Status, Tabs } from './ui/admin';
 import RoadNotice from './RoadNotice';
 import SecureMessagingPanel from './SecureMessagingPanel';
-import { directionsUrl, roadStaleNotice } from '../lib/situation';
+import { directionsUrl, formatStamp, roadStaleNotice } from '../lib/situation';
 
 export type MapModalSubject =
   | { kind: 'center'; center: PreviewCenter }
@@ -58,6 +58,7 @@ export default function MapDetailModal({
     2
   );
 
+  const openNeeds = isCenter ? subject.center.needs.filter((n) => n.urgency !== 'cubierta') : [];
   const statusWords = isCenter ? CENTER_STATUS[subject.center.operational_status] : null;
 
   return (
@@ -88,18 +89,18 @@ export default function MapDetailModal({
             {onOpenQrPoster && <Button variant="quiet" onClick={() => onOpenQrPoster(subject.center)}>Cartel con QR</Button>}
           </Actions>
           <RoadNotice province={province} reports={infrastructureReports} />
-          <Section title={subject.center.needs.length ? 'Lo que necesita' : 'Lo que recibe'}>
-            {subject.center.needs.length === 0 ? <p>{subject.center.accepted_items?.join(', ') || 'Por confirmar'}. <span className="pub-soft">No hay un pedido vigente: confirma cantidades antes de salir.</span></p> : (
+          <Section title={openNeeds.length ? 'Lo que necesita' : 'Lo que recibe'}>
+            {openNeeds.length === 0 ? <p>{acceptedText(subject.center)}. <span className="pub-soft">No hay un pedido vigente: confirma cantidades antes de salir.</span></p> : (
               <List label="Necesidades">
-                {subject.center.needs.map((n) => (
-                  <Row key={`${n.category}-${n.item_name}`} title={n.item_name} meta={n.quantity_needed} aside={<Status tone={n.urgency === 'critica' ? 'danger' : n.urgency === 'cubierta' ? 'success' : 'neutral'}>{URGENCY_WORDS[n.urgency]}</Status>} />
+                {openNeeds.map((n) => (
+                  <Row key={`${n.category}-${n.item_name}`} title={n.item_name} meta={n.quantity_needed} aside={<Status tone={n.urgency === 'critica' ? 'danger' : 'neutral'}>{URGENCY_WORDS[n.urgency]}</Status>} />
                 ))}
               </List>
             )}
           </Section>
           {subject.center.updates.length > 0 && (
             <More summary="Historial">
-              <List>{subject.center.updates.map((u, i) => <Row key={i} title={u.message} meta={`${u.type} · ${u.time}`} />)}</List>
+              <List>{subject.center.updates.map((u, i) => <Row key={i} title={u.message} meta={`${u.type} · ${formatStamp(u.time)}`} />)}</List>
             </More>
           )}
         </>

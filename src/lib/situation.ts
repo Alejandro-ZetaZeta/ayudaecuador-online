@@ -33,6 +33,13 @@ export interface SituationRoad {
 }
 
 const GUAYAQUIL_TZ = 'America/Guayaquil';
+
+/** Fecha y hora de Ecuador. Lo que no es una fecha se devuelve igual. */
+export function formatStamp(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('es-EC', { dateStyle: 'medium', timeStyle: 'short', timeZone: GUAYAQUIL_TZ });
+}
+
 const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
 
 const ALERT_LEVEL_RANK: Record<EmergencyAlertLevel, number> = {

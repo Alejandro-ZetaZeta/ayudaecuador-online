@@ -11,7 +11,7 @@ import { tipRoutes } from './server/reunificationTips.ts';
 import {
   FACT_CHECK_VERDICT_LABELS,
   matchesCenterNeeds,
-  sortCentersByHierarchy,
+  ECUADOR_PROVINCES,
   type DonationTrackingStatus,
   type EmergencySourceRef,
   type EmergencyTypeId,
@@ -99,10 +99,8 @@ import { adminRightsRouter, publicRightsRouter, RIGHTS_DAYS } from './server/rig
 import { RIGHTS } from './src/types/rightsRequests.ts';
 import { createQuickReportsRouter } from './server/quickReports.ts';
 
-const PUBLIC_ALL_CENTERS = sortCentersByHierarchy([
-  ...OFFICIAL_MTDH_CENTERS,
-  ...OFFICIAL_ASAMBLEA_CENTERS,
-]);
+import { createCentersRouter, isNeedCategory, OTHER_CENTER } from './server/centersRouter.ts';
+import { CENTER_ENTITY_TYPES, centersOf, publicCenters as PUBLIC_ALL_CENTERS, rebuildCenters, sectorOf, worksAtCenter } from './server/centersStore.ts';
 import {
   AGENTIC_WORKFLOWS,
   INTEGRATION_CONNECTORS,
@@ -252,9 +250,11 @@ import {
   assignEntityManager,
   listAuditLogs as listGovernanceAuditLogs,
   listPublicEntityApplications,
+  readEntityContact,
   registerEntityApplication,
   transitionEntityStatus,
   verifyAuditChain,
+  type CenterRequestDetails,
   type EntityApprovalStatus,
   type EntityDocumentEvidence,
   type GovernanceSector,
@@ -459,6 +459,7 @@ app.use('/api/auth', createRateLimiter('sso', 60, 60_000), createSsoRouter());
 
 // Pedidos de ayuda y reportes con fotos: canal privado, separado de la cola pública de intake
 // Entregas y mensajes con fotos: nada sale sin que el equipo lo apruebe
+app.use('/api', createCentersRouter());
 app.use('/api/v1/muro', createWallRouter(createRateLimiter('muro', 10, 60_000)));
 app.use('/api/v1/quick-reports', createQuickReportsRouter(createRateLimiter('quick_reports', 20, 60_000)));
 
@@ -1293,6 +1294,7 @@ app.post('/api/ai/triage-entity', async (req, res) => {
       name = '',
       entity_type = '',
       ruc_or_id = '',
+      id_valid,
       province = '',
       canton = '',
       address_line = '',
@@ -1301,7 +1303,7 @@ app.post('/api/ai/triage-entity', async (req, res) => {
       evidence_text = '',
     } = req.body ?? {};
 
-    if (!String(name).trim() || !String(ruc_or_id).trim()) {
+    if (!String(name).trim() || (!String(ruc_or_id).trim() && typeof id_valid !== 'boolean')) {
       res.status(400).json({ error: 'Nombre de la entidad y RUC/Cédula son obligatorios para el triaje IA.' });
       return;
     }
@@ -1309,7 +1311,7 @@ app.post('/api/ai/triage-entity', async (req, res) => {
     const ai = getGeminiClient();
     const startedAt = Date.now();
     // Google no recibe la cédula ni el RUC: se comprueban aquí y solo va el resultado
-    const idCheck = validateEcuadorId(String(ruc_or_id));
+    const idCheck = typeof id_valid === 'boolean' ? { valid: id_valid, type: 'revisado al recibir la solicitud' } : validateEcuadorId(String(ruc_or_id));
     const prompt = [
       `Nombre entidad: ${String(name).slice(0, 180)}`,
       `Tipo: ${String(entity_type).slice(0, 50)}`,
@@ -2483,7 +2485,7 @@ app.get('/api/v1/donations', (req, res) => {
   const status = typeof req.query.status === 'string' ? req.query.status : undefined;
   const category = typeof req.query.category === 'string' ? req.query.category : undefined;
   const q = typeof req.query.q === 'string' ? req.query.q : undefined;
-  const lots = listPublicDonationLots({ status, category, q, team: hasRole(req, CENTER_TEAM) });
+  const lots = listPublicDonationLots({ status, category, q, team: (slug) => worksAtCenter(resolveActor(req), slug) });
   res.json({
     count: lots.length,
     pii_redacted: true,
@@ -2562,6 +2564,14 @@ app.post('/api/v1/donations', async (req, res) => {
   });
 });
 
+/** Un gestor solo recibe y mueve lo que va a sus centros. */
+function isOtherCenterLot(req: express.Request<{ folio: string }>, res: express.Response): boolean {
+  const lot = getPublicDonationLot(req.params.folio);
+  if (!lot || worksAtCenter(resolveActor(req), lot.target_center_slug)) return false;
+  res.status(403).json({ error: `Este aporte va a ${lot.target_center_name}. ${OTHER_CENTER}` });
+  return true;
+}
+
 app.patch('/api/v1/donations/:folio/status', (req, res) => {
   const nextStatus = typeof req.body?.status === 'string' ? req.body.status.trim() : '';
   const note = typeof req.body?.note === 'string' ? req.body.note.trim() : undefined;
@@ -2577,6 +2587,7 @@ app.patch('/api/v1/donations/:folio/status', (req, res) => {
     res.status(422).json({ error: 'Estado de seguimiento no válido.' });
     return;
   }
+  if (isOtherCenterLot(req, res)) return;
 
   const result = transitionDonationStatus(
     req.params.folio,
@@ -2601,6 +2612,7 @@ app.patch('/api/v1/donations/:folio/status', (req, res) => {
 });
 
 app.post('/api/v1/donations/:folio/confirm-qr', (req, res) => {
+  if (isOtherCenterLot(req, res)) return;
   const body = req.body ?? {};
   const receiverName = typeof body.receiver_name === 'string' ? body.receiver_name.trim() : '';
   if (receiverName.length < 2) {
@@ -4291,11 +4303,15 @@ const VALID_ENTITY_STATUSES = new Set<EntityApprovalStatus>([
 
 app.get('/api/v1/governance/entities', (req, res) => {
   const status = typeof req.query.status === 'string' ? req.query.status : undefined;
-  const items = listPublicEntityApplications(status).filter((e) => e.status === 'verificado' || isTeam(req));
+  const team = isTeam(req);
+  const items = listPublicEntityApplications(status)
+    .filter((e) => team || e.status === 'verificado')
+    // El respaldo que escribió la entidad es para quien revisa, no para el público
+    .map((e) => (team ? e : { ...e, center: undefined }));
   res.json({ count: items.length, entities: items });
 });
 
-app.post('/api/v1/governance/entities', (req, res) => {
+app.post('/api/v1/governance/entities', createRateLimiter('entity_requests', 10, 60_000), (req, res) => {
   const body = req.body ?? {};
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   const sector = VALID_SECTORS.has(body.sector) ? (body.sector as GovernanceSector) : 'ong';
@@ -4320,9 +4336,33 @@ app.post('/api/v1/governance/entities', (req, res) => {
   const lat = Number(body.latitude);
   const lng = Number(body.longitude);
 
+  let center: CenterRequestDetails | undefined;
+  if (body.center && typeof body.center === 'object') {
+    const accepted = Array.isArray(body.center.accepted_types) ? [...new Set<unknown>(body.center.accepted_types)].filter(isNeedCategory) : [];
+    const entityType = CENTER_ENTITY_TYPES.includes(body.center.entity_type) ? body.center.entity_type : 'colectivo_ciudadano';
+    if (!(lat > -5.2 && lat < 1.8 && lng > -92.3 && lng < -75)) {
+      res.status(422).json({ error: 'Marca dónde queda el centro. El punto tiene que estar en Ecuador.' });
+      return;
+    }
+    if (!ECUADOR_PROVINCES.includes(province) || !accepted.length) {
+      res.status(422).json({ error: 'Elige la provincia y qué recibe el centro.' });
+      return;
+    }
+    const { valid, reason } = validateEcuadorId(rucOrId);
+    center = {
+      entity_type: entityType,
+      operating_hours: typeof body.center.operating_hours === 'string' && body.center.operating_hours.trim()
+        ? body.center.operating_hours.trim().slice(0, 120) : 'Por consultar',
+      accepted_types: accepted,
+      evidence_note: typeof body.center.evidence_note === 'string' ? body.center.evidence_note.trim().slice(0, 1000) : '',
+      id_check: { valid, reason },
+    };
+  }
+
   const { application, deduplicated } = registerEntityApplication({
     name,
-    sector,
+    center,
+    sector: center ? sectorOf(center.entity_type) : sector,
     ruc_or_id: rucOrId,
     province,
     canton: canton || province,
@@ -4375,7 +4415,35 @@ app.patch('/api/v1/governance/entities/:id/status', (req, res) => {
     res.status(result.statusCode || 400).json({ error: result.error });
     return;
   }
+  rebuildCenters();
   res.json({ entity: result.application });
+});
+
+// Para llamar a quien pide el registro antes de aprobarlo. Cada lectura queda en la auditoría.
+app.post('/api/v1/governance/entities/:id/contact', (req, res) => {
+  const actor = requireRole(req, res, new Set(['super_admin', 'coordinator']), 'Solo coordinación puede ver el contacto.');
+  if (!actor) return;
+  const found = readEntityContact(req.params.id);
+  if (!found) {
+    res.status(404).json({ error: 'No encontramos esa solicitud.' });
+    return;
+  }
+  appendAuditLog({
+    actor_role: actor.role,
+    actor_label: actorLabel(actor),
+    ip: req.ip,
+    user_agent: req.headers['user-agent'],
+    action: 'entity.contact_viewed',
+    target_type: 'entity',
+    target_id: found.code,
+    note: 'Vio el contacto privado para revisar la solicitud.',
+  });
+  res.setHeader('Cache-Control', 'no-store, private');
+  if (!found.contact) {
+    res.status(409).json({ error: 'Este contacto se guardó con otra clave y ya no se puede leer.' });
+    return;
+  }
+  res.json({ representative: found.representative, contact: found.contact });
 });
 
 app.post('/api/v1/governance/entities/:id/assign-manager', (req, res) => {
@@ -6077,7 +6145,7 @@ app.post('/api/v1/auth/logout', async (req, res) => {
 
 app.get('/api/v1/auth/me', (req, res) => {
   const actor = resolveActor(req);
-  res.json({ role: actor.role, authenticated: actor.authenticated, source: actor.source, name: actor.name ?? null, sso: ssoConfigured() });
+  res.json({ role: actor.role, authenticated: actor.authenticated, source: actor.source, name: actor.name ?? null, sso: ssoConfigured(), centers: centersOf(actor) });
 });
 
 app.get('/api/v1/ontology/schema', (_req, res) => {

@@ -136,7 +136,7 @@ const VIEW_HASH: Record<WorkspaceView, string> = {
 };
 const HASH_VIEW: Record<string, WorkspaceView> = {
   ...Object.fromEntries(Object.entries(VIEW_HASH).map(([view, hash]) => [hash, view as WorkspaceView])),
-  noticias: 'infra', entidades: 'infra', ucan: 'mesh', federated: 'federated', ontology: 'ontology',
+  solicitudes: 'centers', noticias: 'infra', entidades: 'infra', ucan: 'mesh', federated: 'federated', ontology: 'ontology',
 };
 
 const INFRA_TABS: Record<string, InfraSubTab> = { danos: 'roads', noticias: 'news', entidades: 'governance' };
@@ -255,13 +255,6 @@ export default function App() {
     setActiveView('centers');
     setExternalFocusRequest({ slug: center.slug, openDrawer, nonce: Date.now() });
   }, []);
-
-  const handleCountsChange = useCallback(
-    (next: { centers: PreviewCenter[]; pendingCenters: number; pendingReports: number }) => {
-      setCenters(next.centers);
-    },
-    []
-  );
 
   const handleNavigateLegacySection = useCallback(
     (
@@ -489,7 +482,8 @@ export default function App() {
                 setIntakeTab(tab ?? 'privados');
                 if (view === 'infra') setInfraSubTab('roads');
                 if (view === 'verification') setVerificationSubTab('sources');
-                goTo(view);
+                if (view === 'centers') window.location.hash = 'solicitudes';
+                else goTo(view);
               }}
             >
               {overviewTools}
@@ -512,13 +506,12 @@ export default function App() {
           {activeView === 'centers' && (
             <SiteDeckPreview
               quotaExceeded={false}
-              onOpenPrivacy={() => setPrivacyOpen(true)}
               selectedProvince={selectedProvince}
               onSelectProvince={setSelectedProvince}
               activeRole={activeRole}
               infrastructureReports={infraReports}
               externalFocusRequest={externalFocusRequest}
-              onCountsChange={handleCountsChange}
+              onCentersChange={setCenters}
             />
           )}
 

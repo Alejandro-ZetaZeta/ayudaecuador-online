@@ -154,8 +154,8 @@ c-manabi-sur,medicina,Sales de rehidratación oral,alta,300,sobres,Solicitud bri
 | :--- | :--- | :--- | :--- |
 | `public` | *(sin sesión / ciudadano)* | Leer directorio, feeds RSS, emergencias validadas, verificaciones; donar con QR; enviar reportes `en_revision`. | No |
 | `reporter` | `ayudaec-reporters` | Registrar notas y recepción de lotes QR en campo; todo cambio sensible queda auditado. | Recomendado |
-| `coordinator` | `ayudaec-coordinators` | Actualizar inventario/necesidades de su centro y emitir folios de envío `DON-EC`. | Sí |
-| `center_admin` | `ayudaec-center-admins` | Gestionar perfil de su centro, horarios, API tokens de centro y personal asignado. | Sí |
+| `coordinator` | `ayudaec-coordinators` | Aprobar centros, actualizar estado y necesidades de cualquiera, asignar gestores y publicar avisos. | Sí |
+| `center_admin` | `ayudaec-center-admins` | Estado, necesidades y donaciones de los centros que coordinación le asignó. | Sí |
 | `official_media` | `ayudaec-editors` | Validar o cerrar emergencias con fuente HTTPS, agregar fuentes RSS y publicar veredictos en **Verificación**. | **Obligatorio** |
 | `super_admin` | `ayudaec-super-admins` | Gobernanza global, aprobación final de centros, gestión de integraciones, Authentik y Apprise. | **Obligatorio** |
 

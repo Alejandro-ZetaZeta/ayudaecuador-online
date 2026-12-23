@@ -1,4 +1,4 @@
-import type { PreviewCenter, PreviewNeed } from '../types/sitedeck';
+import { NEED_CATEGORY_LABEL, type PreviewCenter, type PreviewNeed } from '../types/sitedeck';
 import type { Tone } from './ui/admin';
 
 export const CENTER_STATUS: Record<PreviewCenter['operational_status'], [string, Tone]> = {
@@ -12,3 +12,5 @@ export const URGENCY_WORDS: Record<PreviewNeed['urgency'], string> = { critica: 
 
 /** "Manta, Manabí"; si el cantón y la provincia son iguales, una sola vez. */
 export const place = (canton: string, province: string): string => (!canton || canton === province ? province : `${canton}, ${province}`);
+
+export const acceptedText = (c: PreviewCenter): string => (c.accepted_items ?? c.accepted_types.map((t) => NEED_CATEGORY_LABEL[t])).join(', ') || 'Por confirmar';

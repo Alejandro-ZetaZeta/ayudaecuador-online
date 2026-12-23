@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import type { ConsentRecord } from './consent.ts';
+import type { NeedCategory } from '../src/types/sitedeck.ts';
 import { loadPersisted, savePersisted } from './persistence.ts';
 
 export type EntityApprovalStatus =
@@ -35,6 +36,15 @@ export interface EntityDocumentEvidence {
   sha256: string;
 }
 
+/** Cuando la entidad pide además que su centro salga en el mapa. */
+export interface CenterRequestDetails {
+  entity_type: string;
+  operating_hours: string;
+  accepted_types: NeedCategory[];
+  evidence_note: string;
+  id_check: { valid: boolean; reason: string };
+}
+
 interface InternalEntityApplication {
   id: string;
   code: string;
@@ -52,6 +62,7 @@ interface InternalEntityApplication {
   private_contact_enc: string;
   consent?: ConsentRecord;
   documents: EntityDocumentEvidence[];
+  center?: CenterRequestDetails;
   status: EntityApprovalStatus;
   assigned_manager_code: string | null;
   assigned_manager_label: string | null;
@@ -74,6 +85,7 @@ export interface PublicEntityApplication {
   longitude: number | null;
   representative_display: string;
   documents: EntityDocumentEvidence[];
+  center?: CenterRequestDetails;
   status: EntityApprovalStatus;
   assigned_manager_code: string | null;
   assigned_manager_label: string | null;
@@ -110,6 +122,23 @@ function encryptPrivateContact(plain: string): string {
   const encrypted = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
   const tag = cipher.getAuthTag();
   return `${iv.toString('hex')}:${tag.toString('hex')}:${encrypted.toString('hex')}`;
+}
+
+function decryptPrivateContact(sealed: string): string | null {
+  try {
+    const [iv, tag, data] = sealed.split(':').map((part) => Buffer.from(part, 'hex'));
+    const decipher = crypto.createDecipheriv('aes-256-gcm', ENC_KEY, iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
+  } catch {
+    return null;
+  }
+}
+
+/** `contact` es null si se guardó con otra clave. */
+export function readEntityContact(id: string): { code: string; representative: string; contact: string | null } | null {
+  const app = entityAppsStore.find((a) => a.id === id);
+  return app ? { code: app.code, representative: app.representative_name, contact: decryptPrivateContact(app.private_contact_enc) } : null;
 }
 
 function maskIp(raw: string | undefined): string {
@@ -321,6 +350,7 @@ function toPublicApp(app: InternalEntityApplication): PublicEntityApplication {
     longitude: app.longitude,
     representative_display: toShortDisplayName(app.representative_name),
     documents: app.documents,
+    center: app.center,
     status: app.status,
     assigned_manager_code: app.assigned_manager_code,
     assigned_manager_label: app.assigned_manager_label,
@@ -350,6 +380,7 @@ export function registerEntityApplication(input: {
   private_contact: string;
   consent?: ConsentRecord;
   documents: EntityDocumentEvidence[];
+  center?: CenterRequestDetails;
   idempotency_key?: string | null;
   ip?: string;
   user_agent?: string;
@@ -390,6 +421,7 @@ export function registerEntityApplication(input: {
     private_contact_enc: encryptPrivateContact(input.private_contact.trim()),
     consent: input.consent,
     documents: cleanDocs,
+    center: input.center,
     status: 'pendiente',
     assigned_manager_code: null,
     assigned_manager_label: null,
