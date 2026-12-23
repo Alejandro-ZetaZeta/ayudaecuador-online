@@ -170,7 +170,7 @@ export default function CitizenHome({
     <div className="pub-provincia">
       <section aria-labelledby="home-title" className="pub-provincia__top">
         <div className="pub-stack">
-          <h1 id="home-title" className="pub-h1" tabIndex={-1}>Qué pasa en tu provincia</h1>
+          <h1 id="home-title" className="pub-h1" tabIndex={-1}>Qué pasa en tu provincia y cómo ayudar</h1>
           <p className="pub-prose pub-soft">
             Alertas, vías afectadas y puntos de donación con su fuente. Si hay vidas en riesgo, llama al 911.
           </p>
@@ -200,7 +200,7 @@ export default function CitizenHome({
               busy={locating}
               onClick={() => !locating && locate()}
             >
-              {locating ? 'Buscando…' : 'Cerca de mí'}
+              {locating ? 'Buscando…' : 'Puntos cerca de mí'}
             </Button>
             <div role="alert">
               <FieldError id="home-location-error">{locationError}</FieldError>
@@ -290,7 +290,7 @@ export default function CitizenHome({
           <h2 id="puntos-title" className="pub-h2">
             {position ? 'Puntos de donación más cercanos' : province ? `Puntos de donación en ${province}` : 'Puntos de donación por provincia'}
           </h2>
-          <button type="button" className="pub-link" onClick={onOpenCenters}>Ver todos en el mapa</button>
+          <button type="button" className="pub-link" onClick={onOpenCenters}>Ver directorio completo</button>
         </div>
 
         {showPoints ? (
@@ -305,7 +305,7 @@ export default function CitizenHome({
             </>
           ) : (
             <p className="pub-prose py-5">
-              Todavía no hay puntos registrados en {province}. Prueba con una provincia vecina o usa «Cerca de mí».
+              Todavía no hay puntos registrados en {province}. Prueba con una provincia vecina o usa «Puntos cerca de mí».
             </p>
           )
         ) : (
@@ -332,7 +332,7 @@ export default function CitizenHome({
       </section>
 
       <div className="pub-provincia__actions">
-        <Button icon={HandHeart} onClick={onDonate}>Quiero donar</Button>
+        <Button icon={HandHeart} onClick={onDonate}>Donar insumos</Button>
         <Button variant="quiet" icon={Megaphone} onClick={onReport}>Reportar</Button>
         <Button variant="quiet" icon={Users} onClick={onVolunteer}>Ser voluntario</Button>
       </div>
