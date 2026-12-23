@@ -4,6 +4,9 @@ import { pedidos, PRIVADO } from './soporte/datos.ts';
 const PUBLICAS = ['', 'ayuda', 'donar', 'reportar', 'mapa', 'datos', 'vias', 'albergues', 'alertas', 'necesidades', 'provincias', 'ya-ayude', 'muro', 'quienes-somos', 'terminos', 'privacidad'];
 const PANEL = ['panel', 'reportes', 'timeline', 'centros', 'solicitudes', 'danos', 'noticias', 'entidades', 'donaciones', 'voluntarios', 'verificacion', 'paquidermus', 'mesh', 'federado', 'ontologia', 'personas', 'informes', 'stack', 'api'];
 
+/** El mapa carga después que la página: sin esperarlo, sus puntos se quedan sin revisar. */
+const CON_MAPA = ['mapa', 'centros', 'solicitudes'];
+
 /** Controles e imágenes que un lector de pantalla anunciaría sin nombre, o solo con un signo como «×». */
 async function sinNombre(page: Page) {
   const arbol = await page.locator('body').ariaSnapshot();
@@ -18,6 +21,11 @@ for (const rol of ['visitante', 'super_admin'] as const) {
       await test.step(`#${hash}`, async () => {
         await abrir(hash);
         await page.waitForLoadState('networkidle');
+        if (CON_MAPA.includes(hash)) {
+          // En el celular se abre primero la lista.
+          if (page.viewportSize()!.width < 1024) await page.getByRole('button', { name: /^(Ver mapa|Mapa)$/ }).click();
+          await expect(page.locator('.leaflet-marker-icon').first()).toBeVisible();
+        }
         expect(await sinNombre(page), `controles sin nombre en #${hash}`).toEqual([]);
         await expect(page.getByRole('heading', { level: 1 }), `títulos principales en #${hash}`).toHaveCount(1);
         await expect(page.locator('html')).toHaveAttribute('lang', /^es/);

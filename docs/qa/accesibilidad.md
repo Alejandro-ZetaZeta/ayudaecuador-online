@@ -5,7 +5,7 @@ Todas las pruebas corren en celular (360 px) y computadora (1536×864), y al ter
 ## ACC-01 · Todo control tiene nombre
 
 - **Rol:** visitante y administración
-- **Pasos:** recorrer todas las páginas públicas y las secciones del panel.
+- **Pasos:** recorrer todas las páginas públicas y las secciones del panel. Donde hay mapa, esperar a que salgan sus puntos.
 - **Resultado esperado:** cada botón, enlace, campo e imagen tiene un nombre que un lector de pantalla puede leer. Cada página tiene un solo título principal y su idioma es español.
 
 ## ACC-02 · Usar la web con teclado
