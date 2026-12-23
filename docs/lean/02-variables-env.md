@@ -9,9 +9,8 @@ Ningún secreto va en Git ni en el código. Copia `.env.example` a `.env` local 
 - `APP_URL` (recomendada, servidor): dominio público usado en QR, A2A Card y feeds.
 - `DISABLE_HMR` (opcional, servidor): `true` desactiva WebSocket de hot reload detrás de proxies.
 
-## Mapas e IA
+## IA
 
-- `VITE_GOOGLE_MAPS_API_KEY` (recomendada, cliente): clave pública restringida por dominio.
 - `GEMINI_API_KEY` (opcional, servidor): triaje asistido; nunca auto-aprueba reportes.
 
 ## Seguridad y recibos

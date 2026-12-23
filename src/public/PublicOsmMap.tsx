@@ -20,7 +20,7 @@ function pin(className: string, text: string, size: number): L.DivIcon {
   return L.divIcon({ className: '', html: el, iconSize: [size, size] });
 }
 
-/** Mapa sin clave ni costo: se usa cuando no hay clave de Google o Google falla. */
+/** Mapa de OpenStreetMap: sin clave ni costo. */
 export default function PublicOsmMap({ points, from, fit, selected, onSelect, wheelZoom }: PublicMapProps) {
   const box = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<L.Map | null>(null);

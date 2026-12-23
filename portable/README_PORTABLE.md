@@ -25,7 +25,6 @@ bash portable/start-portable.sh
 - `PUBLIC_BASE_URL=http://<IP-LAN>:3000` — URL usada para generar etiquetas QR locales.
 - `REDIR_API_KEY` — opcional, para acortar enlaces QR cuando exista salida a internet (`redir.page`).
 - `PAQUIDERMUS_BASE_URL` / `PAQUIDERMUS_API_KEY` — opcional, para indexación `.lnd` en instancia propia.
-- `VITE_GOOGLE_MAPS_API_KEY` — opcional, para cartografía Google Maps en línea.
 - `PERSISTENCE_DIR`: directorio de snapshots JSON de la instancia. En Docker ya se usa `/data` (volumen `ayudaec_local_data`); con `start-portable.sh` se usa `portable-data/` salvo que definas otra ruta. Respalda ese directorio: ahí viven donaciones, reportes, voluntarios, entidades y mensajes.
 - `PERSISTENCE_DISABLED=1`: opcional, desactiva la persistencia y deja los datos solo en memoria.
 - Define `LOPDP_HMAC_KEY`, `RECEIPT_SIGNING_KEY` y `PHASE2_CONTACT_KEY` estables si vas a conservar contactos cifrados, recibos y Fase 2 entre reinicios.
