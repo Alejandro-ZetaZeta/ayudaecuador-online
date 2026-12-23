@@ -172,7 +172,7 @@ export default function CommunityRoadmapHub() {
     setTitle('');
     setSummary('');
     setProposing(false);
-    setNotice(`Tu idea se publicó con el código ${d.idea?.code}.`);
+    setNotice(`Recibimos tu idea con el código ${d.idea?.code}. Sale en la lista cuando el equipo la revise.`);
     void loadIdeas();
     } catch {
       setNotice('Sin conexión. Tu idea no se envió; inténtalo otra vez.');
@@ -184,6 +184,7 @@ export default function CommunityRoadmapHub() {
       method: 'POST',
     });
     if (res.ok) void loadIdeas();
+    else setNotice(((await res.json().catch(() => ({}))) as { error?: string }).error || 'No se pudo registrar tu apoyo.');
   };
 
   return (
@@ -219,7 +220,7 @@ export default function CommunityRoadmapHub() {
                 <div className="adm-wide">
                   <LegalLine />
                   <Actions>
-                    <Button type="submit">Publicar idea</Button>
+                    <Button type="submit">Enviar idea</Button>
                     <Button variant="quiet" onClick={() => setProposing(false)}>Cancelar</Button>
                   </Actions>
                 </div>

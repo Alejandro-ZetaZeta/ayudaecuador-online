@@ -10,8 +10,11 @@ import {
   Actions, Button, Check, Choices, Empty, Facts, Fields, List, More, Notice, OutLink, Page, Row, Section, SelectField, Status,
   TextAreaField, TextField,
 } from './ui/admin';
+import { curatorAuthHeaders } from '../lib/curatorSession';
 
 interface OperationalWorkflowsDeckProps {
+  /** La IA solo responde al equipo. */
+  canUseAi: boolean;
   centers: PreviewCenter[];
   pendingRequests: PendingCenterRequest[];
   bulletins: OfficialBulletinItem[];
@@ -46,6 +49,7 @@ export default function OperationalWorkflowsDeck({
   onUpdateCenterStatus,
   onAddCenterNeeds,
   onOpenPrivacy,
+  canUseAi,
 }: OperationalWorkflowsDeckProps) {
   const [view, setView] = useState<'cola' | 'registrar' | 'centro' | 'avisos'>('cola');
 
@@ -206,7 +210,7 @@ export default function OperationalWorkflowsDeck({
     try {
       const res = await fetch('/api/ai/triage-entity', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           name: req.name,
           entity_type: req.entity_type,
@@ -273,7 +277,7 @@ export default function OperationalWorkflowsDeck({
     try {
       const res = await fetch('/api/ai/extract-needs', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ rawText: coordNote }),
       });
       const data = await res.json();
@@ -381,7 +385,7 @@ export default function OperationalWorkflowsDeck({
                 </Button>
                 <Button variant="quiet" onClick={() => onRejectCenter(req.id)}>Rechazar</Button>
                 <button type="button" className="pub-link" disabled={busyId === req.id} onClick={() => handleAdminSriCheck(req)}>Comprobar el RUC</button>
-                <button type="button" className="pub-link" disabled={busyId === req.id} onClick={() => handleAdminGeminiTriage(req)}>{busyId === req.id ? 'Revisando…' : 'Pedir opinión a la IA'}</button>
+                {canUseAi && <button type="button" className="pub-link" disabled={busyId === req.id} onClick={() => handleAdminGeminiTriage(req)}>{busyId === req.id ? 'Revisando…' : 'Pedir opinión a la IA'}</button>}
               </Actions>
             </Row>
           ))}

@@ -168,9 +168,21 @@ export function createCommunityIdea(input: {
   return created;
 }
 
-export function voteCommunityIdea(id: string): CommunityIdea | null {
+const VOTES_PER_CONNECTION = 5;
+const voteSalt = crypto.randomBytes(16);
+/** Por idea y conexión, los navegadores que ya votaron. Solo huellas y solo en memoria, igual que los votos. */
+const voters = new Map<string, Set<string>>();
+
+/** Un voto por navegador. Varias personas pueden compartir conexión, así que se aceptan unos pocos por cada una. */
+export function voteCommunityIdea(id: string, ip: string, browser: string): { idea: CommunityIdea; counted: boolean } | null {
   const found = ideasStore.find((i) => i.id === id);
   if (!found || found.status === 'descartada') return null;
+  const print = (value: string) => crypto.createHmac('sha256', voteSalt).update(value).digest('base64url').slice(0, 16);
+  const key = `${id}:${print(ip)}`;
+  const seen = voters.get(key) ?? new Set<string>();
+  const who = print(browser);
+  if (seen.has(who) || seen.size >= VOTES_PER_CONNECTION) return { idea: found, counted: false };
+  voters.set(key, seen.add(who));
   found.votes += 1;
-  return found;
+  return { idea: found, counted: true };
 }

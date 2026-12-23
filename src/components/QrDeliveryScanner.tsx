@@ -5,7 +5,7 @@ import { acknowledgeQr, enqueueQr, QR_QUEUE_KEY, readQrQueue, sendQr, syncQrQueu
 import { Actions, Button, Fields, Notice, Section, TextField } from './ui/admin';
 
 const storageError = 'No pudimos leer o guardar la lista de este equipo. Revisa el espacio disponible y prueba otra vez.';
-const loginNotice = 'Entra con tu credencial para enviar las recepciones guardadas. Siguen en este equipo.';
+const loginNotice = 'Entra con tu cuenta para enviar las recepciones guardadas. Siguen en este equipo.';
 
 function extractFolio(rawInput: string): string {
   const trimmed = rawInput.trim();
@@ -93,7 +93,7 @@ export default function QrDeliveryScanner({
       }
     };
     refresh();
-    // Al volver a entrar con la credencial se envía lo que quedó esperando.
+    // Al volver a entrar se envía lo que quedó esperando.
     try {
       if (readQrQueue(window.localStorage).some(item => item.needs_login)) void flushQueue(true);
     } catch { /* refresh ya avisó */ }

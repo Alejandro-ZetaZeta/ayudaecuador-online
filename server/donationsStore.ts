@@ -21,6 +21,7 @@ import { OFFICIAL_MTDH_CENTERS } from '../src/data/officialMtdhCenters.ts';
 import { normalizeOntologyText } from '../src/lib/humanitarianOntology.ts';
 import { getActiveValidatedEmergencies } from './editorialStore.ts';
 import { getOrCreateShortLink } from './shortLinksStore.ts';
+import type { ConsentRecord } from './consent.ts';
 import { loadPersisted, savePersisted } from './persistence.ts';
 
 const ALL_DONATION_CENTERS: PreviewCenter[] = [
@@ -30,6 +31,7 @@ const ALL_DONATION_CENTERS: PreviewCenter[] = [
 
 interface InternalDonationLot extends DonationLot {
   private_contact_enc: string;
+  consent?: ConsentRecord;
   qr_confirmation?: NonNullable<DonationLot['qr_confirmation']> & {
     receiver_name: string;
     receiver_note: string | null;
@@ -280,7 +282,7 @@ const lotsStore: InternalDonationLot[] = [];
 const QR_HISTORY_NOTE = 'Recepción registrada por QR.';
 
 function toTeamLot(lot: InternalDonationLot): DonationLot {
-  const { private_contact_enc: _hidden, ...rest } = lot;
+  const { private_contact_enc: _hidden, consent: _consent, ...rest } = lot;
   return rest;
 }
 
@@ -333,6 +335,7 @@ export function createDonationLot(input: {
   donor_name: string;
   donor_public?: boolean;
   donor_contact: string;
+  consent?: ConsentRecord;
   intent: DonorIntentType;
   category: NeedCategory;
   item_description: string;
@@ -389,6 +392,7 @@ export function createDonationLot(input: {
     created_at: now,
     updated_at: now,
     private_contact_enc: encryptPrivateContact(input.donor_contact),
+    consent: input.consent,
     history: [
       {
         status: 'comprometido',

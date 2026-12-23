@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import type { ConsentRecord } from './consent.ts';
 import { loadPersisted, savePersisted } from './persistence.ts';
 
 export interface VerifiedSenderSession {
@@ -10,6 +11,7 @@ export interface VerifiedSenderSession {
   id_doc_hash: string;
   id_doc_masked: string;
   verified_at: string;
+  consent?: ConsentRecord;
 }
 
 export interface InternalThreadMessage {
@@ -165,6 +167,7 @@ function parsePersistedSession(raw: unknown): VerifiedSenderSession | null {
     id_doc_hash: s.id_doc_hash,
     id_doc_masked: s.id_doc_masked,
     verified_at: s.verified_at,
+    consent: s.consent as ConsentRecord | undefined,
   };
 }
 
@@ -215,7 +218,8 @@ export function createVerifiedIdentitySession(input: {
   id_document: string;
   organization?: string;
   role_declared: VerifiedSenderSession['role_declared'];
-}): { token: string; session: Omit<VerifiedSenderSession, 'token_hash' | 'id_doc_hash'> } {
+  consent?: ConsentRecord;
+}): { token: string; session: Omit<VerifiedSenderSession, 'token_hash' | 'id_doc_hash' | 'consent'> } {
   const rawToken = crypto.randomBytes(24).toString('hex');
   const tokenHash = hashToken(rawToken);
   const parts = input.full_name.trim().split(/\s+/).filter(Boolean);
@@ -233,6 +237,7 @@ export function createVerifiedIdentitySession(input: {
     id_doc_hash: crypto.createHash('sha256').update(input.id_document.trim()).digest('hex'),
     id_doc_masked: maskId(input.id_document),
     verified_at: new Date().toISOString(),
+    consent: input.consent,
   };
 
   sessionsByTokenHash.set(tokenHash, session);

@@ -24,6 +24,7 @@ const TEAM: ActorRole[] = ['super_admin', 'coordinator', 'official_media', 'fiel
 export const CENTER_TEAM: ActorRole[] = [...TEAM, 'center_admin'];
 const ADMINS: ActorRole[] = ['super_admin', 'coordinator'];
 export const REVIEWERS: ActorRole[] = ['super_admin', 'coordinator', 'official_media'];
+export const VOLUNTEER_REVIEWERS: ActorRole[] = [...REVIEWERS, 'center_admin'];
 export const PHASE2_MODERATORS: ActorRole[] = ['super_admin', 'official_media'];
 
 function only(roles: ActorRole[]): RequestHandler {
@@ -54,6 +55,19 @@ export const isTeam = (req: Request) => hasRole(req, TEAM);
  * Express las recorre en orden.
  */
 export function installRouteGuards(app: Express): void {
+  // Inteligencia artificial: manda texto a un tercero y gasta cuota. Solo el equipo.
+  app.use('/api/ai', only(CENTER_TEAM));
+  app.post('/api/v1/factcheck/analyze', only(TEAM));
+  app.post('/api/v1/ontology/reports/ai-plan', only(TEAM));
+
+  // Voluntarios: revisar inscripciones y hacer tareas de verificación
+  app.patch('/api/v1/volunteers/:id/review', only(VOLUNTEER_REVIEWERS));
+  app.post('/api/v1/volunteers/worker-tasks/:taskId/claim', only(CENTER_TEAM));
+  app.post('/api/v1/volunteers/worker-tasks/:taskId/submit', only(CENTER_TEAM));
+
+  // Cambios que mandan otros nodos
+  app.post('/api/v1/federated/deltas/sync', only(CENTER_TEAM));
+
   // Donaciones
   app.patch('/api/v1/donations/:folio/status', only(CENTER_TEAM));
   app.post('/api/v1/donations/:folio/confirm-qr', only(CENTER_TEAM));

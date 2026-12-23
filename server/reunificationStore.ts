@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { LOPDP_CONSENT_VERSION } from './consent.ts';
 import { loadPersisted, mergeSavedWithSeeds, savePersisted } from './persistence.ts';
 import type {
   AffinityBand,
@@ -785,7 +786,7 @@ export function createReunificationRecord(input: {
     photo_mime_type: isMinor ? null : input.photo_mime_type,
     photo_base64: isMinor ? null : input.photo_base64,
     exif_stripped: true,
-    lopdp_consent_version: 'lopdp-ec-2026.1',
+    lopdp_consent_version: LOPDP_CONSENT_VERSION,
     guardian_authorization: isMinor ? input.guardian_authorization : false,
     status: 'pending_review',
     review_note: null,

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import type { ConsentRecord } from './consent.ts';
 import { loadPersisted, savePersisted } from './persistence.ts';
 
 export type EntityApprovalStatus =
@@ -49,6 +50,7 @@ interface InternalEntityApplication {
   longitude: number | null;
   representative_name: string;
   private_contact_enc: string;
+  consent?: ConsentRecord;
   documents: EntityDocumentEvidence[];
   status: EntityApprovalStatus;
   assigned_manager_code: string | null;
@@ -346,6 +348,7 @@ export function registerEntityApplication(input: {
   longitude?: number | null;
   representative_name: string;
   private_contact: string;
+  consent?: ConsentRecord;
   documents: EntityDocumentEvidence[];
   idempotency_key?: string | null;
   ip?: string;
@@ -385,6 +388,7 @@ export function registerEntityApplication(input: {
     longitude: typeof input.longitude === 'number' && Number.isFinite(input.longitude) ? input.longitude : null,
     representative_name: input.representative_name.trim().slice(0, 120),
     private_contact_enc: encryptPrivateContact(input.private_contact.trim()),
+    consent: input.consent,
     documents: cleanDocs,
     status: 'pendiente',
     assigned_manager_code: null,

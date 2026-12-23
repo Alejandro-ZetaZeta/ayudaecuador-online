@@ -180,15 +180,32 @@ Apprise API permite enviar alertas operativas hacia Telegram, Discord, Slack, co
 
 ## 6. Integración con Authentik (gestión de personas, OIDC y roles)
 
-Authentik centraliza el inicio de sesión único (OIDC/OAuth2), MFA, invitación de voluntarios y revocación inmediata de accesos por grupo sin almacenar contraseñas propias en la app ciudadana.
+La persona pulsa **Entrar con mi cuenta**, escribe su usuario y contraseña en Authentik y vuelve al panel. La app nunca ve ni guarda la contraseña.
 
-- **Variables de entorno en servidor**:
-  - `AUTHENTIK_ISSUER_URL` (ej. `https://auth.ayudaecuador.online/application/o/ayudaecuador/`)
-  - `AUTHENTIK_CLIENT_ID`
-  - `AUTHENTIK_CLIENT_SECRET`
-  - `AUTHENTIK_REDIRECT_URI` (ej. `https://app.ayudaecuador.online/api/auth/callback`)
-- **Flujo recomendado**: Authorization Code Flow con **PKCE (`S256`)** para apps móviles y web, scopes `openid profile email groups`.
-- **Principio de mínimo privilegio**: un usuario recién registrado en Authentik entra siempre con rol `public`; elevar a `reporter`, `coordinator`, `official_media` o `super_admin` requiere asignación manual al grupo correspondiente por un administrador.
+### Activarlo
+
+1. En Authentik, crea una aplicación con proveedor **OAuth2/OpenID**:
+   - Slug: `ayudaecuador`.
+   - Tipo de cliente: confidencial.
+   - Redirect URI (estricta): `https://app.ayudaecuador.online/api/auth/callback`.
+   - Signing Key: elige un certificado. Sin él, Authentik firma con HS256 y la app rechaza la entrada.
+   - Scopes: `openid` y `profile`. El token o `userinfo` debe traer `groups`.
+2. Crea los grupos de la [tabla 4.2](#42-matriz-de-roles-y-mapeo-desde-authentik-ssooidc) y agrega a cada persona al suyo. Si está en varios, vale el de más permisos.
+3. Pon en el servidor, nunca en el repositorio:
+   - `AUTHENTIK_ISSUER_URL` (ej. `https://auth.ayudaecuador.online/application/o/ayudaecuador/`)
+   - `AUTHENTIK_CLIENT_ID`
+   - `AUTHENTIK_CLIENT_SECRET`
+   - `AUTHENTIK_REDIRECT_URI` (la misma del paso 1)
+   - `SESSION_SECRET`, fijo: sin él, cada reinicio cierra todas las sesiones.
+4. Reinicia la app.
+
+### Cómo funciona
+
+- **Flujo**: Authorization Code con **PKCE (`S256`)**, `state` y `nonce`.
+- **Mínimo privilegio**: una cuenta sin grupo no entra al panel. La app le dice que pida acceso a administración.
+- **Quitar el acceso**: la sesión dura 4 horas y el rol se lee al entrar. Si quitas a alguien de un grupo, puede seguir hasta que venza su sesión. Para cortar todas de inmediato, cambia `SESSION_SECRET` y reinicia.
+- **Registro de cambios**: guarda el nombre de quien entró con su cuenta.
+- **Respaldo**: las credenciales de `CURATOR_TOKENS` siguen sirviendo para programas o si Authentik falla. No dicen quién las usó.
 - **Acceso ciudadano sin fricción**: consultar el directorio, leer RSS, donar y reportar rumores nunca obliga a crear cuenta en Authentik.
 
 ---

@@ -230,7 +230,7 @@ export function FederatedOpsHub({ actorRole }: { actorRole: TacticalRoleId }) {
       const outcome = data.results?.[0];
       setNotice({
         kind: outcome?.outcome === 'applied' ? 'ok' : 'err',
-        text: outcome?.reason || 'Cambio procesado.',
+        text: outcome?.reason || data.error || 'Cambio procesado.',
       });
       await refresh();
     } catch (err) {

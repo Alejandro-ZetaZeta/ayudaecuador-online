@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { encryptionEnabled, isSealed, needsSealing, seal, unseal, UnreadableFileError } from './atRest.ts';
 
 /**
  * Persistencia durable mínima para los almacenes que hoy viven en memoria.
@@ -9,9 +10,24 @@ import path from 'node:path';
  * temporal + rename) para que un reinicio a mitad de escritura no deje un
  * archivo truncado. En pruebas la persistencia se desactiva salvo que
  * `PERSISTENCE_DIR` se pase explícitamente.
+ *
+ * Con LOPDP_HMAC_KEY los archivos se guardan cifrados. La versión anterior de la app no sabe leerlos, así
+ * que se empieza a cifrar pasados unos minutos del arranque: si el despliegue falla, se puede volver atrás.
  */
 
 const SNAPSHOT_VERSION = 1;
+export const SEAL_DELAY_MS = Number(process.env.SEAL_DELAY_MS ?? 10 * 60_000);
+
+/** Almacenes que se leen con loadPersisted. La bandeja de avisos lee y cifra su archivo por su cuenta. */
+const managed = new Set<string>();
+
+function startsSealed(file: string): boolean {
+  try {
+    return isSealed(fs.readFileSync(file));
+  } catch {
+    return false;
+  }
+}
 
 interface SnapshotEnvelope<T> {
   version: number;
@@ -35,11 +51,19 @@ export function loadPersisted<T>(name: string): T | null {
   const dir = resolvePersistenceDir();
   if (!dir) return null;
 
+  managed.add(name);
   const file = path.join(dir, `${name}.json`);
   let raw: string;
   try {
-    raw = fs.readFileSync(file, 'utf8');
+    raw = unseal(`${name}.json`, fs.readFileSync(file)).toString('utf8');
   } catch (error) {
+    if (error instanceof UnreadableFileError) {
+      const kept = `${file}.otra-clave-${Date.now()}`;
+      console.error(`[persistencia] ${error.message} Se conserva en ${kept}: con la clave correcta, devuélvele su nombre.`);
+      // Si no se puede apartar, es mejor no arrancar que escribir encima de datos que aún se pueden recuperar.
+      fs.renameSync(file, kept);
+      return null;
+    }
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
     console.error(`[persistencia] No se pudo leer ${file}:`, error);
     return null;
@@ -85,7 +109,9 @@ export function savePersisted<T>(name: string, data: T): boolean {
       saved_at: new Date().toISOString(),
       data,
     };
-    fs.writeFileSync(tmp, JSON.stringify(envelope), { encoding: 'utf8', mode: 0o600 });
+    const plain = Buffer.from(JSON.stringify(envelope));
+    const sealNow = managed.has(name) && encryptionEnabled && (process.uptime() * 1000 >= SEAL_DELAY_MS || startsSealed(file));
+    fs.writeFileSync(tmp, sealNow ? seal(`${name}.json`, plain) : plain, { mode: 0o600 });
     fs.renameSync(tmp, file);
     return true;
   } catch (error) {
@@ -97,6 +123,28 @@ export function savePersisted<T>(name: string, data: T): boolean {
     }
     return false;
   }
+}
+
+/** Cifra las instantáneas que siguen en claro o con una clave anterior. Devuelve cuántas cambió. */
+export function sealPersisted(): number {
+  const dir = resolvePersistenceDir();
+  if (!dir || !encryptionEnabled) return 0;
+  let changed = 0;
+  for (const name of managed) {
+    const file = path.join(dir, `${name}.json`);
+    const tmp = `${file}.${process.pid}.tmp`;
+    try {
+      const raw = fs.readFileSync(file);
+      if (!needsSealing(raw)) continue;
+      fs.writeFileSync(tmp, seal(`${name}.json`, unseal(`${name}.json`, raw)), { mode: 0o600 });
+      fs.renameSync(tmp, file);
+      changed += 1;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.error(`[persistencia] No se pudo cifrar ${file}:`, error);
+      fs.rmSync(tmp, { force: true });
+    }
+  }
+  return changed;
 }
 
 /**

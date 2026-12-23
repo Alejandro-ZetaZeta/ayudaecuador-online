@@ -228,7 +228,7 @@ export default function FactCheckDesk({
     try {
       const res = await fetch('/api/v1/factcheck/analyze', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           headline,
           claim_summary: claimSummary,
@@ -595,12 +595,12 @@ export default function FactCheckDesk({
                   </SelectField>
                 )}
                 {isEditor && <TextField label="Medio o periodista" value={authorName} onChange={(e) => setAuthorName(e.target.value)} />}
-                <p>La inteligencia artificial puede señalar qué comprobar. El veredicto siempre lo da una persona.</p>
+                {activeRole !== 'public' && <><p>La inteligencia artificial puede señalar qué comprobar. El veredicto siempre lo da una persona.</p>
                 <div>
                   <Button variant="quiet" busy={aiLoading} onClick={() => !aiLoading && handleAnalyzeWithAi()}>
                     {aiLoading ? 'Analizando…' : 'Analizar con inteligencia artificial'}
                   </Button>
-                </div>
+                </div></>}
                 {aiAnalysis && (
                   <div className="adm-fields" role="status">
                     <Status tone={aiAnalysis.risk_signal === 'alto' ? 'danger' : aiAnalysis.risk_signal === 'medio' ? 'warn' : 'info'}>

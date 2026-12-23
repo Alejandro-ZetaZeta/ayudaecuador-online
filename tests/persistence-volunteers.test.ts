@@ -49,6 +49,19 @@ test('persiste voluntarios, actividades, cadena de recibos y tareas al reiniciar
     const volunteerCode = String(volunteerRes.body.volunteer?.code || '');
     assert.ok(volunteerCode, 'el voluntario debe tener código');
 
+    // Nadie la ve hasta que el equipo la aprueba
+    const listed = async () => (await get('/api/v1/volunteers')).volunteers as unknown[];
+    assert.equal((await listed()).length, 0, 'una inscripción sin revisar no es pública');
+    const review = (status: string, actor_role?: string) =>
+      request('PATCH', `/api/v1/volunteers/${volunteerRes.body.volunteer.id}/review`, { status, actor_role });
+    assert.equal((await review('aprobado')).status, 401);
+    assert.equal((await review('cualquiera', 'coordinator')).status, 422);
+    assert.equal((await review('aprobado', 'coordinator')).status, 200);
+    assert.equal((await listed()).length, 1);
+    assert.equal((await review('rechazado', 'coordinator')).status, 200);
+    assert.equal((await listed()).length, 0);
+    assert.equal((await review('aprobado', 'coordinator')).status, 200);
+
     // 2. Registro de actividad por la API pública.
     const activityRes = await request('POST', '/api/v1/volunteers/activities', {
       volunteer_code: volunteerCode,
@@ -66,6 +79,8 @@ test('persiste voluntarios, actividades, cadena de recibos y tareas al reiniciar
     const activityId = String(activity?.id || '');
     const activityFolio = String(activity?.folio || '');
     assert.ok(activityId && activityFolio, 'la actividad debe tener id y folio');
+    const early = await get(`/api/v1/volunteers/activities/${activityFolio}/receipt`);
+    assert.equal(early.activity.summary, '', 'el recibo público no muestra texto sin validar');
     assert.equal(activity.chain_index, 1);
 
     // 3. Verificación de la actividad.
@@ -107,7 +122,7 @@ test('persiste voluntarios, actividades, cadena de recibos y tareas al reiniciar
     const claimRes = await request(
       'POST',
       `/api/v1/volunteers/worker-tasks/${encodeURIComponent(taskId)}/claim`,
-      { volunteer_code: volunteerCode }
+      { volunteer_code: volunteerCode, actor_role: 'coordinator' }
     );
     assert.equal(claimRes.status, 200, JSON.stringify(claimRes.body));
     assert.equal(claimRes.body.task?.status, 'asignada');
@@ -118,6 +133,7 @@ test('persiste voluntarios, actividades, cadena de recibos y tareas al reiniciar
       `/api/v1/volunteers/worker-tasks/${encodeURIComponent(taskId)}/submit`,
       {
         volunteer_code: volunteerCode,
+        actor_role: 'coordinator',
         worker_kind: 'pc_cliente',
         finding_summary: 'Confirmo que el punto frente al parque central recibe agua y alimentos.',
         idempotency_key: 'task-submit-persist-1',

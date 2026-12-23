@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { listSources } from './sourcesStore.ts';
+import type { ConsentRecord } from './consent.ts';
 import { loadPersisted, savePersisted } from './persistence.ts';
 
 export type VolunteerSkill =
@@ -31,6 +32,8 @@ export type ActivitySyncStatus = 'pendiente_verificacion' | 'verificado' | 'rech
 
 export type WorkerKind = 'humano_en_sitio' | 'movil_pwa' | 'pc_cliente' | 'bot_verificado';
 
+export type VolunteerReviewStatus = 'pendiente' | 'aprobado' | 'rechazado';
+
 export interface VolunteerRecordInternal {
   id: string;
   code: string;
@@ -45,6 +48,11 @@ export interface VolunteerRecordInternal {
   private_contact: string;
   registered_at: string;
   offline_created_at: string | null;
+  /** Sin este dato (inscripciones antiguas) cuenta como pendiente: nadie la revisó. */
+  review_status?: VolunteerReviewStatus;
+  reviewed_by_role?: string;
+  reviewed_at?: string;
+  consent?: ConsentRecord;
 }
 
 export interface PublicVolunteerProfile {
@@ -59,6 +67,7 @@ export interface PublicVolunteerProfile {
   registered_at: string;
   verified_hours: number;
   activities_count: number;
+  review_status: VolunteerReviewStatus;
 }
 
 /**
@@ -452,6 +461,7 @@ export function registerVolunteer(input: {
   private_contact: string;
   idempotency_key?: string | null;
   offline_created_at?: string | null;
+  consent?: ConsentRecord;
 }): { volunteer: PublicVolunteerProfile; deduplicated: boolean } {
   const key = input.idempotency_key?.trim() || null;
   if (key) {
@@ -482,6 +492,8 @@ export function registerVolunteer(input: {
     private_contact: input.private_contact.trim().slice(0, 120),
     registered_at: now,
     offline_created_at: input.offline_created_at?.trim().slice(0, 40) || null,
+    review_status: 'pendiente',
+    consent: input.consent,
   };
 
   volunteersStore.unshift(record);
@@ -507,12 +519,25 @@ function toPublicProfile(v: VolunteerRecordInternal): PublicVolunteerProfile {
     registered_at: v.registered_at,
     verified_hours: Math.round(verifiedHours * 10) / 10,
     activities_count: ownActs.length,
+    review_status: v.review_status ?? 'pendiente',
   };
+}
+
+export function reviewVolunteer(id: string, status: 'aprobado' | 'rechazado', actorRole: string): PublicVolunteerProfile | null {
+  const found = volunteersStore.find((v) => v.id === id);
+  if (!found) return null;
+  found.review_status = status;
+  found.reviewed_by_role = actorRole;
+  found.reviewed_at = new Date().toISOString();
+  persistVolunteersState();
+  return toPublicProfile(found);
 }
 
 export function listPublicVolunteers(filters?: {
   province?: string;
   skill?: string;
+  /** El equipo ve también las inscripciones sin revisar y las rechazadas. */
+  team?: boolean;
 }): PublicVolunteerProfile[] {
   const prov = (filters?.province || '').trim().toLowerCase();
   const skill = (filters?.skill || '').trim();
@@ -520,6 +545,7 @@ export function listPublicVolunteers(filters?: {
     .filter((v) => {
       if (prov && v.province.toLowerCase() !== prov) return false;
       if (skill && !v.skills.includes(skill as VolunteerSkill)) return false;
+      if (!filters?.team && v.review_status !== 'aprobado') return false;
       return true;
     })
     .map(toPublicProfile);

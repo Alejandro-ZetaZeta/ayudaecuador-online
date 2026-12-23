@@ -8,7 +8,7 @@ import {
   type Tone,
 } from './ui/admin';
 import { curatorAuthHeaders } from '../lib/curatorSession';
-import LegalLine from '../public/LegalLine';
+import ConsentCheck from './ui/ConsentCheck';
 
 type EntityStatus = 'pendiente' | 'en_revision' | 'verificado' | 'rechazado' | 'suspendido';
 type GovSector = 'publico' | 'privado' | 'ong' | 'ciudadano';
@@ -112,6 +112,7 @@ export default function GovernanceHub({ activeRole }: { activeRole: TacticalRole
   const [address, setAddress] = useState('');
   const [repName, setRepName] = useState('');
   const [privateContact, setPrivateContact] = useState('');
+  const [consent, setConsent] = useState(false);
   const [docs, setDocs] = useState<EntityDoc[]>([]);
   const [docType, setDocType] = useState<EntityDoc['doc_type']>('ruc');
   const [submitting, setSubmitting] = useState(false);
@@ -187,6 +188,7 @@ export default function GovernanceHub({ activeRole }: { activeRole: TacticalRole
           representative_name: repName,
           private_contact: privateContact,
           documents: docs,
+          lopdp_consent_accepted: consent,
         }),
       });
       const d = (await res.json()) as { message?: string; error?: string };
@@ -202,6 +204,7 @@ export default function GovernanceHub({ activeRole }: { activeRole: TacticalRole
         setRepName('');
         setPrivateContact('');
         setDocs([]);
+        setConsent(false);
         void loadAll();
       }
     } catch {
@@ -304,7 +307,7 @@ export default function GovernanceHub({ activeRole }: { activeRole: TacticalRole
           {chainValid && (chainValid.valid
             ? <p><Status tone="success">Nadie ha alterado el registro</Status></p>
             : <Notice tone="danger" title="El registro no cuadra: alguna entrada fue alterada" />)}
-          {auditEntries.length === 0 ? <p>{chainValid ? 'Todavía no hay cambios registrados.' : 'Entra con tu credencial para ver los cambios.'}</p> : (
+          {auditEntries.length === 0 ? <p>{chainValid ? 'Todavía no hay cambios registrados.' : 'Entra con tu cuenta para ver los cambios.'}</p> : (
             <List label="Cambios">
               {auditEntries.map((entry) => (
                 <Row
@@ -357,7 +360,7 @@ export default function GovernanceHub({ activeRole }: { activeRole: TacticalRole
             </List>
           )}
           {formNotice && <Notice tone={formNotice.ok ? 'success' : 'danger'} title={formNotice.text} live="alert" />}
-          <LegalLine />
+          <ConsentCheck use="comprobar la entidad y contactarla" checked={consent} onChange={setConsent} />
           <Actions><Button type="submit" busy={submitting}>{submitting ? 'Enviando…' : 'Enviar solicitud'}</Button></Actions>
         </form>
       </Dialog>

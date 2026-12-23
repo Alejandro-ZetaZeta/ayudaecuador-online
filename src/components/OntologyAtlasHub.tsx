@@ -3,7 +3,7 @@ import { CircleAlert, CircleCheck, Info, Plus } from 'lucide-react';
 import {
   Button, Check, DataTable, Dialog, Empty, Facts, Fields, List, More, Notice, Page, Row, Section, SelectField, Skeleton, Status, Tabs, TextField, Toolbar,
 } from './ui/admin';
-import { CuratorTokenBar } from './CuratorTokenBar';
+import { SignIn } from './SignIn';
 import { curatorAuthHeaders } from '../lib/curatorSession';
 
 type OntologyFlow = 'centros' | 'necesidades' | 'vias_alertas';
@@ -176,6 +176,7 @@ interface DraftActionRow {
 
 export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
   const [sessionRole, setSessionRole] = useState('public');
+  const onSession = useCallback((session: { role: string }) => setSessionRole(session.role), []);
   const isAdmin = ['super_admin', 'coordinator'].includes(actorRole) || ['super_admin', 'coordinator'].includes(sessionRole);
   const canCurate = ['super_admin', 'coordinator', 'official_media', 'field_reporter'].includes(actorRole)
     || ['super_admin', 'coordinator', 'official_media', 'field_reporter'].includes(sessionRole);
@@ -611,7 +612,7 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
 
   return (
     <Page>
-      <CuratorTokenBar onSessionChange={(session) => setSessionRole(session.authenticated ? session.role : 'public')} />
+      {sessionRole === 'public' && <SignIn onSessionChange={onSession} />}
       <Tabs
         label="Herramientas de tipos de datos"
         value={tab}
@@ -848,7 +849,7 @@ export function OntologyAtlasHub({ actorRole }: { actorRole: string }) {
             />
             {canCurate ? (
               <div><Button busy={syncingAtlas} onClick={() => !syncingAtlas && void handleSyncAtlas()}>{syncingAtlas ? 'Enviando' : 'Enviar ahora'}</Button></div>
-            ) : <p className="pub-soft">Para enviar, activa tu clave de curador arriba.</p>}
+            ) : <p className="pub-soft">Para enviar, entra con tu cuenta arriba.</p>}
             {atlasOutput && (
               <Notice tone={atlasOutput.ok ? 'success' : 'warn'} icon={atlasOutput.ok ? CircleCheck : CircleAlert} title={`${atlasOutput.exported_nodes} registros y ${atlasOutput.exported_edges} conexiones`} live="status">
                 <p>{atlasOutput.note}{atlasOutput.upstream_status ? ` (HTTP ${atlasOutput.upstream_status})` : ''}</p>
