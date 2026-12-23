@@ -6,6 +6,12 @@ Si no usas Easypanel, puedes desplegar la misma pila con los archivos de la raí
 - `docker-compose.yml` — levanta `backend` (3000), `instatic` (3001) con volumen `/app/storage` y perfil opcional `proxy` con Caddy HTTPS automático.
 - `Caddyfile.example` — configuración base de proxy inverso.
 
+## Comprobar la imagen local
+
+- La imagen usa `bun.lock` al instalar dependencias y ejecuta Node en producción. Copia el servidor a `/app/server.mjs`, junto al directorio público `/app/dist`.
+- Ejecuta `sh tests/docker-smoke.sh` desde la raíz para construir y probar un contenedor sin publicar puertos. Comprueba la portada, el JavaScript, el manifiesto, la API y los documentos. El contenedor se elimina al terminar.
+- Docker y Compose comprueban tanto la portada como la API.
+
 ## Arranque mínimo
 
 ```bash
