@@ -123,7 +123,7 @@ portable/          Paquetes para llevar a otro servidor
 ## Limitaciones conocidas
 
 - Los datos viven en archivos, no en una base de datos: usa **un solo servidor** por carpeta de datos.
-- La mensajería, las donaciones y los reportes se conservan al reiniciar. La hoja de ruta comunitaria y las herramientas de red entre entidades siguen en memoria.
+- La mensajería, las donaciones, los reportes, las cargas en custodia, la ontología y las fuentes RSS agregadas se conservan al reiniciar. Las ideas de la comunidad, los reportes de agentes (A2A), las apps y sus claves, y las credenciales sin conexión (UCAN) siguen en memoria.
 - La app no envía correos. Las solicitudes de derechos sobre datos personales aparecen en el panel de administración (Reportes, Datos personales) y se responden a mano.
 - Los pedidos de ayuda se cifran solo si el servidor tiene `LOPDP_HMAC_KEY`. Sin ella se guardan en claro y el servidor lo avisa al arrancar.
 - Las fichas de personas y mascotas se borran al vencer. Los pedidos de ayuda y los demás datos no se borran solos.
