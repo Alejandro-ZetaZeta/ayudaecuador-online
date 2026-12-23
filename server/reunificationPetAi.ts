@@ -5,7 +5,7 @@ import {
 type PetCase = NonNullable<ReturnType<typeof getInternalRecordById>>;
 
 export function petAiEnabled(): boolean {
-  return process.env.PHASE2_PET_AI_ENABLED === 'true' && Boolean(process.env.GEMINI_API_KEY?.trim());
+  return process.env.PHASE2_AI_ENABLED?.trim().toLowerCase() === 'true' && Boolean(process.env.GEMINI_API_KEY?.trim());
 }
 
 export function availablePet(record: PetCase): boolean {

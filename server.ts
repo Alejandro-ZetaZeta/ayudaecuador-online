@@ -209,6 +209,7 @@ import {
   issueCuratorSessionCookie,
   requireCurator,
   requireOntologyAdmin,
+  requireRole,
   resolveActor,
   resolveRoleFromToken,
 } from './server/auth/actor.ts';
@@ -4713,10 +4714,7 @@ const PHASE2_MODERATOR_ROLES = new Set(['super_admin', 'official_media']);
 const PHASE2_DECISIONS = new Set(['approve', 'reject', 'mark_reunited', 'archive']);
 
 function reunificationReviewer(req: Request, res: Response) {
-  const actor = resolveActor(req);
-  if (actor.authenticated && PHASE2_MODERATOR_ROLES.has(actor.role)) return actor.role;
-  res.status(actor.authenticated ? 403 : 401).json({ error: 'Se requiere una credencial de revisión de reunificación.' });
-  return null;
+  return requireRole(req, res, PHASE2_MODERATOR_ROLES, 'Se requiere una credencial de revisión de reunificación.')?.role;
 }
 
 app.get('/api/v2/reunification/cases', (req, res) => {
@@ -4854,11 +4852,11 @@ app.get('/api/v2/reunification/matches', (req, res) => {
 
 function requirePetAnalysis(req: Request, res: Response, next: NextFunction) {
   res.set('Cache-Control', 'private, no-store');
-  if (!reunificationReviewer(req, res)) return;
   if (!petAiEnabled()) {
-    res.status(503).json({ error: 'El análisis externo de mascotas está desactivado.' });
+    res.status(503).json({ error: 'Análisis de mascotas desactivado. Requiere PHASE2_AI_ENABLED y GEMINI_API_KEY.' });
     return;
   }
+  if (!reunificationReviewer(req, res)) return;
   if (req.body?.subject_kind !== 'pet' || req.body.external_analysis_approved !== true) {
     res.status(422).json({ error: 'Solo se admite el envío autorizado de rasgos de mascotas.' });
     return;
@@ -5066,8 +5064,14 @@ app.use('/api/v2/reunification/matches', (_req, res, next) => {
 });
 
 app.post('/api/v2/reunification/matches/:id/review', (req, res) => {
-  const actorRole = reunificationReviewer(req, res);
-  if (!actorRole) return;
+  const actor = requireRole(
+    req,
+    res,
+    PHASE2_MODERATOR_ROLES,
+    'Solo un revisor humano autorizado (super_admin u official_media) puede confirmar o descartar coincidencias.'
+  );
+  if (!actor) return;
+  const actorRole = actor.role;
   const decision = typeof req.body?.decision === 'string' ? req.body.decision.trim() : '';
   const note = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
 

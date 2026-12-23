@@ -11,7 +11,6 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { curatorAuthHeaders } from '../lib/curatorSession';
 import type { TacticalRoleId } from '../data/tacticalCatalog';
 import type {
   AffinityBand,
@@ -24,6 +23,7 @@ import type {
   ReunificationSummary,
 } from '../types/reunification';
 import ListSkeleton from './shell/ListSkeleton';
+import { curatorAuthHeaders } from '../lib/curatorSession';
 
 interface ReunificationPhase2DeckProps {
   activeRole: TacticalRoleId;

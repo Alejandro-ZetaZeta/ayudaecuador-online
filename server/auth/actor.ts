@@ -177,6 +177,23 @@ export function isOntologyAdminRole(role: string): boolean {
   return ONTOLOGY_ADMIN_ROLES.has(role as ActorRole);
 }
 
+/** Answers 401 without a credential, 403 when its role is not allowed. */
+export function requireRole(
+  req: Request,
+  res: Response,
+  allowed: ReadonlySet<string>,
+  forbiddenMessage: string
+): ResolvedActor | null {
+  const actor = resolveActor(req);
+  if (actor.authenticated && allowed.has(actor.role)) return actor;
+  res.status(actor.authenticated ? 403 : 401).json({
+    error: actor.authenticated
+      ? forbiddenMessage
+      : 'Se requiere una credencial válida. Elegir un rol en pantalla no autoriza esta acción.',
+  });
+  return null;
+}
+
 export function requireCurator(req: Request, res: Response): ResolvedActor | null {
   const actor = resolveActor(req);
   if (!actor.authenticated || !isCuratorRole(actor.role)) {

@@ -30,7 +30,7 @@ Este documento define la arquitectura, salvaguardas **LOPDP del Ecuador**, aisla
 
 ### Análisis opcional de mascotas en Node
 
-El responsable del despliegue debe habilitar `PHASE2_PET_AI_ENABLED=true` y configurar `GEMINI_API_KEY`. En cada solicitud a `analyze-photo` o `ai-match` se exige sesión de `super_admin` u `official_media`, `subject_kind: "pet"` y `external_analysis_approved: true`. Las sugerencias y la configuración se consultan con sesión en `GET /api/v2/reunification/matches`. El directorio de personas funciona sin Gemini.
+El responsable del despliegue debe habilitar `PHASE2_AI_ENABLED=true` y configurar `GEMINI_API_KEY`. En cada solicitud a `analyze-photo` o `ai-match` se exige sesión de `super_admin` u `official_media`, `subject_kind: "pet"` y `external_analysis_approved: true`. Las sugerencias y la configuración se consultan con sesión en `GET /api/v2/reunification/matches`. El directorio de personas funciona sin Gemini.
 
 Al comparar, solo se envían referencias temporales y rasgos de un vocabulario limitado. Se omiten los textos libres, nombres, códigos, ubicaciones y fotos del expediente. El revisor puede adjuntar una foto nueva después de comprobar que solo muestra la mascota. La aplicación retira metadatos y solicita `store: false`. La comprobación del contenido visible depende de quien revisa la foto. Los resultados son orientativos y requieren verificación humana.
 

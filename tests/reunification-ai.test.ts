@@ -15,7 +15,7 @@ async function fixture(t: TestContext, enabled = true) {
   t.after(() => rm(dir, { recursive: true, force: true }));
   const server = await startTestServer({
     NODE_OPTIONS: '--import=./tests/fixtures/pet-ai.mjs', PET_AI_LOG: log,
-    PHASE2_PET_AI_ENABLED: String(enabled), GEMINI_API_KEY: 'prueba-local', PERSISTENCE_DISABLED: '1',
+    PHASE2_AI_ENABLED: String(enabled), GEMINI_API_KEY: 'prueba-local', PERSISTENCE_DISABLED: '1',
   });
   t.after(() => server.stop());
   return {
