@@ -21,9 +21,9 @@ export function WallPosts({ posts }: { posts: WallPost[] }) {
   return (
     <ul className="pub-wall">
       {posts.map((p) => {
-        const where = [p.place, p.province].filter(Boolean).join(', ');
+        const where = [...new Set([p.place, p.province])].filter(Boolean).join(', ');
         return (
-          <li className="pub-wall__post" key={p.id}>
+          <li className={p.photos ? 'pub-wall__post' : 'pub-wall__post pub-wall__post--words'} key={p.id}>
             {p.photos > 0 && (
               <div className="pub-wall__photos">
                 {Array.from({ length: p.photos }, (_, i) => (
@@ -34,7 +34,7 @@ export function WallPosts({ posts }: { posts: WallPost[] }) {
               </div>
             )}
             <p className="pub-wall__text">{p.text}</p>
-            <p className="pub-item__meta">{[p.name || 'Anónimo', where, day.format(new Date(p.created_at))].filter(Boolean).join(' · ')}</p>
+            <p className="pub-item__meta">{[p.name || 'Anónimo', where, day.format(new Date(p.created_at)).replaceAll(' ', '\u00a0')].filter(Boolean).join(' · ')}</p>
           </li>
         );
       })}
