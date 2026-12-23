@@ -1,39 +1,20 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle, BookOpen, CalendarClock, ChevronDown, Cpu, FileText, GitBranch, HandHeart, HeartHandshake, House, Inbox,
   KeyRound, MapPin, Menu, Network, PanelLeft, QrCode, Search, ShieldCheck, SlidersHorizontal, UserRound, Users, X,
 } from 'lucide-react';
 import AccessibilityDrawer from './components/AccessibilityDrawer';
-import { ActivityTimelineHub } from './components/ActivityTimelineHub';
-import ApiMcpHub, { type ApiSubTab } from './components/ApiMcpHub';
+import type { ApiSubTab } from './components/ApiMcpHub';
 import { CuratorTokenBar, ROLE_NAMES } from './components/CuratorTokenBar';
-import CommunityDocsPage from './components/CommunityDocsPage';
-import CommunityRoadmapHub from './components/CommunityRoadmapHub';
-import ConfigurableWidgetDeck from './components/ConfigurableWidgetDeck';
 import ConnectorInspectorModal from './components/ConnectorInspectorModal';
-import DonorPortalSection from './components/DonorPortalSection';
-import FactCheckDesk from './components/FactCheckDesk';
-import { FederatedOpsHub } from './components/FederatedOpsHub';
-import GovernanceHub from './components/GovernanceHub';
-import InfrastructureReportsPanel, { type InfrastructureReport } from './components/InfrastructureReportsPanel';
-import LndReportBuilder from './components/LndReportBuilder';
-import LndSemanticExplorer from './components/LndSemanticExplorer';
+import type { InfrastructureReport } from './components/InfrastructureReportsPanel';
 import LopdpPrivacyModal from './components/LopdpPrivacyModal';
-import { OntologyAtlasHub } from './components/OntologyAtlasHub';
-import { PaquidermusAppManager } from './components/PaquidermusAppManager';
 import { OfflineBanner, PWAInstallButton } from './components/PWAInstallButton';
 import QuickHelpCompass from './components/QuickHelpCompass';
-import { QuickIntakeHub, type IntakeTab } from './components/QuickIntakeHub';
-import ReunificationPhase2Deck from './components/ReunificationPhase2Deck';
-import RoleWorkflowGuide from './components/RoleWorkflowGuide';
-import SiteDeckPreview from './components/SiteDeckPreview';
-import SourceRepositoryHub from './components/SourceRepositoryHub';
-import { StackLicensesEnvHub } from './components/StackLicensesEnvHub';
+import type { IntakeTab } from './components/QuickIntakeHub';
 import TacticalCommandModal from './components/TacticalCommandModal';
+import ViewBoundary from './components/shell/ViewBoundary';
 import TeamHome from './components/TeamHome';
-import TacticalNewsPanel from './components/TacticalNewsPanel';
-import { UcantoMeshHub } from './components/UcantoMeshHub';
-import VolunteersHub from './components/VolunteersHub';
 import { Dialog, More, PageHeader, SelectField, Tabs } from './components/ui/admin';
 import { readCuratorSession } from './lib/curatorSession';
 import './public/design/tokens.css';
@@ -51,6 +32,31 @@ import {
   type EmergencyTypeId,
   type PreviewCenter,
 } from './types/sitedeck';
+
+// El panel abre con lo mínimo; cada sección se descarga al abrirla.
+const ActivityTimelineHub = lazy(() => import('./components/ActivityTimelineHub').then((m) => ({ default: m.ActivityTimelineHub })));
+const ApiMcpHub = lazy(() => import('./components/ApiMcpHub'));
+const CommunityDocsPage = lazy(() => import('./components/CommunityDocsPage'));
+const CommunityRoadmapHub = lazy(() => import('./components/CommunityRoadmapHub'));
+const ConfigurableWidgetDeck = lazy(() => import('./components/ConfigurableWidgetDeck'));
+const DonorPortalSection = lazy(() => import('./components/DonorPortalSection'));
+const FactCheckDesk = lazy(() => import('./components/FactCheckDesk'));
+const FederatedOpsHub = lazy(() => import('./components/FederatedOpsHub').then((m) => ({ default: m.FederatedOpsHub })));
+const GovernanceHub = lazy(() => import('./components/GovernanceHub'));
+const InfrastructureReportsPanel = lazy(() => import('./components/InfrastructureReportsPanel'));
+const LndReportBuilder = lazy(() => import('./components/LndReportBuilder'));
+const LndSemanticExplorer = lazy(() => import('./components/LndSemanticExplorer'));
+const OntologyAtlasHub = lazy(() => import('./components/OntologyAtlasHub').then((m) => ({ default: m.OntologyAtlasHub })));
+const PaquidermusAppManager = lazy(() => import('./components/PaquidermusAppManager').then((m) => ({ default: m.PaquidermusAppManager })));
+const QuickIntakeHub = lazy(() => import('./components/QuickIntakeHub').then((m) => ({ default: m.QuickIntakeHub })));
+const ReunificationPhase2Deck = lazy(() => import('./components/ReunificationPhase2Deck'));
+const RoleWorkflowGuide = lazy(() => import('./components/RoleWorkflowGuide'));
+const SiteDeckPreview = lazy(() => import('./components/SiteDeckPreview'));
+const SourceRepositoryHub = lazy(() => import('./components/SourceRepositoryHub'));
+const StackLicensesEnvHub = lazy(() => import('./components/StackLicensesEnvHub').then((m) => ({ default: m.StackLicensesEnvHub })));
+const TacticalNewsPanel = lazy(() => import('./components/TacticalNewsPanel'));
+const UcantoMeshHub = lazy(() => import('./components/UcantoMeshHub').then((m) => ({ default: m.UcantoMeshHub })));
+const VolunteersHub = lazy(() => import('./components/VolunteersHub'));
 
 type WorkspaceView =
   | 'overview'
@@ -380,6 +386,7 @@ export default function App() {
         <main className="adm-main cq-shell">
           <PageHeader title={viewTitle} lead={viewLead} />
 
+          <ViewBoundary key={activeView}>
           {activeView === 'overview' && (
             <TeamHome
               canSeePrivate={sessionRole === 'coordinator' || sessionRole === 'super_admin'}
@@ -635,6 +642,7 @@ export default function App() {
               initialTab={apiSubTab}
             />
           )}
+          </ViewBoundary>
         </main>
 
         <footer className="adm-foot">
