@@ -63,7 +63,7 @@ La portada se actualiza cada dos minutos.
 ## Coordinación
 
 1. Empieza en **Por atender**: muestra lo que espera una decisión.
-2. Revisa primero **Reportes → Pedidos de ayuda**. Ahí mismo dice si los avisos por WhatsApp están activos. Si están apagados o fallan, alguien debe tener el panel abierto.
+2. Revisa primero **Reportes → Pedidos de ayuda**. La campana de arriba muestra cuántos siguen sin atender y avisa cuando llega otro, desde cualquier sección. Solo funciona con el panel abierto: túrnense para que siempre haya alguien.
 3. Al atender un pedido, cambia su estado para que nadie lo repita. El historial muestra quién hizo cada cambio.
    - Los falsos o repetidos se **archivan**: salen de la bandeja, pero se conservan y se pueden recuperar.
 4. Para aprobar un centro, abre **Centros y mapa → Por aprobar**, llama al contacto y comprueba el punto en el mapa. Si dice ser una institución pública, llama a su número oficial.
@@ -80,5 +80,4 @@ La portada se actualiza cada dos minutos.
 - Las cuentas y los grupos se manejan en Authentik: [cómo activarlo](ESPECIFICACION_INTEGRACIONES_OFFLINE_SYNC.md#6-integración-con-authentik-gestión-de-personas-oidc-y-roles).
 - Las solicitudes sobre datos personales llegan a **Reportes → Datos personales** y tienen un plazo de 15 días.
 - Un pedido solo se borra para siempre si la persona pidió eliminar sus datos: archívalo y pulsa **Borrar para siempre**.
-- [Activa los avisos por WhatsApp](AVISOS_WHATSAPP.md).
 - Haz copias de los datos: [cómo hacerlas](lean/09-docker-baremetal.md#persistencia-y-respaldos).

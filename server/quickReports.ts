@@ -14,7 +14,6 @@ import { readConsent } from './consent.ts';
 import { actorLabel, requireOntologyAdmin, type ResolvedActor } from './auth/actor.ts';
 import { appendAuditLog } from './governanceStore.ts';
 import { createIntakeReport } from './intakeStore.ts';
-import { noticeHelpRequest, noticesState } from './whatsappNotices.ts';
 import { decodePhoto, EXTENSION, privateFiles as storage, readRecord } from './privateFiles.ts';
 
 const STATUSES = new Set<QuickReportStatus>(['nuevo', 'en_atencion', 'resuelto']);
@@ -168,7 +167,6 @@ async function createReport(draft: Draft, photos: { body: Buffer; type: string }
     ...draft, id, photos: stored, status: 'nuevo', published_code: null, created_at: now, updated_at: now,
   };
   await save(report);
-  if (report.kind === 'ayuda') noticeHelpRequest(report.province);
   return report;
 }
 
@@ -230,7 +228,19 @@ export function createQuickReportsRouter(submitLimiter: RequestHandler): Router 
     try {
       await ensureLoaded();
       const items = [...reports.values()].sort((a, b) => b.created_at.localeCompare(a.created_at));
-      res.json({ count: items.length, unreadable, notices: noticesState(), reports: items });
+      res.json({ count: items.length, unreadable, reports: items });
+    } catch (err) {
+      storageError(res, err);
+    }
+  });
+
+  /** Para la campana del panel: solo cantidades, sin datos de nadie. */
+  router.get('/summary', async (_req, res) => {
+    try {
+      await ensureLoaded();
+      const waiting = [...reports.values()].filter((r) => r.kind === 'ayuda' && r.status === 'nuevo' && !r.archived_at);
+      const latest = waiting.reduce((max, r) => (r.created_at > max ? r.created_at : max), '');
+      res.json({ waiting: waiting.length, latest });
     } catch (err) {
       storageError(res, err);
     }

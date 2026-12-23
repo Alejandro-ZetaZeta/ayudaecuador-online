@@ -5,6 +5,7 @@ import type { TeamWallPost } from '../types/wall';
 import type { QuickReport } from '../types/quickReports';
 import type { RightsRequest } from '../types/rightsRequests';
 import type { IntakeTab } from './QuickIntakeHub';
+import { HELP_ARRIVED } from './HelpAlerts';
 import { deadline } from './RightsInbox';
 import { Button, Empty, Page, Section, Skeleton } from './ui/admin';
 
@@ -96,8 +97,10 @@ export default function TeamHome({
     };
     void load();
     const timer = window.setInterval(() => document.hidden || void load(), 60_000);
+    window.addEventListener(HELP_ARRIVED, load);
     return () => {
       alive = false;
+      window.removeEventListener(HELP_ARRIVED, load);
       window.clearInterval(timer);
     };
   }, [canSeePrivate, canSeeRights, nonce]);

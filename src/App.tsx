@@ -15,6 +15,7 @@ import type { IntakeTab } from './components/QuickIntakeHub';
 import TacticalCommandModal from './components/TacticalCommandModal';
 import ViewBoundary from './components/shell/ViewBoundary';
 import PanelHome from './components/PanelHome';
+import HelpAlerts from './components/HelpAlerts';
 import TeamHome from './components/TeamHome';
 import { Dialog, More, PageHeader, SelectField, Tabs } from './components/ui/admin';
 import { readCuratorSession } from './lib/curatorSession';
@@ -189,6 +190,8 @@ export default function App() {
   const [sessionOpen, setSessionOpen] = useState(loginProblem !== null);
   const [sessionName, setSessionName] = useState<string | undefined>();
   const [sessionRole, setSessionRole] = useState('public');
+  /** Cambia al tocar la campana, para abrir los pedidos aunque ya se esté en otra pestaña de Reportes. */
+  const [inboxVisit, setInboxVisit] = useState(0);
   const onSession = useCallback((session: { role: string; name?: string }) => {
     setSessionRole(session.role);
     setSessionName(session.name);
@@ -454,6 +457,9 @@ export default function App() {
             <Menu size={24} aria-hidden="true" /> <span aria-hidden="true">Menú</span>
           </button>
           <div className="adm-top__tools">
+            {(sessionRole === 'coordinator' || sessionRole === 'super_admin') && (
+              <HelpAlerts key={sessionRole} onOpen={() => { setIntakeTab('privados'); setInboxVisit((n) => n + 1); goTo('intake'); }} />
+            )}
             <button type="button" className="adm-icon" aria-label="Buscar" onClick={() => setCommandOpen(true)}>
               <Search size={22} aria-hidden="true" /> <span className="hidden md:inline">Buscar</span>
             </button>
@@ -493,7 +499,7 @@ export default function App() {
 
           {activeView === 'intake' && (
             <QuickIntakeHub
-              key={sessionRole}
+              key={`${sessionRole}-${inboxVisit}`}
               initialTab={intakeTab}
               actorRole={activeRole}
               onGoPhase2={() => goTo('reunification')}

@@ -102,7 +102,7 @@ Los pasos por rol están en la [guía de uso](GUIA_DE_USO.md).
 - **Datos**: archivos JSON en `PERSISTENCE_DIR` y fotos y pedidos en `UPLOADS_DIR`. No hay base de datos. Usa un solo servidor por carpeta.
 - **Módulos de estado en `server/`** (los principales):
   - `server/centersStore.ts` y `server/governanceStore.ts`: centros, qué reciben, qué necesitan, gestores y solicitudes.
-  - `server/quickReports.ts`: pedidos de ayuda y reportes, privados. `server/whatsappNotices.ts` avisa al equipo.
+  - `server/quickReports.ts`: pedidos de ayuda y reportes, privados. `src/components/HelpAlerts.tsx` avisa al equipo dentro del panel.
   - `server/persistence.ts` y `server/atRest.ts`: guardado y cifrado.
   - `server/auth/`: sesiones, roles y Authentik.
   - `server/donationsStore.ts`: catálogo de donaciones, priorizador dinámico conectado a emergencias validadas y folios `DON-EC-...`.

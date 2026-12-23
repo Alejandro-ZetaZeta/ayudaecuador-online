@@ -94,4 +94,20 @@ describe('reportes rápidos privados', { timeout: 60000 }, () => {
     assert.equal((await post({ ...help, idempotency_key: 'k-2', phone: '' })).res.status, 422);
     assert.equal((await post({ ...help, idempotency_key: 'k-3', province: '', place: '' })).res.status, 422);
   });
+
+  it('la campana cuenta solo pedidos de ayuda sin atender y no muestra datos', async () => {
+    assert.equal((await jsonFetch(`${url}/summary`)).res.status, 401);
+    const summary = async () => (await jsonFetch(`${url}/summary`, admin)).body as { waiting: number; latest: string };
+    const before = await summary();
+    const { body } = await post({ ...help, photos: [], idempotency_key: 'k-campana' });
+    await post({ kind: 'reporte', topic: 'via_cerrada', details: 'Vía cerrada', province: 'Manabí', place: 'Entrada al pueblo', idempotency_key: 'k-campana-2' });
+    const now = await summary();
+    assert.deepEqual(Object.keys(now).sort(), ['latest', 'waiting']);
+    assert.equal(now.waiting, before.waiting + 1);
+    assert.ok(now.latest > before.latest);
+    const patch = (set: unknown) => jsonFetch(`${url}/${body.id}`, { method: 'PATCH', headers: { ...admin.headers, 'Content-Type': 'application/json' }, body: JSON.stringify(set) });
+    assert.equal((await patch({ status: 'en_atencion' })).res.status, 200);
+    assert.equal((await summary()).waiting, before.waiting);
+    assert.equal((await jsonFetch(`${url}/${body.id}`, { method: 'PATCH', headers: { ...admin.headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ archived: true }) })).res.status, 200);
+  });
 });

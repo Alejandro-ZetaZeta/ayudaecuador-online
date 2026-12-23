@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { MapPin, Phone } from 'lucide-react';
 import { curatorAuthHeaders } from '../lib/curatorSession';
 import { Actions, Button, Choices, Empty, Facts, List, LoadError, Row, Section, Skeleton, Status, type Tone } from './ui/admin';
+import { HELP_ARRIVED, HELP_CHANGED } from './HelpAlerts';
 import { UnreadableNotice } from './RightsInbox';
 import { topicLabel, type QuickReport, type QuickReportStatus } from '../types/quickReports';
 
@@ -206,17 +207,10 @@ const shelf = (r: QuickReport): Filter => (r.archived_at ? 'archivados' : r.stat
 const EMPTY: Record<Filter, string> = {
   pendientes: 'No hay pedidos pendientes', resueltos: 'Todavía no hay pedidos resueltos', archivados: 'No hay pedidos archivados',
 };
-const NOTICES: Record<string, string> = {
-  activos: 'El equipo recibe un aviso por WhatsApp cuando llega un pedido de ayuda.',
-  sin_probar: 'Los avisos por WhatsApp están configurados, pero todavía no ha salido ninguno desde el último reinicio.',
-  apagados: 'Los avisos por WhatsApp están apagados: deja esta página abierta para enterarte.',
-  con_fallas: 'El último aviso por WhatsApp no le llegó a todos: deja esta página abierta y avisa a administración.',
-};
 
 function Inbox({ canErase }: { canErase: boolean }) {
   const [reports, setReports] = useState<QuickReport[] | null>(null);
   const [unreadable, setUnreadable] = useState(0);
-  const [notices, setNotices] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState<Filter>('pendientes');
@@ -228,7 +222,6 @@ function Inbox({ canErase }: { canErase: boolean }) {
       const body = await call('');
       setReports(body.reports);
       setUnreadable(body.unreadable);
-      setNotices(body.notices);
       setError(null);
     } catch (err) {
       setError((err as Error).message);
@@ -240,8 +233,17 @@ function Inbox({ canErase }: { canErase: boolean }) {
   useEffect(() => {
     void load();
     const timer = window.setInterval(() => document.hidden || void load(), 60_000);
-    return () => window.clearInterval(timer);
+    window.addEventListener(HELP_ARRIVED, load);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener(HELP_ARRIVED, load);
+    };
   }, [load]);
+
+  // La campana se pone al día en cuanto alguien atiende un pedido.
+  useEffect(() => {
+    if (reports) window.dispatchEvent(new Event(HELP_CHANGED));
+  }, [reports]);
 
   const inFilter = (f: typeof filter) => reports?.filter((r) => shelf(r) === f) ?? [];
   const visible = inFilter(filter);
@@ -261,7 +263,6 @@ function Inbox({ canErase }: { canErase: boolean }) {
           setLimit(PAGE);
         }}
       />
-      {NOTICES[notices] && <p className="pub-hint">{NOTICES[notices]}</p>}
       <UnreadableNotice count={unreadable} />
       {error && (reports ? <p role="alert" className="pub-error">{error}</p> : <LoadError what="los pedidos" onRetry={() => void load()} />)}
       {!reports && !error && <Skeleton />}
