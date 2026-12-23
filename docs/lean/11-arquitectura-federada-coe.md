@@ -18,6 +18,17 @@ Diseño optimizado para conectividad degradada, asimetría de cómputo y antifra
   - Rechazo por desfase futuro `> 15 min` (`rejected_clock_skew`).
   - Estados terminales (`revoked`, `custody_closed`, `delivered_verified`) nunca se sobrescriben (`rejected_terminal_state`).
   - Deltas de `python_bridge` hacia identidad verificada o liberación crítica caen en `agent_quarantine`.
+  - Los textos se recortan a los largos de `schema_mariadb.sql`: `event_id` 64, `entity_id` 80, `prev_state` y `next_state` 48; `reason` queda en 140.
+- Un **503** significa que los eventos no quedaron guardados: reenvía el mismo lote con las mismas claves. No se duplica.
+
+### Qué se conserva al reiniciar
+
+- Las cargas en custodia con sus recibos, los estados, las claves de idempotencia y las últimas 150 resoluciones se guardan en `federated_ops.json`, dentro de `PERSISTENCE_DIR`.
+- Abrir o avanzar una carga responde **503** y queda sin efecto si no se puede guardar.
+- Lo que llega **con credencial** se guarda antes de responder. Lo que llega **sin credencial** se guarda agrupado, en un máximo de 10 segundos.
+- Topes: 5000 claves de idempotencia y 2000 estados que solo provienen de envíos sin credencial. Primero se descarta lo más antiguo recibido sin credencial.
+- Define `RECEIPT_SIGNING_KEY` antes de usar la custodia. Sin ella ni `LOPDP_HMAC_KEY`, la firma de los recibos usa una clave nueva en cada arranque y la de los anteriores deja de ser comprobable.
+- No se conservan las tramas de radio ya vistas: tras reiniciar, una trama repetida y aún vigente se muestra una vez como nueva.
 
 ## 3. Triage COE/OCHA (SLA)
 - `P1_vida_rescate`: 15 min (TTL 6 h)
