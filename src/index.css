@@ -63,7 +63,17 @@
   --input: var(--pub-control);
   --ring: var(--pub-blue);
   --radius: 0.625rem;
+
+  /* Colores de alerta del mapa por provincia */
+  --alert-red: var(--pub-danger);
+  --alert-red-soft: var(--pub-danger-tint);
+  --alert-red-map: #eda9a6;
+  --alert-orange: var(--pub-warn);
+  --alert-orange-soft: var(--pub-warn-tint);
+  --alert-orange-map: #f3d28a;
+  --map-land: #dce1e8;
 }
+html[data-theme="dark"] .pub.adm { --alert-red-map: #7a2f2f; --alert-orange-map: #6a5220; --map-land: #2b3648; }
 html[data-theme="dark"] .pub.adm { --adm-deep: #1f2b40; }
 
 /* Color de acento a elección de la persona (Pantalla y lectura). El azul del sitio es el de siempre. */
@@ -341,6 +351,9 @@ html[data-density="compact"] .pub.adm { --pub-s4: 0.75rem; --pub-s5: 1.125rem; -
 .adm-pick input { margin-top: 0.2rem; }
 .adm-pick .adm-row__text { flex: 1 1 14rem; }
 .adm-row:has(.adm-pick input:checked) { background: var(--pub-sunken); box-shadow: 0 0 0 0.5rem var(--pub-sunken); clip-path: inset(0 -0.5rem); }
+
+/* Una vista hecha con piezas del panel dentro del sitio público. */
+.pub.adm.adm-embed { display: block; min-height: 0; }
 
 /* Aviso de falta de conexión, bajo la barra superior. */
 .adm-offline { display: flex; align-items: center; gap: var(--pub-s3); padding: var(--pub-s3) var(--pub-s4); background: var(--pub-warn-tint, var(--pub-sunken)); color: var(--pub-ink); font-weight: 650; }

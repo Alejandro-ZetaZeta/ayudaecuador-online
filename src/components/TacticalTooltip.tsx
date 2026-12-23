@@ -60,6 +60,7 @@ export default function TacticalTooltip({
           e.stopPropagation();
           setOpen((prev) => !prev);
         }}
+        data-inline-help
         className="inline-flex items-center gap-1 text-slate-500 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 rounded px-1 py-0.5 transition-colors cursor-pointer"
       >
         {children ?? <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />}

@@ -81,12 +81,12 @@ const MTDH_ROWS: MtdhRow[] = [
 
 export const OFFICIAL_MTDH_CENTERS: PreviewCenter[] = MTDH_ROWS.map((row) => ({
   slug: row.slug,
-  name: `Punto Oficial MTDH · ${row.city} (${row.parish})`,
+  name: `Punto oficial MTDH en ${row.city}${row.parish === row.city ? '' : `, ${row.parish}`}`,
   entity_type: 'ministerio',
   sector: 'publico',
   province: row.province,
   canton: row.city,
-  address_line: `${row.address} · Parroquia ${row.parish}`,
+  address_line: `${row.address}, parroquia ${row.parish}`,
   operating_hours: 'Lunes a Domingo 08h00 a 18h00',
   operational_status: 'activo',
   capacity_level: 'alta',
@@ -104,6 +104,7 @@ export const OFFICIAL_MTDH_CENTERS: PreviewCenter[] = MTDH_ROWS.map((row) => ({
     { category: 'agua', item_name: 'Agua embotellada sellada', urgency: 'alta', quantity_needed: 'Según demanda distrital' },
     { category: 'alimentos', item_name: 'Alimentos no perecibles (kits familiares)', urgency: 'alta', quantity_needed: 'Según demanda distrital' },
     { category: 'saneamiento', item_name: 'Artículos de aseo, pañales y repelentes', urgency: 'media', quantity_needed: 'Recepción abierta' },
+    { category: 'ropa', item_name: 'Calzado, botas de caucho y zapatos', urgency: 'media', quantity_needed: 'Recepción abierta' },
   ],
   updates: [
     {

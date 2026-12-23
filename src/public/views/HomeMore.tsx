@@ -96,7 +96,10 @@ export default function HomeMore() {
           <h2 className="pub-h1--section" id="mas-situacion">Cómo está la situación</h2>
           <p className="pub-prose">Es lo que publicaron instituciones y medios. Puede cambiar en cualquier momento.</p>
         </div>
-        {near ? <News /> : <Skeleton rows={3} />}
+        <div className="pub-stack pub-stack--loose">
+          {near ? <News /> : <Skeleton rows={3} />}
+          <div><ButtonLink variant="quiet" href="#provincias">Ver mi provincia</ButtonLink></div>
+        </div>
       </section>
 
       <section className="pub-how" aria-labelledby="mas-como">

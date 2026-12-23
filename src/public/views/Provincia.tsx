@@ -1,0 +1,34 @@
+import { useState } from 'react';
+import '../../index.css';
+import CitizenHome from '../../components/home/CitizenHome';
+import { OFFICIAL_ASAMBLEA_CENTERS } from '../../data/officialAsambleaCenters';
+import { OFFICIAL_MTDH_CENTERS } from '../../data/officialMtdhCenters';
+import type { PreviewCenter } from '../../types/sitedeck';
+import { useApi } from '../data';
+
+const BUNDLED: PreviewCenter[] = [...OFFICIAL_MTDH_CENTERS, ...OFFICIAL_ASAMBLEA_CENTERS];
+const readCenters = (body: any): PreviewCenter[] => body.centers;
+const go = (hash: string) => { window.location.hash = hash; };
+
+// El fragmento no viaja al servidor: solo separa esta copia de la que usa la lista pública.
+/** La situación provincia por provincia, con un mapa que funciona sin conexión. */
+export default function Provincia() {
+  const { data } = useApi('/api/public/centers#provincias', readCenters);
+  const [province, setProvince] = useState('');
+  return (
+    <div className="pub adm adm-embed">
+      <h1 className="pub-sr" tabIndex={-1}>Tu provincia</h1>
+      <CitizenHome
+        centers={data?.length ? data : BUNDLED}
+        province={province}
+        onProvinceChange={setProvince}
+        onDonate={() => go('donar')}
+        onReport={() => go('reportar')}
+        onVolunteer={() => go('voluntarios')}
+        onOpenCenters={() => go('mapa')}
+        onOpenInfra={(tab) => go(tab === 'news' ? 'alertas' : 'vias')}
+        onFocusCenter={(slug) => go(`centro-${slug}`)}
+      />
+    </div>
+  );
+}

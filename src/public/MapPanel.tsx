@@ -4,18 +4,21 @@ import type { Item, Point } from './data';
 import { Button, ButtonLink } from './design/ui';
 
 const PublicMap = lazy(() => import('./PublicMap'));
+const PublicOsmMap = lazy(() => import('./PublicOsmMap'));
 
-let blocked = !import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
+/** Sin clave, sin cuota o si Google falla, se usa OpenStreetMap. Si también falla, queda la lista. */
+let source: 'google' | 'osm' | 'none' = import.meta.env.VITE_GOOGLE_MAPS_API_KEY ? 'google' : 'osm';
 const listeners = new Set<() => void>();
-const block = () => {
-  blocked = true;
+const use = (next: typeof source) => {
+  source = next;
   listeners.forEach((fn) => fn());
 };
-window.addEventListener('gmp-quota-exceeded', block);
+const googleFailed = () => { if (source === 'google') use('osm'); };
+window.addEventListener('gmp-quota-exceeded', googleFailed);
 
 /**
- * Ningún fallo del mapa (clave, red, código de Google) puede llevarse la página: pasa a solo lista
- * y vuelve a dibujar. Debe envolver algo que siga montado, porque Google también falla al desmontarse.
+ * Ningún fallo del mapa (clave, red, código de Google) puede llevarse la página: pasa al
+ * siguiente mapa, o a solo lista, y vuelve a dibujar. Debe envolver algo que siga montado, porque Google también falla al desmontarse.
  */
 export class MapBoundary extends Component<{ children: ReactNode }, { failures: number; failed: boolean }> {
   state = { failures: 0, failed: false };
@@ -23,7 +26,7 @@ export class MapBoundary extends Component<{ children: ReactNode }, { failures: 
     return { failed: true };
   }
   componentDidCatch() {
-    block();
+    use(source === 'google' ? 'osm' : 'none');
     if (this.state.failures < 3) this.setState((s) => ({ failures: s.failures + 1, failed: false }));
   }
   render() {
@@ -45,7 +48,7 @@ function subscribe(fn: () => void) {
 /** 'side': mapa junto a la lista · 'tap': botón «Ver mapa» · 'none': solo lista. */
 export type MapMode = 'side' | 'tap' | 'none';
 export const useMapMode = (): MapMode =>
-  useSyncExternalStore(subscribe, () => (blocked ? 'none' : wide.matches ? 'side' : 'tap'));
+  useSyncExternalStore(subscribe, () => (source === 'none' ? 'none' : wide.matches ? 'side' : 'tap'));
 
 interface MapPanelProps {
   mode: MapMode;
@@ -75,7 +78,9 @@ function Panel({
       : [])),
     [items]
   );
+  const google = useSyncExternalStore(subscribe, () => source === 'google');
   if (mode === 'none') return null;
+  const Canvas = google ? PublicMap : PublicOsmMap;
   const chosen = mode === 'tap' && items.find((i) => i.id === selected && i.point);
   const visible = mode === 'side' || open;
   return (
@@ -98,7 +103,7 @@ function Panel({
         <div className="pub-map" role="region" aria-label={label} hidden={!visible}>
           <div className="pub-map__canvas">
             <Suspense fallback={null}>
-              <PublicMap points={points} from={from} fit={fit} selected={selected} onSelect={onSelect} onFail={block} wheelZoom={mode === 'side'} />
+              <Canvas points={points} from={from} fit={fit} selected={selected} onSelect={onSelect} onFail={googleFailed} wheelZoom={mode === 'side'} />
             </Suspense>
           </div>
           {!points.length && <p className="pub-map__note">Estos datos no tienen un punto exacto. Míralos en la lista.</p>}

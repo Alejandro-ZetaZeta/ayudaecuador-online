@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   APIProvider,
   AdvancedMarker,
@@ -11,8 +11,11 @@ import {
   useMapsLibrary,
 } from '@vis.gl/react-google-maps';
 import type { DonorOriginOption, PreviewCenter } from '../types/sitedeck';
-import { Button, Empty } from './ui/admin';
+import { centerPinPalette } from '../lib/osmFallback';
+import { Button } from './ui/admin';
 import { INFRA_CATEGORY_LABELS, type InfrastructureReport } from './InfrastructureReportsPanel';
+
+const OsmFallbackMap = lazy(() => import('./OsmFallbackMap'));
 
 type AdvancedMarkerInstance = google.maps.marker.AdvancedMarkerElement;
 type ComputeRoutesPromise = ReturnType<typeof google.maps.routes.Route.computeRoutes>;
@@ -334,15 +337,23 @@ export default function HumanitarianMapDeck({
     [onRouteMetricsChange]
   );
 
-  const pinPalette = (center: PreviewCenter) => {
-    const hasCritical = center.needs.some((n) => n.urgency === 'critica');
-    if (center.operational_status === 'saturado') return { background: '#ffffff', borderColor: '#7a4b00', glyphColor: '#7a4b00', glyph: '!' };
-    if (center.operational_status === 'cerrado_temporal') return { background: '#5f6b7d', borderColor: '#ffffff', glyphColor: '#ffffff', glyph: '×' };
-    return { background: '#0a4a9e', borderColor: '#ffffff', glyphColor: '#ffffff', glyph: hasCritical ? '!' : '+' };
-  };
-
   if (!mapsApiKey) {
-    return <Empty title="El mapa no está disponible">Falta configurar la clave de Google Maps (VITE_GOOGLE_MAPS_API_KEY). La lista funciona igual.</Empty>;
+    return (
+      <Suspense fallback={<p role="status">Cargando el mapa…</p>}>
+        <OsmFallbackMap
+          centers={centers}
+          infrastructureReports={infrastructureReports}
+          selectedCenter={selectedCenter}
+          donorOrigin={donorOrigin}
+          routeTargetSlug={routeTargetSlug}
+          onSelectCenter={onSelectCenter}
+          onOpenDrawer={onOpenDrawer}
+          onOpenInfraReport={onOpenInfraReport}
+          onRequestRoute={onRequestRoute}
+          onClearRoute={onClearRoute}
+        />
+      </Suspense>
+    );
   }
 
   return (
@@ -401,7 +412,7 @@ export default function HumanitarianMapDeck({
               const isSelected = selectedCenter?.slug === center.slug || routeTargetSlug === center.slug;
               const isHovered = hoveredSlug === center.slug;
               const zIndex = isSelected ? Z_INDEX_SELECTED : isHovered ? Z_INDEX_HOVER : baseZ;
-              const palette = pinPalette(center);
+              const palette = centerPinPalette(center);
 
               return (
                 <AdvancedMarkerWithRef
@@ -516,7 +527,7 @@ export default function HumanitarianMapDeck({
           {routeError && <Button variant="quiet" compact onClick={onClearRoute}>Cerrar</Button>}
         </div>
       )}
-      <p className="pub-hint">Azul: centro. Con «!»: falta algo muy urgente. Blanco: centro lleno o vía con problemas. Rojo: daño crítico. Amarillo: el que elegiste.</p>
+      <p className="pub-hint">Azul: centro. Rojo con «!»: centro donde falta algo muy urgente. Café con «S»: centro lleno. Con «×»: vía o daño. Amarillo: el que elegiste.</p>
     </div>
   );
 }

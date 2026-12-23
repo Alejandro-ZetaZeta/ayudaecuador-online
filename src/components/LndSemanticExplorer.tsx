@@ -3,6 +3,10 @@ import { Download, RefreshCw, Search, TriangleAlert } from 'lucide-react';
 import {
   Actions, Button, Empty, Facts, Fields, List, More, Notice, OutLink, Page, Row, Section, SelectField, Status, TextField, Toolbar,
 } from './ui/admin';
+import FederatedPhoto from './FederatedPhoto';
+import { expandQueryOntology, haystackHasTerm } from '../lib/humanitarianOntology';
+import { parseMediaFromFields } from '../lib/federatedMedia';
+import { parsePaquidermusResult, type PaquidermusResultCard } from '../lib/parsePaquidermus';
 
 interface ParsedLndBlock {
   id: string;
@@ -70,6 +74,7 @@ const QUICK_QUESTIONS = [
   '¿Qué insumos médicos o agua se necesitan?',
   '¿Qué verificaciones recientes existen?',
   '¿Cuántos voluntarios hay registrados?',
+  '¿Dónde reciben botas de caucho?',
 ];
 
 function parseLndBlocks(raw: string): ParsedLndBlock[] {
@@ -107,73 +112,28 @@ function parseLndBlocks(raw: string): ParsedLndBlock[] {
   return blocks;
 }
 
-function normalizeText(text: string): string {
-  return text
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
-}
-
-const STOPWORDS = new Set([
-  'de',
-  'la',
-  'el',
-  'en',
-  'y',
-  'a',
-  'los',
-  'las',
-  'un',
-  'una',
-  'por',
-  'para',
-  'con',
-  'que',
-  'cual',
-  'cuales',
-  'donde',
-  'hay',
-  'se',
-  'es',
-  'son',
-  'mas',
-  'del',
-  'al',
-  'o',
-]);
-
 function searchLocalBlocks(blocks: ParsedLndBlock[], query: string): ScoredLndResult[] {
-  const clean = normalizeText(query).replace(/[^a-z0-9\s]/g, ' ');
-  const terms = Array.from(
-    new Set(
-      clean
-        .split(/\s+/)
-        .map((t) => t.trim())
-        .filter((t) => t.length >= 2 && !STOPWORDS.has(t))
-    )
-  );
-
-  if (terms.length === 0) {
+  const { tokens, expandedTokens } = expandQueryOntology(query);
+  if (tokens.length === 0) {
     return blocks.slice(0, 12).map((block) => ({ block, score: 1, matchedTerms: [] }));
   }
 
   const scored: ScoredLndResult[] = [];
   for (const block of blocks) {
-    const titleText = normalizeText(
-      `${block.fields.nombre || ''} ${block.fields.titulo || ''} ${block.fields.provincia || ''} ${block.type}`
-    );
-    const bodyText = normalizeText(block.raw);
+    const titleText = `${block.fields.nombre || ''} ${block.fields.titulo || ''} ${block.fields.provincia || ''} ${block.type}`;
     let score = 0;
     const matchedTerms: string[] = [];
-
-    for (const term of terms) {
-      if (titleText.includes(term)) {
-        score += 4;
-        matchedTerms.push(term);
-      } else if (bodyText.includes(term)) {
-        score += 2;
-        matchedTerms.push(term);
-      }
+    for (const term of tokens) {
+      const inTitle = haystackHasTerm(titleText, term);
+      if (!inTitle && !haystackHasTerm(block.raw, term)) continue;
+      score += inTitle ? 4 : 2;
+      matchedTerms.push(term);
+    }
+    // Sinónimos: «calzado» también encuentra botas y zapatos.
+    for (const term of expandedTokens) {
+      if (matchedTerms.includes(term) || !(haystackHasTerm(titleText, term) || haystackHasTerm(block.raw, term))) continue;
+      score += 2;
+      matchedTerms.push(term);
     }
 
     if (score > 0) {
@@ -214,41 +174,6 @@ function isSafeHttps(url: string | undefined): url is string {
   return url.startsWith('https://') || url.startsWith('http://');
 }
 
-function extractReadableSnippet(rawResult: unknown): string {
-  if (!rawResult) return '';
-  if (typeof rawResult === 'string') return rawResult.trim();
-  if (typeof rawResult === 'object') {
-    const rec = rawResult as Record<string, unknown>;
-    if (typeof rec.answer === 'string') return rec.answer;
-    if (typeof rec.summary === 'string') return rec.summary;
-    if (typeof rec.context === 'string') return rec.context;
-    if (Array.isArray(rec.results) && rec.results.length === 0) return '';
-    if (Array.isArray(rec.hits) && rec.hits.length === 0) return '';
-    try {
-      return JSON.stringify(rawResult, null, 2).slice(0, 2400);
-    } catch {
-      return '';
-    }
-  }
-  return '';
-}
-
-function hasLivePaquidermusHits(rawResult: unknown): boolean {
-  if (!rawResult) return false;
-  if (typeof rawResult === 'string') return rawResult.trim().length > 0;
-  if (typeof rawResult === 'object') {
-    const rec = rawResult as Record<string, unknown>;
-    if (Array.isArray(rec.results)) return rec.results.length > 0;
-    if (Array.isArray(rec.hits)) return rec.hits.length > 0;
-    if (Array.isArray(rec.items)) return rec.items.length > 0;
-    if (Array.isArray(rec.blocks)) return rec.blocks.length > 0;
-    if (typeof rec.answer === 'string') return rec.answer.trim().length > 0;
-    if (typeof rec.context === 'string') return rec.context.trim().length > 0;
-    return Object.keys(rec).length > 0;
-  }
-  return false;
-}
-
 export default function LndSemanticExplorer() {
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine
@@ -262,7 +187,7 @@ export default function LndSemanticExplorer() {
   const [question, setQuestion] = useState('');
   const [searching, setSearching] = useState(false);
   const [answerSource, setAnswerSource] = useState<'none' | 'paquidermus' | 'local_lnd'>('none');
-  const [liveAnswerText, setLiveAnswerText] = useState('');
+  const [liveCards, setLiveCards] = useState<PaquidermusResultCard[]>([]);
   const [localResults, setLocalResults] = useState<ScoredLndResult[]>([]);
   const [typeFilter, setTypeFilter] = useState<string>('all');
 
@@ -360,7 +285,7 @@ export default function LndSemanticExplorer() {
     if (q.length < 2) return;
 
     setSearching(true);
-    setLiveAnswerText('');
+    setLiveCards([]);
     const fallbackMatches = searchLocalBlocks(parsedBlocks, q);
 
     if (!isOnline) {
@@ -374,20 +299,18 @@ export default function LndSemanticExplorer() {
       const res = await fetch('/api/integrations/paquidermus/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: q, mode: 'context', limit: 6 }),
+        body: JSON.stringify({ query: q, mode: 'search', limit: 6 }),
       });
 
       if (res.ok) {
         const data = (await res.json()) as { connected?: boolean; result?: unknown };
-        if (data.connected && hasLivePaquidermusHits(data.result)) {
-          const snippet = extractReadableSnippet(data.result);
-          if (snippet) {
-            setAnswerSource('paquidermus');
-            setLiveAnswerText(snippet);
-            setLocalResults(fallbackMatches);
-            setSearching(false);
-            return;
-          }
+        const cards = data.connected ? parsePaquidermusResult(data.result) : [];
+        if (cards.length > 0) {
+          setAnswerSource('paquidermus');
+          setLiveCards(cards);
+          setLocalResults([]);
+          setSearching(false);
+          return;
         }
       }
     } catch {
@@ -439,6 +362,7 @@ export default function LndSemanticExplorer() {
             block.hash !== '' && ['Huella', <code key="h">{block.hash}</code>],
           ]}
         />
+        <div className="max-w-sm"><FederatedPhoto media={parseMediaFromFields(f)} alt={f.nombre || f.titulo || block.id} /></div>
         {isSafeHttps(f.fuente) && <OutLink href={f.fuente} about={f.nombre || f.titulo}>Ver la fuente</OutLink>}
       </Row>
     );
@@ -466,15 +390,20 @@ export default function LndSemanticExplorer() {
               {answerSource === 'paquidermus' ? 'Respuesta del índice en línea (Paquidermus).' : isOnline ? 'Respuesta de la copia guardada en este equipo.' : 'Sin conexión: respuesta de la copia guardada.'}{' '}
               No incluye personas ni mascotas perdidas, por privacidad.
             </p>
-            {localResults.length === 0 ? (
+            {liveCards.length > 0 ? (
+              <List label="Resultados">
+                {liveCards.map((card) => (
+                  <Row key={card.id} title={card.title} meta={[card.canton, card.province].filter(Boolean).join(', ')} aside={card.verification && <Status>{card.verification}</Status>}>
+                    {card.excerpt && <p>{card.excerpt}</p>}
+                    <Facts items={[['Necesita', card.needs], ['Actualizado', card.updatedAt], ['Fuente', card.source]]} />
+                    <div className="max-w-sm"><FederatedPhoto media={card.media} alt={card.title} /></div>
+                  </Row>
+                ))}
+              </List>
+            ) : localResults.length === 0 ? (
               <Empty title="No encontramos nada con esas palabras">Prueba con una provincia o con lo que se necesita, por ejemplo agua.</Empty>
             ) : (
               <List label="Resultados">{localResults.map((r) => visibleRow(r.block))}</List>
-            )}
-            {liveAnswerText && (
-              <More summary="Ver la respuesta completa del índice">
-                <pre className={PRE} style={{ whiteSpace: 'pre-wrap', maxHeight: '28rem' }}>{liveAnswerText}</pre>
-              </More>
             )}
           </div>
         )}

@@ -1,4 +1,5 @@
 import { useUiPreferences, type UiPreferences } from '../context/UiPreferencesContext';
+import DataSaverToggle from './DataSaverToggle';
 import { Actions, Button, Choices, Dialog } from './ui/admin';
 
 type Group = { [K in keyof UiPreferences]: { key: K; label: string; options: { id: UiPreferences[K]; label: string }[] } }[keyof UiPreferences];
@@ -31,6 +32,11 @@ export default function AccessibilityDrawer({ onOpenWidgetEditor }: { onOpenWidg
           />
         </div>
       ))}
+      <div className="pub-field">
+        <p className="pub-label">Fotos y ahorro de datos</p>
+        <div><DataSaverToggle /></div>
+        <p className="pub-hint">Con poca señal, las fotos se cargan solo si las pides.</p>
+      </div>
       {onOpenWidgetEditor && (
         <Actions>
           <button type="button" className="pub-link" onClick={() => { close(); onOpenWidgetEditor(); }}>Elegir los paneles del resumen</button>

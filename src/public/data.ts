@@ -162,11 +162,11 @@ function toCenter(c: PreviewCenter): Item {
   const address = c.address_line.replace(/\s*\(ref\.[^)]*\)/i, '');
   // Google suele llevar a otra calle si se le da la dirección escrita: solo se usa cuando no hay punto verificado.
   const verified = c.location_precision === 'verificada';
-  const written = [...new Set([address.split(' · ')[0], c.canton, c.province, 'Ecuador'])].join(', ');
+  const written = [...new Set([address.split(/, parroquia /i)[0], c.canton, c.province, 'Ecuador'])].join(', ');
   return {
     id: c.slug,
     title: c.canton === c.province ? c.canton : `${c.canton}, ${c.province}`,
-    sub: address.replace(' · Parroquia ', ', parroquia '),
+    sub: address,
     provinces: [c.province],
     point,
     state: c.operational_status === 'saturado' ? { tone: 'warn', label: 'Lleno por ahora' } : undefined,

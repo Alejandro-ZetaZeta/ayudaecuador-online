@@ -1,3 +1,4 @@
+import FederatedPhoto from './FederatedPhoto';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowUpDown, LocateFixed } from 'lucide-react';
 import HumanitarianMapDeck from './HumanitarianMapDeck';
@@ -478,6 +479,7 @@ export default function SiteDeckPreview({
                 routeMetrics?.centerSlug === c.slug && ['Ruta', `${routeMetrics.distanceKm} km, unos ${routeMetrics.durationMinutes} minutos desde ${routeMetrics.originLabel}`],
               ]}
             />
+            <div className="max-w-sm"><FederatedPhoto media={c.media} photos={c.photos} alt={c.name} /></div>
             <Actions>
               <Button variant="quiet" compact onClick={() => openCard(c)}>Abrir ficha</Button>
               <Button variant="quiet" compact onClick={() => handleRequestRoute(c)}>Ver ruta</Button>

@@ -4,48 +4,14 @@ import {
   AdvancedMarker, APILoadingStatus, APIProvider, Map as GoogleMap, useApiLoadingStatus, useMap,
 } from '@vis.gl/react-google-maps';
 import { useUiPreferences } from '../context/UiPreferencesContext';
-import { ROAD_STRETCHES, type LatLng } from '../data/roadStretches';
+import type { LatLng } from '../data/roadStretches';
 import type { Point } from './data';
-
-export interface MapPoint extends Point { id: string; title: string; kind: 'center' | 'closed' | 'trouble'; stretch?: string }
+import { COUNTRY, group, LINE, mean, STREET_ZOOM, stretchOf, toFrame, type MapPoint, type PublicMapProps } from './mapShared';
 
 const ICON = { center: Package, closed: CircleSlash, trouble: TriangleAlert };
 const CENTERED: [string, string] = ['50%', '50%'];
-const COUNTRY = { lat: -1.45, lng: -78.9 };
-const MERGE_PX = 40;
-/** Nivel de calle: se leen los nombres y se ve la cuadra. */
-const STREET_ZOOM = 16;
 
 const toPoints = (path: LatLng[]): Point[] => path.map(([lat, lng]) => ({ lat, lng }));
-const stretchOf = (p: MapPoint) => (p.stretch ? ROAD_STRETCHES[p.stretch] : undefined);
-
-function toPixels(p: Point, zoom: number) {
-  const size = 256 * 2 ** zoom;
-  const sin = Math.sin((p.lat * Math.PI) / 180);
-  return { x: ((p.lng + 180) / 360) * size, y: (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * size };
-}
-
-/** Junta los puntos que se taparían entre sí a este nivel de acercamiento. El elegido siempre va solo. */
-function group(points: MapPoint[], zoom: number, selected?: string | null): MapPoint[][] {
-  const groups: { x: number; y: number; points: MapPoint[] }[] = [];
-  const alone: MapPoint[][] = [];
-  for (const p of points) {
-    if (p.id === selected) {
-      alone.push([p]);
-      continue;
-    }
-    const at = toPixels(p, zoom);
-    const near = groups.find((g) => Math.hypot(g.x - at.x, g.y - at.y) < MERGE_PX);
-    if (near) near.points.push(p);
-    else groups.push({ ...at, points: [p] });
-  }
-  return [...groups.map((g) => g.points), ...alone];
-}
-
-const mean = (list: Point[]): Point => ({
-  lat: list.reduce((sum, p) => sum + p.lat, 0) / list.length,
-  lng: list.reduce((sum, p) => sum + p.lng, 0) / list.length,
-});
 
 /** Límites calculados aquí: si Google rechaza la clave, sus objetos llegan vacíos. */
 function frame(map: google.maps.Map, points: Point[]) {
@@ -62,9 +28,7 @@ function frame(map: google.maps.Map, points: Point[]) {
 
 function Camera({ points, fit, selected }: { points: MapPoint[]; fit?: number; selected?: string | null }) {
   const map = useMap();
-  // Galápagos está a 1.000 km: solo se encuadra si es lo que se busca.
-  const mainland = points.filter((p) => p.lng > -85);
-  const framed = (mainland.length ? mainland : points).slice(0, fit);
+  const framed = toFrame(points, fit);
   const key = framed.map((p) => p.id).join();
 
   useEffect(() => {
@@ -91,8 +55,6 @@ function Camera({ points, fit, selected }: { points: MapPoint[]; fit?: number; s
   }, [map, selected]);
   return null;
 }
-
-const LINE = { closed: '#c4161c', trouble: '#7a4b00', center: '#0a4a9e' };
 
 /** El tramo real de cada vía. Un punto solo haría creer que se conoce el lugar exacto. */
 function Stretches({ points, selected, onSelect }: { points: MapPoint[]; selected?: string | null; onSelect: (id: string) => void }) {
@@ -184,15 +146,7 @@ function Watch({ onFail }: { onFail: () => void }) {
 
 export default function PublicMap({
   points, from, fit, selected, onSelect, onFail, wheelZoom,
-}: {
-  points: MapPoint[];
-  from: Point | null;
-  fit?: number;
-  selected?: string | null;
-  onSelect: (id: string) => void;
-  onFail: () => void;
-  wheelZoom: boolean;
-}) {
+}: PublicMapProps) {
   const { resolvedTheme } = useUiPreferences();
   return (
     <APIProvider apiKey={import.meta.env.VITE_GOOGLE_MAPS_API_KEY} language="es" region="EC">

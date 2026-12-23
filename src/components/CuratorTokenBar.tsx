@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { createAuthSessionGate } from '../lib/authSessionGate';
 import { openCuratorSession, readCuratorSession, readCuratorToken } from '../lib/curatorSession';
 import { Button, Status, TextField, Toolbar } from './ui/admin';
 
@@ -21,20 +22,32 @@ export function CuratorTokenBar({
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
 
+  // Entrar o salir invalida la consulta inicial que siga en camino.
+  const gate = useRef(createAuthSessionGate());
+
   useEffect(() => {
-    void readCuratorSession().then((session) => {
+    const generation = gate.current.begin();
+    const abort = new AbortController();
+    void readCuratorSession(abort.signal).then((session) => {
+      if (!gate.current.isCurrent(generation)) return;
       onSessionChange?.(session);
       if (session.authenticated) setActive(session.role);
     });
+    return () => {
+      abort.abort();
+      gate.current.invalidate();
+    };
   }, [onSessionChange]);
 
   async function open(next: string) {
     if (busy) return;
+    const generation = gate.current.invalidate();
     setBusy(true);
     setError(undefined);
     setMessage(null);
     try {
       const result = await openCuratorSession(next);
+      if (!gate.current.isCurrent(generation)) return;
       if (!result.ok) {
         setError(result.error || 'No pudimos comprobar la credencial.');
         setActive(null);
@@ -42,6 +55,7 @@ export function CuratorTokenBar({
         return;
       }
       const session = await readCuratorSession();
+      if (!gate.current.isCurrent(generation)) return;
       onSessionChange?.(session);
       setActive(next.trim() ? result.role || session.role : null);
       setMessage(next.trim() ? null : 'Cerraste la sesión.');
