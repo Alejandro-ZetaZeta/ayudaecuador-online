@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  STALE_AFTER_HOURS,
   directionsUrl,
   filterByProvince,
   formatUpdatedAt,
@@ -8,8 +9,11 @@ import {
   latestUpdate,
   parseAlerts,
   parseRoads,
+  roadStaleNotice,
   savedCopyDate,
+  staleNotice,
 } from '../src/lib/situation.ts';
+import { listIntakeItems } from '../server/intakeStore.ts';
 import { OFFICIAL_ASAMBLEA_CENTERS } from '../src/data/officialAsambleaCenters.ts';
 import { OFFICIAL_MTDH_CENTERS } from '../src/data/officialMtdhCenters.ts';
 
@@ -735,6 +739,60 @@ describe('formatUpdatedAt', () => {
     // Fechas inválidas
     assert.equal(formatUpdatedAt('', fixedNow), 'sin fecha');
     assert.equal(formatUpdatedAt('fecha-invalida', fixedNow), 'sin fecha');
+  });
+});
+
+describe('staleNotice', () => {
+  const now = new Date('2026-12-22T15:00:00-05:00');
+
+  it('no avisa mientras el dato tiene 6 h o menos', () => {
+    assert.equal(staleNotice('2026-12-22T14:30:00-05:00', now), null);
+    assert.equal(staleNotice('2026-12-22T09:00:00-05:00', now), null);
+  });
+
+  it('pasadas 6 h dice desde qué hora está sin confirmar, en hora de Ecuador', () => {
+    assert.equal(staleNotice('2026-12-22T08:54:00-05:00', now), 'Sin confirmar desde las 08:54');
+    assert.equal(staleNotice('2026-12-22T13:54:00Z', now), 'Sin confirmar desde las 08:54');
+    assert.equal(staleNotice('2026-12-22T01:10:00-05:00', now), 'Sin confirmar desde la 01:10');
+  });
+
+  it('si es de otro día incluye la fecha, aunque hayan pasado pocas horas', () => {
+    assert.equal(staleNotice('2026-12-21T22:01:00-05:00', now), 'Sin confirmar desde el 21 dic, 22:01');
+    assert.equal(
+      staleNotice('2026-12-21T22:01:00-05:00', new Date('2026-12-22T05:00:00-05:00')),
+      'Sin confirmar desde el 21 dic, 22:01'
+    );
+  });
+
+  it('una fecha ilegible cuenta como sin confirmar y un reloj adelantado no dispara el aviso', () => {
+    assert.equal(staleNotice('fecha-invalida', now), 'Sin confirmar: no tiene fecha');
+    assert.equal(staleNotice('2026-12-22T15:05:00-05:00', now), null);
+  });
+
+  it('usa el mismo plazo que la bandeja de reportes para vías y alertas', () => {
+    const items = listIntakeItems({}).items.filter((item) => item.category === 'via' || item.category === 'alerta');
+    assert.ok(items.length > 0);
+    for (const item of items) assert.equal(item.ttl_hours, STALE_AFTER_HOURS);
+  });
+});
+
+describe('roadStaleNotice', () => {
+  const now = new Date('2026-12-22T15:00:00-05:00');
+  const road = { category: 'via_colapsada', status: 'en_evaluacion', created_at: '2026-12-22T06:44:00-05:00' };
+
+  it('avisa en vías y puentes que siguen activos', () => {
+    assert.equal(roadStaleNotice(road, now), 'Sin confirmar desde las 06:44');
+    assert.equal(roadStaleNotice({ ...road, category: 'puente_afectado', status: 'reportado' }, now), 'Sin confirmar desde las 06:44');
+  });
+
+  it('cuenta desde la última confirmación, no desde que se creó', () => {
+    assert.equal(roadStaleNotice({ ...road, updated_at: '2026-12-22T14:00:00-05:00' }, now), null);
+  });
+
+  it('no aplica a vías ya atendidas ni a reportes que no son de vías', () => {
+    assert.equal(roadStaleNotice({ ...road, status: 'atendido' }, now), null);
+    assert.equal(roadStaleNotice({ ...road, status: 'cerrado' }, now), null);
+    assert.equal(roadStaleNotice({ ...road, category: 'maquinaria_pesada' }, now), null);
   });
 });
 

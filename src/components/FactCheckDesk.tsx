@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CircleCheck, Upload } from 'lucide-react';
+import { CircleCheck, Upload, TriangleAlert } from 'lucide-react';
 import {
   Actions, Button, Check, Choices, Empty, Facts, FieldError, Fields, List, LoadError, More, Notice, OutLink,
   Page, Row, Section, SelectField, Skeleton, Status, TextAreaField, TextField, Toolbar, type Tone,
@@ -24,6 +24,7 @@ import {
   type RegisteredEmergency,
 } from '../types/sitedeck';
 import { curatorAuthHeaders } from '../lib/curatorSession';
+import { staleNotice } from '../lib/situation';
 
 interface FactCheckDeskProps {
   activeRole: TacticalRoleId;
@@ -393,7 +394,7 @@ export default function FactCheckDesk({
     }
   };
 
-  const handleChangeEmergencyStatus = async (id: string, status: EmergencyStatus) => {
+  const handleChangeEmergencyStatus = async (id: string, status: EmergencyStatus, reconfirm = false) => {
     setEmActionBusy(id);
     setEmError(null);
     try {
@@ -402,7 +403,9 @@ export default function FactCheckDesk({
         headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           status,
-          note: `Actualizado a ${EMERGENCY_STATUS_LABELS[status]} desde mesa editorial.`,
+          note: reconfirm
+            ? 'Se confirmó que sigue vigente.'
+            : `Actualizado a ${EMERGENCY_STATUS_LABELS[status]} desde mesa editorial.`,
         }),
       });
       const json = await res.json();
@@ -639,7 +642,10 @@ export default function FactCheckDesk({
             <Empty title="No hay emergencias registradas">Registra una con el enlace de la fuente oficial.</Empty>
           ) : (
             <List label="Emergencias">
-              {emergenciesFirst.map((em) => (
+              {emergenciesFirst.map((em) => {
+                const isActive = em.status === 'activa_verificada' || em.status === 'en_monitoreo';
+                const stale = isActive ? staleNotice(em.updated_at) : null;
+                return (
                 <Row
                   key={em.id}
                   title={em.title}
@@ -647,12 +653,16 @@ export default function FactCheckDesk({
                   aside={<Status tone={emergencyStatusTone(em.status)}>{EMERGENCY_STATUS_LABELS[em.status]}</Status>}
                 >
                   <p>{em.summary}</p>
+                  {stale && <p><Status tone="warn" icon={TriangleAlert}>{stale}</Status></p>}
                   <Facts items={[['Tipo', EMERGENCY_CATEGORY_LABELS[em.category]], ['Zonas', em.cantons], ['Lo informa', em.issuing_org], ['Código', em.code]]} />
                   <Actions>
                     {em.sources.map((src, idx) => <OutLink key={`${em.id}-src-${idx}`} href={src.url}>{src.label}</OutLink>)}
                   </Actions>
                   {isEditor && (
                     <Actions>
+                      {stale && (
+                        <Button variant="quiet" busy={emActionBusy === em.id} onClick={() => handleChangeEmergencyStatus(em.id, em.status, true)}>Sigue vigente</Button>
+                      )}
                       {em.status !== 'activa_verificada' && (
                         <Button busy={emActionBusy === em.id} onClick={() => handleChangeEmergencyStatus(em.id, 'activa_verificada')}>Validar como activa</Button>
                       )}
@@ -668,7 +678,8 @@ export default function FactCheckDesk({
                     </Actions>
                   )}
                 </Row>
-              ))}
+                );
+              })}
             </List>
           )}
         </Section>

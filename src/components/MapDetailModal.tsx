@@ -6,6 +6,7 @@ import { INFRA_CATEGORY_LABELS, type InfrastructureReport } from './Infrastructu
 import { CENTER_STATUS, URGENCY_WORDS } from './centerWords';
 import { Actions, Button, ButtonLink, CopyButton, Dialog, Facts, List, More, OutLink, Row, Section, Status, Tabs } from './ui/admin';
 import SecureMessagingPanel from './SecureMessagingPanel';
+import { roadStaleNotice } from '../lib/situation';
 
 export type MapModalSubject =
   | { kind: 'center'; center: PreviewCenter }
@@ -118,6 +119,7 @@ export default function MapDetailModal({
             items={[
               ['Tipo', INFRA_CATEGORY_LABELS[subject.report.category]],
               ['Estado', subject.report.status.replace(/_/g, ' ')],
+              ['Vigencia', roadStaleNotice(subject.report)],
               ['Urgencia', subject.report.urgency],
               ['Lugar', `${canton}, ${province}`],
               ['A cargo', subject.report.assigned_entity || 'Nadie todavía'],

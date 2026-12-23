@@ -4,6 +4,7 @@ import 'leaflet/dist/leaflet.css';
 import { Navigation } from 'lucide-react';
 import type { DonorOriginOption, PreviewCenter } from '../types/sitedeck';
 import { INFRA_CATEGORY_LABELS, type InfrastructureReport } from './InfrastructureReportsPanel';
+import { roadStaleNotice } from '../lib/situation';
 import {
   buildOsmDirectionsUrl,
   centerPinPalette,
@@ -138,7 +139,15 @@ function buildInfraPopup(
   description.textContent = report.description;
   description.style.cssText = 'margin:4px 0 0;font-size:11px;color:#44403c;';
 
-  root.append(meta, title, subtitle, description);
+  root.append(meta, title, subtitle);
+  const staleText = roadStaleNotice(report);
+  if (staleText) {
+    const stale = document.createElement('div');
+    stale.textContent = staleText;
+    stale.style.cssText = 'margin:2px 0 0;font-size:11px;font-weight:600;color:#92400e;';
+    root.append(stale);
+  }
+  root.append(description);
   if (onOpenInfraReport) {
     const actions = document.createElement('div');
     actions.style.cssText = 'display:flex;gap:6px;margin-top:8px;';

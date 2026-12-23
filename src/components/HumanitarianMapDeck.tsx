@@ -12,6 +12,7 @@ import {
 } from '@vis.gl/react-google-maps';
 import type { DonorOriginOption, PreviewCenter } from '../types/sitedeck';
 import { centerPinPalette } from '../lib/osmFallback';
+import { roadStaleNotice } from '../lib/situation';
 import { Button } from './ui/admin';
 import { INFRA_CATEGORY_LABELS, type InfrastructureReport } from './InfrastructureReportsPanel';
 
@@ -500,6 +501,7 @@ export default function HumanitarianMapDeck({
                 <div className="grid gap-2 max-w-64 text-[#0e1726]">
                   <h4 className="text-base font-bold">{activeInfoInfra.title}</h4>
                   <p>{INFRA_CATEGORY_LABELS[activeInfoInfra.category]}. {activeInfoInfra.canton}, {activeInfoInfra.province}</p>
+                  {roadStaleNotice(activeInfoInfra) && <p className="font-semibold text-amber-800">{roadStaleNotice(activeInfoInfra)}</p>}
                   {onOpenInfraReport && <div><Button compact onClick={() => onOpenInfraReport(activeInfoInfra)}>Abrir ficha</Button></div>}
                 </div>
               </InfoWindow>

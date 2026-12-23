@@ -8,6 +8,7 @@ import {
   TextAreaField, TextField, type Tone,
 } from './ui/admin';
 import { curatorAuthHeaders } from '../lib/curatorSession';
+import { roadStaleNotice } from '../lib/situation';
 
 export type InfraCategory =
   | 'dano_estructural'
@@ -37,6 +38,7 @@ export interface InfrastructureReport {
   assigned_entity: string | null;
   source_mode: 'online' | 'offline_sync';
   created_at: string;
+  updated_at?: string;
   history: Array<{ status: InfraStatus; timestamp: string; actor_role: string; note: string }>;
 }
 
@@ -244,17 +246,19 @@ export default function InfrastructureReportsPanel({
     }
   };
 
-  const handleAdvanceStatus = async (id: string, status: InfraStatus) => {
+  /** Con `reconfirm` solo se renueva la hora: el estado y el responsable quedan como estaban. */
+  const handleAdvanceStatus = async (id: string, status: InfraStatus, reconfirm = false) => {
     const res = await fetch(`/api/v1/infrastructure/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         status,
-        assigned_entity: status === 'en_evaluacion' ? 'Equipo técnico / GAD' : undefined,
+        assigned_entity: status === 'en_evaluacion' && !reconfirm ? 'Equipo técnico / GAD' : undefined,
+        note: reconfirm ? 'Se confirmó que sigue igual.' : undefined,
       }),
     });
     if (res.ok) {
-      setNotice({ ok: true, text: `Estado: ${STATUS[status][0].toLowerCase()}.` });
+      setNotice({ ok: true, text: reconfirm ? 'Confirmado: sigue igual.' : `Estado: ${STATUS[status][0].toLowerCase()}.` });
       void loadReports();
     } else {
       const d = (await res.json().catch(() => ({}))) as { error?: string };
@@ -279,7 +283,9 @@ export default function InfrastructureReportsPanel({
         {load === 'ready' && reports.length === 0 && <Empty title="No hay daños reportados">Cuando el equipo registre uno, aparecerá aquí y en el mapa.</Empty>}
         {reports.length > 0 && (
           <List label="Reportes de vías y daños">
-            {reports.map((rep) => (
+            {reports.map((rep) => {
+              const stale = roadStaleNotice(rep);
+              return (
               <Row
                 key={rep.id}
                 title={rep.title}
@@ -288,11 +294,13 @@ export default function InfrastructureReportsPanel({
                 actions={canManage && rep.status !== 'cerrado' && rep.status !== 'atendido' && (
                   <>
                     {rep.status === 'reportado' && <Button variant="quiet" compact onClick={() => void handleAdvanceStatus(rep.id, 'en_evaluacion')}>Pasar a evaluación</Button>}
+                    {stale && <Button variant="quiet" compact onClick={() => void handleAdvanceStatus(rep.id, rep.status, true)}>Sigue igual</Button>}
                     <Button variant="quiet" compact onClick={() => void handleAdvanceStatus(rep.id, 'atendido')}>Marcar atendido</Button>
                   </>
                 )}
               >
                 <p>{rep.description}</p>
+                {stale && <p><Status tone="warn" icon={TriangleAlert}>{stale}</Status></p>}
                 <Facts items={[
                   ['A cargo de', rep.assigned_entity],
                   ['Coordenadas', `${rep.latitude.toFixed(4)}, ${rep.longitude.toFixed(4)}`],
@@ -300,7 +308,8 @@ export default function InfrastructureReportsPanel({
                   ['Prueba', rep.evidence_url && <OutLink href={rep.evidence_url} about={rep.title}>Abrir enlace</OutLink>],
                 ]} />
               </Row>
-            ))}
+              );
+            })}
           </List>
         )}
       </Section>

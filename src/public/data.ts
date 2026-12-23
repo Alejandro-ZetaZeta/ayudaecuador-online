@@ -226,7 +226,7 @@ const readRoads = (body: any): Item[] =>
       const item: Item = {
         id: r.id,
         title: String(r.title).replace(/^(vía cerrada|cierre temporal|desbordamiento de quebrada):\s*/i, '').replace(/ – /g, '\u00a0– '),
-        sub: `${r.province}. ${formatWhen(r.created_at)}`,
+        sub: `${r.province}. ${formatWhen(r.updated_at ?? r.created_at)}`,
         provinces: [r.province],
         point: { lat: r.latitude, lng: r.longitude },
         state: closed ? CLOSED : TROUBLE,
@@ -236,7 +236,7 @@ const readRoads = (body: any): Item[] =>
           ...(r.location_note ? [['Ubicación', r.location_note] as [string, string]] : []),
         ],
         stretch: r.location_note ? r.folio : undefined,
-        at: r.created_at,
+        at: r.updated_at ?? r.created_at,
         freshHours: FRESH.via,
         source: r.source_uri,
       };
@@ -254,12 +254,12 @@ const readAlerts = (body: any): Item[] =>
     .map((e) => ({
       id: e.id,
       title: e.title,
-      sub: `${e.issuing_org}. ${formatWhen(e.created_at)}`,
+      sub: `${e.issuing_org}. ${formatWhen(e.updated_at ?? e.created_at)}`,
       provinces: e.provinces ?? [],
       point: null,
       text: e.summary,
       facts: e.provinces?.length ? [['Provincias', e.provinces.join(', ')]] : [],
-      at: e.created_at,
+      at: e.updated_at ?? e.created_at,
       freshHours: FRESH.via,
       source: httpsOnly(e.sources?.[0]?.url),
     }));
