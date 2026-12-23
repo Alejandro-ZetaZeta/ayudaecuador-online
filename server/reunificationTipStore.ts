@@ -23,6 +23,10 @@ export function configuredInbox() {
   const root = process.env.PERSISTENCE_DIR?.trim();
   if (!isPersistenceEnabled() || !root || !receiver || receiver.length > 100 || !digest
     || !/^[a-f0-9]{64}$/.test(digest) || !key || key.length < 32) return null;
+  for (const dir of ['dist', 'public']) {
+    const relative = path.relative(path.resolve(dir), path.resolve(root));
+    if (relative !== '..' && !relative.startsWith('..' + path.sep)) return null;
+  }
   try {
     try {
       if (!statSync(root).isDirectory()) throw new Error('La raíz de persistencia no es un directorio.');
@@ -34,10 +38,6 @@ export function configuredInbox() {
     accessSync(root, constants.R_OK | constants.W_OK);
   } catch {
     throw new Error('La raíz de persistencia de la bandeja no está disponible.');
-  }
-  for (const dir of ['dist', 'public']) {
-    const relative = path.relative(path.resolve(dir), path.resolve(root));
-    if (relative !== '..' && !relative.startsWith('..' + path.sep)) return null;
   }
   return new TipInbox(receiver, digest, key, root);
 }

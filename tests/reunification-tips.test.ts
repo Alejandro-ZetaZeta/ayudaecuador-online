@@ -63,6 +63,14 @@ test('una raíz inexistente se crea cuando el directorio padre permite escribir'
   assert.equal((await call('', 201, { ...valid, receipt: randomUUID() })).state, 'saved');
 });
 
+test('una ruta prohibida no crea directorios antes de ser rechazada', async t => {
+  const root = join(process.cwd(), 'dist', `tips-forbidden-${randomUUID()}`);
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const { call } = await fixture(t, root);
+  assert.deepEqual(await call('/channel', 200), { enabled: false });
+  await assert.rejects(readdir(root), { code: 'ENOENT' });
+});
+
 test('un testigo aporta solo una pista aproximada sin fotos, datos adicionales ni tutela', async t => {
   const { call, publicView, root } = await fixture(t);
   const before = await publicView();
