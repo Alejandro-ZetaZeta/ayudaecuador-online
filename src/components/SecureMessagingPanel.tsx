@@ -82,7 +82,7 @@ export default function SecureMessagingPanel({
     } else if (res.status === 401) {
       setThreads([]);
       if (isModerator) {
-        setNotice('Para moderar conversaciones activa primero tu credencial.');
+        setNotice('Para moderar conversaciones entra primero con tu cuenta.');
       } else {
         setAuthToken('');
         setSession(null);

@@ -107,7 +107,7 @@ export default function TeamHome({
                 <button type="button" className="adm-row__head" onClick={onOpenSession}>
                   <span className="adm-row__text">
                     <span className="adm-row__title">Entra para ver los pedidos de ayuda</span>
-                    <span className="adm-row__meta">Son privados: necesitas una credencial de coordinación</span>
+                    <span className="adm-row__meta">Son privados: necesitas una cuenta de coordinación</span>
                   </span>
                   <ChevronRight size={22} aria-hidden="true" />
                 </button>

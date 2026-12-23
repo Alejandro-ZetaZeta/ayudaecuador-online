@@ -29,7 +29,7 @@ const sections = (onOpenRights: () => void): LegalSection[] => [
     title: 'Qué datos usamos, para qué y quién los ve',
     body: (
       <>
-        <p>«El equipo» son las personas con credencial. No todas ven lo mismo: depende de su función.</p>
+        <p>«El equipo» son las personas con acceso al panel. No todas ven lo mismo: depende de su función.</p>
 
         <Sub>Pedir ayuda</Sub>
         <Items>
@@ -216,7 +216,7 @@ const sections = (onOpenRights: () => void): LegalSection[] => [
     title: 'Lo que queda en tu teléfono',
     body: (
       <>
-        <p>No usamos cookies de publicidad ni de estadística. Solo hay una cookie de sesión para el equipo, que dura hasta 12 horas.</p>
+        <p>No usamos cookies de publicidad ni de estadística. Solo hay cookies de sesión para el equipo: duran hasta 12 horas. Cuando alguien del equipo entra con su cuenta, guardamos su nombre en la sesión y en el registro de los cambios que hace.</p>
         <Items>
           <li>Tu navegador guarda preferencias, como la pantalla oscura, y datos públicos para usar la app sin internet.</li>
           <li>Si dejas un pedido o reporte a medias, el borrador queda en esa pestaña, con el teléfono y la ubicación. Se borra al enviarlo o cerrar la pestaña. Las fotos no se guardan ahí.</li>
@@ -233,7 +233,7 @@ const sections = (onOpenRights: () => void): LegalSection[] => [
     body: (
       <>
         <Items>
-          <li>Los datos privados piden credencial y cada función ve solo una parte.</li>
+          <li>Los datos privados piden entrar con una cuenta y cada función ve solo una parte.</li>
           <li>Cuando el servidor tiene activada su clave de cifrado, los pedidos, los reportes, el muro, sus fotos, las solicitudes de derechos y los registros del panel (voluntarios, donaciones, entidades, infraestructura, mensajes, publicaciones y búsquedas) se guardan cifrados. En <button type="button" className="pub-link" onClick={onOpenRights}>Tus datos y derechos</button> dice si está activada hoy.</li>
           <li>Tienen además un cifrado propio: el contacto de voluntarios, donantes y entidades. En las búsquedas: el nombre completo, el nombre y contacto de quien reporta, el detalle secreto y las pruebas.</li>
           <li><strong>El cifrado protege los archivos guardados.</strong> El equipo autorizado sí puede leer los datos, y sin esa clave activada se guardan sin cifrar.</li>

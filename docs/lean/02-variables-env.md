@@ -21,7 +21,8 @@ Ningún secreto va en Git ni en el código. Copia `.env.example` a `.env` local 
 - `RECEIPT_SIGNING_KEY` (recomendada, servidor): firma recibos encadenados de voluntarios.
 - `LOPDP_DPO_EMAIL` (opcional, servidor): contacto institucional para solicitudes ARCO+.
 - `CURATOR_TOKENS` (recomendada, servidor): hashes SHA-256 de tokens de curación (`rol:hash`). Roles: `super_admin`, `coordinator`, `official_media`, `field_reporter`, `center_admin`. Ninguna ruta autoriza con el `actor_role` del cliente; sin esta variable solo funcionan los envíos públicos.
-- `SESSION_SECRET` (opcional, servidor): firma la cookie HttpOnly de sesión de curador.
+- `SESSION_SECRET` (recomendada, servidor): firma la cookie HttpOnly de sesión. Sin ella, cada reinicio cierra todas las sesiones.
+- `AUTHENTIK_ISSUER_URL`, `AUTHENTIK_CLIENT_ID`, `AUTHENTIK_CLIENT_SECRET`, `AUTHENTIK_REDIRECT_URI` (opcionales, servidor): entrada al panel con usuario y contraseña. Sin ellas solo se entra con `CURATOR_TOKENS`.
 
 ## Paquidermus, QR e Instatic
 

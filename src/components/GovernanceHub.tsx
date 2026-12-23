@@ -307,7 +307,7 @@ export default function GovernanceHub({ activeRole }: { activeRole: TacticalRole
           {chainValid && (chainValid.valid
             ? <p><Status tone="success">Nadie ha alterado el registro</Status></p>
             : <Notice tone="danger" title="El registro no cuadra: alguna entrada fue alterada" />)}
-          {auditEntries.length === 0 ? <p>{chainValid ? 'Todavía no hay cambios registrados.' : 'Entra con tu credencial para ver los cambios.'}</p> : (
+          {auditEntries.length === 0 ? <p>{chainValid ? 'Todavía no hay cambios registrados.' : 'Entra con tu cuenta para ver los cambios.'}</p> : (
             <List label="Cambios">
               {auditEntries.map((entry) => (
                 <Row

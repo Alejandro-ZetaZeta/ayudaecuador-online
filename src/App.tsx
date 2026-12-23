@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import AccessibilityDrawer from './components/AccessibilityDrawer';
 import type { ApiSubTab } from './components/ApiMcpHub';
-import { CuratorTokenBar, ROLE_NAMES } from './components/CuratorTokenBar';
+import { ROLE_NAMES, SignIn, clearLoginProblem, readLoginProblem } from './components/SignIn';
 import ConnectorInspectorModal from './components/ConnectorInspectorModal';
 import type { InfrastructureReport } from './components/InfrastructureReportsPanel';
 import LopdpPrivacyModal from './components/LopdpPrivacyModal';
@@ -184,10 +184,14 @@ export default function App() {
   const [commandOpen, setCommandOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [inspectedConnector, setInspectedConnector] = useState<IntegrationConnectorSpec | null>(null);
-  const [sessionOpen, setSessionOpen] = useState(false);
+  const [loginProblem, setLoginProblem] = useState(readLoginProblem);
+  useEffect(clearLoginProblem, []);
+  const [sessionOpen, setSessionOpen] = useState(loginProblem !== null);
+  const [sessionName, setSessionName] = useState<string | undefined>();
   const [sessionRole, setSessionRole] = useState('public');
-  const onSession = useCallback((session: { role: string }) => {
+  const onSession = useCallback((session: { role: string; name?: string }) => {
     setSessionRole(session.role);
+    setSessionName(session.name);
     // El panel muestra de entrada las herramientas del rol con el que entraste.
     const roleId = session.role === 'field_reporter' ? 'reporter' : session.role;
     setActiveRole(TACTICAL_ROLES.find((r) => r.id === roleId)?.id ?? 'public');
@@ -464,7 +468,7 @@ export default function App() {
               <SlidersHorizontal size={22} aria-hidden="true" /> <span className="hidden md:inline">Pantalla</span>
             </button>
             <button type="button" className={signedIn ? 'adm-icon' : 'pub-btn pub-btn--primary pub-btn--compact'} onClick={() => setSessionOpen(true)}>
-              <UserRound size={22} aria-hidden="true" /> {signedIn ? ROLE_NAMES[sessionRole] || sessionRole : 'Entrar'}
+              <UserRound size={22} aria-hidden="true" /> <span style={{ maxWidth: '8rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{signedIn ? sessionName || ROLE_NAMES[sessionRole] || sessionRole : 'Entrar'}</span>
             </button>
           </div>
         </header>
@@ -683,17 +687,18 @@ export default function App() {
         </footer>
       </div>
 
-      <Dialog open={sessionOpen} onClose={() => setSessionOpen(false)} title="Tu sesión" width="34rem">
-        <p>Con tu credencial ves los reportes privados y puedes revisar fuentes.</p>
-        <CuratorTokenBar onSessionChange={onSession} />
-        <SelectField
-          label="Ver el panel como"
-          hint="Solo cambia lo que ves. Los permisos salen de tu credencial."
-          value={activeRole}
-          onChange={(e) => setActiveRole(e.target.value as TacticalRoleId)}
-        >
-          {TACTICAL_ROLES.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
-        </SelectField>
+      <Dialog open={sessionOpen} onClose={() => { setSessionOpen(false); setLoginProblem(null); }} title={signedIn ? 'Tu sesión' : 'Entrar al panel del equipo'} width="34rem">
+        <SignIn problem={loginProblem} onSessionChange={onSession} />
+        {signedIn && (
+          <SelectField
+            label="Ver el panel como"
+            hint="Solo cambia lo que ves. Tus permisos no cambian."
+            value={activeRole}
+            onChange={(e) => setActiveRole(e.target.value as TacticalRoleId)}
+          >
+            {TACTICAL_ROLES.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
+          </SelectField>
+        )}
       </Dialog>
 
       <TacticalCommandModal

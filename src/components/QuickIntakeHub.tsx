@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Image as ImageIcon, WifiOff } from 'lucide-react';
-import { CuratorTokenBar } from './CuratorTokenBar';
+import { SignIn } from './SignIn';
 import QuickReportsInbox from './QuickReportsInbox';
 import RightsInbox from './RightsInbox';
 import WallReview from './WallReview';
@@ -864,7 +864,7 @@ export function QuickIntakeHub({
 
       {tab === 'privados' && (
         <>
-          {!['coordinator', 'super_admin'].includes(sessionRole) && <CuratorTokenBar onSessionChange={onSession} />}
+          {!['coordinator', 'super_admin'].includes(sessionRole) && <SignIn onSessionChange={onSession} />}
           <QuickReportsInbox role={sessionRole} />
         </>
       )}
@@ -873,7 +873,7 @@ export function QuickIntakeHub({
 
       {tab === 'muro' && (
         <>
-          {sessionRole === 'public' && <CuratorTokenBar onSessionChange={onSession} />}
+          {sessionRole === 'public' && <SignIn onSessionChange={onSession} />}
           <WallReview role={sessionRole} />
         </>
       )}
@@ -894,7 +894,7 @@ export function QuickIntakeHub({
             </SelectField>
           </Toolbar>
           {sessionRole === 'public' ? (
-            <CuratorTokenBar onSessionChange={onSession} />
+            <SignIn onSessionChange={onSession} />
           ) : loading ? <Skeleton /> : queueItems.length === 0 ? (
             <Empty title="No hay nada por revisar con estos filtros" />
           ) : (

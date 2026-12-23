@@ -32,7 +32,7 @@ async function call(path: string, init: { method?: string; body?: unknown } = {}
     throw new Error('No hay conexión. Intenta otra vez.');
   }
   const body = res.status === 204 ? {} : await res.json().catch(() => ({}));
-  if (res.status === 401 || res.status === 403) throw new Error('Tu credencial ya no permite ver estos reportes. Actívala de nuevo.');
+  if (res.status === 401 || res.status === 403) throw new Error('Tu sesión ya no permite ver estos reportes. Entra de nuevo.');
   if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : 'No se pudo completar la acción.');
   return body;
 }
@@ -177,7 +177,7 @@ export default function QuickReportsInbox({ role }: { role: string }) {
   if (role === 'coordinator' || role === 'super_admin') return <Inbox />;
   return (
     <Empty title="Los pedidos son privados">
-      Traen teléfonos, fotos y ubicaciones de familias. Entra con una credencial de coordinación para verlos.
+      Traen teléfonos, fotos y ubicaciones de familias. Entra con una cuenta de coordinación para verlos.
     </Empty>
   );
 }

@@ -280,7 +280,7 @@ export default function WorkerClientHub({
   return (
     <Page>
       <Section hint="Comprueba datos dudosos desde tu computadora o teléfono. Nada se publica sin que una persona del equipo lo revise.">
-        {!canWork && <Notice tone="info" title="Para tomar una tarea, entra con tu credencial del equipo"><p>Cualquiera puede ver qué falta comprobar. Si quieres ayudar, inscríbete como voluntario.</p></Notice>}
+        {!canWork && <Notice tone="info" title="Para tomar una tarea, entra con tu cuenta del equipo"><p>Cualquiera puede ver qué falta comprobar. Si quieres ayudar, inscríbete como voluntario.</p></Notice>}
         {canWork && <Fields two>
           <TextField label="Tu código de voluntario o alias" value={workerCode} onChange={(e) => setWorkerCode(e.target.value)} placeholder="VOL-EC-2026-XXXX" />
           <SelectField label="Trabajas desde" value={deviceKind} onChange={(e) => setDeviceKind(e.target.value as 'pc_cliente' | 'movil_pwa')}>

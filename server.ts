@@ -91,6 +91,7 @@ import {
 
 import { createWallRouter } from './server/wall.ts';
 import { encryptionEnabled } from './server/atRest.ts';
+import { createSsoRouter, ssoLogoutUrl } from './server/auth/sso.ts';
 import { LOPDP_CONSENT_VERSION, readConsent } from './server/consent.ts';
 import { SEAL_DELAY_MS, sealPersisted } from './server/persistence.ts';
 import { privateFiles } from './server/privateFiles.ts';
@@ -218,6 +219,7 @@ import {
   type OntologyRelation,
 } from './server/ontologyRegistry.ts';
 import {
+  actorLabel,
   clearCuratorSessionCookie,
   issueCuratorSessionCookie,
   requireCurator,
@@ -225,6 +227,7 @@ import {
   requireRole,
   resolveActor,
   resolveRoleFromToken,
+  ssoConfigured,
 } from './server/auth/actor.ts';
 import { CENTER_TEAM, hasRole, installRouteGuards, isTeam, PHASE2_MODERATORS, trustServerRole } from './server/auth/routeGuards.ts';
 import {
@@ -450,6 +453,9 @@ app.use('/api/v2/reunification/tips', tipRoutes());
 // El rol sale de la sesión verificada, nunca de lo que diga el navegador
 app.use('/api', trustServerRole);
 installRouteGuards(app);
+
+// Entrar con cuenta propia
+app.use('/api/auth', createRateLimiter('sso', 60, 60_000), createSsoRouter());
 
 // Pedidos de ayuda y reportes con fotos: canal privado, separado de la cola pública de intake
 // Entregas y mensajes con fotos: nada sale sin que el equipo lo apruebe
@@ -2583,7 +2589,7 @@ app.patch('/api/v1/donations/:folio/status', (req, res) => {
   }
   appendAuditLog({
     actor_role: resolveActor(req).role,
-    actor_label: 'Seguimiento de donación',
+    actor_label: actorLabel(resolveActor(req)),
     ip: req.ip,
     user_agent: req.headers['user-agent'],
     action: `donation.status_${nextStatus}`,
@@ -3843,7 +3849,7 @@ app.patch('/api/v1/volunteers/:id/review', (req, res) => {
   }
   appendAuditLog({
     actor_role: role,
-    actor_label: role,
+    actor_label: actorLabel(resolveActor(req)),
     ip: req.ip,
     user_agent: req.get('user-agent'),
     action: `volunteer.${status}`,
@@ -4360,7 +4366,7 @@ app.patch('/api/v1/governance/entities/:id/status', (req, res) => {
     id: req.params.id,
     next_status: nextStatus as EntityApprovalStatus,
     actor_role: actorRole,
-    actor_label: `Rol ${actorRole}`,
+    actor_label: actorLabel(actor),
     note: typeof req.body?.note === 'string' ? req.body.note : undefined,
     ip: req.ip,
     user_agent: req.headers['user-agent'],
@@ -4391,7 +4397,7 @@ app.post('/api/v1/governance/entities/:id/assign-manager', (req, res) => {
     id: req.params.id,
     manager_label: managerLabel,
     actor_role: actorRole,
-    actor_label: `Rol ${actorRole}`,
+    actor_label: actorLabel(actor),
     ip: req.ip,
     user_agent: req.headers['user-agent'],
   });
@@ -4520,7 +4526,7 @@ app.patch('/api/v1/infrastructure/:id', (req, res) => {
   }
   appendAuditLog({
     actor_role: actorRole,
-    actor_label: actorRole,
+    actor_label: actorLabel(resolveActor(req)),
     ip: req.ip,
     user_agent: req.headers['user-agent'],
     action: `infra.status_${status}`,
@@ -4645,7 +4651,7 @@ app.post('/api/v1/messages/threads/:id/reply', (req, res) => {
 
   appendAuditLog({
     actor_role: isModerator || !session ? actorRole : session.role_declared,
-    actor_label: isModerator || !session ? `Rol ${actorRole}` : session.display_name,
+    actor_label: isModerator || !session ? actorLabel(resolveActor(req)) : session.display_name,
     ip: req.ip,
     user_agent: req.headers['user-agent'],
     action: 'message.replied',
@@ -4686,7 +4692,7 @@ app.patch('/api/v1/messages/threads/:id/flag', (req, res) => {
 
   appendAuditLog({
     actor_role: isModerator || !session ? actorRole : session.role_declared,
-    actor_label: isModerator || !session ? `Rol ${actorRole}` : session.display_name,
+    actor_label: isModerator || !session ? actorLabel(resolveActor(req)) : session.display_name,
     ip: req.ip,
     user_agent: req.headers['user-agent'],
     action: `message.thread_${nextStatus}`,
@@ -6056,21 +6062,22 @@ app.post('/api/v1/auth/curator-session', (req, res) => {
   const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
   const role = token ? resolveRoleFromToken(token) : null;
   if (!role) {
-    res.status(401).json({ error: 'Token de curador inválido.' });
+    res.status(401).json({ error: 'Esa credencial no es válida.' });
     return;
   }
   const cookieSet = issueCuratorSessionCookie(res, role, token);
   res.json({ ok: true, role, cookie: cookieSet, source: cookieSet ? 'cookie' : 'bearer_only' });
 });
 
-app.post('/api/v1/auth/logout', (_req, res) => {
+app.post('/api/v1/auth/logout', async (req, res) => {
+  const { source } = resolveActor(req);
   clearCuratorSessionCookie(res);
-  res.json({ ok: true });
+  res.json({ ok: true, logout_url: source === 'sso' ? await ssoLogoutUrl() : null });
 });
 
 app.get('/api/v1/auth/me', (req, res) => {
   const actor = resolveActor(req);
-  res.json({ role: actor.role, authenticated: actor.authenticated, source: actor.source });
+  res.json({ role: actor.role, authenticated: actor.authenticated, source: actor.source, name: actor.name ?? null, sso: ssoConfigured() });
 });
 
 app.get('/api/v1/ontology/schema', (_req, res) => {
