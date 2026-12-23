@@ -2,10 +2,15 @@ node_modules
 dist
 dev-dist
 .git
+.humanlayer
 .env
 .env.*
 !.env.example
 *.log
 .aistudio
+.data
+.data*
+*.corrupt-*
+portable-data
 cpanel_deploy
 /data
