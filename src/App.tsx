@@ -49,6 +49,7 @@ const LndSemanticExplorer = lazy(() => import('./components/LndSemanticExplorer'
 const OntologyAtlasHub = lazy(() => import('./components/OntologyAtlasHub').then((m) => ({ default: m.OntologyAtlasHub })));
 const PaquidermusAppManager = lazy(() => import('./components/PaquidermusAppManager').then((m) => ({ default: m.PaquidermusAppManager })));
 const QuickIntakeHub = lazy(() => import('./components/QuickIntakeHub').then((m) => ({ default: m.QuickIntakeHub })));
+const PrivateSighting = lazy(() => import('./components/PrivateSighting'));
 const ReunificationPhase2Deck = lazy(() => import('./components/ReunificationPhase2Deck'));
 const RoleWorkflowGuide = lazy(() => import('./components/RoleWorkflowGuide'));
 const SiteDeckPreview = lazy(() => import('./components/SiteDeckPreview'));
@@ -588,7 +589,10 @@ export default function App() {
           {activeView === 'ontology' && <OntologyAtlasHub actorRole={activeRole} />}
 
           {activeView === 'reunification' && (
-            <ReunificationPhase2Deck key={sessionRole} activeRole={activeRole} />
+            <div className="adm-page">
+              <PrivateSighting />
+              <ReunificationPhase2Deck key={sessionRole} activeRole={activeRole} />
+            </div>
           )}
 
           {activeView === 'reports' && (
