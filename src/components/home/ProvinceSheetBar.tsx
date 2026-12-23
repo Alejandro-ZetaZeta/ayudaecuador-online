@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Copy, MessageCircle, Printer } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { buildProvinceSheet, sheetToText, whatsAppUrl, type ProvinceSheet, type ProvinceSheetInput } from '../../lib/provinceSheet';
 import { pushToast } from '../../lib/toastBus';
+import { Button } from '../../public/design/ui';
 
 /** Resumen de una provincia para quien no puede abrir la app: mensaje, texto copiado o papel. */
 export default function ProvinceSheetBar({
@@ -40,33 +40,24 @@ export default function ProvinceSheetBar({
   return (
     <section
       aria-labelledby="hoja-title"
-      className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4 border-y border-[var(--border-hairline)] py-5"
+      className="pub-provincia__share"
     >
-      <div className="space-y-1">
-        <h3 id="hoja-title" className="text-base font-semibold text-[var(--ink-primary)]">
-          Comparte la hoja de {data.province}
-        </h3>
-        <p className="max-w-prose text-sm leading-relaxed text-[var(--ink-secondary)]">
+      <div className="pub-stack">
+        <h2 id="hoja-title" className="pub-h2">Comparte la hoja de {data.province}</h2>
+        <p className="pub-prose pub-soft">
           Vías, alertas, puntos de donación y el 911 en un solo mensaje, para quien tiene mala señal.
         </p>
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="pub-provincia__actions">
         <Button
-          className="h-11 cursor-pointer px-4"
-          disabled={loading}
-          onClick={() => window.open(whatsAppUrl(sheetToText(build())), '_blank', 'noopener,noreferrer')}
+          icon={MessageCircle}
+          busy={loading}
+          onClick={() => !loading && window.open(whatsAppUrl(sheetToText(build())), '_blank', 'noopener,noreferrer')}
         >
-          <MessageCircle aria-hidden="true" />
           Enviar por WhatsApp
         </Button>
-        <Button variant="outline" className="h-11 cursor-pointer px-4" disabled={loading} onClick={() => void copy()}>
-          <Copy aria-hidden="true" />
-          Copiar
-        </Button>
-        <Button variant="outline" className="h-11 cursor-pointer px-4" disabled={loading} onClick={() => setPrinted(build())}>
-          <Printer aria-hidden="true" />
-          Imprimir
-        </Button>
+        <Button variant="quiet" icon={Copy} busy={loading} onClick={() => !loading && void copy()}>Copiar</Button>
+        <Button variant="quiet" icon={Printer} busy={loading} onClick={() => !loading && setPrinted(build())}>Imprimir</Button>
       </div>
 
       {printed &&

@@ -268,11 +268,29 @@ textarea.pub-input { min-height: 8rem; resize: vertical; }
 .pub-about__lead { font-size: 1.375rem; line-height: 1.45; max-width: 36rem; text-wrap: pretty; }
 .pub-about section { display: grid; gap: var(--pub-s3); }
 
+/* Tu provincia */
+.pub-provincia { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pub-s7); }
+.pub-provincia__top { display: grid; gap: var(--pub-s5); align-content: start; }
+.pub-provincia__top .pub-news__row > svg { grid-row: 1; }
+.pub-provincia__place { display: grid; gap: var(--pub-s3); }
+.pub-provincia__top .pub-news__row { min-height: 3.5rem; padding-block: var(--pub-s2); }
+.pub-provincia__actions { display: grid; gap: var(--pub-s2); }
+.pub-provincia__feeds { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pub-s7); }
+.pub-provincia__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--pub-s1) var(--pub-s4); padding-bottom: var(--pub-s3); border-bottom: 2px solid var(--pub-ink); }
+.pub-provincia__share { display: grid; gap: var(--pub-s4); padding-block: var(--pub-s5); border-block: 1px solid var(--pub-line); }
+.pub-provincia__index { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); column-gap: var(--pub-s6); }
+.pub-provincia__index li { border-bottom: 1px solid var(--pub-line); }
+.pub-provincia__index button { display: flex; align-items: center; justify-content: space-between; gap: var(--pub-s3); width: 100%; min-height: 3.25rem; padding: var(--pub-s2) 0; border: 0; background: none; font-weight: 600; text-align: left; }
+.pub-provincia__index button:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+
 .pub-footer { border-top: 1px solid var(--pub-line); padding-block: var(--pub-s5) calc(var(--pub-s6) + env(safe-area-inset-bottom)); }
 .pub-footer__in { display: grid; gap: var(--pub-s3); font-size: var(--pub-t-meta); }
 .pub-footer nav { display: grid; justify-items: start; }
 
 @media (min-width: 560px) {
+  .pub-provincia__actions { display: flex; flex-wrap: wrap; }
+  .pub-provincia__place { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+  .pub-provincia__place > [role='alert'] { grid-column: 1 / -1; }
   .pub-choices, .pub-pair { grid-template-columns: 1fr 1fr; }
   .pub-footer nav { display: flex; flex-wrap: wrap; column-gap: var(--pub-s5); }
 }
@@ -313,6 +331,11 @@ textarea.pub-input { min-height: 8rem; resize: vertical; }
 }
 
 @media (min-width: 1024px) {
+  /* En el teléfono el mapa va al final; aquí cabe junto a la provincia elegida. */
+  .pub-provincia, .pub-provincia__feeds { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--pub-s7); }
+  .pub-provincia > * { grid-column: 1 / -1; }
+  .pub-provincia > .pub-provincia__top { grid-area: 1 / 1; }
+  .pub-provincia > .pub-provincia__map { grid-area: 1 / 2; }
   /* La portada llena la pantalla: la pregunta a la izquierda, las tres señales a la derecha. */
   .pub-home { grid-template: 'ask signs' 1fr 'entry signs' auto / minmax(0, 5fr) minmax(0, 7fr); column-gap: 5rem; min-height: min(44rem, calc(100dvh - var(--pub-header) - 14rem)); }
   .pub-home__ask { grid-area: ask; }

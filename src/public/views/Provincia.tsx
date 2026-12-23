@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import '../../index.css';
 import CitizenHome from '../../components/home/CitizenHome';
 import { OFFICIAL_ASAMBLEA_CENTERS } from '../../data/officialAsambleaCenters';
@@ -15,9 +15,15 @@ const go = (hash: string) => { window.location.hash = hash; };
 export default function Provincia() {
   const { data } = useApi('/api/public/centers#provincias', readCenters);
   const [province, setProvince] = useState('');
+  const root = useRef<HTMLDivElement>(null);
+
+  // La pantalla se descarga aparte: el título aún no existe cuando la app mueve el foco.
+  useEffect(() => {
+    root.current?.querySelector('h1')?.focus({ preventScroll: true });
+  }, []);
+
   return (
-    <div className="pub adm adm-embed">
-      <h1 className="pub-sr" tabIndex={-1}>Tu provincia</h1>
+    <div ref={root} className="pub adm adm-embed">
       <CitizenHome
         centers={data?.length ? data : BUNDLED}
         province={province}
