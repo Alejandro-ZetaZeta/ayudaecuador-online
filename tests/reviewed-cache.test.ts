@@ -12,26 +12,29 @@ const row = (id = 'refugio', extra: Record<string, unknown> = {}) => ({
 const response = (items: unknown[], generated_at = at) => new Response(JSON.stringify({ items, generated_at }), { headers: { 'Content-Type': 'application/json' } });
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-function setup(initial: string | null = null, online = true, full = false) {
+function setup(initial: string | null = null, online = true, failedWrites = 0, writeError = new DOMException('Sin espacio', 'QuotaExceededError')) {
   let stored = initial;
   let connected = online;
   const events = new EventTarget();
+  const writes: string[] = [];
+  const removals: string[] = [];
   const requests: { url: RequestInfo | URL; options?: RequestInit; resolve: (value: Response) => void; reject: (error: Error) => void }[] = [];
   const source = createReviewedSource(readReviewed, {
     storage: () => ({
       getItem: (key) => { assert.equal(key, REVIEWED_CACHE_KEY); return stored; },
       setItem: (key, value) => {
         assert.equal(key, REVIEWED_CACHE_KEY);
-        if (full) throw new Error('Sin espacio');
+        writes.push(value);
+        if (writes.length <= failedWrites) throw writeError;
         stored = value;
       },
-      removeItem: (key) => { assert.equal(key, REVIEWED_CACHE_KEY); stored = null; },
+      removeItem: (key) => { assert.equal(key, REVIEWED_CACHE_KEY); removals.push(key); stored = null; },
     }),
     fetch: (url, options) => new Promise((resolve, reject) => requests.push({ url, options, resolve, reject })),
     online: () => connected, events,
   });
   return {
-    source, requests, stored: () => stored,
+    source, requests, writes, removals, stored: () => stored,
     externalChange(value: string | null) {
       stored = value;
       events.dispatchEvent(Object.assign(new Event('storage'), { key: REVIEWED_CACHE_KEY, newValue: value }));
@@ -280,22 +283,62 @@ describe('copia pública revisada', () => {
     } finally { stopA(); stopB(); }
   });
 
-  it('no recupera albergues retirados al reabrir si el dispositivo se quedó sin espacio', async () => {
+  it('libera la copia obsoleta y reintenta una sola vez la misma copia pública cuando falta espacio', async () => {
     const previous = encodeReviewedSnapshot(readReviewed({ items: [row('retirado')] }), at);
-    const test = setup(previous, true, true);
+    const test = setup(previous, true, 1);
+    const stop = test.source.subscribe(() => {});
+    try {
+      await settle();
+      test.requests[0].resolve(response([row('nuevo')], '2026-12-23T10:01:00Z'));
+      await settle();
+      assert.equal(test.writes.length, 2);
+      assert.equal(test.writes[0], test.writes[1]);
+      assert.deepEqual(test.removals, [REVIEWED_CACHE_KEY]);
+      assert.equal(test.source.getSnapshot().storageFailed, false);
+      const reopened = setup(test.stored(), false).source.getSnapshot();
+      assert.deepEqual(reopened.data?.albergues.map(item => item.id), ['nuevo']);
+      assert.equal(reopened.fromCache, true);
+    } finally { stop(); }
+  });
+
+  it('no recupera albergues retirados al reabrir si ambos intentos se quedan sin espacio', async () => {
+    const previous = encodeReviewedSnapshot(readReviewed({ items: [row('retirado')] }), at);
+    const test = setup(previous, true, Infinity);
     const stop = test.source.subscribe(() => {});
     try {
       await settle();
       test.requests[0].resolve(response([row('nuevo')]));
       await settle();
+      assert.equal(test.writes.length, 2);
+      assert.equal(test.writes[0], test.writes[1]);
+      assert.deepEqual(test.removals, [REVIEWED_CACHE_KEY]);
+      assert.equal(test.stored(), null);
       assert.equal(test.source.getSnapshot().storageFailed, true);
       assert.equal(test.source.getSnapshot().data?.albergues[0].id, 'nuevo');
+      assert.equal(test.source.getSnapshot().failed, false);
       assert.equal(setup(test.stored(), false).source.getSnapshot().data, null);
     } finally { stop(); }
   });
 
+  it('no reintenta errores de almacenamiento ajenos a la cuota', async () => {
+    const previous = encodeReviewedSnapshot(readReviewed({ items: [row('retirado')] }), at);
+    const test = setup(previous, true, 1, new DOMException('Almacenamiento bloqueado', 'SecurityError'));
+    const stop = test.source.subscribe(() => {});
+    try {
+      await settle();
+      test.requests[0].resolve(response([row('nuevo')]));
+      await settle();
+      assert.equal(test.writes.length, 1);
+      assert.deepEqual(test.removals, [REVIEWED_CACHE_KEY]);
+      assert.equal(test.stored(), null);
+      assert.equal(test.source.getSnapshot().storageFailed, true);
+      assert.equal(test.source.getSnapshot().data?.albergues[0].id, 'nuevo');
+      assert.equal(test.source.getSnapshot().failed, false);
+    } finally { stop(); }
+  });
+
   it('una respuesta más antigua no sustituye la copia reciente en memoria cuando falla la cuota', async () => {
-    const test = setup(encodeReviewedSnapshot(readReviewed({ items: [row('retirado')] }), at), true, true);
+    const test = setup(encodeReviewedSnapshot(readReviewed({ items: [row('retirado')] }), at), true, Infinity);
     const stop = test.source.subscribe(() => {});
     try {
       await settle();
@@ -319,6 +362,25 @@ describe('copia pública revisada', () => {
       assert.equal(state.storageFailed, true);
       assert.equal(state.refreshing, false);
       assert.equal(test.stored(), null);
+      assert.equal(test.writes.length, 2);
+      assert.deepEqual(test.removals, [REVIEWED_CACHE_KEY]);
+    } finally { stop(); }
+  });
+
+  it('no intenta escribir ni eliminar una copia más nueva guardada por otra pestaña', async () => {
+    const test = setup(encodeReviewedSnapshot(readReviewed({ items: [row('retirado')] }), at), true, 1);
+    const stop = test.source.subscribe(() => {});
+    try {
+      await settle();
+      const newer = encodeReviewedSnapshot(readReviewed({ items: [] }), '2026-12-23T10:01:00Z');
+      test.externalChange(newer);
+      test.requests[0].resolve(response([row('retirado')]));
+      await settle();
+      assert.equal(test.writes.length, 0);
+      assert.deepEqual(test.removals, []);
+      assert.equal(test.stored(), newer);
+      assert.deepEqual(test.source.getSnapshot().data?.albergues, []);
+      assert.equal(test.source.getSnapshot().storageFailed, false);
     } finally { stop(); }
   });
 
