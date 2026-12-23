@@ -2631,16 +2631,16 @@ app.post('/api/v1/donations/:folio/confirm-qr', (req, res) => {
       action: 'donation.qr_confirmed',
       target_type: 'donation',
       target_id: result.lot.folio,
-      note: `Recepción verificada por QR${result.lot.qr_confirmation?.has_signature ? ' con firma' : ''}.`,
+      note: `Recepción registrada por QR${result.lot.qr_confirmation?.has_signature ? ' con firma' : ''}.`,
     });
   }
 
-  res.status(result.deduplicated ? 200 : 200).json({
+  res.json({
     donation: result.lot,
     deduplicated: Boolean(result.deduplicated),
     message: result.deduplicated
       ? `Confirmación QR ya registrada (${result.lot?.folio}).`
-      : `Entrega ${result.lot?.folio} verificada por código QR.`,
+      : `Recepción de ${result.lot?.folio} registrada por QR.`,
   });
 });
 

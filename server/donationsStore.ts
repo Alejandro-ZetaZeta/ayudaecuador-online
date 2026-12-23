@@ -28,11 +28,16 @@ const ALL_DONATION_CENTERS: PreviewCenter[] = [
 
 interface InternalDonationLot extends DonationLot {
   private_contact_enc: string;
+  qr_confirmation?: NonNullable<DonationLot['qr_confirmation']> & {
+    receiver_name: string;
+    receiver_note: string | null;
+    evidence_photo_sha256: string | null;
+  };
 }
 
 const VALID_TRANSITIONS: Record<DonationTrackingStatus, DonationTrackingStatus[]> = {
   comprometido: ['almacenado', 'en_transito', 'recibido_en_destino'],
-  almacenado: ['en_transito', 'entregado', 'verificado'],
+  almacenado: ['en_transito', 'recibido_en_destino', 'entregado', 'verificado'],
   en_transito: ['recibido_en_destino', 'almacenado', 'entregado', 'verificado'],
   recibido_en_destino: ['almacenado', 'entregado', 'verificado'],
   entregado: ['verificado'],
@@ -263,18 +268,22 @@ export function computePriorityMatches(input: {
 
 const lotsStore: InternalDonationLot[] = [];
 
+const QR_HISTORY_NOTE = 'Recepción registrada por QR.';
+
 function toTeamLot(lot: InternalDonationLot): DonationLot {
   const { private_contact_enc: _hidden, ...rest } = lot;
   return rest;
 }
 
 function toPublicLot(lot: InternalDonationLot): DonationLot {
-  const pub = toTeamLot(lot);
-  return {
-    ...pub,
-    donor_name: lot.donor_public ? lot.donor_name : 'Anónimo',
-    qr_confirmation: pub.qr_confirmation && { ...pub.qr_confirmation, receiver_name: 'Equipo del centro', receiver_note: null },
-  };
+  const { qr_confirmation: qr, ...pub } = toTeamLot(lot);
+  // Las instantáneas anteriores incluían el nombre y la nota dentro del historial.
+  const history = pub.history.map(entry => entry.note?.startsWith('Recepción confirmada por QR por ')
+    ? { ...entry, note: QR_HISTORY_NOTE } : entry);
+  const open = { ...pub, history, donor_name: lot.donor_public ? lot.donor_name : 'Anónimo' };
+  if (!qr) return open;
+  const { confirmed_at, has_signature, source_mode } = qr;
+  return { ...open, qr_confirmation: { confirmed_at, has_signature, source_mode } };
 }
 
 export function listPublicDonationLots(filters?: {
@@ -429,8 +438,8 @@ interface DonationsPersistedState {
   qr_idempotency: Array<[string, string]>;
 }
 
-function persistDonationsState(): void {
-  savePersisted<DonationsPersistedState>('donations', {
+function persistDonationsState(): boolean {
+  return savePersisted<DonationsPersistedState>('donations', {
     lots: lotsStore,
     qr_idempotency: Array.from(qrIdempotencyMap.entries()),
   });
@@ -461,18 +470,24 @@ export function confirmDonationByQr(input: {
   source_mode: 'online' | 'offline_sync';
   idempotency_key?: string | null;
 }): { lot?: DonationLot; deduplicated?: boolean; error?: string; statusCode?: number } {
+  const clean = input.folio.trim().toUpperCase();
   const key = input.idempotency_key?.trim() || null;
   if (key && qrIdempotencyMap.has(key)) {
     const prevFolio = qrIdempotencyMap.get(key) as string;
+    if (prevFolio !== clean) {
+      return { error: 'La clave de confirmación pertenece a otro folio.', statusCode: 409 };
+    }
     const prevLot = lotsStore.find((l) => l.folio === prevFolio);
     if (prevLot) return { lot: toPublicLot(prevLot), deduplicated: true };
   }
 
-  const clean = input.folio.trim().toUpperCase();
-  const lot = lotsStore.find((l) => l.folio === clean);
+  const index = lotsStore.findIndex((l) => l.folio === clean);
+  const lot = lotsStore[index];
   if (!lot) {
     return { error: 'Folio QR no encontrado en el registro de entregas.', statusCode: 404 };
   }
+  // Un segundo dispositivo puede reenviar el mismo recibo con una clave nueva.
+  if (lot.qr_confirmation) return { lot: toPublicLot(lot), deduplicated: true };
 
   const now = new Date().toISOString();
   const safeReceiver = input.receiver_name.trim().slice(0, 100);
@@ -486,25 +501,31 @@ export function confirmDonationByQr(input: {
       ? input.evidence_photo_sha256.trim().toLowerCase()
       : null;
 
-  lot.status = 'verificado';
-  lot.updated_at = now;
-  lot.qr_confirmation = {
-    confirmed_at: now,
-    receiver_name: safeReceiver,
-    receiver_note: safeNote,
-    has_signature: validSignature,
-    evidence_photo_sha256: cleanHash,
-    source_mode: input.source_mode,
+  // La recepción en bodega es distinta de la distribución final. Un QR tardío
+  // tampoco debe hacer retroceder un lote ya entregado o verificado.
+  const received: InternalDonationLot = {
+    ...lot,
+    updated_at: now,
+    qr_confirmation: {
+      confirmed_at: now,
+      receiver_name: safeReceiver,
+      receiver_note: safeNote,
+      has_signature: validSignature,
+      evidence_photo_sha256: cleanHash,
+      source_mode: input.source_mode,
+    },
   };
-  lot.history.push({
-    status: 'verificado',
-    timestamp: now,
-    note: `Recepción confirmada por QR por ${safeReceiver}${validSignature ? ' (con firma)' : ''}${
-      cleanHash ? ` · evidencia ${cleanHash.slice(0, 12)}` : ''
-    }${safeNote ? ` — ${safeNote}` : ''}.`,
-  });
+  if (VALID_TRANSITIONS[lot.status].includes('recibido_en_destino')) {
+    received.status = 'recibido_en_destino';
+    received.history = [...lot.history, { status: received.status, timestamp: now, note: QR_HISTORY_NOTE }];
+  }
 
+  lotsStore[index] = received;
   if (key) qrIdempotencyMap.set(key, lot.folio);
-  persistDonationsState();
-  return { lot: toPublicLot(lot), deduplicated: false };
+  if (!persistDonationsState()) {
+    lotsStore[index] = lot;
+    if (key) qrIdempotencyMap.delete(key);
+    return { error: 'No se pudo guardar la recepción. Vuelve a intentarlo.', statusCode: 503 };
+  }
+  return { lot: toPublicLot(received), deduplicated: false };
 }

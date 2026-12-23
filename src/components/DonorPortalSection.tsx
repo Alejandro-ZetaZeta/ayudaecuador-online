@@ -435,8 +435,8 @@ export default function DonorPortalSection({
                       ['Categoría', NEED_CATEGORY_LABEL[lot.category] || lot.category],
                       ['Sale de', lot.origin_province],
                       ['Prioridad', `${lot.priority_score} de 100. ${lot.priority_reason}`],
-                      ['Recibió', lot.qr_confirmation && `${lot.qr_confirmation.receiver_name}, ${when(lot.qr_confirmation.confirmed_at)}`],
-                      ['Nota de entrega', lot.qr_confirmation?.receiver_note],
+                      ['Recibió', lot.qr_confirmation && [lot.qr_confirmation.receiver_name, when(lot.qr_confirmation.confirmed_at)].filter(Boolean).join(', ')],
+                      ['Nota de recepción', lot.qr_confirmation?.receiver_note],
                     ]} />
                     {lot.history?.length > 0 && <ol className="grid gap-1">{lot.history.map((h) => <li key={h.timestamp + h.status}>{DONATION_STATUS_LABELS[h.status]}: {when(h.timestamp)}</li>)}</ol>}
                   </Row>

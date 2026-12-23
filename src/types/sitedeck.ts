@@ -394,7 +394,7 @@ export const DONATION_STATUS_LABELS: Record<DonationTrackingStatus, string> = {
   en_transito: 'En tránsito',
   recibido_en_destino: 'Recibido en destino',
   entregado: 'Entregado',
-  verificado: 'Verificado por QR',
+  verificado: 'Verificado',
 };
 
 export interface PriorityMatchItem {
@@ -439,10 +439,10 @@ export interface DonationLot {
   history: { status: DonationTrackingStatus; timestamp: string; note: string }[];
   qr_confirmation?: {
     confirmed_at: string;
-    receiver_name: string;
-    receiver_note: string | null;
+    /** Solo para el equipo: la respuesta pública no los trae. */
+    receiver_name?: string;
+    receiver_note?: string | null;
     has_signature: boolean;
-    evidence_photo_sha256: string | null;
     source_mode: 'online' | 'offline_sync';
   };
 }
