@@ -79,8 +79,11 @@ const ALL_SCOPES = [
   'verify:sources',
 ];
 
-export function PaquidermusAppManager({ actorRole }: { actorRole: string }) {
+export function PaquidermusAppManager({ actorRole, sessionRole }: { actorRole: string; sessionRole: string }) {
   const canManage = actorRole === 'super_admin' || actorRole === 'coordinator';
+  // Solo se pide lo que la sesión puede leer.
+  const canReadApps = ['super_admin', 'coordinator'].includes(sessionRole);
+  const canReadReports = canReadApps || ['official_media', 'field_reporter'].includes(sessionRole);
 
   const [apps, setApps] = useState<PaquidermusApp[]>([]);
   const [mcpUrl, setMcpUrl] = useState('https://index.ayudaecuador.online/mcp/ayudaecuador');
@@ -121,18 +124,18 @@ export function PaquidermusAppManager({ actorRole }: { actorRole: string }) {
     setLoading(true);
     try {
       const [appsRes, rulesRes, repRes] = await Promise.all([
-        fetch('/api/v1/paquidermus/apps'),
+        canReadApps ? fetch('/api/v1/paquidermus/apps') : null,
         fetch('/api/v1/a2a/rules.json'),
-        fetch('/api/v1/a2a/reports'),
+        canReadReports ? fetch('/api/v1/a2a/reports') : null,
       ]);
-      if (appsRes.ok) {
+      if (appsRes?.ok) {
         const d = await appsRes.json();
         setApps(d.apps || []);
         if (d.mcp_url) setMcpUrl(d.mcp_url);
         if (d.role_default_scopes) setDefaultScopes(d.role_default_scopes);
       }
       if (rulesRes.ok) setRules(await rulesRes.json());
-      if (repRes.ok) {
+      if (repRes?.ok) {
         const d = await repRes.json();
         setReports(d.reports || []);
       }
@@ -141,7 +144,7 @@ export function PaquidermusAppManager({ actorRole }: { actorRole: string }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [canReadApps, canReadReports]);
 
   useEffect(() => {
     loadAll();

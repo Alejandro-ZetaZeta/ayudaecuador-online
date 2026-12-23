@@ -37,7 +37,7 @@ echo "PHASE2_CONTACT_KEY=$(openssl rand -hex 32)"
 ```
 
 - **`RECEIPT_SIGNING_KEY`** garantiza que tu nodo Ed25519 (`did:key:z...`), tokens `ucan1.` y recibos de voluntariado sean verificables incluso tras reiniciar el contenedor.
-- **`PHASE2_CONTACT_KEY`** y **`PHASE2_RETENTION_DAYS`** (default `30`, máximo `180`) aíslan criptográficamente el módulo de personas y mascotas desaparecidas.
+- **`PHASE2_CONTACT_KEY`** y **`PHASE2_RETENTION_DAYS`** (default `60`, máximo `180`) aíslan criptográficamente el módulo de personas y mascotas desaparecidas.
 
 ## 3. Inteligencia Artificial y control de cuota (`GEMINI_API_KEY`, `AI_MAX_CALLS_PER_MIN`, `AI_MAX_CALLS_PER_HOUR`)
 

@@ -12,7 +12,7 @@ import type {
   NeedCategory,
   RegisteredEmergency,
 } from '../src/types/sitedeck.ts';
-import { loadPersisted, mergeSavedWithSeeds, savePersisted } from './persistence.ts';
+import { loadPersisted, mergeSavedWithSeeds, refreshUntouched, savePersisted } from './persistence.ts';
 
 const VALID_EMERGENCY_TYPES = new Set<EmergencyTypeId>([
   'inundaciones',
@@ -120,8 +120,8 @@ function seedElNinoEmergencies(): RegisteredEmergency[] {
       alert_level: 'naranja',
       status: 'en_monitoreo',
       provinces: ['Guayas'],
-      cantons: 'Santa Lucía (río Daule 9,77 m)',
-      issuing_org: 'Última Hora Ecuador',
+      cantons: 'Santa Lucía (río Daule)',
+      issuing_org: 'ECU 911 Samborondón',
       recommended_categories: ['agua', 'alimentos', 'albergue', 'saneamiento'],
     },
     {
@@ -135,6 +135,18 @@ function seedElNinoEmergencies(): RegisteredEmergency[] {
       issuing_org: 'SNGR / Diario Expreso',
       recommended_categories: ['agua', 'alimentos', 'medicina', 'albergue', 'logistica'],
     },
+    // Las fuentes de estos avisos no dan un color de alerta: por eso van como informativos.
+    ...([
+      ['v-23', 'CANITAS', ['Manabí'], 'Charapotó (Cañitas)', 'Diario Extra', 'en_monitoreo'],
+      ['v-24', 'RIOPULA', ['Guayas'], 'Daule (Laurel)', 'ECU 911 Samborondón', 'en_monitoreo'],
+      ['v-25', 'SANJACINTO', ['Guayas'], 'Naranjal', 'ECU 911 Samborondón', 'en_monitoreo'],
+      ['v-26', 'GUAYAQUIL', ['Guayas'], 'Guayaquil', 'ECU 911', 'en_monitoreo'],
+      ['v-27', 'PRONOSTICO', [], 'Costa, Sierra y Galápagos', 'COE Nacional', 'activa_verificada'],
+      ['v-28', 'MONTECRISTI', ['Manabí'], 'Montecristi', 'El Diario', 'en_monitoreo'],
+    ] as [string, string, string[], string, string, EmergencyStatus][]).map(([seedId, code, provinces, cantons, issuing_org, status]) => ({
+      seedId, code: `EMG-EC-2026-${code}`, category: 'inundaciones' as const, alert_level: 'informativa' as const, status, provinces, cantons, issuing_org,
+      recommended_categories: ['agua', 'alimentos', 'albergue'] as NeedCategory[],
+    })),
   ];
 
   const out: RegisteredEmergency[] = [];
@@ -159,11 +171,12 @@ function seedElNinoEmergencies(): RegisteredEmergency[] {
           url: rec.source_uri,
           added_at: rec.published_at,
         },
+        ...(rec.earlier ?? []).map((e) => ({ label: e.source_name, url: e.source_uri, added_at: e.published_at })),
       ],
       recommended_categories: def.recommended_categories,
       submitted_by_role: 'curated_seed',
       validated_by_role: def.status === 'activa_verificada' ? 'official_source_seed' : null,
-      validation_note: rec.verification_note || 'Registro curado del corte El Niño 2026 (22 dic 2026 09:30 UTC-5).',
+      validation_note: rec.verification_note || `Registro curado con la fuente del ${rec.published_at.slice(0, 10)}.`,
       created_at: rec.published_at,
       updated_at: rec.published_at,
     });
@@ -192,7 +205,7 @@ if (savedEditorial) {
     const validEmergencies = savedEditorial.emergencies.filter(
       (item) => item && typeof item.id === 'string'
     );
-    const merged = mergeSavedWithSeeds(emergenciesStore, validEmergencies);
+    const merged = mergeSavedWithSeeds(emergenciesStore, refreshUntouched(emergenciesStore, validEmergencies));
     emergenciesStore.splice(0, emergenciesStore.length, ...merged);
   }
   if (Array.isArray(savedEditorial.fact_checks)) {

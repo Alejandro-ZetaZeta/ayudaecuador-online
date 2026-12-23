@@ -1,6 +1,7 @@
 node_modules
 dist
 dev-dist
+.e2e
 .git
 .humanlayer
 .env
