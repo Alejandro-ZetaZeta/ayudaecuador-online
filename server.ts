@@ -112,6 +112,7 @@ import {
   normalizeIntent,
   transitionDonationStatus,
 } from './server/donationsStore.ts';
+import { readDonationBalances } from './server/donationBalances.ts';
 import {
   computeContentSha256,
   createEmergency,
@@ -2476,7 +2477,7 @@ const VALID_EMERGENCY_IDS = new Set<EmergencyTypeId>([
   'otra',
 ]);
 
-app.post('/api/v1/donations/match', (req, res) => {
+app.post('/api/v1/donations/match', async (req, res) => {
   const category = req.body?.category ? normalizeCategory(req.body.category) : '';
   if (category && category !== String(req.body.category).trim().toLowerCase()) {
     res.status(422).json({ error: 'Categoría de donación no reconocida.' });
@@ -2490,7 +2491,13 @@ app.post('/api/v1/donations/match', (req, res) => {
   const rawLimit = Number(req.body?.limit);
   const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(20, Math.floor(rawLimit))) : 8;
 
+  const balances = await readDonationBalances(PUBLIC_ALL_CENTERS, category);
+  if (!balances) {
+    res.status(503).json({ error: 'No se pudo consultar el saldo de bodega. Vuelve a intentarlo.' });
+    return;
+  }
   const matches = computePriorityMatches({
+    balances,
     category: category as NeedCategory | '',
     province,
     emergency_type: emergencyType,
@@ -2522,7 +2529,7 @@ app.get('/api/v1/donations', (req, res) => {
   });
 });
 
-app.post('/api/v1/donations', (req, res) => {
+app.post('/api/v1/donations', async (req, res) => {
   const body = req.body ?? {};
   const actorType = normalizeActorType(body.actor_type);
   const donorPublic = body.donor_public === true;
@@ -2556,7 +2563,19 @@ app.post('/api/v1/donations', (req, res) => {
     return;
   }
 
+  const balances = await readDonationBalances(PUBLIC_ALL_CENTERS, category);
+  if (!balances) {
+    res.status(503).json({ error: 'No se pudo consultar el saldo de bodega. Vuelve a intentarlo.' });
+    return;
+  }
+  const balance = balances.get(targetCenterSlug);
+  if (balance?.unassigned === 0 ||
+      (body.balance_confirmed_at !== undefined && body.balance_confirmed_at !== balance?.confirmed_at)) {
+    res.status(409).json({ error: 'El saldo de bodega cambió o venció. Revisa el destino antes de continuar.' });
+    return;
+  }
   const created = createDonationLot({
+    balances,
     actor_type: actorType,
     donor_name: donorName,
     donor_public: donorPublic,

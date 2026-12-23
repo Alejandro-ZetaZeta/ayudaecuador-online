@@ -218,6 +218,33 @@ Todas las rutas viven bajo `/api/` y devuelven JSON salvo los feeds `.lnd`, `LIC
 - `POST /api/v1/donations/:folio/confirm-qr` registra una recepción por folio. Los reintentos conservan `Idempotency-Key`. Usar esa clave con otro folio devuelve 409. Ante un 429 la cola respeta `Retry-After`. Si falla la escritura, el servidor devuelve 503 y permite repetir el envío. El seguimiento público omite el nombre y la nota del receptor y la huella de la foto.
 - `GET /api/v1/donations/:folio/qr` — generación de QR SVG/enlace de seguimiento.
 
+#### Saldos de bodega opcionales
+
+Para cada turno, la bodega o la coordinación concilia las cantidades en una misma unidad. Configura `DONATION_BALANCES_FILE` con la ruta de un archivo JSON local de solo lectura para el servidor, fuera de las carpetas públicas. Sin esta variable se conserva el directorio sin cifras de bodega. Ejemplo ficticio con fecha de referencia que debes sustituir por la del recuento real.
+
+```json
+[
+  {
+    "center_slug": "mtdh-pichincha-quito-norte",
+    "category": "agua",
+    "unit": "cajas",
+    "requested": 50,
+    "received": 20,
+    "committed": 10,
+    "urgency": "alta",
+    "reported_by": "bodega",
+    "confirmed_at": "2026-12-22T14:00:00-05:00",
+    "ttl_hours": 4
+  }
+]
+```
+
+- Usa una fila por centro y categoría aceptada, con una sola presentación de producto. Las unidades son `cajas`, `kits`, `paquetes`, `unidades`, `kg` o `litros`. Las cantidades son enteros no negativos. Si desconoces una cifra, omite la fila completa.
+- En el ejemplo faltan 30 cajas por recibir. Como 10 están comprometidas y pendientes de llegada, quedan 20 sin compromiso. Al recibir 5 de esas 10 se pasa a `received: 25` y `committed: 5`. Si se cancela el resto, baja `committed` a 0 y quedan 25 sin compromiso.
+- Usa `bodega` o `coordinacion` para el responsable del dato, sin nombres ni contactos. La urgencia admite `critica`, `alta` y `media`. Renueva `confirmed_at` con fecha, hora y zona en cada recuento. La vigencia en horas enteras va de 1 al plazo del centro (48 por defecto).
+- Sustituye el archivo completo mediante un cambio de nombre atómico. Cada consulta lee la versión vigente. El texto de los compromisos y el escaneo de un QR no modifican este archivo. Concilia también las aportaciones acordadas por teléfono.
+- Al consultar `/api/v1/donations/match` por categoría, `balance` indica `to_receive` y `unassigned`. Se excluyen los destinos sin saldo por comprometer. Cuando caduca la cifra desaparece y se conserva el directorio. El formulario reenvía `balance_confirmed_at` para detectar cambios (409). Un archivo configurado ilegible, inválido o mayor de 512 KiB devuelve 503 al recomendar por categoría o registrar el lote. Corrige el archivo y reintenta sin reiniciar.
+
 ### 6.4 Emergencias validadas, verificación periodística e inteligencia táctica
 - `GET /api/v1/emergencies` — lista de emergencias (`?only_active=true`, `?status=`, `?category=`, `?province=`).
 - `POST /api/v1/emergencies` — registrar emergencia (exige enlace HTTPS público; público entra en `pendiente_validacion`).

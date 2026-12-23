@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
+import type { DonationBalances } from './donationBalances.ts';
 import {
+  balanceQuantity,
   EMERGENCY_ALERT_LABELS,
   EMERGENCY_CATEGORY_LABELS,
   NEED_CATEGORY_LABEL,
@@ -140,6 +142,7 @@ export function normalizeActorType(raw: unknown): DonorActorType {
 }
 
 export function computePriorityMatches(input: {
+  balances?: DonationBalances;
   category?: NeedCategory | '';
   province?: string;
   emergency_type?: EmergencyTypeId | '';
@@ -172,7 +175,12 @@ export function computePriorityMatches(input: {
     );
 
     const sortedNeeds = [...matchingNeeds].sort((a, b) => urgencyRank(b.urgency) - urgencyRank(a.urgency));
-    const bestNeed = sortedNeeds[0] || null;
+    const balance = category ? input.balances?.get(center.slug) : undefined;
+    if (balance?.unassigned === 0) continue;
+    const bestNeed: PreviewNeed | null = balance && category ? {
+      category, item_name: NEED_CATEGORY_LABEL[category], urgency: balance.urgency,
+      quantity_needed: `${balanceQuantity(balance.unassigned, balance.unit)} sin compromiso`,
+    } : sortedNeeds[0] || null;
     const acceptsCategory = category ? center.accepted_types.includes(category) : true;
     if (!bestNeed && !acceptsCategory) continue;
     if (!current) reasons.push('Confirmar horario, cupo y necesidades antes de salir');
@@ -251,6 +259,7 @@ export function computePriorityMatches(input: {
       public_phone: undefined,
       emergency_types: center.emergency_types,
       matched_need: bestNeed,
+      balance,
       priority_score: cappedScore,
       priority_band: priorityBand,
       reasons: Array.from(new Set(reasons)).slice(0, 4),
@@ -319,6 +328,7 @@ export function getPublicDonationLot(folio: string): DonationLot | null {
 }
 
 export function createDonationLot(input: {
+  balances?: DonationBalances;
   actor_type: DonorActorType;
   donor_name: string;
   donor_public?: boolean;
@@ -337,6 +347,7 @@ export function createDonationLot(input: {
 
   const [matchInfo] = computePriorityMatches({
     category: input.category,
+    balances: input.balances,
     province: center.province,
   }, [center]);
   const priorityScore = matchInfo?.priority_score ?? 60;

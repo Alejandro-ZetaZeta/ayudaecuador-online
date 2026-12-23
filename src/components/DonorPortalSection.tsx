@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Printer } from 'lucide-react';
 import QrDeliveryScanner from './QrDeliveryScanner';
 import {
+  balanceQuantity,
   DONATION_STATUS_LABELS,
   DONOR_INTENTS,
   EMERGENCY_CATEGORIES,
@@ -207,6 +208,21 @@ export default function DonorPortalSection({
     loadLots();
   }, [loadLots]);
 
+  // Una pestaña abierta no debe seguir ofreciendo un saldo vencido.
+  useEffect(() => {
+    const expires = Math.min(...matches.map((m) => (m.balance ? Date.parse(m.balance.expires_at) : Infinity)));
+    if (!Number.isFinite(expires)) return;
+    const wait = expires - Date.now();
+    const timer = window.setTimeout(() => {
+      if (wait > 0) void loadMatches();
+      else {
+        setMatches([]);
+        setMatchesError(true);
+      }
+    }, Math.max(0, wait));
+    return () => window.clearTimeout(timer);
+  }, [matches, loadMatches]);
+
   const selectedMatch = matches.find((m) => m.center_slug === selectedMatchSlug) || matches[0] || null;
 
   const openQrLabel = async (folio: string) => {
@@ -249,11 +265,13 @@ export default function DonorPortalSection({
           quantity,
           origin_province: originProvince,
           target_center_slug: selectedMatch.center_slug,
+          balance_confirmed_at: selectedMatch.balance?.confirmed_at,
         }),
       });
       const json = await res.json();
       if (!res.ok) {
         setFormError(json.error || 'No se pudo registrar la donación.');
+        if (res.status === 409 || res.status === 503) void loadMatches();
         return;
       }
       setCreatedLot(json.donation as DonationLot);
@@ -365,7 +383,15 @@ export default function DonorPortalSection({
                       <span className="adm-row__text">
                         <span className="adm-row__title">{item.center_name}</span>
                         <span className="adm-row__meta">{item.address_line}. {item.canton}, {item.province}</span>
-                        {item.matched_need && <span>Necesita {item.matched_need.item_name} ({item.matched_need.quantity_needed})</span>}
+                        {item.balance ? (
+                          <>
+                            <span>Faltan {balanceQuantity(item.balance.unassigned, item.balance.unit)} que nadie ha ofrecido</span>
+                            <span className="adm-row__meta">
+                              Recibió {item.balance.received} de {balanceQuantity(item.balance.requested, item.balance.unit)}; {item.balance.committed} vienen en camino o están ofrecidas.
+                              {' '}Dato de {item.balance.reported_by === 'bodega' ? 'la bodega' : 'coordinación'}, {when(item.balance.confirmed_at)}
+                            </span>
+                          </>
+                        ) : item.matched_need && <span>Necesita {item.matched_need.item_name} ({item.matched_need.quantity_needed})</span>}
                       </span>
                       <Status tone={BAND[item.priority_band][1]}>{BAND[item.priority_band][0]}</Status>
                     </label>
