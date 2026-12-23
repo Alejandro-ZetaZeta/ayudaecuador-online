@@ -111,7 +111,7 @@ Los pasos por rol están en la [guía de uso](GUIA_DE_USO.md).
   - **Gemini API (`@google/genai`)**: únicamente desde el servidor (`/api/ai/*`, `/api/v1/factcheck/analyze`, `/api/v2/reunification/*`). Nunca expone claves en cliente.
   - **Paquidermus Index (`.lnd 1.1`)**: motor opcional de indexación y búsqueda híbrida para **Fase 1** únicamente.
   - **redir.page (66qrcode)**: acortador y QR dinámico opcional para centros y cajas verificadas de **Fase 1** únicamente.
-  - **Google Maps (`@vis.gl/react-google-maps`)**: mapa interactivo cuando existe clave configurada; respaldo en directorio tabular si no está disponible.
+  - **Mapa (Leaflet + OpenStreetMap)**: sin clave ni costo; si falla, queda la lista. Google Maps solo se usa en enlaces, como «Cómo llegar».
 - **Referencia alterna en repositorio**: `cpanel_deploy/` y `database/` contienen contratos y esquemas de referencia para despliegues compartidos PHP 8.4 + Laravel + MariaDB.
 
 ### 4.2 Mapa de carpetas
@@ -193,7 +193,6 @@ npm start
 | `PAQUIDERMUS_BASE_URL` | Servidor | URL opcional de la instancia Paquidermus Index (ej. `https://index.ayudaecuador.online`). |
 | `PAQUIDERMUS_API_KEY` | Servidor | Clave de acceso al índice Paquidermus (solo Fase 1). |
 | `LOPDP_DPO_EMAIL` | Servidor | Correo de contacto del delegado/canal de derechos ARCO+. |
-| `VITE_GOOGLE_MAPS_API_KEY` | Cliente (pública restringida) | Mapa interactivo de Google Maps (opcional). |
 | `PERSISTENCE_DIR` | Servidor | Directorio de instantáneas JSON atómicas para donaciones, reportes, editorial, vías, enlaces cortos, fuentes, voluntarios, gobernanza, mensajería, operaciones federadas, ontología, fuentes RSS y Fase 2. Debe ser privado y escribible. |
 | `PERSISTENCE_DISABLED` | Servidor | `1` desactiva la persistencia local y deja los almacenes solo en memoria. |
 
