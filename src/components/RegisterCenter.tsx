@@ -1,20 +1,22 @@
 import { lazy, Suspense, useRef, useState, type FormEvent } from 'react';
 import { MapPin } from 'lucide-react';
+import { findCities } from '../data/ecuadorCities';
 import { isInEcuador, PROVINCE_START, readPastedPoint, type PickedPoint } from '../lib/pickPoint';
-import { askPosition } from '../public/data';
-import { DONATION_GOODS, ECUADOR_PROVINCES, NEED_CATEGORIES, type NeedCategory, type PreviewCenter } from '../types/sitedeck';
+import { askPosition, distanceKm } from '../public/data';
+import { DONATION_GOODS, ECUADOR_PROVINCES, NEED_CATEGORIES, type NeedCategory } from '../types/sitedeck';
 import ConsentCheck from './ui/ConsentCheck';
-import { Button, Check, Fields, More, Notice, Section, Skeleton, SelectField, TextAreaField, TextField } from './ui/admin';
+import { Actions, Button, Check, Fields, More, Notice, Section, Skeleton, SelectField, TextAreaField, TextField } from './ui/admin';
 
 const PointPickerMap = lazy(() => import('./PointPickerMap'));
 
-const EMPTY = { name: '', entity_type: 'ong', ruc: '', representative: '', contact: '', province: '', canton: '', address: '', hours: '', evidence: '' };
+const EMPTY = { name: '', entity_type: 'ong', ruc: '', representative: '', contact: '', province: '', city: '', address: '', hours: '', evidence: '' };
 
 const ECUADOR = { lat: -1.45, lng: -78.6, zoom: 6 };
-const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+/** Más lejos que esto, el punto marcado ya no es de la ciudad que se eligió después. */
+const SAME_CITY_KM = 60;
 
 /** Cualquiera puede pedir que su centro salga en el mapa. No se publica hasta que el equipo lo aprueba. */
-export default function RegisterCenter({ centers, onSent }: { centers: PreviewCenter[]; onSent: () => void }) {
+export default function RegisterCenter({ onSent }: { onSent: () => void }) {
   const [form, setForm] = useState(EMPTY);
   const [accepts, setAccepts] = useState<NeedCategory[]>([]);
   const [consent, setConsent] = useState(false);
@@ -26,6 +28,11 @@ export default function RegisterCenter({ centers, onSent }: { centers: PreviewCe
   const [view, setView] = useState(ECUADOR);
   const [pasted, setPasted] = useState('');
   const [closer, setCloser] = useState(false);
+  const { exact: place, similar } = findCities(form.city);
+  const [notListed, setNotListed] = useState(false);
+  const askProvince = !place && (notListed || (!similar.length && form.city.trim().length > 2));
+  const [cityError, setCityError] = useState('');
+  const cityField = useRef<HTMLDivElement>(null);
   const mapField = useRef<HTMLDivElement>(null);
   const [code, setCode] = useState('');
   // La misma solicitud reintentada no se registra dos veces
@@ -46,12 +53,18 @@ export default function RegisterCenter({ centers, onSent }: { centers: PreviewCe
     pick(next);
     if (isInEcuador(next)) setView({ ...next, zoom: 17 });
   };
-  /** Lleva el mapa cerca, sin mover un punto que la persona ya marcó. */
-  const showArea = (province: string, canton: string) => {
-    if (point || !PROVINCE_START[province]) return;
-    const near = canton && centers.find((c) => c.province === province && plain(c.canton) === plain(canton));
-    const [lat, lng] = near ? [near.latitude, near.longitude] : PROVINCE_START[province];
-    setView({ lat, lng, zoom: near ? 14 : 12 });
+  /** Lleva el mapa a la ciudad. Un punto ya marcado ahí cerca no se toca. */
+  const showArea = (at: PickedPoint, zoom: number) => {
+    if (point && distanceKm(point, at) < SAME_CITY_KM) return;
+    setPoint(null);
+    setView({ lat: at.lat, lng: at.lng, zoom });
+  };
+  const writeCity = (city: string) => {
+    setForm((prev) => ({ ...prev, city }));
+    setCityError('');
+    setNotListed(false);
+    const { exact } = findCities(city);
+    if (exact && exact !== place) showArea(exact, 14);
   };
 
   const locate = async () => {
@@ -69,6 +82,12 @@ export default function RegisterCenter({ centers, onSent }: { centers: PreviewCe
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (sending) return;
+    const province = place?.province ?? (askProvince ? form.province : '');
+    if (!province) {
+      setCityError('Elige tu ciudad de la lista.');
+      cityField.current?.scrollIntoView({ block: 'center' });
+      return;
+    }
     if (!point) {
       setPointError('Falta marcar en el mapa dónde está el centro.');
       mapField.current?.scrollIntoView({ block: 'center' });
@@ -82,7 +101,7 @@ export default function RegisterCenter({ centers, onSent }: { centers: PreviewCe
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key.current },
         body: JSON.stringify({
-          name: form.name, ruc_or_id: form.ruc, province: form.province, canton: form.canton, address_line: form.address, latitude: point.lat, longitude: point.lng,
+          name: form.name, ruc_or_id: form.ruc, province, canton: place?.canton ?? form.city.trim(), address_line: form.address, latitude: point.lat, longitude: point.lng,
           representative_name: form.representative, private_contact: form.contact, lopdp_consent_accepted: consent,
           center: { entity_type: form.entity_type, operating_hours: form.hours, accepted_types: accepts, evidence_note: form.evidence },
         }),
@@ -96,6 +115,7 @@ export default function RegisterCenter({ centers, onSent }: { centers: PreviewCe
       setForm(EMPTY);
       setPoint(null);
       setPasted('');
+      setNotListed(false);
       setView(ECUADOR);
       setAccepts([]);
       setConsent(false);
@@ -133,11 +153,29 @@ export default function RegisterCenter({ centers, onSent }: { centers: PreviewCe
             <option value="empresa_privada">Empresa</option>
           </SelectField>
           <TextField label="Horario" placeholder="Lunes a viernes, de 8:00 a 17:00" maxLength={120} {...bind('hours')} />
-          <SelectField label="Provincia" required value={form.province} onChange={(e) => { bind('province').onChange(e); showArea(e.target.value, form.canton); }}>
-            <option value="">Elige una</option>
-            {ECUADOR_PROVINCES.map((p) => <option key={p} value={p}>{p}</option>)}
-          </SelectField>
-          <TextField label="Cantón" required maxLength={80} {...bind('canton')} onBlur={() => showArea(form.province, form.canton)} />
+          <div className="adm-wide pub-field" ref={cityField}>
+            <TextField label="Ciudad" placeholder="Por ejemplo, Manta" required maxLength={80} autoComplete="off" value={form.city} onChange={(e) => writeCity(e.target.value)} error={cityError || undefined} />
+            {!notListed && similar.length > 0 && (
+              <>
+                <p className="pub-hint">{place ? '¿O es otra?' : 'Elige la tuya:'}</p>
+                <Actions>
+                  {similar.map((c) => <Button key={c.label} variant="quiet" compact onClick={() => writeCity(c.label)}>{c.label}</Button>)}
+                  {!place && <button type="button" className="pub-link" onClick={() => { setNotListed(true); setCityError(''); }}>No está aquí</button>}
+                </Actions>
+              </>
+            )}
+            <p role="status" className="font-bold">{place ? `Provincia: ${place.province}. El mapa de abajo ya está en ${place.city}.` : ''}</p>
+          </div>
+          {askProvince && (
+            <SelectField label="Provincia" hint="No tenemos esa ciudad en la lista. Elige la provincia y busca el lugar en el mapa." required value={form.province} onChange={(e) => {
+              bind('province').onChange(e);
+              const start = PROVINCE_START[e.target.value];
+              if (start) showArea({ lat: start[0], lng: start[1] }, 10);
+            }}>
+              <option value="">Elige una</option>
+              {ECUADOR_PROVINCES.map((p) => <option key={p} value={p}>{p}</option>)}
+            </SelectField>
+          )}
           <div className="adm-wide"><TextField label="Dirección y referencia" required maxLength={180} {...bind('address')} /></div>
           <div className="adm-wide pub-field" ref={mapField}>
             <p className="pub-label">Dónde está en el mapa</p>
