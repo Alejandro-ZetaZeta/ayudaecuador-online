@@ -1,11 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { ECUADOR_PROVINCES } from '../types/sitedeck';
-import type {
-  IntelligenceReportItem,
-  PreviewCenter,
-  ReportPlatform,
-  ReportStatus,
-} from '../types/sitedeck';
 import {
   Actions, Button, Check, Choices, CopyButton, DataTable, Dialog, Empty, Facts, Fields, List, More, Notice, OutLink, Page, Row, Section,
   SelectField, Skeleton, Status, TextAreaField, TextField, Toolbar, type Tone,
@@ -15,15 +9,10 @@ import { curatorAuthHeaders } from '../lib/curatorSession';
 interface IntelligenceReportsSectionProps {
   /** La IA solo responde al equipo. */
   canUseAi: boolean;
-  allCenters: PreviewCenter[];
   selectedCategory: string;
   selectedProvince: string;
-  reports: IntelligenceReportItem[];
   onToggleCategory: (category: string) => void;
   onToggleProvince: (province: string) => void;
-  onAddReport: (report: IntelligenceReportItem) => void;
-  onUpdateReport: (id: string, patch: Partial<IntelligenceReportItem>) => void;
-  onOpenPrivacy: () => void;
 }
 
 type StudioWidgetId =
@@ -103,43 +92,11 @@ const RELATION_LABELS: Record<string, string> = {
   ubicado_en: 'Ubicado en',
 };
 
-const PLATFORM_LABELS: Record<ReportPlatform, string> = {
-  x_twitter: 'X / Twitter',
-  facebook: 'Facebook',
-  tiktok: 'TikTok',
-  instagram: 'Instagram',
-  telegram: 'Telegram',
-  youtube: 'YouTube',
-  rss_oficial: 'Fuente oficial (RSS)',
-};
-
-const STATUS_LABELS: Record<ReportStatus, [string, Tone]> = {
-  pending_review: ['Por revisar', 'warn'],
-  verified_published: ['Verificado', 'success'],
-  linked_to_center: ['Unido a un centro', 'info'],
-  rejected: ['Descartado', 'neutral'],
-};
-
-function detectClientPlatform(url: string): ReportPlatform {
-  const lower = url.toLowerCase();
-  if (lower.includes('x.com') || lower.includes('twitter.com')) return 'x_twitter';
-  if (lower.includes('facebook.com') || lower.includes('fb.watch')) return 'facebook';
-  if (lower.includes('tiktok.com')) return 'tiktok';
-  if (lower.includes('instagram.com')) return 'instagram';
-  if (lower.includes('t.me') || lower.includes('telegram.')) return 'telegram';
-  if (lower.includes('youtube.com') || lower.includes('youtu.be')) return 'youtube';
-  return 'rss_oficial';
-}
-
 export default function IntelligenceReportsSection({
   selectedCategory,
   selectedProvince,
-  reports,
   onToggleCategory,
   onToggleProvince,
-  onAddReport,
-  onUpdateReport,
-  onOpenPrivacy,
   canUseAi,
 }: IntelligenceReportsSectionProps) {
   const [summary, setSummary] = useState<OntologyReportSummary | null>(null);
@@ -155,18 +112,12 @@ export default function IntelligenceReportsSection({
   const [aiPlan, setAiPlan] = useState<AiReportPlan | null>(null);
   const [lndModalOpen, setLndModalOpen] = useState(false);
 
-  // Citizen / social / RSS report feed & modal composer
-  const [platformFilter, setPlatformFilter] = useState<'all' | ReportPlatform>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | ReportStatus>('all');
-  const [classifyingId, setClassifyingId] = useState<string | null>(null);
-  const [classifyError, setClassifyError] = useState<string | null>(null);
-  const [composerOpen, setComposerOpen] = useState(false);
   const [newTitle, setNewTitle] = useState('');
-  const [newProvince, setNewProvince] = useState('Manabí');
+  const [newProvince, setNewProvince] = useState('');
   const [newUrl, setNewUrl] = useState('');
   const [newSummary, setNewSummary] = useState('');
-  const [reportConsent, setReportConsent] = useState(false);
-  const [submitNote, setSubmitNote] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const [submitNote, setSubmitNote] = useState<{ ok: boolean; text: string } | null>(null);
 
   const loadSummary = useCallback(async () => {
     setLoadingSummary(true);
@@ -195,15 +146,6 @@ export default function IntelligenceReportsSection({
       .map((p) => ({ ...p, focused_count: p.by_type[activeTypeId] || 0 }))
       .sort((a, b) => b.focused_count - a.focused_count || b.critical_items - a.critical_items);
   }, [summary, activeTypeId]);
-
-  const filteredReports = useMemo(() => {
-    return reports.filter((r) => {
-      if (selectedProvince && r.province !== selectedProvince) return false;
-      if (platformFilter !== 'all' && r.platform !== platformFilter) return false;
-      if (statusFilter !== 'all' && r.status !== statusFilter) return false;
-      return true;
-    });
-  }, [reports, selectedProvince, platformFilter, statusFilter]);
 
   const runAiPlanner = async (goalOverride?: string) => {
     const goalText = (goalOverride ?? aiGoal).trim();
@@ -263,85 +205,31 @@ export default function IntelligenceReportsSection({
     URL.revokeObjectURL(url);
   };
 
-  const handleClassifyReport = async (report: IntelligenceReportItem) => {
-    setClassifyingId(report.id);
-    setClassifyError(null);
+  const handleCreateReport = async (e: FormEvent) => {
+    e.preventDefault();
+    if (sending) return;
+    setSending(true);
+    setSubmitNote(null);
     try {
-      const res = await fetch('/api/ai/classify-report', {
+      const res = await fetch('/api/v1/intake', {
         method: 'POST',
-        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({
-          title: report.title,
-          summary: report.summary,
-          sourceUrl: report.source_url,
-          province: report.province,
-        }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source_url: newUrl.trim(), raw_input: `${newTitle.trim()}\n${newSummary.trim()}`, province: newProvince }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setClassifyError(data.error || 'La IA no pudo revisar este enlace.');
+        setSubmitNote({ ok: false, text: data.error || 'No pudimos enviarlo. Vuelve a intentarlo.' });
         return;
       }
-      onUpdateReport(report.id, {
-        ai_result: {
-          recommended_media_tier: data.result.recommended_media_tier,
-          detected_province: data.result.detected_province,
-          topic_category: data.result.topic_category,
-          urgency: data.result.urgency,
-          rss_source_assessment: data.result.rss_source_assessment,
-          moderation_checklist: data.result.moderation_checklist || [],
-          url_valid: Boolean(data.url_guard?.valid),
-          url_reason: data.url_guard?.reason || '',
-          latency_ms: data.latency_ms || 0,
-        },
-      });
+      setNewTitle('');
+      setNewUrl('');
+      setNewSummary('');
+      setSubmitNote({ ok: true, text: data.deduplicated ? 'Alguien ya nos lo había enviado. Gracias.' : 'Recibido. Una persona del equipo lo revisará antes de publicarlo.' });
     } catch {
-      setClassifyError('No hay conexión con la IA.');
+      setSubmitNote({ ok: false, text: 'No hay conexión. Lo que escribiste sigue aquí: vuelve a intentarlo.' });
     } finally {
-      setClassifyingId(null);
+      setSending(false);
     }
-  };
-
-  const handleCreateReport = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!reportConsent) {
-      setSubmitNote('Falta aceptar el uso de datos personales.');
-      return;
-    }
-    if (newTitle.trim().length < 5 || newSummary.trim().length < 10) {
-      setSubmitNote('Escribe un título y un poco más de detalle.');
-      return;
-    }
-    const cleanUrl = newUrl.trim();
-    const platform = detectClientPlatform(cleanUrl);
-    let hostLabel = 'reporte.ciudadano';
-    try {
-      hostLabel = new URL(cleanUrl).hostname.replace(/^www\./, '');
-    } catch {
-      hostLabel = 'enlace.externo';
-    }
-    onAddReport({
-      id: `rep-${Date.now()}`,
-      title: newTitle.trim(),
-      summary: newSummary.trim(),
-      province: newProvince,
-      canton: 'Por validar',
-      source_url: cleanUrl,
-      platform,
-      handle: hostLabel,
-      reported_at: 'Ahora mismo',
-      status: 'pending_review',
-      suggested_tier: 'provincial',
-    });
-    setNewTitle('');
-    setNewUrl('');
-    setNewSummary('');
-    setReportConsent(false);
-    setSubmitNote('Agregado. Ya está por revisar.');
-    window.setTimeout(() => {
-      setSubmitNote(null);
-      setComposerOpen(false);
-    }, 1200);
   };
 
   const totals = summary?.totals;
@@ -399,57 +287,26 @@ export default function IntelligenceReportsSection({
     <Page>
       <Choices
         label="Qué quieres ver"
-        options={[{ id: 'enlaces', label: `Publicaciones (${reports.length})` }, { id: 'resumen', label: 'Resumen por tipo y provincia' }]}
+        options={[{ id: 'enlaces', label: 'Enviar un enlace' }, { id: 'resumen', label: 'Resumen por tipo y provincia' }]}
         value={view}
         onChange={setView}
       />
 
       {view === 'enlaces' && (
-        <Section
-          hint="Enlaces de redes y noticias que alguien trajo. Una persona los revisa antes de publicarlos."
-          actions={<Button onClick={() => setComposerOpen(true)}>Agregar enlace</Button>}
-        >
-          {reports.length > 0 && (
-            <Toolbar>
-              <SelectField label="De dónde viene" value={platformFilter} onChange={(e) => setPlatformFilter(e.target.value as 'all' | ReportPlatform)}>
-                <option value="all">Todas</option>
-                {(Object.keys(PLATFORM_LABELS) as ReportPlatform[]).map((k) => <option key={k} value={k}>{PLATFORM_LABELS[k]}</option>)}
+        <Section title="Enviar un enlace" hint="Una noticia o publicación de redes sobre la emergencia. Una persona del equipo la revisa antes de publicarla.">
+          {submitNote && <Notice tone={submitNote.ok ? 'success' : 'danger'} title={submitNote.text} live={submitNote.ok ? 'status' : 'alert'} />}
+          <form onSubmit={(e) => void handleCreateReport(e)}>
+            <Fields>
+              <TextField label="Enlace" type="url" required placeholder="https://" value={newUrl} onChange={(e) => setNewUrl(e.target.value)} />
+              <TextField label="Título" required minLength={5} value={newTitle} onChange={(e) => setNewTitle(e.target.value)} />
+              <TextAreaField label="Qué dice y dónde" hint="No escribas nombres ni teléfonos de personas." required minLength={10} rows={3} value={newSummary} onChange={(e) => setNewSummary(e.target.value)} />
+              <SelectField label="Provincia" required value={newProvince} onChange={(e) => setNewProvince(e.target.value)}>
+                <option value="">Elige una</option>
+                {ECUADOR_PROVINCES.map((p) => <option key={p} value={p}>{p}</option>)}
               </SelectField>
-              <SelectField label="Estado" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as 'all' | ReportStatus)}>
-                <option value="all">Todos</option>
-                {(Object.keys(STATUS_LABELS) as ReportStatus[]).map((k) => <option key={k} value={k}>{STATUS_LABELS[k][0]}</option>)}
-              </SelectField>
-            </Toolbar>
-          )}
-          {classifyError && <Notice tone="danger" title={classifyError} live="alert" />}
-          {filteredReports.length === 0 ? (
-            <Empty title={reports.length ? 'Ninguna publicación coincide con los filtros' : 'Todavía no hay publicaciones'} />
-          ) : (
-            <List label="Publicaciones">
-              {filteredReports.map((rep) => {
-                const [label, tone] = STATUS_LABELS[rep.status];
-                return (
-                  <Row key={rep.id} title={rep.title} meta={`${PLATFORM_LABELS[rep.platform]} · ${rep.province} · ${rep.reported_at}`} aside={<Status tone={tone}>{label}</Status>}>
-                    <p className="pub-prose">{rep.summary}</p>
-                    {rep.ai_result && (
-                      <Facts
-                        items={[
-                          ['Opinión de la IA', `${rep.ai_result.topic_category}, urgencia ${rep.ai_result.urgency}. ${rep.ai_result.rss_source_assessment}`],
-                          ['Enlace', rep.ai_result.url_valid ? 'Parece seguro' : rep.ai_result.url_reason],
-                          ['Antes de publicar', rep.ai_result.moderation_checklist.join('. ')],
-                        ]}
-                      />
-                    )}
-                    <Actions>
-                      {rep.status === 'pending_review' && <Button onClick={() => onUpdateReport(rep.id, { status: 'verified_published' })}>Ya lo verifiqué</Button>}
-                      {canUseAi && <Button variant="quiet" busy={classifyingId === rep.id} onClick={() => classifyingId !== rep.id && handleClassifyReport(rep)}>{classifyingId === rep.id ? 'Revisando…' : 'Pedir opinión a la IA'}</Button>}
-                      <OutLink href={rep.source_url}>Abrir {rep.handle}</OutLink>
-                    </Actions>
-                  </Row>
-                );
-              })}
-            </List>
-          )}
+              <div><Button type="submit" busy={sending}>{sending ? 'Enviando…' : 'Enviar'}</Button></div>
+            </Fields>
+          </form>
         </Section>
       )}
 
@@ -483,7 +340,7 @@ export default function IntelligenceReportsSection({
 
               {widgetOrder.map((id) => blocks[id])}
 
-              <Section title="Pedir un resumen a la IA">
+              {canUseAi && <Section title="Pedir un resumen a la IA">
                 <form onSubmit={(e) => { e.preventDefault(); if (!aiLoading && aiGoal.trim()) void runAiPlanner(); }}>
                   <Toolbar>
                     <TextField label="Qué quieres saber" hint="Ejemplo: qué provincias tienen vías cerradas y albergues llenos" value={aiGoal} onChange={(e) => setAiGoal(e.target.value)} error={aiError ?? undefined} />
@@ -503,7 +360,7 @@ export default function IntelligenceReportsSection({
                     <p className="pub-hint">Lo escribió una IA. Compruébalo antes de usarlo.</p>
                   </Notice>
                 )}
-              </Section>
+              </Section>}
 
               <More summary="Exportar">
                 <Actions>
@@ -515,25 +372,6 @@ export default function IntelligenceReportsSection({
           )}
         </>
       )}
-
-      <Dialog open={composerOpen} onClose={() => setComposerOpen(false)} title="Agregar enlace" width="36rem">
-        <form onSubmit={handleCreateReport}>
-          <Fields>
-            <TextField label="Enlace" type="url" required placeholder="https://" value={newUrl} onChange={(e) => setNewUrl(e.target.value)} />
-            <TextField label="Título" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} />
-            <TextAreaField label="Qué dice y dónde" rows={3} value={newSummary} onChange={(e) => setNewSummary(e.target.value)} />
-            <SelectField label="Provincia" value={newProvince} onChange={(e) => setNewProvince(e.target.value)}>
-              {ECUADOR_PROVINCES.map((p) => <option key={p} value={p}>{p}</option>)}
-            </SelectField>
-            <div>
-              <Check checked={reportConsent} onChange={(e) => setReportConsent(e.target.checked)} label="Acepto el tratamiento de estos datos para verificación humanitaria, según la LOPDP del Ecuador." />
-              <button type="button" className="pub-link" onClick={onOpenPrivacy}>Leer la política de privacidad</button>
-            </div>
-            {submitNote && <p role="status" className="font-bold">{submitNote}</p>}
-            <div><Button type="submit">Agregar</Button></div>
-          </Fields>
-        </form>
-      </Dialog>
 
       <Dialog open={lndModalOpen} onClose={() => setLndModalOpen(false)} title="Bloque .lnd">
         <pre className="whitespace-pre-wrap">{aiPlan?.lnd_summary_block || ''}</pre>
