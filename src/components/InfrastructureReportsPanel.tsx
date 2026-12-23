@@ -9,6 +9,7 @@ import {
 } from './ui/admin';
 import { curatorAuthHeaders } from '../lib/curatorSession';
 import { roadStaleNotice } from '../lib/situation';
+import LegalLine from '../public/LegalLine';
 
 export type InfraCategory =
   | 'dano_estructural'
@@ -339,6 +340,7 @@ export default function InfrastructureReportsPanel({
             <div className="adm-wide"><TextField label="Enlace a una foto o noticia (opcional)" type="url" value={evidenceUrl} onChange={(e) => setEvidenceUrl(e.target.value)} placeholder="https://" /></div>
           </Fields>
           {formNotice && <Notice tone="danger" title={formNotice} live="alert" />}
+          <LegalLine />
           <Actions><Button type="submit">{isOnline ? 'Publicar reporte' : 'Guardar sin conexión'}</Button></Actions>
         </form>
       </Dialog>

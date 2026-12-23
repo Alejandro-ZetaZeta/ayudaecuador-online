@@ -25,6 +25,7 @@ import {
 } from '../types/sitedeck';
 import { curatorAuthHeaders } from '../lib/curatorSession';
 import { staleNotice } from '../lib/situation';
+import LegalLine from '../public/LegalLine';
 
 interface FactCheckDeskProps {
   activeRole: TacticalRoleId;
@@ -615,6 +616,7 @@ export default function FactCheckDesk({
                 )}
               </More>
 
+              <LegalLine />
               <div role="alert"><FieldError id="fc-error">{fcError}</FieldError></div>
               <div>
                 <Button type="submit" busy={fcSubmitting}>

@@ -8,6 +8,7 @@ import {
   type Tone,
 } from './ui/admin';
 import { curatorAuthHeaders } from '../lib/curatorSession';
+import LegalLine from '../public/LegalLine';
 
 type EntityStatus = 'pendiente' | 'en_revision' | 'verificado' | 'rechazado' | 'suspendido';
 type GovSector = 'publico' | 'privado' | 'ong' | 'ciudadano';
@@ -356,6 +357,7 @@ export default function GovernanceHub({ activeRole }: { activeRole: TacticalRole
             </List>
           )}
           {formNotice && <Notice tone={formNotice.ok ? 'success' : 'danger'} title={formNotice.text} live="alert" />}
+          <LegalLine />
           <Actions><Button type="submit" busy={submitting}>{submitting ? 'Enviando…' : 'Enviar solicitud'}</Button></Actions>
         </form>
       </Dialog>

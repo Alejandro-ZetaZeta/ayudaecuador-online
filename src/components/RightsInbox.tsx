@@ -108,7 +108,7 @@ export default function RightsInbox() {
     Number(a.status === 'respondida') - Number(b.status === 'respondida') || a.due_at.localeCompare(b.due_at));
 
   return (
-    <Section hint="Personas que piden ver, corregir o borrar sus datos. La ley da 15 días para responder. La app no envía correos: responde tú desde tu correo.">
+    <Section hint="Personas que piden ver, corregir o borrar sus datos. Responde en 10 días hábiles o en 15 días, lo que se cumpla primero. La app no envía correos: responde tú desde tu correo.">
       <UnreadableNotice count={unreadable} />
       {failed && <LoadError what="las solicitudes" onRetry={() => void load()} />}
       {!sorted && !failed && <Skeleton />}

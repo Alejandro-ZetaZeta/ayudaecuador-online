@@ -27,6 +27,7 @@ import type {
   ReunificationSummary,
 } from '../types/reunification';
 import { curatorAuthHeaders } from '../lib/curatorSession';
+import LegalLine from '../public/LegalLine';
 
 interface ReunificationPhase2DeckProps {
   activeRole: TacticalRoleId;
@@ -1182,6 +1183,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                   </section>
 
                   <div className="pub-stack">
+                    <LegalLine />
                     <div role="alert"><FieldError id="reu-form-error">{formError}</FieldError></div>
                     <div>
                       <Button type="submit" busy={formSubmitting}>{formSubmitting ? 'Enviando…' : 'Enviar para revisión'}</Button>
@@ -1229,6 +1231,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                 <Check required checked={claimIdAgreed} onChange={(e) => setClaimIdAgreed(e.target.checked)} label="Acepto presentar mi documento de identidad en persona (y respaldo legal si corresponde) antes de cualquier entrega." />
                 <Check required checked={claimConsent} onChange={(e) => setClaimConsent(e.target.checked)} label="Autorizo el uso confidencial de esta información solo para verificar mi solicitud (LOPDP Ecuador)." />
               </div>
+              <LegalLine />
               <div role="alert"><FieldError id="reu-claim-error">{claimError}</FieldError></div>
               <div><Button type="submit" busy={claimSubmitting}>{claimSubmitting ? 'Enviando…' : 'Enviar solicitud'}</Button></div>
             </form>

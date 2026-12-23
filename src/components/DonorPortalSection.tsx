@@ -23,6 +23,7 @@ import {
   Actions, Button, Choices, CopyButton, Dialog, Empty, Facts, Fields, List, LoadError, More, Notice, Page, Row, Section, SelectField, Skeleton,
   Status, Tabs, TextField, Toolbar, type Tone,
 } from './ui/admin';
+import LegalLine from '../public/LegalLine';
 
 interface DonorPortalSectionProps {
   centers: PreviewCenter[];
@@ -420,6 +421,7 @@ export default function DonorPortalSection({
               </SelectField>
             </Fields>
             {formError && <Notice tone="danger" title={formError} live="alert" />}
+            <LegalLine />
             <Actions><Button type="submit" busy={submitLoading}>{submitLoading ? 'Registrando…' : 'Registrar donación'}</Button></Actions>
           </Section>
         </form>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Flag, Lock, MessageSquare, Send, ShieldAlert } from 'lucide-react';
 import type { TacticalRoleId } from '../data/tacticalCatalog';
 import { readCuratorToken } from '../lib/curatorSession';
+import LegalLine from '../public/LegalLine';
 
 interface IdentitySession {
   sender_id: string;
@@ -208,6 +209,7 @@ export default function SecureMessagingPanel({
               <option value="entidad_publica">Entidad pública</option>
             </select>
           </div>
+          <LegalLine />
           <button type="submit" className="nb-btn nb-btn-primary px-4 py-2 text-xs cursor-pointer">
             Verificar identidad para esta sesión
           </button>

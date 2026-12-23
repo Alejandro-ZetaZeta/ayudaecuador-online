@@ -83,7 +83,7 @@ export default function TeamHome({
         const open = (rights.value.requests as RightsRequest[]).filter((r) => r.status !== 'respondida');
         if (open.length > 0) {
           const urgent = new Date(open[0].due_at).getTime() - Date.now() < 5 * 86_400_000;
-          next.push({ title: 'Solicitudes sobre datos personales', meta: `La ley da 15 días. ${deadline(open[0].due_at)} para la primera`, count: open.length, urgent, target: 'intake', tab: 'derechos' });
+          next.push({ title: 'Solicitudes sobre datos personales', meta: `${deadline(open[0].due_at)} para la primera`, count: open.length, urgent, target: 'intake', tab: 'derechos' });
         }
       }
       setTasks(next);
