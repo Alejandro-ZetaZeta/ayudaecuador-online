@@ -89,7 +89,7 @@ function Shelters() {
   );
 }
 
-function Done({ kind, id }: { kind: QuickReportKind; id: string }) {
+function Done({ kind, id, noPhotos }: { kind: QuickReportKind; id: string; noPhotos: boolean }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -102,6 +102,11 @@ function Done({ kind, id }: { kind: QuickReportKind; id: string }) {
         <p className="pub-code">{id}</p>
         <p>Anótalo o toma una captura de pantalla.</p>
       </Notice>
+      {noPhotos && (
+        <Notice tone="warn" title="Las fotos no se guardaron">
+          <p>Estamos recibiendo demasiadas. Lo que escribiste sí llegó.</p>
+        </Notice>
+      )}
       <div className="pub-stack">
         <h2 className="pub-h2">Qué pasa ahora</h2>
         <p>Una persona del equipo tiene que leerlo. No sabemos cuánto va a tardar.</p>
@@ -126,7 +131,7 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
   const [errors, setErrors] = useState<Errors>({});
   const [progress, setProgress] = useState<number | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [doneId, setDoneId] = useState<string | null>(null);
+  const [done, setDone] = useState<{ id: string; noPhotos: boolean } | null>(null);
   const attempt = useRef({ body: '', key: '' });
   const form = useRef<HTMLFormElement>(null);
 
@@ -209,9 +214,9 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
     if (attempt.current.body !== body) attempt.current = { body, key: newKey() };
     setProgress(0);
     try {
-      const id = await sendReport({ ...report, idempotency_key: attempt.current.key }, setProgress);
+      const sent = await sendReport({ ...report, idempotency_key: attempt.current.key }, setProgress);
       saveDraft(kind, null);
-      setDoneId(id);
+      setDone({ id: sent.id, noPhotos: photos.length > 0 && sent.photos_saved === 0 });
     } catch (err) {
       setFailure((err as Error).message);
     } finally {
@@ -219,7 +224,7 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
     }
   };
 
-  if (doneId) return <Done kind={kind} id={doneId} />;
+  if (done) return <Done kind={kind} {...done} />;
 
   return (
     <form className="pub-form" ref={form} onSubmit={submit} noValidate>

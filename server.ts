@@ -291,7 +291,9 @@ const LOPDP_HMAC_KEY =
 
 const app = express();
 app.disable('x-powered-by');
-app.set('trust proxy', 1);
+// Solo se cree la IP que reenvía un proxy de la red privada (Caddy, Docker). Si alguien llega directo,
+// no puede inventar X-Forwarded-For para saltarse los límites. TRUST_PROXY permite sumar otros rangos.
+app.set('trust proxy', process.env.TRUST_PROXY?.trim() || 'loopback, linklocal, uniquelocal');
 
 // Defensive HTTP security headers (Cilo preview + Google Maps Platform compatible)
 app.use((req: Request, res: Response, next: NextFunction) => {
@@ -1803,6 +1805,17 @@ app.get('/api/v1/portable/schema.sql', (_req, res) => {
 // ---------------------------------------------------------------------------
 // 6C. 4-Tier Verifiable Source Repository (Asamblea, MTDH, Manabí Quarantine)
 // ---------------------------------------------------------------------------
+/** Fuentes que puede ver cualquiera: solo las que el equipo ya verificó. */
+const publicSources = () => listSources({ status: 'verificada' });
+/** Una fuente en cuarentena o repetida no se abre ni con su código, salvo para el equipo. */
+const findSource = (req: Request, code: string) => {
+  const rec = getSourceByCodeOrId(code);
+  const reviewed = rec?.verification_status === 'verificada' || rec?.verification_status === 'revocada';
+  return reviewed || isTeam(req) ? rec : null;
+};
+/** Verificaciones terminadas. Lo que sigue en revisión es solo del equipo. */
+const publicFactChecks = () => listFactChecks().filter((fc) => fc.verdict !== 'en_revision');
+
 app.get('/api/v1/sources', (req, res) => {
   const tierRaw = Number(req.query.tier || 0);
   const tier = [1, 2, 3, 4].includes(tierRaw) ? tierRaw : undefined;
@@ -1811,7 +1824,7 @@ app.get('/api/v1/sources', (req, res) => {
   const search = typeof req.query.search === 'string' ? req.query.search : undefined;
   const origin = resolvePublicOrigin(req);
 
-  const items = listSources({ tier, status, province, search }).map((s) => ({
+  const items = listSources({ tier, status, province, search }).filter((s) => s.verification_status === 'verificada' || isTeam(req)).map((s) => ({
     ...s,
     tier_label: TIER_LABELS[s.trust_tier],
     verify_url: `${origin}/r/${s.short_code}`,
@@ -1838,7 +1851,7 @@ app.get('/api/v1/sources/export.lnd', (req, res) => {
 });
 
 app.get('/api/v1/sources/:code', (req, res) => {
-  const rec = getSourceByCodeOrId(req.params.code);
+  const rec = findSource(req, req.params.code);
   if (!rec) {
     res.status(404).json({ error: 'Fuente no encontrada en el repositorio.' });
     return;
@@ -1855,7 +1868,7 @@ app.get('/api/v1/sources/:code', (req, res) => {
 });
 
 app.get('/api/v1/sources/:code/qr', async (req, res) => {
-  const rec = getSourceByCodeOrId(req.params.code);
+  const rec = findSource(req, req.params.code);
   if (!rec) {
     res.status(404).json({ error: 'Fuente no encontrada.' });
     return;
@@ -2223,7 +2236,7 @@ app.post('/api/integrations/paquidermus/sync', async (_req, res) => {
     centers: PUBLIC_ALL_CENTERS,
     emergencies: getActiveValidatedEmergencies(),
     elNinoRecords: PUBLIC_EL_NINO_RECORDS,
-    factChecks: listFactChecks(),
+    factChecks: publicFactChecks(),
     volunteerStats: getVolunteerSummaryStats(),
     cutoff: EL_NINO_2026_CUTOFF,
   });
@@ -2468,7 +2481,7 @@ app.get('/api/v1/donations', (req, res) => {
   const status = typeof req.query.status === 'string' ? req.query.status : undefined;
   const category = typeof req.query.category === 'string' ? req.query.category : undefined;
   const q = typeof req.query.q === 'string' ? req.query.q : undefined;
-  const lots = listPublicDonationLots({ status, category, q });
+  const lots = listPublicDonationLots({ status, category, q, team: hasRole(req, CENTER_TEAM) });
   res.json({
     count: lots.length,
     pii_redacted: true,
@@ -2479,6 +2492,7 @@ app.get('/api/v1/donations', (req, res) => {
 app.post('/api/v1/donations', (req, res) => {
   const body = req.body ?? {};
   const actorType = normalizeActorType(body.actor_type);
+  const donorPublic = body.donor_public === true;
   const donorName = typeof body.donor_name === 'string' ? body.donor_name.trim() : '';
   const donorContact = typeof body.donor_contact === 'string' ? body.donor_contact.trim() : '';
   const intent = normalizeIntent(body.intent);
@@ -2488,8 +2502,8 @@ app.post('/api/v1/donations', (req, res) => {
   const originProvince = typeof body.origin_province === 'string' ? body.origin_province.trim() : 'Pichincha';
   const targetCenterSlug = typeof body.target_center_slug === 'string' ? body.target_center_slug.trim() : '';
 
-  if (donorName.length < 3 || donorName.length > 120) {
-    res.status(422).json({ error: 'Ingresa tu nombre o razón social (3 a 120 caracteres).' });
+  if ((donorPublic || donorName) && (donorName.length < 3 || donorName.length > 120)) {
+    res.status(422).json({ error: 'Escribe el nombre que quieres mostrar (3 a 120 caracteres), o dona sin nombre.' });
     return;
   }
   if (donorContact.length < 6 || donorContact.length > 140) {
@@ -2512,6 +2526,7 @@ app.post('/api/v1/donations', (req, res) => {
   const created = createDonationLot({
     actor_type: actorType,
     donor_name: donorName,
+    donor_public: donorPublic,
     donor_contact: donorContact,
     intent,
     category,
@@ -2528,7 +2543,7 @@ app.post('/api/v1/donations', (req, res) => {
 
   res.status(201).json({
     donation: created,
-    message: `Compromiso ${created.folio} registrado. Puedes imprimir su etiqueta QR para rastrear la entrega.`,
+    message: `Compromiso ${created.folio} registrado. Llévalo al centro que elegiste.`,
   });
 });
 
@@ -2892,7 +2907,7 @@ app.get('/api/v1/emergencies', (req, res) => {
     status,
     category,
     province,
-    includeUnvalidated: !onlyActive,
+    includeUnvalidated: !onlyActive && isTeam(req),
   });
 
   res.json({
@@ -3534,7 +3549,7 @@ app.get('/api/v1/intelligence/feeds', async (req, res) => {
 // Community Public Roadmap & Ideas Mailbox
 app.get('/api/v1/community/ideas', (req, res) => {
   const status = typeof req.query.status === 'string' ? req.query.status.trim() : undefined;
-  const ideas = listCommunityIdeas(status || undefined);
+  const ideas = listCommunityIdeas(status || undefined).filter((idea) => !idea.unreviewed || isTeam(req));
   res.json({ count: ideas.length, ideas });
 });
 
@@ -4051,7 +4066,7 @@ app.get('/api/v1/search/semantic', (req, res) => {
     q,
     {
       centers: PUBLIC_ALL_CENTERS,
-      sources: listSources(),
+      sources: publicSources(),
       activities: listPublicActivities(),
     },
     { limit, province }
@@ -4075,12 +4090,12 @@ app.get('/api/v1/public/activities.csv', (_req, res) => {
 app.get('/api/v1/public/alerts.json', (req, res) => {
   const origin = resolvePublicOrigin(req);
   res.setHeader('Content-Type', 'application/feed+json; charset=utf-8');
-  res.json(buildAlertsJsonFeed(origin, PUBLIC_ALL_CENTERS, listSources(), listPublicActivities()));
+  res.json(buildAlertsJsonFeed(origin, PUBLIC_ALL_CENTERS, publicSources(), listPublicActivities()));
 });
 
 app.get('/api/v1/public/feeds-manifest.json', (req, res) => {
   const origin = resolvePublicOrigin(req);
-  const sources = listSources();
+  const sources = publicSources();
   const activities = listPublicActivities();
   const centersCsv = buildCentersCsv(PUBLIC_ALL_CENTERS);
   const activitiesCsv = buildActivitiesAttributionCsv(activities);
@@ -4197,7 +4212,7 @@ app.get('/api/v1/public/offline-pack.lnd', (_req, res) => {
     centers: PUBLIC_ALL_CENTERS,
     emergencies: getActiveValidatedEmergencies(),
     elNinoRecords: PUBLIC_EL_NINO_RECORDS,
-    factChecks: listFactChecks(),
+    factChecks: publicFactChecks(),
     volunteerStats: getVolunteerSummaryStats(),
     cutoff: EL_NINO_2026_CUTOFF,
   });
@@ -4225,7 +4240,7 @@ const VALID_ENTITY_STATUSES = new Set<EntityApprovalStatus>([
 
 app.get('/api/v1/governance/entities', (req, res) => {
   const status = typeof req.query.status === 'string' ? req.query.status : undefined;
-  const items = listPublicEntityApplications(status);
+  const items = listPublicEntityApplications(status).filter((e) => e.status === 'verificado' || isTeam(req));
   res.json({ count: items.length, entities: items });
 });
 
@@ -6688,8 +6703,10 @@ app.get('/api/v1/federated/topology', (_req, res) => {
   res.json(getFederatedTopologySnapshot());
 });
 
-app.get('/api/v1/federated/state', (_req, res) => {
-  res.json(getFederatedOperationalState());
+app.get('/api/v1/federated/state', (req, res) => {
+  const state = getFederatedOperationalState();
+  // Un nodo sin credencial puede enviar avisos: el público no los ve hasta que el equipo actúe
+  res.json(hasRole(req, CENTER_TEAM) ? state : { ...state, entity_states: [], resolution_log: [] });
 });
 
 app.post('/api/v1/federated/deltas/sync', (req, res) => {

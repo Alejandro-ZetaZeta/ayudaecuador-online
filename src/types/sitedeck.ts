@@ -410,6 +410,8 @@ export interface DonationLot {
   folio: string;
   actor_type: DonorActorType;
   donor_name: string;
+  /** La persona pidió que se vea su nombre. Sin esto, el público lee "Anónimo". */
+  donor_public?: boolean;
   intent: DonorIntentType;
   category: NeedCategory;
   item_description: string;

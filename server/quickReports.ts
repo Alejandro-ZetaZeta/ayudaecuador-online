@@ -11,13 +11,10 @@ import {
 } from '../src/types/quickReports.ts';
 import { requireOntologyAdmin } from './auth/actor.ts';
 import { createIntakeReport } from './intakeStore.ts';
-import { createPrivateFiles } from './privateFiles.ts';
+import { decodePhoto, EXTENSION, privateFiles as storage } from './privateFiles.ts';
 
-const MAX_PHOTO_BYTES = 1_300_000;
 const STATUSES = new Set<QuickReportStatus>(['nuevo', 'en_atencion', 'resuelto']);
-const EXTENSION: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 
-const storage = createPrivateFiles();
 const reports = new Map<string, QuickReport>();
 const inFlight = new Map<string, Promise<QuickReport>>();
 let loading: Promise<void> | null = null;
@@ -46,14 +43,6 @@ function ensureLoaded(): Promise<void> {
 async function save(report: QuickReport): Promise<void> {
   await storage.put(recordKey(report.id), Buffer.from(JSON.stringify(report)));
   reports.set(report.id, report);
-}
-
-/** El tipo se decide por los bytes, no por lo que declare el cliente. */
-function sniffImage(buf: Buffer): string | null {
-  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
-  if (buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
-  if (buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
-  return null;
 }
 
 type Draft = Omit<QuickReport, 'id' | 'photos' | 'status' | 'published_code' | 'created_at' | 'updated_at'>;
@@ -100,12 +89,9 @@ function parseBody(raw: unknown): { error: string } | { draft: Draft; photos: { 
   }
   const photos: { body: Buffer; type: string }[] = [];
   for (const item of rawPhotos) {
-    const match = typeof item === 'string' ? /^data:image\/[a-z]+;base64,([A-Za-z0-9+/=]+)$/.exec(item) : null;
-    const buf = match ? Buffer.from(match[1], 'base64') : null;
-    const type = buf ? sniffImage(buf) : null;
-    if (!buf || !type) return { error: 'Una de las fotos no es una imagen válida.' };
-    if (buf.length > MAX_PHOTO_BYTES) return { error: 'Una de las fotos pesa demasiado.' };
-    photos.push({ body: buf, type });
+    const photo = decodePhoto(item);
+    if ('error' in photo) return photo;
+    photos.push(photo);
   }
   if (kind === 'reporte' && !details && photos.length === 0) {
     return { error: 'Agrega una foto o cuenta brevemente qué pasa.' };
@@ -118,6 +104,19 @@ function parseBody(raw: unknown): { error: string } | { draft: Draft; photos: { 
     },
     photos,
   };
+}
+
+/** Fotos por conexión y hora. Un albergue puede compartir una sola: al pasarse, el pedido entra igual, sin fotos. */
+const PHOTOS_PER_HOUR = 90;
+const photoLog = new Map<string, number[]>();
+function photosAllowed(ip: string, count: number): boolean {
+  const since = Date.now() - 3_600_000;
+  if (photoLog.size > 5000) for (const [k, v] of photoLog) if (!v.some((t) => t > since)) photoLog.delete(k);
+  const recent = (photoLog.get(ip) ?? []).filter((t) => t > since);
+  const ok = recent.length + count <= PHOTOS_PER_HOUR;
+  if (ok) recent.push(...Array<number>(count).fill(Date.now()));
+  photoLog.set(ip, recent);
+  return ok;
 }
 
 async function createReport(draft: Draft, photos: { body: Buffer; type: string }[]): Promise<QuickReport> {
@@ -164,7 +163,11 @@ export function createQuickReportsRouter(submitLimiter: RequestHandler): Router 
       }
       let pending = key ? inFlight.get(key) : undefined;
       if (!pending) {
-        pending = createReport(parsed.draft, parsed.photos);
+        // El texto de un pedido nunca se rechaza por espacio: solo se dejan fuera las fotos.
+        const bytes = parsed.photos.reduce((n, p) => n + p.body.length, 0);
+        const ip = req.ip ?? '';
+        pending = storage.hasRoom(bytes, 0.95).then((room) =>
+          createReport(parsed.draft, !parsed.photos.length || (room && photosAllowed(ip, parsed.photos.length)) ? parsed.photos : []));
         if (key) {
           inFlight.set(key, pending);
           const clear = () => inFlight.delete(key);
@@ -172,7 +175,7 @@ export function createQuickReportsRouter(submitLimiter: RequestHandler): Router 
         }
       }
       const report = await pending;
-      res.status(201).json({ id: report.id });
+      res.status(201).json({ id: report.id, photos_saved: report.photos.length });
     } catch (err) {
       storageError(res, err);
     }

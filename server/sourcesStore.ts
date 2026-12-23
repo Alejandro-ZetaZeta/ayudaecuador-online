@@ -574,7 +574,7 @@ export function reviewSourceRecord(input: {
 }
 
 export function exportSourcesLnd(origin: string): string {
-  const sources = listSources();
+  const sources = listSources({ status: 'verificada' });
   const lines: string[] = [
     '# Repositorio de Fuentes Verificables — ayudaecuador.online',
     '---',
@@ -582,8 +582,7 @@ export function exportSourcesLnd(origin: string): string {
     `generado_en: ${new Date().toISOString()}`,
     'politica_privacidad: cero telefonos, cedulas o cuentas bancarias en Nivel 4',
     `total_fuentes: ${sources.length}`,
-    `verificadas: ${sources.filter((s) => s.verification_status === 'verificada').length}`,
-    `en_cuarentena: ${sources.filter((s) => s.verification_status === 'cuarentena_no_verificada').length}`,
+    `en_cuarentena: ${listSources({ status: 'cuarentena_no_verificada' }).length}`,
     '---',
     '',
   ];

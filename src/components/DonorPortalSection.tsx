@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Printer, QrCode } from 'lucide-react';
+import { Printer } from 'lucide-react';
 import QrDeliveryScanner from './QrDeliveryScanner';
 import {
   DONATION_STATUS_LABELS,
@@ -90,6 +90,7 @@ export default function DonorPortalSection({
 
   // Commitment registration form
   const [donorName, setDonorName] = useState('');
+  const [donorPublic, setDonorPublic] = useState(false);
   const [donorContact, setDonorContact] = useState('');
   const [itemDescription, setItemDescription] = useState('');
   const [quantity, setQuantity] = useState('');
@@ -229,7 +230,8 @@ export default function DonorPortalSection({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           actor_type: actorType,
-          donor_name: donorName,
+          donor_name: donorPublic ? donorName : '',
+          donor_public: donorPublic,
           donor_contact: donorContact,
           intent,
           category,
@@ -304,10 +306,9 @@ export default function DonorPortalSection({
       {subTab === 'donate' && createdLot && (
         <Section>
           <Notice tone="success" title={`Donación registrada: ${createdLot.folio}`} live="status">
-            <p>Va a {createdLot.target_center_name}, {createdLot.target_province}. Imprime la etiqueta y pégala en la carga.</p>
+            <p>Va a {createdLot.target_center_name}, {createdLot.target_province}. No hace falta imprimir nada: basta con llevarla.</p>
             <Actions>
-              <Button icon={QrCode} onClick={() => void openQrLabel(createdLot.folio)}>Ver etiqueta QR</Button>
-              <Button variant="quiet" onClick={() => setCreatedLot(null)}>Registrar otra</Button>
+              <Button onClick={() => setCreatedLot(null)}>Registrar otra</Button>
             </Actions>
           </Notice>
         </Section>
@@ -372,8 +373,9 @@ export default function DonorPortalSection({
 
           <Section title="3. Quién dona">
             <Choices label="Quién dona" value={actorType} onChange={setActorType} options={[{ id: 'empresa', label: 'Empresa' }, { id: 'persona', label: 'Persona' }, { id: 'organizacion', label: 'Organización' }]} />
+            <Choices label="Cómo aparece" value={donorPublic ? 'nombre' : 'anonimo'} onChange={(v) => setDonorPublic(v === 'nombre')} options={[{ id: 'anonimo', label: 'Anónimo' }, { id: 'nombre', label: 'Con nombre' }]} />
             <Fields two>
-              <TextField label={donorLabel} hint="Aparece en el seguimiento." required value={donorName} onChange={(e) => setDonorName(e.target.value)} />
+              {donorPublic && <TextField label={donorLabel} hint="Se verá en público cuando el centro la reciba." required value={donorName} onChange={(e) => setDonorName(e.target.value)} />}
               <TextField label="Correo o teléfono" hint="Privado: se guarda cifrado y no se publica." required value={donorContact} onChange={(e) => setDonorContact(e.target.value)} />
               <SelectField label="Provincia de donde sale" required value={originProvince} onChange={(e) => setOriginProvince(e.target.value)}>
                 <option value="">Elige una</option>

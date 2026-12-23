@@ -7,6 +7,8 @@ export interface PrivateFiles {
   get(key: string): Promise<Buffer | null>;
   list(prefix: string): Promise<string[]>;
   remove(key: string): Promise<void>;
+  /** ¿Caben estos bytes sin pasar de esa parte del tope (UPLOADS_MAX_MB)? */
+  hasRoom(bytes: number, share?: number): Promise<boolean>;
 }
 
 function assertKey(key: string): void {
@@ -20,13 +22,33 @@ export function createPrivateFiles(root = path.resolve(process.env.UPLOADS_DIR?.
     assertKey(key);
     return path.join(root, key);
   };
+  const maxBytes = (Number(process.env.UPLOADS_MAX_MB) || 2000) * 1024 * 1024;
+  let used: Promise<number> | null = null;
+  const measure = async (dir: string): Promise<number> => {
+    const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+    const sizes = await Promise.all(entries.map(async (e) => {
+      const full = path.join(dir, e.name);
+      return e.isDirectory() ? measure(full) : fs.stat(full).then((s) => s.size, () => 0);
+    }));
+    return sizes.reduce((a, b) => a + b, 0);
+  };
+  const usage = () => (used ??= measure(root));
+  const track = (delta: number) => {
+    used = usage().then((n) => Math.max(0, n + delta));
+  };
   return {
+    async hasRoom(bytes, share = 1) {
+      return (await usage()) + bytes <= maxBytes * share;
+    },
     async put(key, body) {
       const file = resolve(key);
+      await usage();
+      const before = await fs.stat(file).then((s) => s.size, () => 0);
       await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
       const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
       await fs.writeFile(tmp, body, { mode: 0o600 });
       await fs.rename(tmp, file);
+      track(body.length - before);
     },
     async get(key) {
       try {
@@ -46,7 +68,35 @@ export function createPrivateFiles(root = path.resolve(process.env.UPLOADS_DIR?.
       }
     },
     async remove(key) {
-      await fs.rm(resolve(key), { force: true });
+      const file = resolve(key);
+      await usage();
+      const before = await fs.stat(file).then((s) => s.size, () => 0);
+      await fs.rm(file, { force: true });
+      track(-before);
     },
   };
+}
+
+/** Una sola instancia: pedidos, fotos y muro comparten carpeta y tope. */
+export const privateFiles = createPrivateFiles();
+
+const MAX_PHOTO_BYTES = 1_300_000;
+
+/** El tipo se decide por los bytes, no por lo que declare el cliente. */
+function sniffImage(buf: Buffer): string | null {
+  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
+  return null;
+}
+
+export const EXTENSION: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+
+export function decodePhoto(raw: unknown): { body: Buffer; type: string } | { error: string } {
+  const match = typeof raw === 'string' ? /^data:image\/[a-z]+;base64,([A-Za-z0-9+/=]+)$/.exec(raw) : null;
+  const body = match ? Buffer.from(match[1], 'base64') : null;
+  const type = body ? sniffImage(body) : null;
+  if (!body || !type) return { error: 'Una de las fotos no es una imagen válida.' };
+  if (body.length > MAX_PHOTO_BYTES) return { error: 'Una de las fotos pesa demasiado.' };
+  return { body, type };
 }

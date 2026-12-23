@@ -66,7 +66,6 @@ export default function Donar({ near }: { near: Near }) {
           </section>
         )}
         <div className="pub-stack" style={{ gap: 0, justifyItems: 'start' }}>
-          <a className="pub-link" href="#lote-">Seguir mi donación con QR</a>
           <a className="pub-link" href="#mapa">Ver todo en el mapa y datos de la emergencia</a>
         </div>
       </div>

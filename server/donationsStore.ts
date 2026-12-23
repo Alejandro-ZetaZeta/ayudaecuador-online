@@ -251,15 +251,26 @@ export function computePriorityMatches(input: {
 
 const lotsStore: InternalDonationLot[] = [];
 
+function toTeamLot(lot: InternalDonationLot): DonationLot {
+  const { private_contact_enc: _hidden, ...rest } = lot;
+  return rest;
+}
+
 function toPublicLot(lot: InternalDonationLot): DonationLot {
-  const { private_contact_enc: _hidden, ...pub } = lot;
-  return pub;
+  const pub = toTeamLot(lot);
+  return {
+    ...pub,
+    donor_name: lot.donor_public ? lot.donor_name : 'Anónimo',
+    qr_confirmation: pub.qr_confirmation && { ...pub.qr_confirmation, receiver_name: 'Equipo del centro', receiver_note: null },
+  };
 }
 
 export function listPublicDonationLots(filters?: {
   status?: string;
   category?: string;
   q?: string;
+  /** El equipo ve todo. El público ve lo que un centro ya confirmó, sin nombres salvo permiso. */
+  team?: boolean;
 }): DonationLot[] {
   const st = (filters?.status || '').trim().toLowerCase();
   const cat = (filters?.category || '').trim().toLowerCase();
@@ -267,16 +278,17 @@ export function listPublicDonationLots(filters?: {
 
   return lotsStore
     .filter((lot) => {
+      if (!filters?.team && lot.status === 'comprometido') return false;
       if (st && lot.status !== st) return false;
       if (cat && lot.category !== cat) return false;
       if (q) {
-        const hay = `${lot.folio} ${lot.donor_name} ${lot.item_description} ${lot.target_center_name} ${lot.target_province}`.toLowerCase();
+        const hay = `${lot.folio} ${filters?.team || lot.donor_public ? lot.donor_name : ''} ${lot.item_description} ${lot.target_center_name} ${lot.target_province}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     })
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
-    .map(toPublicLot);
+    .map(filters?.team ? toTeamLot : toPublicLot);
 }
 
 export function getPublicDonationLot(folio: string): DonationLot | null {
@@ -288,6 +300,7 @@ export function getPublicDonationLot(folio: string): DonationLot | null {
 export function createDonationLot(input: {
   actor_type: DonorActorType;
   donor_name: string;
+  donor_public?: boolean;
   donor_contact: string;
   intent: DonorIntentType;
   category: NeedCategory;
@@ -329,7 +342,8 @@ export function createDonationLot(input: {
   const record: InternalDonationLot = {
     folio,
     actor_type: input.actor_type,
-    donor_name: input.donor_name,
+    donor_name: input.donor_name || 'Anónimo',
+    donor_public: input.donor_public === true && !!input.donor_name,
     intent: input.intent,
     category: input.category,
     item_description: input.item_description,
