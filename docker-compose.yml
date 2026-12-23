@@ -13,6 +13,7 @@ services:
       NODE_ENV: production
       PORT: "3000"
       PERSISTENCE_DIR: /var/lib/ayudaecuador/data
+      UPLOADS_DIR: /app/data/uploads
     volumes:
       - ayudaecuador_data:/var/lib/ayudaecuador/data
       - private_uploads:/app/data/uploads

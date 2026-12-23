@@ -38,17 +38,21 @@ Antes los datos vivían dentro del contenedor. Si el despliegue los encuentra, l
 
 1. Detén la app un momento, para que nadie guarde algo nuevo: `docker stop ayudaecuador-backend`.
 2. Corre de nuevo el despliegue. Volverá a detenerse, con una copia ya completa.
-3. Pasa esas copias a los volúmenes. Cambia `COPIA` por la carpeta más reciente:
+3. Pasa la copia más reciente a los volúmenes. Pega el bloque completo:
 
    ```bash
    cd datos-antes-del-primer-despliegue
    proyecto=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' ayudaecuador-backend)
-   docker run --rm -v "$PWD/COPIA:/de:ro" -v "${proyecto}_ayudaecuador_data:/a" alpine sh -c 'cp -a /de/. /a/ && chown -R 1000:1000 /a'
-   touch .revisado
+   pasar() { # tipo volumen
+     copia=$(ls -d "$1"-* 2>/dev/null | tail -n 1)
+     [ -n "$copia" ] || return 0
+     tar -c -C "$copia" . | docker run --rm -i -v "${proyecto}_$2:/a" alpine sh -c 'tar -x -C /a && chown -R 1000:1000 /a' && echo "Copiado: $copia"
+   }
+   [ -n "$proyecto" ] && pasar data ayudaecuador_data && pasar uploads private_uploads && touch .revisado && echo LISTO
    ```
 
-   Si también hay una copia `uploads-…` y no usabas el volumen `private_uploads`, repite con `${proyecto}_private_uploads`.
-4. Corre el despliegue otra vez y revisa que los datos estén. Después borra la carpeta: contiene datos personales.
+   Si no dice `LISTO`, no sigas: algo no se copió. El aviso de que el volumen «was not created by Docker Compose» es normal.
+4. Corre el despliegue otra vez y revisa que los datos estén. Después borra la carpeta: contiene datos personales. Si ese despliegue falla, la versión anterior vuelve con sus datos; empieza otra vez desde el paso 1.
 
 ### Opción B: Easypanel
 
