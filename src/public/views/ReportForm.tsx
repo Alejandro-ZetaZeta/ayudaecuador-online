@@ -1,13 +1,17 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { Check, ChevronDown, LocateFixed, Phone, TriangleAlert } from 'lucide-react';
 import { MAX_PHOTOS, QUICK_TOPICS, type QuickReportKind } from '../../types/quickReports';
 import { ECUADOR_PROVINCES } from '../../types/sitedeck';
+import { useOnlineStatus } from '../../components/PWAInstallButton';
 import { askPosition, inEcuador, useReviewed, type Coords } from '../data';
 import {
   Button, ButtonLink, Call911, ChoiceGroup, Field, FieldError, LoadError, Notice, PhotoPicker, Skeleton,
 } from '../design/ui';
 import { ItemList } from '../ItemList';
-import { newKey, sendReport, shrinkPhoto } from '../submit';
+import { newKey, ReportDeliveryError, sendReport, shrinkPhoto } from '../submit';
+import { reportOutbox } from '../reportOutbox';
+import { ReportEntry } from '../ReportOutboxStatus';
+import type { ReportPayload } from '../reportOutboxTypes';
 import LegalLine from '../LegalLine';
 
 const COPY = {
@@ -121,8 +125,30 @@ function Done({ kind, id, noPhotos }: { kind: QuickReportKind; id: string; noPho
   );
 }
 
+function SavedForLater({ itemKey }: { itemKey: string }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const { items, storageError } = useSyncExternalStore(reportOutbox.subscribe, reportOutbox.getSnapshot);
+  const item = items.find((entry) => entry.key === itemKey);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    heading.current?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <div className="pub-stack pub-stack--loose pub-prose">
+      <h1 className="pub-h1" tabIndex={-1} ref={heading}>Estado de tu envío</h1>
+      {item ? <ReportEntry item={item} /> : <p>{storageError ? 'No pudimos consultar su estado actual.' : 'Este envío ya no está guardado en este dispositivo.'}</p>}
+      <p><strong>Esto no avisa al ECU 911.</strong> Si hay peligro, llama ahora.</p>
+      <div className="pub-pair">
+        <Call911 />
+        <ButtonLink variant="quiet" href="#">Volver al inicio</ButtonLink>
+      </div>
+    </div>
+  );
+}
+
 export default function ReportForm({ kind }: { kind: QuickReportKind }) {
   const copy = COPY[kind];
+  const online = useOnlineStatus();
   const [draft, setDraft] = useState(() => loadDraft(kind));
   const [photos, setPhotos] = useState<string[]>([]);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -132,14 +158,30 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
   const [errors, setErrors] = useState<Errors>({});
   const [progress, setProgress] = useState<number | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  const [uncertain, setUncertain] = useState(false);
+  const [deferredConsent, setDeferredConsent] = useState(false);
+  const [consentError, setConsentError] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [queued, setQueued] = useState<string | null>(null);
   const [done, setDone] = useState<{ id: string; noPhotos: boolean } | null>(null);
   const attempt = useRef({ body: '', key: '' });
+  const busy = useRef(false);
+  const completed = useRef(false);
   const form = useRef<HTMLFormElement>(null);
 
+  useEffect(() => {
+    completed.current = false;
+    return () => { completed.current = true; };
+  }, []);
+
   const set = (patch: Partial<Draft>) => {
+    if (busy.current || completed.current) return;
     const next = { ...draft, ...patch };
     setDraft(next);
     saveDraft(kind, next);
+    setUncertain(false);
+    setDeferredConsent(false);
+    setConsentError(false);
     // Un error ya mostrado se corrige en cuanto el dato queda bien.
     if (Object.keys(errors).length) {
       const now = check(kind, next, photos.length);
@@ -151,7 +193,7 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
   setRef.current = set;
 
   const locate = async () => {
-    if (locating) return;
+    if (locating || busy.current || completed.current) return;
     setLocating(true);
     setGeoError(undefined);
     try {
@@ -166,7 +208,10 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
   };
 
   const addPhotos = async (files: File[]) => {
-    if (!files.length) return;
+    if (!files.length || busy.current || completed.current || photoBusy) return;
+    setUncertain(false);
+    setDeferredConsent(false);
+    setConsentError(false);
     setPhotoBusy(true);
     setPhotoError(undefined);
     const room = MAX_PHOTOS - photos.length;
@@ -192,19 +237,16 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
     setPhotoBusy(false);
   };
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (progress !== null || photoBusy) return;
+  const prepare = (): ReportPayload | null => {
     const found = check(kind, draft, photos.length);
     setErrors(found);
-    setFailure(null);
     if (Object.keys(found).length) {
       requestAnimationFrame(() => {
         const bad = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
         bad?.focus({ preventScroll: true });
         bad?.closest('.pub-field')?.scrollIntoView({ block: 'center' });
       });
-      return;
+      return null;
     }
     const { at, ...text } = draft;
     const report = {
@@ -213,19 +255,74 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
     // Reintentar lo mismo usa la misma clave (no se duplica); si la persona corrigió algo, es un envío nuevo.
     const body = JSON.stringify(report);
     if (attempt.current.body !== body) attempt.current = { body, key: newKey() };
+    return { ...report, lopdp_consent_accepted: true, idempotency_key: attempt.current.key };
+  };
+
+  const clear = () => {
+    try {
+      if (sessionStorage.getItem(draftKey(kind)) === JSON.stringify(draft)) saveDraft(kind, null);
+    } catch {
+      /* el almacenamiento puede dejar de estar disponible durante el envío */
+    }
+    attempt.current = { body: '', key: '' };
+    if (completed.current) return;
+    completed.current = true;
+    setDraft({ ...EMPTY });
+    setPhotos([]);
+  };
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy.current || completed.current || photoBusy) return;
+    const payload = prepare();
+    if (!payload) return;
+    if (!online) {
+      setFailure('Sin conexión. Puedes guardar el envío abajo, si quieres enviarlo al volver la señal.');
+      return;
+    }
+    busy.current = true;
+    setFailure(null);
     setProgress(0);
     try {
-      const sent = await sendReport({ ...report, lopdp_consent_accepted: true, idempotency_key: attempt.current.key }, setProgress);
-      saveDraft(kind, null);
+      const sent = await sendReport(payload, setProgress);
+      clear();
       setDone({ id: sent.id, noPhotos: photos.length > 0 && sent.photos_saved === 0 });
     } catch (err) {
       setFailure((err as Error).message);
+      setUncertain(err instanceof ReportDeliveryError);
+      setDeferredConsent(false);
     } finally {
+      busy.current = false;
       setProgress(null);
     }
   };
 
+  const saveForLater = async () => {
+    if (busy.current || completed.current || photoBusy) return;
+    const payload = prepare();
+    if (!payload) return;
+    if (!deferredConsent) {
+      setConsentError(true);
+      form.current?.querySelector<HTMLInputElement>('[name="deferred-consent"]')?.focus();
+      return;
+    }
+    busy.current = true;
+    setSaving(true);
+    setFailure(null);
+    try {
+      await reportOutbox.enqueue(payload);
+      clear();
+      setQueued(payload.idempotency_key);
+    } catch {
+      setFailure('No pudimos guardar el envío en este dispositivo. Libera espacio o intenta enviarlo con conexión.');
+    } finally {
+      busy.current = false;
+      setSaving(false);
+    }
+  };
+
   if (done) return <Done kind={kind} {...done} />;
+  if (queued) return <SavedForLater itemKey={queued} />;
 
   return (
     <form className="pub-form" ref={form} onSubmit={submit} noValidate>
@@ -308,7 +405,10 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
           busy={photoBusy}
           onAdd={addPhotos}
           onRemove={(i) => {
+            if (busy.current) return;
             setPhotos((old) => old.filter((_, n) => n !== i));
+            setUncertain(false);
+            setDeferredConsent(false);
             setPhotoError(undefined);
             requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[data-photo-button]')?.focus());
           }}
@@ -341,14 +441,39 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
           <LegalLine sending="Al enviar, aceptas que el equipo use estos datos para atenderte y contactarte." />
           {failure && (
             <Notice tone="danger" icon={TriangleAlert} title={failure} live="alert">
-              <p>No perdiste nada: tus datos siguen aquí.</p>
+              <p>Tus datos siguen en este formulario.</p>
             </Notice>
           )}
-          <Button type="submit" wide busy={progress !== null || photoBusy}>
-            {progress !== null
-              ? progress < 100 && photos.length ? `Enviando… ${progress} %` : 'Enviando…'
-              : failure ? 'Intentar otra vez' : copy.submit}
-          </Button>
+          {online && (
+            <Button type="submit" wide busy={progress !== null || photoBusy || saving}>
+              {progress !== null
+                ? progress < 100 && photos.length ? `Enviando… ${progress} %` : 'Enviando…'
+                : failure ? 'Intentar otra vez' : copy.submit}
+            </Button>
+          )}
+          {(!online || uncertain) && (
+            <div className="pub-stack pub-deferred-consent">
+              <h2 className="pub-h2">Guardar para enviar después</h2>
+              {uncertain && <p>No pudimos confirmar si llegó. Si lo guardas, volveremos a intentar el mismo envío para evitar duplicados.</p>}
+              <p id="deferred-help">Deja el sitio abierto o vuelve a abrirlo con internet en las próximas 24 horas. Puedes cancelar en «Mis envíos». Esto no avisa al ECU 911.</p>
+              <label className="pub-deferred-consent__label">
+                <input
+                  type="checkbox"
+                  name="deferred-consent"
+                  checked={deferredConsent}
+                  aria-describedby={`deferred-help${consentError ? ' deferred-error' : ''}`}
+                  aria-invalid={consentError || undefined}
+                  disabled={saving || progress !== null}
+                  onChange={(e) => { setDeferredConsent(e.target.checked); setConsentError(false); }}
+                />
+                Autorizo que se guarden mis datos y fotos en este dispositivo y se envíen al recuperar la conexión.
+              </label>
+              <FieldError id="deferred-error">{consentError ? 'Marca la casilla si quieres guardar y enviar después.' : undefined}</FieldError>
+              <Button variant={online ? 'quiet' : 'primary'} wide busy={saving || photoBusy || progress !== null} onClick={saveForLater}>
+                {saving ? 'Guardando en este dispositivo…' : 'Guardar y enviar al volver la señal'}
+              </Button>
+            </div>
+          )}
         </div>
       </div>
     </form>

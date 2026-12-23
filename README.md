@@ -20,6 +20,14 @@ Plataforma cívica abierta para pedir, dar y coordinar ayuda en emergencias en E
 | Contar que ya ayudó, con una foto | Coordinar voluntarios y entidades |
 | Reportar a una persona o mascota perdida | Revisar esos reportes en privado |
 
+### Pedir ayuda o reportar sin conexión
+
+Abre el sitio con internet al menos una vez en el dispositivo. Si pierdes la señal, completa **Necesito ayuda** o **Reportar**. Si quieres que se envíe al volver la conexión, autoriza el guardado en el dispositivo y confirma. El navegador guarda el formulario y las fotos cifrados. Esta opción requiere HTTPS o un servidor local y espacio disponible en el navegador.
+
+**Pendiente** significa que falta la confirmación del equipo. Guarda el código cuando aparezca. Puedes cancelar un envío pendiente para borrar la copia local y detener los reintentos. No borres los datos del sitio mientras esperas el envío.
+
+Deja abierta la aplicación o vuelve a abrirla en el mismo navegador con internet antes de que pasen 24 horas. Si el sitio está cerrado, el envío espera hasta que lo abras. Un envío vencido requiere que vuelvas a llenar el formulario. En una emergencia, llama al 911.
+
 ## Empezar
 
 Necesitas Node.js 22 o superior.

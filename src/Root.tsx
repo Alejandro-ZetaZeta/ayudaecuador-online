@@ -1,5 +1,6 @@
-import { Component, lazy, Suspense, useSyncExternalStore, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import PublicApp, { PUBLIC_VIEWS, type PublicView } from './public/PublicApp';
+import { reportOutbox } from './public/reportOutbox';
 
 const AdminApp = lazy(() => import('./AdminApp'));
 
@@ -35,6 +36,8 @@ class PanelBoundary extends Component<{ children: ReactNode }, { failed: boolean
 /** Lo que está en PUBLIC_VIEWS (#ayuda, #donar, #mapa, #terminos, #privacidad…) es público. Todo lo demás (QR, enlaces viejos, #panel) abre el panel. */
 export default function Root() {
   const hash = useSyncExternalStore(onHash, readHash);
+  // #personas y #panel desmontan la vista pública. Un envío autorizado debe seguir activo.
+  useEffect(() => reportOutbox.subscribe(() => {}), []);
   if (hash in PUBLIC_VIEWS) return <PublicApp view={hash as PublicView} />;
   return (
     <PanelBoundary>

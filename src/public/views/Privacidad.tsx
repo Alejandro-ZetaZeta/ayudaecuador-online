@@ -219,7 +219,10 @@ const sections = (onOpenRights: () => void): LegalSection[] => [
         <p>No usamos cookies de publicidad ni de estadística. Solo hay cookies de sesión para el equipo: duran hasta 12 horas. Cuando alguien del equipo entra con su cuenta, guardamos su nombre en la sesión y en el registro de los cambios que hace.</p>
         <Items>
           <li>Tu navegador guarda preferencias, como la pantalla oscura, y datos públicos para usar la app sin internet.</li>
-          <li>Si dejas un pedido o reporte a medias, el borrador queda en esa pestaña, con el teléfono y la ubicación. Se borra al enviarlo o cerrar la pestaña. Las fotos no se guardan ahí.</li>
+          <li>Si dejas un pedido o reporte a medias, el borrador queda en esa pestaña, con el teléfono y la ubicación. Se borra al enviarlo, al guardarlo como pendiente o al cerrar la pestaña. Las fotos no se guardan en ese borrador.</li>
+          <li>Si lo autorizas, el navegador guarda el envío pendiente cifrado en este dispositivo, con las fotos, el teléfono y la ubicación que incluiste. La clave se guarda en el mismo navegador para que pueda enviarlo al recuperar la conexión. Quien use ese navegador puede ver el estado y el código del envío.</li>
+          <li>Puedes cancelar un envío pendiente. Eso borra la copia local y evita nuevos intentos. Si ya llegó al equipo, cancelar no borra lo que recibió.</li>
+          <li>Al confirmar la entrega, la aplicación borra el contenido local. Al pasar 24 horas desde que lo guardaste, deja de iniciar envíos y descarta el contenido pendiente. El estado y el código se eliminan a las 48 horas desde que lo guardaste. Si el sitio está cerrado, la limpieza se hace al volver a abrirlo.</li>
           <li>Si usas el panel sin conexión, algunos formularios esperan en el teléfono hasta enviarse, con los datos que escribiste.</li>
           <li>Si buscas centros cercanos, tu ubicación no sale de tu teléfono.</li>
         </Items>
