@@ -139,7 +139,7 @@ export const ENV_VARIABLES_CATALOG: EnvVariableDoc[] = [
   {
     name: 'PERSISTENCE_DIR',
     group: 'Persistencia',
-    service: 'Almacenes en memoria (Fase 1 y Fase 2: donaciones, intake, editorial, vías, enlaces cortos, fuentes, voluntarios, gobernanza, mensajería y reunificación)',
+    service: 'Almacenes en memoria (Fase 1 y Fase 2: donaciones, intake, editorial, vías, enlaces cortos, fuentes, voluntarios, gobernanza, mensajería, operaciones federadas y reunificación)',
     required: 'Opcional',
     scope: 'Servidor',
     phase2Policy: 'Transversal',

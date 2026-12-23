@@ -13,11 +13,21 @@ Diseño optimizado para conectividad degradada, asimetría de cómputo y antifra
 - Campos obligatorios: `event_id`, `idempotency_key`, `origin_node_id`, `origin_layer`, `hlc` (`wall_ms`, `logical`, `node_id`), `entity_type`, `entity_id`, `prev_state`, `next_state`, `actor_did`, `actor_role`, `reason`, `payload_hash`.
 - Reglas deterministas:
   - Idempotencia primero (`duplicate_ignored`).
-  - `actor_role` vale solo hasta el rol de la credencial que envía el lote (`Authorization: Bearer`, ver `CURATOR_TOKENS`); sin credencial el evento entra como `public_user`.
+  - `actor_role` vale solo hasta el rol de la credencial que envía el lote (`Authorization: Bearer`, ver `CURATOR_TOKENS`); sin credencial la ruta responde **401**.
   - Revocar exige un rol con permiso de revocación; si no, `rejected_rbac`.
   - Rechazo por desfase futuro `> 15 min` (`rejected_clock_skew`).
   - Estados terminales (`revoked`, `custody_closed`, `delivered_verified`) nunca se sobrescriben (`rejected_terminal_state`).
   - Deltas de `python_bridge` hacia identidad verificada o liberación crítica caen en `agent_quarantine`.
+  - Los textos se recortan a los largos de `schema_mariadb.sql`: `event_id` 64, `entity_id` 80, `prev_state` y `next_state` 48; `reason` queda en 140.
+- Un **503** significa que los eventos no quedaron guardados: reenvía el mismo lote con las mismas claves. No se duplica.
+
+### Qué se conserva al reiniciar
+
+- Las cargas en custodia con sus recibos, los estados, las claves de idempotencia y las últimas 150 resoluciones se guardan en `federated_ops.json`, dentro de `PERSISTENCE_DIR`.
+- Abrir o avanzar una carga responde **503** y queda sin efecto si no se puede guardar.
+- Los eventos se guardan antes de responder. Se recuerdan hasta 5000 claves de idempotencia; al pasar ese número se olvidan las más antiguas.
+- Define `RECEIPT_SIGNING_KEY` antes de usar la custodia. Sin ella ni `LOPDP_HMAC_KEY`, la firma de los recibos usa una clave nueva en cada arranque y la de los anteriores deja de ser comprobable.
+- No se conservan las tramas de radio ya vistas: tras reiniciar, una trama repetida y aún vigente se muestra una vez como nueva.
 
 ## 3. Triage COE/OCHA (SLA)
 - `P1_vida_rescate`: 15 min (TTL 6 h)
