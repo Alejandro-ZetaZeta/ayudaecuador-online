@@ -83,13 +83,17 @@ describe('un bot no llena el sitio', { timeout: 60000 }, () => {
     const jpeg = Buffer.alloc(900_000, 1);
     jpeg.set([0xff, 0xd8, 0xff]);
     const photo = `data:image/jpeg;base64,${jpeg.toString('base64')}`;
-    const ask = (photos: string[]) => call('POST', '/api/v1/quick-reports', {
+    const ask = (photos: string[], idempotency_key?: string) => call('POST', '/api/v1/quick-reports', {
+      idempotency_key,
       kind: 'ayuda', topic: 'rescate', phone: '0990000000', province: 'Manabí', place: 'Junto a la iglesia', photos,
     });
     assert.equal((await ask([photo, photo])).body.photos_saved, 2);
-    const full = await ask([photo, photo]);
+    const full = await ask([photo, photo], 'sin-espacio');
     assert.equal(full.res.status, 201);
     assert.equal(full.body.photos_saved, 0);
+    const retry = await ask([photo, photo], 'sin-espacio');
+    assert.equal(retry.res.status, 200);
+    assert.deepEqual(retry.body, { id: full.body.id, photos_saved: 0 });
     assert.equal((await call('GET', '/api/v1/quick-reports', undefined, admin)).body.count, 2);
   });
 });

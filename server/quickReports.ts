@@ -191,7 +191,7 @@ export function createQuickReportsRouter(submitLimiter: RequestHandler): Router 
       await ensureLoaded();
       const existing = key ? [...reports.values()].find((r) => r.idempotency_key === key) : undefined;
       if (existing) {
-        res.json({ id: existing.id });
+        res.json({ id: existing.id, photos_saved: existing.photos.length });
         return;
       }
       let pending = key ? inFlight.get(key) : undefined;

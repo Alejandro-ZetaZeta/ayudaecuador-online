@@ -47,6 +47,9 @@ describe('reportes rápidos privados', { timeout: 60000 }, () => {
 
     await server.stop();
     await start();
+    const retry = await post(help);
+    assert.equal(retry.res.status, 200);
+    assert.deepEqual(retry.body, { id, photos_saved: 1 });
     const listed = await jsonFetch(url, admin);
     assert.equal(listed.body.count, 1);
     const photo = await fetch(`${url}/${id}/photos/0`, admin);
