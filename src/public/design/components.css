@@ -295,6 +295,7 @@ textarea.pub-input { min-height: 8rem; resize: vertical; }
   .pub-more { margin-top: var(--pub-s8); }
   .pub-more > section { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); column-gap: 5rem; padding-block: 5.5rem; }
   .pub-more .pub-bullets { grid-template-columns: 1fr 1fr; font-size: var(--pub-t-row); }
+  .pub-more .pub-wall { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .pub-more > .pub-how { grid-template-columns: 1fr; gap: var(--pub-s6); }
   .pub-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--pub-s7); }
   .pub-steps li { grid-template-columns: 1fr; align-content: start; }
