@@ -385,6 +385,28 @@ export const DONATION_STATUS_LABELS: Record<DonationTrackingStatus, string> = {
   verificado: 'Verificado por QR',
 };
 
+export const BALANCE_UNITS = {
+  cajas: 'caja', kits: 'kit', paquetes: 'paquete', unidades: 'unidad', kg: 'kg', litros: 'litro',
+} as const;
+
+export function balanceQuantity(count: number, unit: keyof typeof BALANCE_UNITS): string {
+  return `${count} ${count === 1 ? BALANCE_UNITS[unit] : unit}`;
+}
+
+/** Corte de bodega para un producto y una unidad. Los compromisos excluyen lo recibido. */
+export interface DonationBalance {
+  unit: keyof typeof BALANCE_UNITS;
+  requested: number;
+  committed: number;
+  received: number;
+  to_receive: number;
+  unassigned: number;
+  reported_by: 'bodega' | 'coordinacion';
+  confirmed_at: string;
+  expires_at: string;
+  urgency: Exclude<PreviewNeed['urgency'], 'cubierta'>;
+}
+
 export interface PriorityMatchItem {
   center_slug: string;
   center_name: string;
@@ -399,6 +421,7 @@ export interface PriorityMatchItem {
   public_phone?: string;
   emergency_types: EmergencyTypeId[];
   matched_need?: PreviewNeed | null;
+  balance?: DonationBalance;
   priority_score: number;
   priority_band: 'critica' | 'alta' | 'media';
   reasons: string[];

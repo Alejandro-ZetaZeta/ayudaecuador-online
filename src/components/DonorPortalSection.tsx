@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import QrDeliveryScanner from './QrDeliveryScanner';
 import {
+  balanceQuantity,
   DONATION_STATUS_LABELS,
   DONOR_INTENTS,
   EMERGENCY_CATEGORIES,
@@ -90,6 +91,7 @@ export default function DonorPortalSection({
   const [submitLoading, setSubmitLoading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [createdLot, setCreatedLot] = useState<DonationLot | null>(null);
+  const [balanceUnavailable, setBalanceUnavailable] = useState(false);
 
   // Tracking lots state
   const [lots, setLots] = useState<DonationLot[]>([]);
@@ -141,6 +143,11 @@ export default function DonorPortalSection({
           limit: 6,
         }),
       });
+      setBalanceUnavailable(res.status === 503);
+      if (res.status === 503) {
+        setMatches([]);
+        return;
+      }
       const json = await res.json();
       if (res.ok && Array.isArray(json.matches)) {
         setMatches(json.matches);
@@ -184,6 +191,19 @@ export default function DonorPortalSection({
 
   const selectedMatch = matches.find((m) => m.center_slug === selectedMatchSlug) || matches[0] || null;
 
+  // Evitar que una pestaña abierta siga ofreciendo una cantidad vencida.
+  useEffect(() => {
+    const expires = Math.min(...matches.map(m => m.balance ? Date.parse(m.balance.expires_at) : Infinity));
+    if (!Number.isFinite(expires)) return;
+    const wait = expires - Date.now();
+    const timer = window.setTimeout(() => {
+      setMatches([]);
+      if (wait > 0) void loadMatches();
+      else setBalanceUnavailable(true);
+    }, Math.max(0, wait));
+    return () => window.clearTimeout(timer);
+  }, [matches, loadMatches]);
+
   const openQrLabel = async (folio: string) => {
     setQrModalOpen(true);
     setQrLoading(true);
@@ -224,11 +244,13 @@ export default function DonorPortalSection({
           quantity,
           origin_province: province || 'Pichincha',
           target_center_slug: selectedMatch.center_slug,
+          balance_confirmed_at: selectedMatch.balance?.confirmed_at,
         }),
       });
       const json = await res.json();
       if (!res.ok) {
         setFormError(json.error || 'No se pudo registrar el compromiso.');
+        if (res.status === 409 || res.status === 503) await loadMatches();
         return;
       }
       setCreatedLot(json.donation as DonationLot);
@@ -597,7 +619,14 @@ export default function DonorPortalSection({
               </span>
             </div>
 
-            {matches.length === 0 && !matchesLoading ? (
+            {balanceUnavailable && !matchesLoading ? (
+              <div role="status" className="surface-panel p-5 space-y-2 text-sm">
+                <p>No se pudo confirmar el saldo de bodega. Actualiza los destinos antes de continuar.</p>
+                <button type="button" onClick={() => void loadMatches()} className="nb-btn px-4 py-2 text-xs">
+                  Actualizar destinos
+                </button>
+              </div>
+            ) : matches.length === 0 && !matchesLoading ? (
               <div className="surface-panel p-8 text-center space-y-2">
                 <p className="text-sm font-medium text-slate-800">
                   Ninguna entidad registró esta categoría exacta en la provincia seleccionada.
@@ -645,7 +674,26 @@ export default function DonorPortalSection({
                           <p className="text-xs text-slate-600 leading-relaxed">
                             {item.reasons.join(' · ')}
                           </p>
-                          {item.matched_need && (
+                          {item.balance ? (
+                            <div className="mt-2 space-y-1 text-xs leading-relaxed text-slate-700">
+                              <p className="font-semibold text-slate-900">
+                                {balanceQuantity(item.balance.unassigned, item.balance.unit)} sin compromiso
+                              </p>
+                              <p className="tabular-nums">
+                                La bodega recibió {item.balance.received} de {balanceQuantity(item.balance.requested, item.balance.unit)}.
+                                Queda por recibir un total de {balanceQuantity(item.balance.to_receive, item.balance.unit)},
+                                con {item.balance.committed} ya en compromisos pendientes.
+                              </p>
+                              <p>
+                                {item.balance.reported_by === 'bodega' ? 'Bodega' : 'Coordinación'} ·{' '}
+                                <time dateTime={item.balance.confirmed_at}>
+                                  {new Date(item.balance.confirmed_at).toLocaleString('es-EC', {
+                                    timeZone: 'America/Guayaquil', dateStyle: 'short', timeStyle: 'short',
+                                  })}
+                                </time> (hora continental)
+                              </p>
+                            </div>
+                          ) : item.matched_need && (
                             <p className="text-xs text-slate-800">
                               <span className="font-medium">Necesita:</span>{' '}
                               {item.matched_need.item_name} ({item.matched_need.quantity_needed})
