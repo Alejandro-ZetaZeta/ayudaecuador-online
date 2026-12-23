@@ -1,89 +1,139 @@
 # ayudaecuador.online
 
-Plataforma cívica abierta para coordinar ayuda humanitaria verificada en Ecuador. Reúne centros de acopio y albergues, necesidades urgentes, vías y alertas, donaciones con trazabilidad QR, verificación periodística y un módulo aislado para personas y mascotas. Es complementaria al ECU 911.
+[![CI/CD](https://github.com/vikingux/ayudaecuador-online/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vikingux/ayudaecuador-online/actions/workflows/ci.yml)
+
+Plataforma cívica abierta para pedir, dar y coordinar ayuda en emergencias en Ecuador. Funciona en el teléfono, con poca señal y sin crear una cuenta.
+
+> **En una emergencia, llama al 911.** Este sitio complementa al ECU 911 y no le envía alertas.
 
 - App: https://app.ayudaecuador.online
-- Portada pública: https://ayudaecuador.online
-- Documentación para colaboradores: [docs/DOCUMENTACION_COLABORADORES.md](docs/DOCUMENTACION_COLABORADORES.md)
+- Portada: https://ayudaecuador.online
 - Licencia: [MITNC-1.0](LICENSE) (MIT con exclusión de Anthropic y Claude)
 
-## Stack
+## Qué se puede hacer
 
-- React 19, TypeScript, Vite 8 y Tailwind CSS 4.
-- Express 4 en `server.ts`, ejecutado con `tsx` en desarrollo y Node en producción.
-- PWA instalable con `vite-plugin-pwa`.
-- Mapas con Google Maps Platform cuando hay clave; sin clave se usa un mapa OpenStreetMap.
-- Pruebas con `node:test` y `tsx`.
+| Cualquier persona | El equipo, con credencial |
+|---|---|
+| Pedir ayuda o reportar un daño | Atender pedidos y revisar reportes |
+| Ver centros, albergues, vías y alertas en el mapa | Registrar donaciones y confirmar su llegada con QR |
+| Saber qué donar y dónde llevarlo | Verificar noticias y publicar alertas |
+| Contar que ya ayudó, con una foto | Coordinar voluntarios y entidades |
+| Reportar a una persona o mascota perdida | Revisar esos reportes en privado |
 
-## Inicio rápido
+## Empezar
 
-Requisitos: Node.js 20 o superior (recomendado 22 o 24). El repositorio versiona `bun.lock`; puedes usar `npm` o `bun`.
+Necesitas Node.js 22 o superior.
 
 ```bash
+git clone https://github.com/vikingux/ayudaecuador-online.git
+cd ayudaecuador-online
 npm install
 cp .env.example .env
-npm run dev      # http://localhost:3000
-npm run lint     # tsc --noEmit
-npm test
-npm run build
-npm start
+npm run dev
 ```
 
-Con bun, los mismos pasos usan `bun install` y `bun run <script>`.
+Abre http://localhost:3000. El sitio público está en la raíz y el panel del equipo en `/#panel`.
 
-Sin claves externas la app arranca igual: el directorio de centros, la línea de tiempo, los reportes, las donaciones y la PWA funcionan. Las funciones de IA (Gemini), los QR dinámicos (redir.page) y el índice Paquidermus son opcionales.
+No hace falta ninguna clave para probarlo. Sin clave de Google, el mapa usa OpenStreetMap.
 
-### Variables de entorno
+### Entrar al panel en tu máquina
 
-Todas están documentadas en [.env.example](.env.example) y en [docs/lean/02-variables-env.md](docs/lean/02-variables-env.md). Las más relevantes:
+1. Inventa una credencial y calcula su huella:
 
-| Variable | Ámbito | Para qué sirve |
-| :--- | :--- | :--- |
-| `PORT` | Servidor | Puerto HTTP. Por defecto `3000`. |
-| `VITE_GOOGLE_MAPS_API_KEY` | Cliente | Activa Google Maps y Routes. Si falta, se usa OpenStreetMap. |
-| `GEMINI_API_KEY` | Servidor | Análisis asistido de reportes y Fase 2. Opcional. |
-| `SESSION_SECRET`, `CURATOR_TOKENS` | Servidor | Sesión de curaduría y roles editoriales. |
-| `LOPDP_HMAC_KEY`, `RECEIPT_SIGNING_KEY` | Servidor | Integridad de solicitudes LOPDP y recibos. |
-| `PHASE2_CONTACT_KEY` | Servidor | Cifrado de contactos en el módulo aislado de Fase 2. |
+   ```bash
+   printf '%s' 'mi-credencial-local' | sha256sum
+   ```
 
-Nunca subas tu `.env` ni claves reales al repositorio.
+2. En `.env`, pon el rol y la huella, y un valor largo en `SESSION_SECRET`:
 
-## Estructura
+   ```dotenv
+   CURATOR_TOKENS="super_admin:HUELLA"
+   SESSION_SECRET="un-texto-largo-y-aleatorio"
+   ```
+
+3. Reinicia, abre `/#panel`, pulsa **Entrar** y escribe `mi-credencial-local`.
+
+## Comandos
+
+| Comando | Qué hace |
+|---|---|
+| `npm run dev` | Arranca la app para desarrollar |
+| `npm run lint` | Revisa los tipos |
+| `npm test` | Corre las pruebas |
+| `npm run build` | Compila la web en `dist/` |
+| `NODE_ENV=production npm start` | Sirve la versión compilada |
+| `npm run test:qr` | Prueba la recepción por QR en un navegador. Necesita `npx playwright install chromium` |
+| `sh tests/docker-smoke.sh` | Construye la imagen de Docker y comprueba que arranca |
+
+## Configuración
+
+Las variables están explicadas en [.env.example](.env.example). Para un servidor real, estas son las importantes:
+
+| Variable | Para qué sirve |
+|---|---|
+| `CURATOR_TOKENS` | Quién entra al panel y con qué rol. Guarda huellas, nunca la credencial. |
+| `SESSION_SECRET` | Firma las sesiones del panel. |
+| `LOPDP_HMAC_KEY`, `RECEIPT_SIGNING_KEY` | Protegen datos personales y firman recibos. |
+| `PHASE2_CONTACT_KEY` | Cifra los contactos de la búsqueda de personas. |
+| `PERSISTENCE_DIR`, `UPLOADS_DIR` | Dónde se guardan los datos y las fotos. |
+
+Genera cada clave con `openssl rand -hex 32` **antes de recibir datos reales**. Si la cambias después, lo ya cifrado puede quedar ilegible.
+
+Vienen apagados hasta que los configures: la inteligencia artificial (`GEMINI_API_KEY`), la comparación de mascotas (`PHASE2_AI_ENABLED`), los [avisos privados de testigos](docs/AVISOS_PRIVADOS_TESTIGOS.md) y los [saldos de bodega](docs/DOCUMENTACION_COLABORADORES.md#saldos-de-bodega-opcionales).
+
+## Desplegar
+
+```bash
+cp .env.example .env      # completa las claves
+docker compose up -d --build
+```
+
+- Cada pull request pasa por tipos, pruebas, compilación y Docker.
+- Al fusionar a `main` se puede desplegar solo, por SSH o Easypanel. Está apagado hasta que el dueño lo encienda: [guía de CI/CD](docs/CI_CD.md).
+- Haz copias de los volúmenes de datos y fotos. Ahí hay información personal.
+- Para un hosting con PHP hay una versión aparte en `cpanel_deploy/`.
+
+## Cómo está organizado
+
+React 19, TypeScript, Vite 8 y Tailwind 4 en la web. Express 4 en el servidor. Los datos se guardan en archivos JSON en el disco.
 
 ```text
-server.ts                 Express, API REST, feeds, MCP, cabeceras de seguridad
-server/                   Almacenes de datos y lógica de dominio
-src/components/           Vistas de la app (mapa, donaciones, verificación, etc.)
-src/data/                 Centros oficiales MTDH y Asamblea Nacional
-src/types/                Tipos compartidos y taxonomía de eventos
-tests/                    Pruebas de integración (auth, ontología, MCP)
-docs/                     Guía de colaboradores, arquitectura y notas LEAN
-public/                   PWA, iconos y datos base
-cpanel_deploy/            Referencia de despliegue PHP / cPanel
+server.ts          Servidor y rutas de la API
+server/            Reglas y datos de cada módulo
+src/public/        Sitio público
+src/App.tsx        Panel del equipo
+src/components/    Pantallas del panel
+src/data/          Centros oficiales
+tests/             Pruebas
+docs/              Guías
+cpanel_deploy/     Versión en PHP
+portable/          Paquetes para llevar a otro servidor
 ```
 
-## Datos y reglas
+## Reglas que no se rompen
 
-- Los centros base provienen del PDF oficial del MTDH y de la Asamblea Nacional; cada registro debe poder rastrearse a una fuente HTTPS.
-- Ninguna IA publica por su cuenta: las emergencias, los veredictos y las altas de centros exigen revisión humana.
-- Los feeds públicos no exponen datos personales. El módulo de personas y mascotas (Fase 2) está aislado de RSS, API pública, donaciones y analítica.
-- Los contactos operativos publicados por entidades verificadas son visibles; los datos personales se minimizan según la LOPDP de Ecuador.
+- **Los reportes de menores de edad nunca se publican**, ni aprobados, y no aceptan fotos.
+- La búsqueda de personas no sale en la API pública, los RSS ni las exportaciones.
+- La inteligencia artificial sugiere; siempre decide una persona.
+- Los centros y las alertas deben tener una fuente que se pueda revisar.
+- Se piden solo los datos necesarios, según la LOPDP del Ecuador.
 
 ## Limitaciones conocidas
 
-- Los almacenes de donaciones, reportes, emergencias y verificaciones viven en memoria: al reiniciar el servidor se pierden. Migrar a una base de datos persistente es una prioridad abierta.
-- Las pruebas cubren autorización, ontología y MCP; faltan pruebas de extremo a extremo de donaciones y verificación.
-- La búsqueda de personas y mascotas usa datos de demostración mientras se define el protocolo operativo.
+- Los datos viven en archivos, no en una base de datos: usa **un solo servidor** por carpeta de datos.
+- La mensajería, las donaciones y los reportes se conservan al reiniciar. La hoja de ruta comunitaria y las herramientas de red entre entidades siguen en memoria.
+- El formulario de derechos de datos personales entrega un código, pero todavía no guarda la solicitud ni avisa a nadie. Mientras tanto, escribe a info@ayudaecuador.online.
+- Los pedidos de ayuda se guardan en el servidor sin cifrar.
 
 ## Contribuir
 
-1. Lee [docs/DOCUMENTACION_COLABORADORES.md](docs/DOCUMENTACION_COLABORADORES.md).
-2. Crea una rama descriptiva (`fix/...`, `feat/...`, `docs/...`).
-3. Ejecuta `npm run lint`, `npm test` y `npm run build` antes de abrir el pull request.
-4. Explica en el PR el problema, el cambio para el usuario y cómo probarlo.
-5. No incluyas datos personales reales, capturas de víctimas ni credenciales.
+1. Lee la [guía de colaboradores](docs/DOCUMENTACION_COLABORADORES.md) y, si tocas pantallas, [DESIGN.md](DESIGN.md).
+2. Crea una rama: `fix/...`, `feat/...` o `docs/...`.
+3. Corre `npm run lint`, `npm test` y `npm run build`.
+4. En el PR explica el problema, qué cambia para la persona y cómo probarlo.
+5. No subas claves, datos personales reales ni fotos de víctimas.
 
-Las ideas prioritarias están listadas en la documentación de colaboradores: persistencia, modo sin conexión, accesibilidad, conmutadores y pruebas.
+Los PR pequeños, de un solo tema, entran más rápido.
 
 ## Licencia
 
