@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { loadPersisted, savePersisted } from './persistence.ts';
 import { compactTerm, normalizeTerm, termsEqual, termsMatch } from './naming.ts';
 
 export type OntologyFlow = 'centros' | 'necesidades' | 'vias_alertas';
@@ -440,10 +441,133 @@ const entityTypesMap = new Map<string, OntologyEntityTypeDef>(
 );
 
 const edgesStore = new Map<string, OntologyEdge>();
+/** Relaciones automáticas que el equipo borró: `bootstrapAutoEdges` no las vuelve a crear. */
+const removedAutoEdges = new Set<string>();
+
+const edgeKey = (e: { from_code: string; relation: string; to_code: string }) =>
+  `${e.from_code}|${e.relation}|${e.to_code}`;
+
+/** Una versión guardada puede ser anterior a un tipo base nuevo del código: se suma sin tocar la versión. */
+function withMissingDefaults(types: OntologyEntityTypeDef[]): OntologyEntityTypeDef[] {
+  return [...types, ...cloneTypes(DEFAULT_TYPES.filter((d) => !types.some((t) => t.id === d.id)))];
+}
 
 function rebuildLiveMap(types: OntologyEntityTypeDef[]): void {
   entityTypesMap.clear();
-  for (const t of cloneTypes(types)) entityTypesMap.set(t.id, t);
+  for (const t of withMissingDefaults(cloneTypes(types))) entityTypesMap.set(t.id, t);
+}
+
+// ---------------------------------------------------------------------------
+// Persistencia: se guarda lo que decidió el equipo, no lo que el código calcula
+// ---------------------------------------------------------------------------
+const SNAPSHOT = 'ontology';
+
+interface OntologySnapshot {
+  active_version: number;
+  /** Desde la versión 2: la 1 sale del código. */
+  published: OntologyVersionRecord[];
+  candidate: OntologyCandidateRecord | null;
+  /** Las automáticas sin verificar no se guardan: se recalculan al arrancar. */
+  edges: OntologyEdge[];
+  removed_auto_edges: string[];
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const areStrings = (...values: unknown[]) => values.every((v) => typeof v === 'string');
+const isStringList = (v: unknown) => Array.isArray(v) && areStrings(...v);
+const isListOf = (v: unknown, check: (item: unknown) => boolean) => Array.isArray(v) && v.length > 0 && v.every(check);
+
+function isTypeDef(v: unknown): v is OntologyEntityTypeDef {
+  return (
+    isObject(v) &&
+    areStrings(v.id, v.label, v.flow, v.default_severity, v.initial_state, v.description, v.lifecycle_state, v.updated_at) &&
+    Number.isFinite(v.default_ttl_hours) &&
+    typeof v.is_builtin === 'boolean' &&
+    isStringList(v.aliases) &&
+    isStringList(v.evidence_refs) &&
+    isListOf(v.states, (s) => isObject(s) && areStrings(s.id, s.label, s.tone)) &&
+    isListOf(
+      v.actions,
+      (a) => isObject(a) && areStrings(a.id, a.label, a.to_state) && (a.allowed_from === undefined || isStringList(a.allowed_from))
+    )
+  );
+}
+
+function isVersion(v: unknown): v is OntologyVersionRecord {
+  return (
+    isObject(v) && Number.isInteger(v.version) && (v.version as number) > 1 && areStrings(v.published_at, v.content_hash) && isListOf(v.types, isTypeDef)
+  );
+}
+
+function isCandidate(v: unknown): v is OntologyCandidateRecord {
+  return isObject(v) && Number.isInteger(v.parent_version) && areStrings(v.created_at, v.content_hash) && isListOf(v.types, isTypeDef);
+}
+
+function isEdge(v: unknown): v is OntologyEdge {
+  return (
+    isObject(v) &&
+    areStrings(v.id, v.from_code, v.to_code, v.source, v.data_verification, v.created_at) &&
+    ALLOWED_RELATIONS.has(v.relation as OntologyRelation) &&
+    typeof v.verified_by_human === 'boolean' &&
+    (v.match_rate === null || Number.isFinite(v.match_rate)) &&
+    (v.note === null || typeof v.note === 'string')
+  );
+}
+
+function hydrateOntology(): void {
+  const saved = loadPersisted<unknown>(SNAPSHOT);
+  if (saved === null) return;
+  const data = isObject(saved) ? saved : {};
+  let discarded = 0;
+  const valid = <T>(raw: unknown, check: (v: unknown) => v is T): T[] => {
+    const rows: unknown[] = Array.isArray(raw) ? raw : [];
+    const kept = rows.filter(check);
+    discarded += rows.length - kept.length;
+    return kept;
+  };
+
+  publishedVersions.push(...valid(data.published, isVersion).sort((a, b) => a.version - b.version));
+  const active = publishedVersions.find((v) => v.version === data.active_version) ?? publishedVersions[publishedVersions.length - 1];
+  activeVersionNumber = active.version;
+  rebuildLiveMap(active.types);
+  if (isCandidate(data.candidate)) candidateVersion = data.candidate;
+  else if (data.candidate) discarded += 1;
+  for (const edge of valid(data.edges, isEdge)) edgesStore.set(edge.id, edge);
+  for (const key of valid(data.removed_auto_edges, (v): v is string => typeof v === 'string')) removedAutoEdges.add(key);
+
+  if (discarded > 0) console.error(`[persistencia] Ontología: ${discarded} registro(s) no válidos se ignoraron.`);
+}
+
+hydrateOntology();
+
+/** Aplica un cambio del equipo y lo guarda. Si no se puede guardar, deja todo como estaba. */
+function saveOrUndo<T>(change: () => T): T | 'not_saved' {
+  const before = {
+    versions: [...publishedVersions],
+    active: activeVersionNumber,
+    candidate: candidateVersion,
+    edges: [...edgesStore],
+    removed: [...removedAutoEdges],
+  };
+  const result = change();
+  const saved = savePersisted<OntologySnapshot>(SNAPSHOT, {
+    active_version: activeVersionNumber,
+    published: publishedVersions.filter((v) => v.version > 1),
+    candidate: candidateVersion,
+    edges: Array.from(edgesStore.values()).filter((e) => e.source !== 'auto_regla' || e.verified_by_human),
+    removed_auto_edges: [...removedAutoEdges],
+  });
+  if (saved) return result;
+
+  publishedVersions.splice(0, publishedVersions.length, ...before.versions);
+  activeVersionNumber = before.active;
+  candidateVersion = before.candidate;
+  rebuildLiveMap(getActiveOntologyVersion().types);
+  edgesStore.clear();
+  for (const [id, edge] of before.edges) edgesStore.set(id, edge);
+  removedAutoEdges.clear();
+  for (const key of before.removed) removedAutoEdges.add(key);
+  return 'not_saved';
 }
 
 export function listEntityTypes(): OntologyEntityTypeDef[] {
@@ -572,7 +696,7 @@ export function upsertEntityType(input: {
   evidence_refs?: string[];
   states: OntologyStateDef[];
   actions: OntologyActionDef[];
-}): OntologyEntityTypeDef {
+}): OntologyEntityTypeDef | 'not_saved' {
   const id = sanitizeSlugId(input.id);
   if (!id || id.length < 2) {
     throw new Error('Identificador de tipo inválido (usa letras/números/guión bajo, mín. 2 caracteres).');
@@ -616,7 +740,7 @@ export function upsertEntityType(input: {
   }
 
   const published = getActiveOntologyVersion();
-  const working = candidateVersion ? cloneTypes(candidateVersion.types) : cloneTypes(published.types);
+  const working = withMissingDefaults(cloneTypes(candidateVersion ? candidateVersion.types : published.types));
   const existing = working.find((t) => t.id === id) || entityTypesMap.get(id);
   const aliases = Array.isArray(input.aliases)
     ? input.aliases.map((a) => a.trim()).filter(Boolean).slice(0, 12)
@@ -642,19 +766,27 @@ export function upsertEntityType(input: {
 
   const nextTypes = working.filter((t) => t.id !== id);
   nextTypes.push(record);
-  candidateVersion = {
-    created_at: new Date().toISOString(),
-    parent_version: activeVersionNumber,
-    content_hash: hashTypes(nextTypes),
-    types: nextTypes,
-  };
-  return record;
+  return saveOrUndo(() => {
+    candidateVersion = {
+      created_at: new Date().toISOString(),
+      parent_version: activeVersionNumber,
+      content_hash: hashTypes(nextTypes),
+      types: nextTypes,
+    };
+    return record;
+  });
 }
 
-export function publishOntologyCandidate(): {
+interface PublishResult {
   idempotent: boolean;
   version: OntologyVersionRecord;
-} {
+}
+
+export function publishOntologyCandidate(): PublishResult | 'not_saved' {
+  return saveOrUndo(applyCandidate);
+}
+
+function applyCandidate(): PublishResult {
   const sourceTypes = candidateVersion ? candidateVersion.types : getActiveOntologyVersion().types;
   const contentHash = hashTypes(sourceTypes);
   const active = getActiveOntologyVersion();
@@ -688,7 +820,7 @@ export function listOntologyEdges(itemCode?: string): OntologyEdge[] {
   return all.filter((e) => e.from_code === code || e.to_code === code);
 }
 
-export function addOntologyEdge(input: {
+interface EdgeInput {
   from_code: string;
   to_code: string;
   relation: OntologyRelation;
@@ -697,7 +829,17 @@ export function addOntologyEdge(input: {
   data_verification?: DataVerificationStatus;
   match_rate?: number | null;
   note?: string | null;
-}): OntologyEdge {
+}
+
+export function addOntologyEdge(input: EdgeInput): OntologyEdge | 'not_saved' {
+  return saveOrUndo(() => {
+    const edge = insertEdge(input);
+    removedAutoEdges.delete(edgeKey(edge));
+    return edge;
+  });
+}
+
+function insertEdge(input: EdgeInput): OntologyEdge {
   const from = input.from_code.trim();
   const to = input.to_code.trim();
   if (!from || !to) throw new Error('Especifica código origen y destino.');
@@ -705,10 +847,8 @@ export function addOntologyEdge(input: {
   if (!ALLOWED_RELATIONS.has(input.relation)) {
     throw new Error(`Relación no permitida: ${input.relation}`);
   }
-  const existingKey = `${from}|${input.relation}|${to}`;
-  const existing = Array.from(edgesStore.values()).find(
-    (e) => `${e.from_code}|${e.relation}|${e.to_code}` === existingKey
-  );
+  const existingKey = edgeKey({ from_code: from, relation: input.relation, to_code: to });
+  const existing = Array.from(edgesStore.values()).find((e) => edgeKey(e) === existingKey);
   if (existing) return existing;
 
   const edge: OntologyEdge = {
@@ -727,18 +867,26 @@ export function addOntologyEdge(input: {
   return edge;
 }
 
-export function deleteOntologyEdge(edgeId: string): boolean {
-  return edgesStore.delete(edgeId.trim());
+export function deleteOntologyEdge(edgeId: string): boolean | 'not_saved' {
+  const edge = edgesStore.get(edgeId.trim());
+  if (!edge) return false;
+  return saveOrUndo(() => {
+    if (edge.source === 'auto_regla') removedAutoEdges.add(edgeKey(edge));
+    return edgesStore.delete(edge.id);
+  });
 }
 
-export function confirmOntologyEdgeByHuman(edgeId: string): OntologyEdge | null {
+export function confirmOntologyEdgeByHuman(edgeId: string): OntologyEdge | null | 'not_saved' {
   const edge = edgesStore.get(edgeId.trim());
   if (!edge) return null;
   if (edge.data_verification === 'rejected') {
     throw new Error('No se puede marcar como verificada una relación rechazada por los datos (<50% de coincidencia).');
   }
-  edge.verified_by_human = true;
-  return edge;
+  return saveOrUndo(() => {
+    const confirmed = { ...edge, verified_by_human: true };
+    edgesStore.set(edge.id, confirmed);
+    return confirmed;
+  });
 }
 
 export function updateEdgeDataVerification(
@@ -761,6 +909,9 @@ export function bootstrapAutoEdges(
   items: Array<{ code: string; category: string; province: string; city: string }>
 ): number {
   let created = 0;
+  const suggest = (input: EdgeInput) => {
+    if (!removedAutoEdges.has(edgeKey(input))) insertEdge(input);
+  };
   const byProv = new Map<string, typeof items>();
   for (const it of items) {
     const prov = (it.province || '').trim().toLowerCase();
@@ -779,7 +930,7 @@ export function bootstrapAutoEdges(
     for (const r of roads) {
       for (const target of [...centers, ...needs].slice(0, 4)) {
         const before = edgesStore.size;
-        addOntologyEdge({
+        suggest({
           from_code: r.code,
           to_code: target.code,
           relation: 'conecta_a',
@@ -793,7 +944,7 @@ export function bootstrapAutoEdges(
     for (const al of alerts) {
       for (const target of [...roads, ...centers].slice(0, 4)) {
         const before = edgesStore.size;
-        addOntologyEdge({
+        suggest({
           from_code: al.code,
           to_code: target.code,
           relation: 'afecta_a',
@@ -807,7 +958,7 @@ export function bootstrapAutoEdges(
     for (const c of centers.slice(0, 2)) {
       for (const n of needs.slice(0, 3)) {
         const before = edgesStore.size;
-        addOntologyEdge({
+        suggest({
           from_code: c.code,
           to_code: n.code,
           relation: 'abastece_a',
