@@ -122,8 +122,8 @@ test('un tipo base que la versión guardada no tiene se agrega sin alterarla', {
   const source = await setup();
   let data: Body;
   try {
-    await source.call('POST', '/api/v1/ontology/types', customType('refugio_movil'));
-    await source.call('POST', '/api/v1/ontology/versions/publish', {});
+    assert.equal((await source.call('POST', '/api/v1/ontology/types', customType('refugio_movil'))).status, 201);
+    assert.equal((await source.call('POST', '/api/v1/ontology/versions/publish', {})).status, 200);
     data = source.saved('ontology');
     data.published[0].types = data.published[0].types.filter((t: Body) => t.id !== 'via');
   } finally {
@@ -136,8 +136,8 @@ test('un tipo base que la versión guardada no tiene se agrega sin alterarla', {
     const versions = async () => (await s.call('GET', '/api/v1/ontology/versions')).body.published as Body[];
     const [, v2] = await versions();
     assert.equal(v2.type_count, data.published[0].types.length);
-    await s.call('POST', '/api/v1/ontology/types', customType('cocina_movil'));
-    await s.call('POST', '/api/v1/ontology/versions/publish', {});
+    assert.equal((await s.call('POST', '/api/v1/ontology/types', customType('cocina_movil'))).status, 201);
+    assert.equal((await s.call('POST', '/api/v1/ontology/versions/publish', {})).status, 200);
     assert.equal((await versions())[2].type_count, v2.type_count + 2, 'la siguiente versión ya incluye el tipo base');
   } finally {
     await s.close();
@@ -167,7 +167,7 @@ test('las fuentes RSS agregadas sobreviven y las oficiales salen del código', {
 test('lo que no se pudo guardar queda sin efecto', { timeout: 60000 }, async () => {
   const s = await setup();
   try {
-    await s.call('POST', '/api/v1/ontology/types', customType('refugio_movil'));
+    assert.equal((await s.call('POST', '/api/v1/ontology/types', customType('refugio_movil'))).status, 201);
     const own = (await s.addEdge('X-1', 'X-2')).body.edge.id;
     const feed = (await s.addFeed('Radio local', FEED_URL)).body.source.id;
     const auto = (await s.edges()).find((e) => e.source === 'auto_regla' && !e.verified_by_human && e.data_verification !== 'rejected');
@@ -210,13 +210,13 @@ test('al arrancar se ignoran los registros dañados y las direcciones no permiti
   let ontology: Body;
   let feeds: Body[];
   try {
-    await source.addEdge('X-1', 'X-2');
-    await source.addEdge('X-3', 'X-4');
-    await source.call('POST', '/api/v1/ontology/types', customType('refugio_movil'));
-    await source.call('POST', '/api/v1/ontology/versions/publish', {});
-    await source.call('POST', '/api/v1/ontology/types', customType('cocina_movil'));
-    await source.addFeed('Buena', FEED_URL);
-    await source.addFeed('Interna', `${FEED_URL}/2`);
+    assert.equal((await source.addEdge('X-1', 'X-2')).status, 201);
+    assert.equal((await source.addEdge('X-3', 'X-4')).status, 201);
+    assert.equal((await source.call('POST', '/api/v1/ontology/types', customType('refugio_movil'))).status, 201);
+    assert.equal((await source.call('POST', '/api/v1/ontology/versions/publish', {})).status, 200);
+    assert.equal((await source.call('POST', '/api/v1/ontology/types', customType('cocina_movil'))).status, 201);
+    assert.equal((await source.addFeed('Buena', FEED_URL)).status, 201);
+    assert.equal((await source.addFeed('Interna', `${FEED_URL}/2`)).status, 201);
     ontology = source.saved('ontology');
     feeds = source.saved('rss_sources') as Body[];
     ontology.edges.find((e: Body) => e.from_code === 'X-3').relation = 'inventada';
