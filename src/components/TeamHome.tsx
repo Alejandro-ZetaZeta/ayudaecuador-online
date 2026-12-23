@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { curatorAuthHeaders } from '../lib/curatorSession';
+import type { TeamWallPost } from '../types/wall';
 import type { QuickReport } from '../types/quickReports';
 import type { IntakeTab } from './QuickIntakeHub';
 import { Button, Empty, Page, Section, Skeleton } from './ui/admin';
@@ -35,11 +36,12 @@ export default function TeamHome({
   useEffect(() => {
     let alive = true;
     const load = async () => {
-      const [quick, intake, infra, sources] = await Promise.allSettled([
+      const [quick, intake, infra, sources, wall] = await Promise.allSettled([
         canSeePrivate ? getJson('/api/v1/quick-reports') : Promise.resolve(null),
         getJson('/api/v1/intake'),
         getJson('/api/v1/infrastructure'),
         getJson('/api/v1/sources'),
+        canSeePrivate ? getJson('/api/v1/muro/equipo') : Promise.resolve(null),
       ]);
       if (!alive) return;
       const next: Task[] = [];
@@ -68,8 +70,12 @@ export default function TeamHome({
       if (sources.status === 'fulfilled' && sources.value.counts.quarantined > 0) {
         next.push({ title: 'Fuentes por verificar', meta: 'No se muestran como confiables hasta que alguien las revise', count: sources.value.counts.quarantined, target: 'verification' });
       }
+      if (wall.status === 'fulfilled' && wall.value) {
+        const waiting = (wall.value.posts as TeamWallPost[]).filter((p) => p.status === 'pendiente' && p.may_publish).length;
+        if (waiting > 0) next.push({ title: 'Fotos y mensajes para el muro', meta: 'No salen en público hasta que los apruebes', count: waiting, target: 'intake', tab: 'muro' });
+      }
       setTasks(next);
-      setFailed([quick, intake, infra, sources].filter((r) => r.status === 'rejected').length);
+      setFailed([quick, intake, infra, sources, wall].filter((r) => r.status === 'rejected').length);
     };
     void load();
     const timer = window.setInterval(() => document.hidden || void load(), 60_000);

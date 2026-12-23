@@ -308,7 +308,8 @@ export default function DonorPortalSection({
           <Notice tone="success" title={`Donación registrada: ${createdLot.folio}`} live="status">
             <p>Va a {createdLot.target_center_name}, {createdLot.target_province}. No hace falta imprimir nada: basta con llevarla.</p>
             <Actions>
-              <Button onClick={() => setCreatedLot(null)}>Registrar otra</Button>
+              <a className="pub-btn pub-btn--primary" href="#ya-ayude">Subir foto de la entrega</a>
+              <Button variant="quiet" onClick={() => setCreatedLot(null)}>Registrar otra</Button>
             </Actions>
           </Notice>
         </Section>

@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, ty
 import { Image as ImageIcon, WifiOff } from 'lucide-react';
 import { CuratorTokenBar } from './CuratorTokenBar';
 import QuickReportsInbox from './QuickReportsInbox';
+import WallReview from './WallReview';
 import { curatorAuthHeaders, readCuratorSession } from '../lib/curatorSession';
 import {
   Actions, Button, Check, DataTable, Empty, Facts, Fields, List, More, Notice, OutLink, Page, Row, Section, SelectField,
   Skeleton, Status, Tabs, TextAreaField, TextField, Toolbar, type Tone,
 } from './ui/admin';
 
-export type IntakeTab = 'privados' | 'revisar' | 'publicados' | 'nuevo';
+export type IntakeTab = 'privados' | 'muro' | 'revisar' | 'publicados' | 'nuevo';
 type IntakeFlow = 'centros' | 'necesidades' | 'vias_alertas';
 type VerificationTier = 'oficial' | 'centro' | 'medio' | 'ciudadano' | 'por_confirmar';
 type OntologyExtraField = 'none' | 'new_address' | 'alternate_route' | 'note';
@@ -842,6 +843,7 @@ export function QuickIntakeHub({
         }}
         tabs={[
           { id: 'privados', label: 'Pedidos de ayuda' },
+          { id: 'muro', label: 'Muro' },
           { id: 'revisar', label: 'Por revisar', count: counts.en_cola + counts.por_confirmar },
           { id: 'publicados', label: 'Publicados', count: counts.aprobado },
           { id: 'nuevo', label: 'Agregar' },
@@ -861,6 +863,13 @@ export function QuickIntakeHub({
         <>
           {!['coordinator', 'super_admin'].includes(sessionRole) && <CuratorTokenBar onSessionChange={onSession} />}
           <QuickReportsInbox role={sessionRole} />
+        </>
+      )}
+
+      {tab === 'muro' && (
+        <>
+          {sessionRole === 'public' && <CuratorTokenBar onSessionChange={onSession} />}
+          <WallReview role={sessionRole} />
         </>
       )}
 

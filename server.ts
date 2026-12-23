@@ -87,6 +87,7 @@ import {
   type SyncDeltaEvent,
 } from './server/federatedOpsStore.ts';
 
+import { createWallRouter } from './server/wall.ts';
 import { createQuickReportsRouter } from './server/quickReports.ts';
 
 const PUBLIC_ALL_CENTERS = sortCentersByHierarchy([
@@ -346,6 +347,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 app.use('/api/v2/reunification', express.json({ limit: '4mb' }));
 app.use('/api/v1/factcheck', express.json({ limit: '6mb' }));
 app.use('/api/v1/quick-reports', express.json({ limit: '6mb' }));
+app.use('/api/v1/muro', express.json({ limit: '6mb' }));
 app.use(express.json({ limit: '256kb' }));
 
 // Handle malformed JSON payloads cleanly without leaking stack traces
@@ -419,6 +421,8 @@ app.use('/api', trustServerRole);
 installRouteGuards(app);
 
 // Pedidos de ayuda y reportes con fotos: canal privado, separado de la cola pública de intake
+// Entregas y mensajes con fotos: nada sale sin que el equipo lo apruebe
+app.use('/api/v1/muro', createWallRouter(createRateLimiter('muro', 10, 60_000)));
 app.use('/api/v1/quick-reports', createQuickReportsRouter(createRateLimiter('quick_reports', 20, 60_000)));
 
 function getGeminiClient(): GoogleGenAI {

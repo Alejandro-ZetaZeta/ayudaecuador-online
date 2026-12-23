@@ -12,6 +12,8 @@ import Home from './views/Home';
 import About from './views/About';
 import ReportForm from './views/ReportForm';
 import Mapa from './views/Mapa';
+import Muro from './views/Muro';
+import YaAyude from './views/YaAyude';
 
 const Privacy = lazy(() => import('./Privacy'));
 const Provincia = lazy(() => import('./views/Provincia'));
@@ -26,6 +28,8 @@ export const PUBLIC_VIEWS = {
   albergues: 'Albergues',
   alertas: 'Alertas',
   provincias: 'Tu provincia',
+  'ya-ayude': 'Ya ayudé',
+  muro: 'Así estamos ayudando',
   'quienes-somos': 'Quiénes somos',
 } as const;
 export type PublicView = keyof typeof PUBLIC_VIEWS;
@@ -111,6 +115,8 @@ export default function PublicApp({ view }: { view: PublicView }) {
               {view === 'donar' && <Donar near={near} />}
               {LAYER_OF[view] && <Mapa key={view} near={near} initial={LAYER_OF[view]} />}
               {view === 'provincias' && <Suspense fallback={<p role="status">Cargando…</p>}><Provincia /></Suspense>}
+              {view === 'ya-ayude' && <YaAyude />}
+              {view === 'muro' && <Muro />}
               {view === 'quienes-somos' && <About />}
             </MapBoundary>
           </div>
@@ -121,6 +127,7 @@ export default function PublicApp({ view }: { view: PublicView }) {
             <nav aria-label="Más opciones">
               <a className="pub-link" href="#personas">Busco a una persona</a>
               <a className="pub-link" href="#provincias">Tu provincia</a>
+              <a className="pub-link" href="#muro">Así estamos ayudando</a>
               <a className="pub-link" href="#quienes-somos">Quiénes somos</a>
               <button type="button" className="pub-link" onClick={() => setPrivacy(true)}>Privacidad</button>
               <a className="pub-link" href="#panel">Acceso del equipo</a>

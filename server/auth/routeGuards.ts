@@ -23,7 +23,7 @@ const TEAM: ActorRole[] = ['super_admin', 'coordinator', 'official_media', 'fiel
 /** Quienes reciben y entregan ayuda: el equipo y los gestores de centro. */
 export const CENTER_TEAM: ActorRole[] = [...TEAM, 'center_admin'];
 const ADMINS: ActorRole[] = ['super_admin', 'coordinator'];
-const REVIEWERS: ActorRole[] = ['super_admin', 'coordinator', 'official_media'];
+export const REVIEWERS: ActorRole[] = ['super_admin', 'coordinator', 'official_media'];
 export const PHASE2_MODERATORS: ActorRole[] = ['super_admin', 'official_media'];
 
 function only(roles: ActorRole[]): RequestHandler {

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Check } from 'lucide-react';
 import { acceptedEverywhere, byDistance, useCenters, useReviewed } from '../data';
+import { ButtonLink } from '../design/ui';
 import { ItemList } from '../ItemList';
 import { MapPanel, useMapMode } from '../MapPanel';
 import { PlaceFilter } from '../PlaceFilter';
@@ -65,6 +66,11 @@ export default function Donar({ near }: { near: Near }) {
             <ItemList items={wanted} page={5} />
           </section>
         )}
+        <section className="pub-stack" aria-labelledby="donar-listo">
+          <h2 className="pub-h2" id="donar-listo">¿Ya ayudaste?</h2>
+          <p>Vale igual si lo llevaste a un centro o directo a una familia. Sube una foto y cuéntanos.</p>
+          <div><ButtonLink variant="quiet" href="#ya-ayude">Contar que ayudé</ButtonLink></div>
+        </section>
         <div className="pub-stack" style={{ gap: 0, justifyItems: 'start' }}>
           <a className="pub-link" href="#mapa">Ver todo en el mapa y datos de la emergencia</a>
         </div>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check } from 'lucide-react';
 import { acceptedOfficially, formatWhen, useSituation, type Item, type Layer } from '../data';
+import { useWall, WallPosts } from '../WallPosts';
 import { ButtonLink, Call911, LoadError, Skeleton } from '../design/ui';
 
 const ACCEPTS = acceptedOfficially();
@@ -62,6 +63,22 @@ function News() {
   );
 }
 
+/** Aparece solo cuando el equipo ya publicó algo. */
+function WallPreview() {
+  const { posts } = useWall();
+  if (!posts?.length) return null;
+  return (
+    <section className="pub-more__wide" aria-labelledby="mas-muro">
+      <h2 className="pub-h1--section" id="mas-muro">Así estamos ayudando</h2>
+      <WallPosts posts={[...posts].sort((a, b) => Math.min(b.photos, 1) - Math.min(a.photos, 1)).slice(0, 3)} />
+      <div className="pub-pair">
+        <ButtonLink href="#ya-ayude">Contar que ayudé</ButtonLink>
+        <ButtonLink variant="quiet" href="#muro">Ver todo</ButtonLink>
+      </div>
+    </section>
+  );
+}
+
 /** Lo que sigue a la primera pantalla. La situación se descarga solo si la persona baja hasta ahí. */
 export default function HomeMore() {
   const news = useRef<HTMLElement>(null);
@@ -101,6 +118,8 @@ export default function HomeMore() {
           <div><ButtonLink variant="quiet" href="#provincias">Ver mi provincia</ButtonLink></div>
         </div>
       </section>
+
+      {near && <WallPreview />}
 
       <section className="pub-how" aria-labelledby="mas-como">
         <h2 className="pub-h1--section" id="mas-como">Qué pasa cuando pides ayuda</h2>
