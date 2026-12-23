@@ -22,7 +22,13 @@ function parseTip(body: Record<string, unknown>): SightingTip | null {
 
 export function tipRoutes() {
   const router = Router();
-  const inbox = configuredInbox();
+  let inbox: ReturnType<typeof configuredInbox> = null;
+  let storageUnavailable = false;
+  try {
+    inbox = configuredInbox();
+  } catch {
+    storageUnavailable = true;
+  }
   const unavailable = (res: Response) => res.status(503).json({
     error: 'La bandeja privada no está disponible. Si hay una emergencia, llama al 911.',
   });
@@ -31,6 +37,10 @@ export function tipRoutes() {
     next();
   });
   router.get('/channel', (_req, res) => {
+    if (storageUnavailable) {
+      unavailable(res);
+      return;
+    }
     if (!inbox) {
       res.json({ enabled: false });
       return;
