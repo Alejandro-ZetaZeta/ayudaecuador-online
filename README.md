@@ -35,7 +35,7 @@ npm run dev
 
 Abre http://localhost:3000. El sitio público está en la raíz y el panel del equipo en `/#panel`.
 
-No hace falta ninguna clave para probarlo. Sin clave de Google, el mapa usa OpenStreetMap.
+No hace falta ninguna clave para probarlo. El mapa usa OpenStreetMap, que es gratis.
 
 ### Entrar al panel en tu máquina
 

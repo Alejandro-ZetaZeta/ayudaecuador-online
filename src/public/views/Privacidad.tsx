@@ -171,7 +171,7 @@ const sections = (onOpenRights: () => void): LegalSection[] => [
         <Items>
           <li><strong>El público,</strong> solo lo que decimos en la sección 2. También sale por nuestros enlaces de datos abiertos, así que otros sitios pueden copiarlo.</li>
           <li><strong>El proveedor del servidor:</strong> {LEGAL.servidorProveedor}. Guarda los datos por encargo nuestro.</li>
-          <li><strong>Mapas:</strong> OpenStreetMap o Google Maps reciben tu IP y la zona que miras cuando abres un mapa.</li>
+          <li><strong>Mapas:</strong> OpenStreetMap recibe tu IP y la zona que miras cuando abres un mapa.</li>
           <li><strong>Autoridades o equipos de rescate,</strong> si la ley lo exige o hace falta para proteger una vida.</li>
         </Items>
         <p>La app también puede conectarse a estos servicios. Activos hoy: {LEGAL.serviciosActivos}.</p>

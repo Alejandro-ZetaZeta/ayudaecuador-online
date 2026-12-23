@@ -20,7 +20,7 @@ const ARCH_NODES: ArchNode[] = [
     title: 'Teléfono, también sin conexión',
     subtitle: 'Cola local idempotente + .lnd',
     portOrProto: 'Service Worker / UCAN',
-    envVars: ['VITE_GOOGLE_MAPS_API_KEY', 'APP_URL'],
+    envVars: ['APP_URL'],
     summary: 'Cliente ligero de campo para reportar acopios, vías cerradas y voluntarios incluso sin señal celular.',
     howItWorks: [
       'Guarda reportes y fotos comprimidas en localStorage con Idempotency-Key.',

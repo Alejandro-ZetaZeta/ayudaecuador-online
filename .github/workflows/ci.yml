@@ -92,7 +92,6 @@ jobs:
         id: subir
         env:
           GH_TOKEN: ${{ github.token }}
-          VITE_GOOGLE_MAPS_API_KEY: ${{ vars.VITE_GOOGLE_MAPS_API_KEY }}
         run: |
           repo="ghcr.io/${GITHUB_REPOSITORY,,}"
           sh tests/docker-smoke.sh "$repo:$GITHUB_SHA"

@@ -85,12 +85,13 @@ Compartidos por Donar y Mapa:
 
 - **Una capa a la vez**, con su cantidad calculada de los datos cargados. La provincia filtra todas.
 - **Lista y mapa van juntos:** elegir en uno muestra lo mismo en el otro.
-- **Pantalla grande:** lista a la izquierda, mapa fijo a la derecha. **Teléfono:** lista, con el botón «Ver mapa» encima. El mapa no se descarga hasta tocarlo, para cuidar datos y cuota.
+- **Pantalla grande:** lista a la izquierda, mapa fijo a la derecha. **Teléfono:** lista, con el botón «Ver mapa» encima. El mapa no se descarga hasta tocarlo, para cuidar datos.
 - **Puntos:** azul, centro; rojo, vía cerrada; blanco, vía con problemas; amarillo y más grande, el elegido. Cambian también de dibujo, no solo de color.
 - **Grupos:** los puntos que se taparían se juntan con su número. Al tocar, el mapa se acerca.
 - **Manda la dirección escrita.** «Cómo llegar» usa la dirección, no las coordenadas, y se avisa que los puntos son aproximados.
 - **Nunca se inventa un punto.** Lo que no tiene lugar exacto queda en la lista y se dice.
-- **Si Google falla** (sin clave, clave rechazada, cuota o red), queda la lista y desaparece el botón.
+- **El mapa es de OpenStreetMap,** sin clave ni costo. Google Maps solo se usa en enlaces, como «Cómo llegar».
+- **Si el mapa falla,** queda la lista y desaparece el botón.
 
 Para agregar una capa: `useLayers` en `src/public/data.ts` y su texto en `LAYERS`, en `src/public/views/Mapa.tsx`.
 

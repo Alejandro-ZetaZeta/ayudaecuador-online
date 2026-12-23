@@ -113,7 +113,6 @@ const MAIN_ENV: [string, string, string][] = [
   ['PAQUIDERMUS_BASE_URL', 'Servidor', 'Opcional. Dirección del índice .lnd propio.'],
   ['PAQUIDERMUS_API_KEY', 'Servidor', 'Opcional. Clave de ese índice.'],
   ['LOPDP_DPO_EMAIL', 'Servidor', 'Correo público para solicitudes de derechos ARCO+.'],
-  ['VITE_GOOGLE_MAPS_API_KEY', 'Navegador (restringida)', 'Opcional. Mapa de Google.'],
 ];
 
 const DOC_LINKS: [string, string][] = [
