@@ -49,7 +49,11 @@ export function newKey(): string {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
 }
 
-const OFFLINE = 'No se pudo enviar. Revisa tu conexión e inténtalo otra vez.';
+export class ReportDeliveryError extends Error {
+  constructor() {
+    super('No pudimos confirmar si llegó. Revisa tu conexión e inténtalo otra vez.');
+  }
+}
 
 /** XMLHttpRequest porque informa cuánto se ha subido, que en una red lenta importa. */
 export interface Sent { id: string; photos_saved?: number }
@@ -60,8 +64,7 @@ export function sendReport(payload: unknown, onProgress: (percent: number) => vo
     xhr.setRequestHeader('Content-Type', 'application/json');
     xhr.timeout = 120_000;
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
-    xhr.onerror = () => reject(new Error(OFFLINE));
-    xhr.ontimeout = () => reject(new Error(OFFLINE));
+    xhr.onerror = xhr.ontimeout = xhr.onabort = () => reject(new ReportDeliveryError());
     xhr.onload = () => {
       let body: { id?: unknown; error?: unknown; photos_saved?: number } = {};
       try {
@@ -69,11 +72,12 @@ export function sendReport(payload: unknown, onProgress: (percent: number) => vo
       } catch {
         /* un proxy o portal de wifi puede responder HTML */
       }
-      if (xhr.status >= 200 && xhr.status < 300 && typeof body.id === 'string') resolve({ id: body.id, photos_saved: body.photos_saved });
+      if (xhr.status >= 200 && xhr.status < 300 && typeof body.id === 'string' && body.id) resolve({ id: body.id, photos_saved: body.photos_saved });
+      else if (xhr.status === 408 || xhr.status >= 500) reject(new ReportDeliveryError());
       else if (xhr.status === 429) reject(new Error('Hay muchos envíos en este momento. Espera un minuto e inténtalo otra vez.'));
       else if (xhr.status === 413) reject(new Error('Las fotos pesan demasiado. Quita una e inténtalo otra vez.'));
-      else if (xhr.status >= 400 && typeof body.error === 'string') reject(new Error(body.error));
-      else reject(new Error('No pudimos confirmar que se guardó. Inténtalo otra vez.'));
+      else if (xhr.status >= 400) reject(new Error(typeof body.error === 'string' ? body.error : 'No se aceptó el envío. Revisa los datos.'));
+      else reject(new ReportDeliveryError());
     };
     xhr.send(JSON.stringify(payload));
   });
