@@ -180,7 +180,7 @@ export const TACTICAL_ROLES: TacticalRoleSpec[] = [
         label: 'Publicar o cubrir necesidades de un centro',
         method: 'PATCH',
         endpoint: '/api/v1/centers/{slug}',
-        precondition: 'add_needs o cover_need',
+        precondition: 'add_needs, cover_need o accepted_types',
         humanGateRequired: false,
         sideEffects: ['Se ve en público al momento', 'Conserva el historial'],
         targetSection: 'sitedeck',
@@ -204,7 +204,7 @@ export const TACTICAL_ROLES: TacticalRoleSpec[] = [
     scopeLock: 'Solo los centros que coordinación le asignó',
     summary: 'Mantiene al día su centro: si está activo, lleno o cerrado, qué necesita y qué donaciones recibió.',
     autonomousAllowed: [
-      'Cambiar el estado y las necesidades de sus centros',
+      'Cambiar el estado, lo que reciben y lo que necesitan sus centros',
       'Ver y recibir las donaciones que van a sus centros',
       'Revisar voluntarios y el estado de las vías',
     ],

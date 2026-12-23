@@ -38,7 +38,7 @@ La misma estructura se expone en formato legible por máquina en `GET /api/v1/ag
 5. **Efectos Colaterales**: Actualiza mapa/stream e invalida caché de boletines.
 
 ### Flujo C: Estado y necesidades de un centro
-1. **El gestor del centro o coordinación** cambia el estado, publica un pedido o lo marca como cubierto (`PATCH /api/v1/centers/{slug}`).
+1. **El gestor del centro o coordinación** cambia el estado, elige qué recibe el centro, publica un pedido o lo marca como cubierto (`PATCH /api/v1/centers/{slug}`). La portada muestra los pedidos abiertos y se actualiza sola cada dos minutos.
 2. **La IA** puede leer un mensaje de WhatsApp o radio (`POST /api/ai/extract-needs`) y proponer la lista. No se publica hasta que la persona la confirma.
 3. **El servidor** rechaza a un gestor que intente cambiar un centro que no le asignaron.
 4. **Nada se borra**: cada cambio queda en el historial del centro y en la auditoría.

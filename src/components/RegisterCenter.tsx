@@ -2,14 +2,12 @@ import { lazy, Suspense, useRef, useState, type FormEvent } from 'react';
 import { MapPin } from 'lucide-react';
 import { isInEcuador, PROVINCE_START, readPastedPoint, type PickedPoint } from '../lib/pickPoint';
 import { askPosition } from '../public/data';
-import { ECUADOR_PROVINCES, NEED_CATEGORIES, type NeedCategory, type PreviewCenter } from '../types/sitedeck';
+import { DONATION_GOODS, ECUADOR_PROVINCES, NEED_CATEGORIES, type NeedCategory, type PreviewCenter } from '../types/sitedeck';
 import ConsentCheck from './ui/ConsentCheck';
 import { Button, Check, Fields, More, Notice, Section, Skeleton, SelectField, TextAreaField, TextField } from './ui/admin';
 
 const PointPickerMap = lazy(() => import('./PointPickerMap'));
 
-/** Lo que se puede llevar a un centro. */
-const GOODS: NeedCategory[] = ['agua', 'alimentos', 'saneamiento', 'ropa', 'albergue', 'medicina', 'energia', 'veterinaria'];
 const EMPTY = { name: '', entity_type: 'ong', ruc: '', representative: '', contact: '', province: '', canton: '', address: '', hours: '', evidence: '' };
 
 const ECUADOR = { lat: -1.45, lng: -78.6, zoom: 6 };
@@ -162,7 +160,7 @@ export default function RegisterCenter({ centers, onSent }: { centers: PreviewCe
           </div>
           <fieldset className="adm-wide pub-field">
             <legend className="pub-label">Qué recibe</legend>
-            {NEED_CATEGORIES.filter((c) => GOODS.includes(c.id)).map((c) => (
+            {NEED_CATEGORIES.filter((c) => DONATION_GOODS.includes(c.id)).map((c) => (
               <Check key={c.id} label={c.label} checked={accepts.includes(c.id)} onChange={(e) => {
                 const on = e.target.checked;
                 setAccepts((prev) => (on ? [...prev, c.id] : prev.filter((id) => id !== c.id)));

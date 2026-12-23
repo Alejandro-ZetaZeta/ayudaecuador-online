@@ -115,6 +115,23 @@ describe('centros: solicitudes, cambios y avisos se guardan', { timeout: 60000 }
     assert.equal((await patch({ cover_need: need })).status, 404);
   });
 
+  it('el encargado elige qué recibe su centro, y la portada solo trae los que piden algo', async () => {
+    const patch = (body: unknown, target = slug) => call('PATCH', `/api/v1/centers/${target}`, body, 'center_admin');
+    for (const bad of [[], ['oro'], 'agua']) assert.equal((await patch({ accepted_types: bad })).status, 422);
+    assert.equal((await patch({ accepted_types: ['ropa'] }, other)).status, 403);
+    assert.equal((await patch({ accepted_types: ['agua', 'ropa', 'ropa'] })).status, 200);
+    const found = (await centers()).find((c) => c.slug === slug)!;
+    assert.deepEqual([found.accepted_types, found.accepts_confirmed], [['agua', 'ropa'], true]);
+
+    const asking = async () => (await call('GET', '/api/public/centers?needs=abiertas')).body.centers.map((c: Any) => c.slug);
+    const need = { category: 'ropa', item_name: 'Botas', urgency: 'alta', quantity_needed: '30 pares' };
+    assert.deepEqual(await asking(), []);
+    await patch({ add_needs: [need] });
+    assert.deepEqual(await asking(), [slug]);
+    await patch({ cover_need: need });
+    assert.deepEqual(await asking(), []);
+  });
+
   it('un aviso lo publica quien puede, y al retirarlo se conserva', async () => {
     const notice = { title: 'Cierre de la vía', body: 'La vía a Montecristi está cerrada.', media_tier: 'provincial', scope_label: 'Manabí', severity: 'urgente' };
     assert.equal((await call('POST', '/api/v1/bulletins', notice, 'center_admin')).status, 403);
@@ -130,7 +147,7 @@ describe('centros: solicitudes, cambios y avisos se guardan', { timeout: 60000 }
     await server.stop();
     await boot();
     const kept = (await centers()).find((c) => c.slug === slug)!;
-    assert.deepEqual([kept.operational_status, kept.needs[0].urgency], ['saturado', 'cubierta']);
+    assert.deepEqual([kept.operational_status, kept.needs[0].urgency, kept.accepted_types], ['saturado', 'cubierta', ['agua', 'ropa']]);
     assert.equal((await call('GET', '/api/public/bulletins')).body.bulletins.length, 1);
     assert.deepEqual((await call('GET', '/api/v1/auth/me', undefined, 'center_admin')).body.centers, [slug]);
     const [entity] = (await call('GET', '/api/v1/governance/entities', undefined, 'coordinator')).body.entities;

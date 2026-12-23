@@ -1,18 +1,22 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { OFFICIAL_ASAMBLEA_CENTERS } from '../data/officialAsambleaCenters';
 import { OFFICIAL_MTDH_CENTERS } from '../data/officialMtdhCenters';
+import { openNeeds } from '../components/centerWords';
 import { NEED_CATEGORY_LABEL, type OfficialBulletinItem, type PreviewCenter } from '../types/sitedeck';
 
 export interface Coords { lat: number; lng: number; accuracy: number }
 
 /* ---------- Carga ---------- */
 
-const cache = new Map<string, unknown>();
+const cache = new Map<string, { raw: string; value: unknown }>();
+/** Muchos teléfonos comparten una misma IP y el servidor limita por IP: pedir más seguido los dejaría fuera. */
+const REFRESH_MS = 120_000;
 
 export interface Loaded<T> { data: T | null; failed: boolean; retry: () => void }
 
-export function useApi<T>(url: string, read: (body: any) => T): Loaded<T> {
-  const [data, setData] = useState<T | null>(() => (cache.get(url) as T) ?? null);
+/** Con `live` se vuelve a pedir cada dos minutos mientras la página está a la vista, y al volver a ella. */
+export function useApi<T>(url: string, read: (body: any) => T, live = false): Loaded<T> {
+  const [data, setData] = useState<T | null>(() => (cache.get(url)?.value as T) ?? null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
@@ -24,11 +28,13 @@ export function useApi<T>(url: string, read: (body: any) => T): Loaded<T> {
     fetch(url, { signal: abort.signal })
       .then((res) => {
         if (!res.ok) throw new Error(String(res.status));
-        return res.json();
+        return res.text();
       })
-      .then((body) => {
-        const value = read(body);
-        cache.set(url, value);
+      .then((raw) => {
+        // Si no cambió nada se conserva el mismo dato: así el mapa no se mueve solo
+        const known = cache.get(url);
+        const value = known?.raw === raw ? known.value as T : read(JSON.parse(raw));
+        cache.set(url, { raw, value });
         if (alive) setData(value);
       })
       .catch(() => alive && setFailed(true))
@@ -49,6 +55,17 @@ export function useApi<T>(url: string, read: (body: any) => T): Loaded<T> {
     window.addEventListener('online', again);
     return () => window.removeEventListener('online', again);
   }, [failed]);
+
+  useEffect(() => {
+    if (!live) return;
+    const again = () => { if (document.visibilityState === 'visible') setAttempt((n) => n + 1); };
+    const timer = window.setInterval(again, REFRESH_MS);
+    document.addEventListener('visibilitychange', again);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', again);
+    };
+  }, [live]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   return { data, failed: failed && data === null, retry };
@@ -80,8 +97,10 @@ export interface Item {
   freshHours: number;
   source: string | null;
   action?: { label: string; href: string };
-  /** Qué recibe un centro oficial. */
+  /** Lo general que recibe un centro oficial, mientras el propio centro no diga otra cosa. */
   accepts?: string[];
+  /** El centro tiene pedidos abiertos: 0 es lo más urgente. */
+  asks?: number;
   /** Un pedido de cosas que se pueden llevar a un centro. */
   donatable?: boolean;
 }
@@ -154,6 +173,8 @@ export const inEcuador = (p: Coords) => p.lat > -5.2 && p.lat < 1.8 && p.lng > -
 
 /* ---------- Centros oficiales ---------- */
 
+const URGENCY = ['critica', 'alta', 'media', 'baja'];
+
 function toCenter(c: PreviewCenter): Item {
   const org = c.slug.startsWith('mtdh-')
     ? 'Ministerio de Trabajo y Desarrollo Humano'
@@ -163,7 +184,12 @@ function toCenter(c: PreviewCenter): Item {
   // Google suele llevar a otra calle si se le da la dirección escrita: solo se usa cuando no hay punto verificado.
   const verified = c.location_precision === 'verificada';
   const official = org !== c.name;
-  const wanted = c.needs.filter((n) => n.urgency !== 'cubierta').map((n) => `${n.item_name} (${n.quantity_needed.toLowerCase()})`);
+  const general = official && !c.accepts_confirmed;
+  const needs = openNeeds(c);
+  const wanted = needs.map((n) => {
+    const more = [/por confirmar/i.test(n.quantity_needed) ? '' : n.quantity_needed.toLowerCase(), n.urgency === 'critica' ? 'muy urgente' : ''].filter(Boolean).join(', ');
+    return more ? `${n.item_name} (${more})` : n.item_name;
+  });
   const written = [...new Set([address.split(/, parroquia /i)[0], c.canton, c.province, 'Ecuador'])].join(', ');
   return {
     id: c.slug,
@@ -175,7 +201,7 @@ function toCenter(c: PreviewCenter): Item {
     text: org,
     facts: [
       ...(wanted.length ? [['Necesita ahora', wanted.join(', ')] as [string, string]] : []),
-      ...(official ? [] : [['Recibe', c.accepted_types.map((t) => NEED_CATEGORY_LABEL[t]).join(', ')] as [string, string]]),
+      ...(general ? [] : [['Recibe', c.accepted_types.map((t) => NEED_CATEGORY_LABEL[t]).join(', ')] as [string, string]]),
       ['Horario', /consultar/i.test(c.operating_hours)
       ? 'no publicado, averigua antes de ir'
       : c.operating_hours.replace(/lunes a domingo/i, 'todos los días,').replace(/(\d{1,2})h(\d{2})/g, '$1:$2')],
@@ -184,7 +210,9 @@ function toCenter(c: PreviewCenter): Item {
     freshHours: c.ttl_hours ?? FRESH.lugar,
     source: httpsOnly(c.official_source_url),
     action: { label: 'Cómo llegar', href: directionsUrl(verified ? `${point.lat},${point.lng}` : written) },
-    accepts: official ? c.accepted_types : undefined,
+    accepts: general ? c.accepted_types : undefined,
+    // A un centro lleno no se manda más gente
+    asks: needs.length && c.operational_status !== 'saturado' ? URGENCY.indexOf(needs[0].urgency) : undefined,
   };
 }
 
@@ -202,18 +230,19 @@ const ACCEPT_LABEL: Record<string, string> = {
   medicina: 'Medicinas y primeros auxilios',
 };
 
-/** Lo mismo, sin descargar nada. */
-export const acceptedOfficially = () => acceptedEverywhere(BUNDLED);
+/** Lo que publicaron las instituciones para todos sus centros. El que recibe otra cosa lo dice en su fila. */
+export const GENERAL_GOODS = Object.keys(ACCEPT_LABEL).filter((id) => BUNDLED.every((c) => c.accepts!.includes(id))).map((id) => ACCEPT_LABEL[id]);
 
-/** Solo lo que reciben todos los centros oficiales; así se dice una vez y es cierto en cada fila. */
-export function acceptedEverywhere(centers: Item[]): string[] {
-  const official = centers.filter((c) => c.accepts);
-  return Object.keys(ACCEPT_LABEL).filter((id) => official.every((c) => c.accepts!.includes(id))).map((id) => ACCEPT_LABEL[id]);
-}
+const byAsks = (a: Item, b: Item) => (a.asks ?? 9) - (b.asks ?? 9);
+/** Primero los que están pidiendo algo; el resto conserva su orden. */
+export const askingFirst = (centers: Item[]): Item[] => [...centers].sort(byAsks);
+
+const readAsking = (body: any): Item[] => askingFirst(readCenters(body).filter((c) => c.asks !== undefined));
+/** Solo los centros que piden algo ahora: pesa poco y sirve para la portada. */
+export const useAsking = (): Item[] => useApi('/api/public/centers?needs=abiertas', readAsking, true).data ?? [];
 
 /* ---------- Vías ---------- */
 
-const URGENCY = ['critica', 'alta', 'media', 'baja'];
 const CLOSED = { tone: 'danger', label: 'Cerrada' } as const;
 const TROUBLE = { tone: 'warn', label: 'Con problemas' } as const;
 
@@ -388,7 +417,7 @@ export const useReviewed = () => useApi('/api/v1/intake?curation_state=aprobado'
 
 /** Los centros oficiales vienen dentro de la app: siempre hay lista, incluso sin red. */
 export function useCenters(): Item[] {
-  const { data } = useApi('/api/public/centers', readCenters);
+  const { data } = useApi('/api/public/centers', readCenters, true);
   const extra = useReviewed().data?.centros;
   return useMemo(() => [...(data?.length ? data : BUNDLED), ...(extra ?? [])].sort(byPlace), [data, extra]);
 }

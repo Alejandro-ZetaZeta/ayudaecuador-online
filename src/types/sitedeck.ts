@@ -186,6 +186,8 @@ export interface PreviewCenter {
   relocation_history?: RelocationRecord[];
   emergency_types: EmergencyTypeId[];
   accepted_types: NeedCategory[];
+  /** Lo que recibe lo eligió quien gestiona el centro; ya no es la lista general de su institución. */
+  accepts_confirmed?: true;
   /** Ejemplos del catálogo de recepción. Por sí solos no acreditan un pedido. */
   accepted_items?: string[];
   needs: PreviewNeed[];
@@ -249,6 +251,9 @@ export const NEED_CATEGORIES: NeedCategorySpec[] = [
   { id: 'salud_mental', label: 'Salud mental', examples: 'Apoyo psicosocial, recreación infantil, contención' },
   { id: 'veterinaria', label: 'Cuidado animal', examples: 'Balanceado, agua para mascotas, transportadoras, curaciones' },
 ];
+
+/** Lo que se puede llevar a un centro. */
+export const DONATION_GOODS: NeedCategory[] = ['agua', 'alimentos', 'saneamiento', 'ropa', 'albergue', 'medicina', 'energia', 'veterinaria'];
 
 export const NEED_CATEGORY_LABEL: Record<NeedCategory, string> = NEED_CATEGORIES.reduce(
   (acc, item) => {

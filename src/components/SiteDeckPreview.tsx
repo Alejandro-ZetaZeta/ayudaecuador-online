@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpDown } from 'lucide-react';
 import HumanitarianMapDeck from './HumanitarianMapDeck';
 import IntelligenceReportsSection from './IntelligenceReportsSection';
-import { acceptedText, CENTER_STATUS, URGENCY_WORDS } from './centerWords';
+import { acceptedText, CENTER_STATUS, openNeeds, URGENCY_WORDS } from './centerWords';
 import MapDetailModal, { type MapModalSubject } from './MapDetailModal';
 import OperationalWorkflowsDeck from './OperationalWorkflowsDeck';
 import QrPosterModal from './QrPosterModal';
@@ -194,7 +194,7 @@ export default function SiteDeckPreview({
       } else if (tableSort.key === 'status') {
         cmp = statusRank(a.operational_status) - statusRank(b.operational_status);
       } else if (tableSort.key === 'urgency') {
-        cmp = urgencyRank(a.needs[0]?.urgency) - urgencyRank(b.needs[0]?.urgency);
+        cmp = urgencyRank(openNeeds(a)[0]?.urgency) - urgencyRank(openNeeds(b)[0]?.urgency);
       } else if (tableSort.key === 'hours') {
         cmp = a.operating_hours.localeCompare(b.operating_hours, 'es');
       }
@@ -280,8 +280,8 @@ export default function SiteDeckPreview({
                 ['Dirección', c.address_line],
                 c.location_precision !== 'verificada' && ['En el mapa', 'El punto es aproximado. Guíate por la dirección.'],
                 ['Horario', c.operating_hours],
-                ['Necesita', c.needs.filter((n) => n.urgency !== 'cubierta').slice(0, 3).map((n) => `${n.item_name} (${URGENCY_WORDS[n.urgency] ?? n.urgency})`).join(', ')],
-                !c.needs.some((n) => n.urgency !== 'cubierta') && ['Recibe', acceptedText(c)],
+                ['Necesita', openNeeds(c).slice(0, 3).map((n) => `${n.item_name} (${URGENCY_WORDS[n.urgency] ?? n.urgency})`).join(', ')],
+                ['Recibe', acceptedText(c)],
                 ['Administra', ENTITY_SECTOR_LABELS[c.sector]],
               ]}
             />
@@ -379,7 +379,7 @@ export default function SiteDeckPreview({
                     <td><button type="button" className="pub-link text-left" onClick={() => openCard(c)}>{c.name}</button></td>
                     <td data-label="Lugar">{c.canton}, {c.province}</td>
                     <td data-label="Estado">{status(c)}</td>
-                    <td data-label="Lo que más falta">{c.needs[0] ? `${c.needs[0].item_name} (${URGENCY_WORDS[c.needs[0].urgency] ?? c.needs[0].urgency})` : 'Por confirmar'}</td>
+                    <td data-label="Lo que más falta">{openNeeds(c).slice(0, 1).map((n) => `${n.item_name} (${URGENCY_WORDS[n.urgency]})`)[0] ?? 'Por confirmar'}</td>
                     <td data-label="Horario">{c.operating_hours}</td>
                     <td data-label="Administra">{ENTITY_SECTOR_LABELS[c.sector]}</td>
                   </tr>

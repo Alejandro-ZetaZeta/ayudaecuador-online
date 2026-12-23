@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import * as L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { PreviewCenter } from '../types/sitedeck';
+import { openNeeds } from './centerWords';
 import { INFRA_CATEGORY_LABELS, type InfrastructureReport } from './InfrastructureReportsPanel';
 import { directionsUrl, roadStaleNotice } from '../lib/situation';
 import { centerPinPalette, centerZoom, type CenterPinPalette } from '../lib/osmFallback';
@@ -55,7 +56,7 @@ function makeCircleIcon(palette: CenterPinPalette, selected = false): L.DivIcon 
 }
 
 function makeNeedsChip(center: PreviewCenter): HTMLElement | null {
-  const need = center.needs?.find((n) => n.urgency !== 'cubierta');
+  const need = openNeeds(center)[0];
   if (!need) return null;
   const chip = document.createElement('div');
   chip.style.cssText =

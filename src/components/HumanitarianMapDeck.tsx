@@ -13,6 +13,7 @@ import type { PreviewCenter } from '../types/sitedeck';
 import { centerPinPalette, centerZoom } from '../lib/osmFallback';
 import { directionsUrl, roadStaleNotice } from '../lib/situation';
 import { Button, OutLink } from './ui/admin';
+import { openNeeds } from './centerWords';
 import { INFRA_CATEGORY_LABELS, type InfrastructureReport } from './InfrastructureReportsPanel';
 
 const OsmFallbackMap = lazy(() => import('./OsmFallbackMap'));
@@ -266,7 +267,7 @@ export default function HumanitarianMapDeck({
                 <div className="grid gap-2 max-w-64 text-[#0e1726]">
                   <h4 className="text-base font-bold">{activeInfoCenter.name}</h4>
                   <p>{activeInfoCenter.address_line}. {activeInfoCenter.canton}, {activeInfoCenter.province}</p>
-                  {activeInfoCenter.needs[0] && <p>Necesita {activeInfoCenter.needs[0].item_name}</p>}
+                  {openNeeds(activeInfoCenter).slice(0, 1).map((n) => <p key={n.item_name}>Necesita {n.item_name}</p>)}
                   <div className="flex flex-wrap gap-2">
                     <Button compact onClick={() => onOpenDrawer(activeInfoCenter)}>Abrir ficha</Button>
                     <OutLink href={directionsUrl(activeInfoCenter.latitude, activeInfoCenter.longitude)}>Cómo llegar</OutLink>

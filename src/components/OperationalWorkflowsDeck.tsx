@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { TacticalRoleId } from '../data/tacticalCatalog';
 import { curatorAuthHeaders, readCuratorSession } from '../lib/curatorSession';
 import { formatStamp } from '../lib/situation';
-import { ECUADOR_PROVINCES, NEED_CATEGORIES, NEED_CATEGORY_LABEL, type OfficialBulletinItem, type PreviewCenter, type PreviewNeed } from '../types/sitedeck';
+import { DONATION_GOODS, ECUADOR_PROVINCES, NEED_CATEGORIES, NEED_CATEGORY_LABEL, type OfficialBulletinItem, type PreviewCenter, type PreviewNeed } from '../types/sitedeck';
 import { CENTER_STATUS, URGENCY_WORDS } from './centerWords';
 import RegisterCenter from './RegisterCenter';
 import {
@@ -208,6 +208,26 @@ function RequestRow({ req, open, seesContact, busy, run }: { req: CenterRequest;
   );
 }
 
+function AcceptsForm({ center, busy, save }: { center: PreviewCenter; busy: boolean; save: (types: PreviewNeed['category'][]) => void }) {
+  const [types, setTypes] = useState(center.accepted_types);
+  const same = types.length === center.accepted_types.length && types.every((t) => center.accepted_types.includes(t));
+  return (
+    <Section title="Qué recibe" hint="Marca solo lo que el centro puede guardar y entregar. Se ve en «Quiero donar».">
+      <fieldset className="pub-field">
+        <legend className="pub-sr">Qué recibe el centro</legend>
+        {NEED_CATEGORIES.filter((c) => DONATION_GOODS.includes(c.id) || center.accepted_types.includes(c.id)).map((c) => (
+          <Check key={c.id} label={c.label} checked={types.includes(c.id)} onChange={(e) => {
+            const on = e.target.checked;
+            setTypes((prev) => (on ? [...prev, c.id] : prev.filter((id) => id !== c.id)));
+          }} />
+        ))}
+      </fieldset>
+      {types.length === 0 && <p role="status">Marca al menos una. Si ya no recibe nada, cambia el estado a «Lleno».</p>}
+      <Actions><Button busy={busy} disabled={same || !types.length} onClick={() => save(types)}>Guardar lo que recibe</Button></Actions>
+    </Section>
+  );
+}
+
 function CenterEditor({ centers, isManager, assigns, busy, run }: { centers: PreviewCenter[]; isManager: boolean; assigns: boolean; busy: boolean; run: Run }) {
   const [mine, setMine] = useState<string[] | null>(null);
   const [managers, setManagers] = useState<Manager[]>([]);
@@ -276,7 +296,7 @@ function CenterEditor({ centers, isManager, assigns, busy, run }: { centers: Pre
         </Fields>
       </Section>
 
-      <Section title="Lo que necesita" hint="Se ve en público. Marca lo que ya se cubrió para que la gente no lleve de más.">
+      <Section title="Lo que necesita" hint="Se ve en la página principal. Marca lo que ya se cubrió para que la gente no lleve de más.">
         {openNeeds.length === 0 ? <p>No hay pedidos abiertos.</p> : (
           <List label="Pedidos abiertos">
             {openNeeds.map((n) => (
@@ -321,6 +341,9 @@ function CenterEditor({ centers, isManager, assigns, busy, run }: { centers: Pre
           </Fields>
         </More>
       </Section>
+
+      <AcceptsForm key={`${center.slug} ${center.accepted_types.join()}`} center={center} busy={busy}
+        save={(accepted_types) => void run(() => patch({ accepted_types }), 'Guardado: ya se ve en público lo que recibe.')} />
 
       {assigns && (
         <Section title="Quién lo gestiona" hint="Un gestor solo puede cambiar los centros que le asignes, y recibir sus donaciones.">

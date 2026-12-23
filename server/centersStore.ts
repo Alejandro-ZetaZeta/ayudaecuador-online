@@ -2,20 +2,20 @@ import { randomUUID } from 'node:crypto';
 import { OFFICIAL_ASAMBLEA_CENTERS } from '../src/data/officialAsambleaCenters.ts';
 import { OFFICIAL_MTDH_CENTERS } from '../src/data/officialMtdhCenters.ts';
 import {
-  sortCentersByHierarchy, type CenterOperationalStatus, type EntitySector, type OfficialBulletinItem, type PreviewCenter, type PreviewNeed,
+  NEED_CATEGORY_LABEL, sortCentersByHierarchy, type CenterOperationalStatus, type EntitySector, type NeedCategory, type OfficialBulletinItem, type PreviewCenter, type PreviewNeed,
 } from '../src/types/sitedeck.ts';
 import { parseCuratorTokenBindings, sharedAccount, type ResolvedActor } from './auth/actor.ts';
 import { listPublicEntityApplications, type PublicEntityApplication } from './governanceStore.ts';
 import { loadPersisted, savePersisted } from './persistence.ts';
 
 /**
- * Lo que el equipo cambia en los centros: estado, necesidades, quién los gestiona y avisos.
+ * Lo que el equipo cambia en los centros: estado, qué reciben, necesidades, quién los gestiona y avisos.
  * Nada se borra: cada cambio queda en `history` con el valor anterior.
  */
 interface CenterChange {
   at: string;
   slug: string;
-  kind: 'estado' | 'necesidad' | 'cubierta' | 'gestor';
+  kind: 'estado' | 'necesidad' | 'cubierta' | 'recibe' | 'gestor';
   /** Lo que puede leer cualquiera. Nunca lleva el nombre de quien hizo el cambio. */
   message: string;
   from?: string;
@@ -25,6 +25,7 @@ interface CenterChange {
 interface CentersState {
   status: Record<string, CenterOperationalStatus>;
   needs: Record<string, PreviewNeed[]>;
+  accepts: Record<string, NeedCategory[]>;
   managers: Record<string, { name: string; centers: string[] }>;
   bulletins: (OfficialBulletinItem & { by: string; withdrawn_at?: string; withdrawn_by?: string })[];
   history: CenterChange[];
@@ -36,7 +37,7 @@ const MAX_NEEDS = 60;
 const PUBLIC_UPDATES = 10;
 
 let state: CentersState = {
-  status: {}, needs: {}, managers: {}, bulletins: [], history: [],
+  status: {}, needs: {}, accepts: {}, managers: {}, bulletins: [], history: [],
   ...loadPersisted<Partial<CentersState>>('centers'),
 };
 
@@ -89,6 +90,8 @@ export function rebuildCenters(): void {
       ...c,
       operational_status: state.status[c.slug] ?? c.operational_status,
       needs: state.needs[c.slug] ?? c.needs,
+      // La lista general de su institución ya no describe a este centro
+      ...(state.accepts[c.slug] && { accepted_types: state.accepts[c.slug], accepted_items: undefined, accepts_confirmed: true as const }),
       last_confirmed_at: changes[0].at,
       updates: [...changes.map((h) => ({ type: 'Cambio', time: h.at, message: h.message })), ...c.updates],
     };
@@ -119,6 +122,16 @@ export function setCenterStatus(center: PreviewCenter, next: CenterOperationalSt
     ...state,
     status: { ...state.status, [center.slug]: next },
     history: [...state.history, change(center.slug, by, { kind: 'estado', message: STATUS_MESSAGE[next]!, from: center.operational_status })],
+  });
+}
+
+const goods = (types: NeedCategory[]) => types.map((t) => NEED_CATEGORY_LABEL[t]).join(', ');
+
+export function setCenterAccepts(center: PreviewCenter, types: NeedCategory[], by: string): void {
+  commit({
+    ...state,
+    accepts: { ...state.accepts, [center.slug]: types },
+    history: [...state.history, change(center.slug, by, { kind: 'recibe', message: `Ahora recibe: ${goods(types)}`, from: goods(center.accepted_types) })],
   });
 }
 

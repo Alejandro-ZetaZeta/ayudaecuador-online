@@ -801,6 +801,7 @@ app.get('/api/v1/openapi.json', (req, res) => {
             { name: 'category', in: 'query', schema: { type: 'string' } },
             { name: 'urgency', in: 'query', schema: { type: 'string' } },
             { name: 'operational_status', in: 'query', schema: { type: 'string', enum: ['activo', 'saturado', 'cerrado_temporal'] } },
+            { name: 'needs', in: 'query', description: 'Solo centros con pedidos abiertos', schema: { type: 'string', enum: ['abiertas'] } },
           ],
           responses: { '200': { description: 'Lista de centros verificados' } },
         },
@@ -1043,7 +1044,10 @@ app.get('/api/public/centers', (req, res) => {
   const operationalStatus =
     typeof req.query.operational_status === 'string' ? req.query.operational_status.trim().toLowerCase() : '';
 
+  const onlyAsking = req.query.needs === 'abiertas';
+
   const filtered = PUBLIC_ALL_CENTERS.filter((c) => {
+    if (onlyAsking && !c.needs.some((n) => n.urgency !== 'cubierta')) return false;
     if (province && c.province.toLowerCase() !== province) return false;
     if (operationalStatus && c.operational_status !== operationalStatus) return false;
     if (!matchesCenterNeeds(c, category, urgency)) return false;

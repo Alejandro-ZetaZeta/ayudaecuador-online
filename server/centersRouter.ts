@@ -3,7 +3,7 @@ import { NEED_CATEGORIES, type NeedCategory, type PreviewNeed } from '../src/typ
 import { actorLabel, requireRole, type ResolvedActor } from './auth/actor.ts';
 import {
   addCenterNeeds, assignManager, coverCenterNeed, findCenter, isSettableStatus, listBulletins, listManagers, NotSavedError,
-  publishBulletin, setCenterStatus, withdrawBulletin, worksAtCenter,
+  publishBulletin, setCenterAccepts, setCenterStatus, withdrawBulletin, worksAtCenter,
 } from './centersStore.ts';
 import { appendAuditLog } from './governanceStore.ts';
 
@@ -47,7 +47,7 @@ export function createCentersRouter(): Router {
     if (!center) return void res.status(404).json({ error: 'No encontramos ese centro.' });
     if (!worksAtCenter(actor, center.slug)) return void res.status(403).json({ error: OTHER_CENTER });
     const by = actorLabel(actor);
-    const { operational_status: status, add_needs: add, cover_need: cover } = req.body ?? {};
+    const { operational_status: status, add_needs: add, cover_need: cover, accepted_types: accepts } = req.body ?? {};
 
     if (status !== undefined) {
       if (!isSettableStatus(status)) return void res.status(422).json({ error: 'Ese estado no existe.' });
@@ -62,6 +62,11 @@ export function createCentersRouter(): Router {
         return void res.status(409).json({ error: 'Este centro ya tiene demasiados pedidos abiertos. Marca primero los que ya se cubrieron.' });
       }
       audit(req, actor, 'center.needs_added', 'center', center.slug, needs.map((n) => `${n.item_name} (${n.quantity_needed})`).join(', '));
+    } else if (accepts !== undefined) {
+      const types = Array.isArray(accepts) ? [...new Set<unknown>(accepts)] : [];
+      if (!types.length || !types.every(isNeedCategory)) return void res.status(422).json({ error: 'Marca al menos una cosa que reciba el centro.' });
+      setCenterAccepts(center, types, by);
+      audit(req, actor, 'center.accepts_changed', 'center', center.slug, types.join(', '));
     } else if (cover) {
       if (!isNeedCategory(cover.category) || !coverCenterNeed(center, { category: cover.category, item_name: text(cover.item_name, 120) }, by)) {
         return void res.status(404).json({ error: 'Ese pedido ya no está abierto.' });
