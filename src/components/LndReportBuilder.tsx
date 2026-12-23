@@ -4,6 +4,7 @@ import {
   Actions, Button, Check, DataTable, Empty, Facts, Fields, List, More, OutLink, Page, Row, Section, SelectField, Status, TextField, Toolbar,
 } from './ui/admin';
 import {
+  matchesCenterNeeds,
   EMERGENCY_ALERT_LABELS,
   EMERGENCY_CATEGORIES,
   EMERGENCY_CATEGORY_LABELS,
@@ -286,19 +287,7 @@ export default function LndReportBuilder({ centers, onOpenVerification }: LndRep
       if (emergencyFilter && !c.emergency_types.includes(emergencyFilter)) return false;
       if (sectorFilter && c.sector !== sectorFilter) return false;
       if (statusFilter && c.operational_status !== statusFilter) return false;
-      if (
-        urgencyFilter &&
-        !c.needs.some((n) => n.urgency === urgencyFilter)
-      ) {
-        return false;
-      }
-      if (
-        categoryFilter &&
-        !c.needs.some((n) => n.category === categoryFilter && n.urgency !== 'cubierta')
-      ) {
-        return false;
-      }
-      return true;
+      return matchesCenterNeeds(c, categoryFilter, urgencyFilter);
     });
   }, [centers, provinceFilter, emergencyFilter, sectorFilter, statusFilter, urgencyFilter, categoryFilter]);
 
@@ -462,7 +451,7 @@ export default function LndReportBuilder({ centers, onOpenVerification }: LndRep
           if (hasField('operating_hours')) lines.push(`hours: ${c.operating_hours}`);
           if (hasField('emergency_types')) lines.push(`emergency_types: ${c.emergency_types.join(', ')}`);
           if (hasField('accepted_types')) lines.push(`accepted_types: ${c.accepted_types.join(', ')}`);
-          if (hasField('needs')) lines.push(`needs: ${needsStr || 'Sin necesidades filtradas'}`);
+          if (hasField('needs')) lines.push(`needs: ${needsStr || 'Sin pedidos publicados. Confirmar con el centro.'}`);
           if (hasField('anchor_hash')) lines.push(`hash: ${hash}`);
           lines.push('@@');
           lines.push('');

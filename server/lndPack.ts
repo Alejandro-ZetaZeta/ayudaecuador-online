@@ -78,7 +78,8 @@ export function buildLndCentersFeed(centers: PreviewCenter[], cutoff: string): s
       `ttl_hours: ${center.ttl_hours || 48}`,
       `emergency_types: ${center.emergency_types.join(', ')}`,
       `accepted_types: ${center.accepted_types.join(', ')}`,
-      `needs: ${needsStr || 'Sin necesidades críticas activas'}`,
+      ...(center.accepted_items?.length ? [`accepted_items: ${center.accepted_items.join('; ')}`] : []),
+      `needs: ${needsStr || 'Sin pedidos publicados. Confirmar con el centro.'}`,
       ...serializeMediaFields(center.media),
     ];
     const hash = sha256Hex(bodyLines.join('\n'));
@@ -139,7 +140,8 @@ export function buildOfflinePackLnd(input: {
       `last_confirmed_at: ${confirmedAt}`,
       `ttl_horas: ${c.ttl_hours || 48}`,
       `acepta: ${c.accepted_types.join(', ')}`,
-      `necesidades: ${needsSummary || 'Sin urgencias registradas'}`,
+      ...(c.accepted_items?.length ? [`articulos_aceptados: ${c.accepted_items.join('; ')}`] : []),
+      `necesidades: ${needsSummary || 'Sin pedidos publicados. Confirmar con el centro.'}`,
       `fuente: ${c.official_source_url || 'https://app.ayudaecuador.online/#centro-' + c.slug}`,
       ...serializeMediaFields(c.media),
     ].join('\n');

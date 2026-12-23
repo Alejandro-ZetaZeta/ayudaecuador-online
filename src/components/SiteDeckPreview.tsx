@@ -22,6 +22,7 @@ import {
   INITIAL_INTELLIGENCE_REPORTS,
   INITIAL_PENDING_REQUESTS,
   SECTOR_PRIORITY_ORDER,
+  matchesCenterNeeds,
   sortCentersByHierarchy,
   type DonorOriginOption,
   type IntelligenceReportItem,
@@ -193,23 +194,12 @@ export default function SiteDeckPreview({
       if (selectedProvince && c.province !== selectedProvince) return false;
       if (selectedSector && c.sector !== selectedSector) return false;
       if (onlyActive && c.operational_status !== 'activo') return false;
-      if (
-        selectedUrgency &&
-        !c.needs.some((n) => n.urgency === selectedUrgency)
-      ) {
-        return false;
-      }
-      if (
-        selectedCategory &&
-        !c.needs.some((n) => n.category === selectedCategory && n.urgency !== 'cubierta')
-      ) {
-        return false;
-      }
+      if (!matchesCenterNeeds(c, selectedCategory, selectedUrgency)) return false;
       if (searchText.trim()) {
         const q = searchText.toLowerCase();
         const blob = `${c.name} ${c.province} ${c.canton} ${c.address_line} ${c.needs
           .map((n) => n.item_name)
-          .join(' ')}`.toLowerCase();
+          .join(' ')} ${c.accepted_items?.join(' ') ?? ''}`.toLowerCase();
         if (!blob.includes(q)) return false;
       }
       return true;
@@ -475,6 +465,7 @@ export default function SiteDeckPreview({
                 ['Dirección', c.address_line],
                 ['Horario', c.operating_hours],
                 ['Necesita', c.needs.slice(0, 3).map((n) => `${n.item_name} (${URGENCY_WORDS[n.urgency] ?? n.urgency})`).join(', ')],
+                !c.needs.length && ['Recibe', c.accepted_items?.join(', ') || 'Por confirmar'],
                 ['Administra', ENTITY_SECTOR_LABELS[c.sector]],
                 routeMetrics?.centerSlug === c.slug && ['Ruta', `${routeMetrics.distanceKm} km, unos ${routeMetrics.durationMinutes} minutos desde ${routeMetrics.originLabel}`],
               ]}
@@ -579,7 +570,7 @@ export default function SiteDeckPreview({
                     <td><button type="button" className="pub-link text-left" onClick={() => openCard(c)}>{c.name}</button></td>
                     <td data-label="Lugar">{c.canton}, {c.province}</td>
                     <td data-label="Estado">{status(c)}</td>
-                    <td data-label="Lo que más falta">{c.needs[0] ? `${c.needs[0].item_name} (${URGENCY_WORDS[c.needs[0].urgency] ?? c.needs[0].urgency})` : 'Sin datos'}</td>
+                    <td data-label="Lo que más falta">{c.needs[0] ? `${c.needs[0].item_name} (${URGENCY_WORDS[c.needs[0].urgency] ?? c.needs[0].urgency})` : 'Por confirmar'}</td>
                     <td data-label="Horario">{c.operating_hours}</td>
                     <td data-label="Administra">{ENTITY_SECTOR_LABELS[c.sector]}</td>
                   </tr>

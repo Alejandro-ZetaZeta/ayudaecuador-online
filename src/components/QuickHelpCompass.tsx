@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Choices, Empty, Fields, List, Row, SelectField, TextField } from './ui/admin';
-import { ECUADOR_PROVINCES, type NeedCategory, type PreviewCenter } from '../types/sitedeck';
+import { ECUADOR_PROVINCES, matchesCenterNeeds, type NeedCategory, type PreviewCenter } from '../types/sitedeck';
 
 export type HelpModeId = 'donate' | 'volunteer' | 'compute' | 'verify';
 
@@ -143,8 +143,7 @@ export default function QuickHelpCompass({
     const pool = centers.filter((c) => {
       if (province && c.province !== province) return false;
       if (needCategory && (mode === 'donate' || mode === 'volunteer')) {
-        const hasNeed = c.needs.some((n) => n.category === needCategory && n.urgency !== 'cubierta');
-        if (hasNeed) return true;
+        if (matchesCenterNeeds(c, needCategory, '')) return true;
         // Keep official state points reachable even if their general catalog doesn't list the exact tag
         return c.sector === 'publico';
       }

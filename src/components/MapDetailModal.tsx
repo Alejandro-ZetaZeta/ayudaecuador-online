@@ -97,8 +97,8 @@ export default function MapDetailModal({
             </ButtonLink>
             {onOpenQrPoster && <Button variant="quiet" onClick={() => onOpenQrPoster(subject.center)}>Cartel con QR</Button>}
           </Actions>
-          <Section title="Lo que necesita">
-            {subject.center.needs.length === 0 ? <p className="pub-soft">No ha reportado necesidades.</p> : (
+          <Section title={subject.center.needs.length ? 'Lo que necesita' : 'Lo que recibe'}>
+            {subject.center.needs.length === 0 ? <p>{subject.center.accepted_items?.join(', ') || 'Por confirmar'}. <span className="pub-soft">No hay un pedido vigente: confirma cantidades antes de salir.</span></p> : (
               <List label="Necesidades">
                 {subject.center.needs.map((n) => (
                   <Row key={`${n.category}-${n.item_name}`} title={n.item_name} meta={n.quantity_needed} aside={<Status tone={n.urgency === 'critica' ? 'danger' : n.urgency === 'cubierta' ? 'success' : 'neutral'}>{URGENCY_WORDS[n.urgency]}</Status>} />

@@ -186,10 +186,20 @@ export interface PreviewCenter {
   relocation_history?: RelocationRecord[];
   emergency_types: EmergencyTypeId[];
   accepted_types: NeedCategory[];
+  /** Ejemplos del catálogo de recepción. Por sí solos no acreditan un pedido. */
+  accepted_items?: string[];
   needs: PreviewNeed[];
   updates: { type: string; time: string; message: string }[];
   media?: FederatedMediaRef[];
   photos?: FederatedMediaRef[];
+}
+
+export function matchesCenterNeeds(center: PreviewCenter, category: string, urgency: string): boolean {
+  if (!category && !urgency) return true;
+  if (!urgency && center.accepted_types.some(type => type === category)) return true;
+  return center.needs.some(n =>
+    (!category || n.category === category) && (urgency ? n.urgency === urgency : n.urgency !== 'cubierta')
+  );
 }
 
 export const SECTOR_PRIORITY_ORDER: Record<EntitySector, number> = {

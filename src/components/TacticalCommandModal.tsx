@@ -70,7 +70,7 @@ export default function TacticalCommandModal({
   const matchedCenters = useMemo(() => {
     if (!q) return [];
     return centers.filter((c) =>
-      plain(`${c.name} ${c.province} ${c.canton} ${c.needs.map((n) => n.item_name).join(' ')}`).includes(q)
+      plain(`${c.name} ${c.province} ${c.canton} ${c.needs.map((n) => n.item_name).join(' ')} ${c.accepted_items?.join(' ') ?? ''}`).includes(q)
     );
   }, [centers, q]);
 

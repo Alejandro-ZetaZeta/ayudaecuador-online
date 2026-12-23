@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Printer } from 'lucide-react';
 import QrDeliveryScanner from './QrDeliveryScanner';
 import {
@@ -96,6 +96,7 @@ export default function DonorPortalSection({
   const [matches, setMatches] = useState<PriorityMatchItem[]>([]);
   const [matchesLoading, setMatchesLoading] = useState(false);
   const [matchesError, setMatchesError] = useState(false);
+  const matchRequest = useRef<AbortController | null>(null);
   const [submitLoading, setSubmitLoading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [createdLot, setCreatedLot] = useState<DonationLot | null>(null);
@@ -142,11 +143,17 @@ export default function DonorPortalSection({
   };
 
   const loadMatches = useCallback(async () => {
+    // Una respuesta tardía de la búsqueda anterior no debe cambiar el destino elegido.
+    matchRequest.current?.abort();
+    const controller = new AbortController();
+    matchRequest.current = controller;
+    setMatches([]);
     setMatchesLoading(true);
     setMatchesError(false);
     try {
       const res = await fetch('/api/v1/donations/match', {
         method: 'POST',
+        signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           category,
@@ -156,6 +163,7 @@ export default function DonorPortalSection({
         }),
       });
       const json = await res.json();
+      if (controller.signal.aborted) return;
       if (res.ok && Array.isArray(json.matches)) {
         setMatches(json.matches);
         setSelectedMatchSlug((prev) =>
@@ -165,9 +173,9 @@ export default function DonorPortalSection({
         );
       } else setMatchesError(true);
     } catch {
-      setMatchesError(true);
+      if (!controller.signal.aborted) setMatchesError(true);
     } finally {
-      setMatchesLoading(false);
+      if (!controller.signal.aborted) setMatchesLoading(false);
     }
   }, [category, province, emergencyType]);
 
@@ -332,7 +340,7 @@ export default function DonorPortalSection({
             </Fields>
           </Section>
 
-          <Section title="2. A qué centro va" hint="Primero salen los que más necesitan esta categoría y pueden recibirla.">
+          <Section title="2. A qué centro va" hint="Primero salen los que tienen un pedido vigente. Un centro puede recibir sin haber pedido: confirma cantidades antes de salir.">
             <Toolbar>
               <SelectField label="Provincia de destino" value={province} onChange={(e) => setProvince(e.target.value)}>
                 <option value="">Todo el país</option>
@@ -346,7 +354,7 @@ export default function DonorPortalSection({
             {matchesLoading && matches.length === 0 && <Skeleton rows={3} />}
             {matchesError && <LoadError what="los centros" onRetry={() => void loadMatches()} />}
             {!matchesLoading && !matchesError && matches.length === 0 && (
-              <Empty title="Ningún centro pide esto en esa provincia" action={province && <div><Button variant="quiet" onClick={() => setProvince('')}>Buscar en todo el país</Button></div>} />
+              <Empty title="Ningún centro recibe esto en esa provincia" action={province && <div><Button variant="quiet" onClick={() => setProvince('')}>Buscar en todo el país</Button></div>} />
             )}
             {matches.length > 0 && (
               <ul className="adm-list" role="radiogroup" aria-label="Centro que recibe la donación">
