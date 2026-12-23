@@ -14,11 +14,22 @@ Qué puede hacer cada persona y dónde está en la app. Para temas técnicos, le
 | Ver vías, albergues, alertas y centros | **Ver el mapa de la emergencia** |
 | Buscar a una persona o mascota | **Busco a una persona**, al final de la página |
 | Contar que ayudé, con una foto | **Contar que ayudé** |
+| Sacar pedidos de una zona sin señal | **Llevar pedidos desde zonas sin señal**, al final de la página |
 | Registrar un centro de acopio | **Panel de información** → Centros y mapa → **Registrar un centro** |
 
 - Los pedidos de ayuda son privados: solo los ven coordinación y administración.
 - Al enviar un pedido sale un código. Sirve para identificarlo si hablas con el equipo. Todavía no se puede consultar el estado en la app.
 - Si no hay conexión, el pedido queda guardado en el teléfono. Se envía al volver la señal, **con la página abierta**. Mientras tanto verás «todavía no se envió».
+
+### Sacar un pedido de una zona sin señal
+
+1. Quien pide ayuda llena **Necesito ayuda** sin señal y pulsa **Que otra persona lo lleve**. Sale un código QR.
+2. Quien va a salir lo escanea con la cámara de su teléfono, abre el enlace y pulsa **Llevar el pedido**. No puede leerlo.
+3. Al encontrar señal, abre la web y el pedido se envía solo.
+
+- Conviene abrir la web **con señal antes de ir**. Si alguien no lo hizo y no le carga, que no cierre la pestaña: servirá cuando tenga señal.
+- En el código no caben las fotos ni los textos muy largos. Se completan si el teléfono original recupera la señal.
+- Un mismo pedido se puede pasar a varias personas. No se duplica.
 
 ### Registrar un centro
 

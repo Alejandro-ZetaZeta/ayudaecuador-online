@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './soporte/base.ts';
-import { llenarPedido, pedidos, PRIVADO } from './soporte/datos.ts';
+import { llenarPedido, pedidos, PRIVADO, subirFoto } from './soporte/datos.ts';
 
 const espera = (page: Page) => page.getByRole('region', { name: 'Lo que enviaste' });
 
@@ -89,8 +89,139 @@ test('SIN-04 · El pedido sigue ahí al cerrar y abrir', async ({ page, context,
   expect(await pedidos(app)).toHaveLength(1);
 });
 
+/** Espera a que el teléfono quede listo para abrir la web sin señal y para cerrar pedidos. */
+const lista = (page: Page) => page.waitForFunction(() => Boolean(navigator.serviceWorker?.controller && localStorage.getItem('ayudaec_relevo_llave')));
+const lleva = (page: Page) => page.getByRole('region', { name: 'Pedidos que llevas' });
+
+/** Lo que leería la cámara de otro teléfono. */
+async function mostrarCodigo(page: Page): Promise<string> {
+  await espera(page).getByRole('button', { name: 'Que otra persona lo lleve' }).click();
+  await expect(page.getByRole('heading', { name: 'Pide que escaneen este código' })).toBeVisible();
+  return (await page.getByRole('img', { name: 'Código QR de tu pedido' }).getAttribute('data-link'))!;
+}
+
+test('SIN-07 · Lleva un pedido quien nunca había abierto la web', async ({ page, app, abrir, otraPersona }) => {
+  await abrir('ayuda');
+  await page.waitForLoadState('networkidle');
+  await pedirSinSenal(page);
+  // Sin la app instalada, lo que dibuja el código tuvo que descargarse antes de perder la señal
+  const codigo = await mostrarCodigo(page);
+
+  const lancha = await otraPersona();
+  await lancha.context().setOffline(true);
+  await lancha.goto(codigo).catch(() => {});
+  await lancha.context().setOffline(false);
+  // La pestaña conserva el enlace: basta cargarla otra vez con señal
+  await lancha.goto(codigo);
+  await lancha.getByRole('button', { name: 'Llevar el pedido' }).click();
+  await expect(lleva(lancha)).toContainText('Entregaste 1 pedido de ayuda');
+  expect(await pedidos(app)).toHaveLength(1);
+});
+
+test('SIN-08 · Dejar de llevar un pedido', async ({ page, app, abrir, otraPersona }) => {
+  await abrir('ayuda');
+  await page.waitForLoadState('networkidle');
+  await pedirSinSenal(page);
+  const codigo = await mostrarCodigo(page);
+
+  const vecina = await otraPersona();
+  await abrir('', vecina);
+  // Un código cortado se nota en el momento, cuando todavía se puede escanear otra vez
+  await abrir(codigo.split('#')[1].slice(0, -20), vecina);
+  await expect(vecina.getByRole('heading', { level: 1, name: 'El código está incompleto' })).toBeVisible();
+
+  await abrir(codigo.split('#')[1], vecina);
+  await vecina.context().setOffline(true);
+  await vecina.getByRole('button', { name: 'Llevar el pedido' }).click();
+  await expect(lleva(vecina)).toContainText('Llevas 1 pedido de ayuda de otra persona');
+  await lleva(vecina).getByRole('button', { name: 'Dejar de llevar' }).click();
+  await lleva(vecina).getByRole('button', { name: 'Seguir llevando' }).click();
+  await lleva(vecina).getByRole('button', { name: 'Dejar de llevar' }).click();
+  await lleva(vecina).getByRole('button', { name: 'Sí, borrar' }).click();
+  await expect(lleva(vecina)).toBeHidden();
+  await vecina.context().setOffline(false);
+  await abrir('', vecina);
+  await expect(lleva(vecina)).toBeHidden();
+  expect(await pedidos(app)).toHaveLength(0);
+});
+
+test.describe('con el relevo sin configurar', () => {
+  test.use({ entorno: { RELAY_PRIVATE_KEY: '' } });
+
+  test('SIN-09 · Sin configurar, el relevo no se ofrece', async ({ page, abrir }) => {
+    const llave = page.waitForResponse((r) => r.url().endsWith('/api/v1/relevo'));
+    await abrir('ayuda');
+    await llave;
+    await pedirSinSenal(page);
+    await expect(espera(page).getByRole('button', { name: 'Enviar ahora' })).toBeVisible();
+    await expect(espera(page).getByRole('button', { name: 'Que otra persona lo lleve' })).toBeHidden();
+    await page.context().setOffline(false);
+    await abrir('relevo');
+    await expect(page.getByText('Todavía no está disponible')).toBeVisible();
+    await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Llevar pedidos desde zonas sin señal' })).toBeHidden();
+  });
+});
+
 test.describe('con la app instalada en el teléfono', () => {
   test.use({ serviceWorkers: 'allow' });
+
+  test('SIN-06 · Otra persona saca un pedido de una zona sin señal', async ({ page, context, app, abrir, entrar, otraPersona }) => {
+    const largo = `${PRIVADO.detalle}. ${'Somos varias familias en la casa comunal. '.repeat(22)}Fin del texto.`;
+    const vecina = await otraPersona({ instalada: true });
+    await abrir('relevo', vecina);
+    await expect(vecina.getByRole('heading', { level: 1, name: 'Lleva pedidos de ayuda' })).toBeVisible();
+    await abrir();
+    await Promise.all([lista(page), lista(vecina)]);
+
+    // Las dos se quedan sin señal. Una escribe; la otra escanea el código y se lo lleva.
+    await vecina.context().setOffline(true);
+    await context.setOffline(true);
+    await abrir('ayuda');
+    await llenarPedido(page, largo);
+    await subirFoto(page);
+    await expect(page.getByRole('img', { name: /Foto 1/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Pedir ayuda' }).click();
+    await expect(espera(page)).toContainText('Tu pedido de ayuda todavía no se envió');
+    const codigo = await mostrarCodigo(page);
+    await expect(page.getByText('En el código no caben las fotos ni una parte de lo que escribiste.')).toBeVisible();
+
+    await vecina.goto(codigo);
+    await expect(vecina.getByRole('heading', { level: 1, name: '¿Llevas este pedido de ayuda?' })).toBeVisible();
+    await vecina.getByRole('button', { name: 'Llevar el pedido' }).click();
+    await expect(lleva(vecina)).toContainText('Llevas 1 pedido de ayuda de otra persona');
+    expect(vecina.url(), 'el pedido no queda en la dirección').toMatch(/#relevo$/);
+    const guardado = await vecina.evaluate(() => JSON.stringify(localStorage) + document.body.innerText);
+    for (const privado of [PRIVADO.telefono, PRIVADO.lugar, PRIVADO.detalle]) expect(guardado).not.toContain(privado);
+    expect(await pedidos(app)).toHaveLength(0);
+
+    // Cierra la web, viaja y la abre otra vez donde hay señal.
+    await vecina.goto('about:blank');
+    await vecina.context().setOffline(false);
+    await abrir('', vecina);
+    await expect(lleva(vecina)).toContainText('Entregaste 1 pedido de ayuda');
+    const [corto, ...otros] = await pedidos(app);
+    expect(otros).toHaveLength(0);
+    expect(corto).toMatchObject({ phone: PRIVADO.telefono, place: PRIVADO.lugar, relayed: { photos: 1, cut: true }, photos: [] });
+    await expect(lleva(vecina)).not.toContainText(corto.id);
+    await lleva(vecina).getByRole('button', { name: 'Entendido' }).click();
+    await expect(lleva(vecina)).toBeHidden();
+
+    // El equipo ve que lo trajo otra persona y qué falta.
+    const equipo = await otraPersona();
+    await entrar('coordinator', equipo);
+    await abrir('reportes', equipo);
+    await expect(equipo.getByRole('main')).toContainText('Lo trajo otra persona en su teléfono. Falta 1 foto y el texto está recortado');
+
+    // Días después, el teléfono original recupera la señal: completa el mismo pedido.
+    await context.setOffline(false);
+    await expect(espera(page)).toContainText('Tu pedido de ayuda ya llegó');
+    await expect(espera(page)).toContainText(corto.id);
+    const [completo, ...mas] = await pedidos(app);
+    expect(mas).toHaveLength(0);
+    expect(completo).toMatchObject({ id: corto.id, details: largo });
+    expect(completo.photos).toHaveLength(1);
+    expect(completo.relayed).toBeUndefined();
+  });
 
   test('SIN-05 · Abrir la web sin señal', async ({ page, context, abrir }) => {
     await abrir();

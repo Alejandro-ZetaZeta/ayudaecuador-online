@@ -1,13 +1,18 @@
-import { useState } from 'react';
-import { Check, Clock, TriangleAlert } from 'lucide-react';
+import { useState, type ComponentProps, type ComponentType } from 'react';
+import { Check, Clock, QrCode, TriangleAlert } from 'lucide-react';
+import type { RelayRequest } from '../lib/relayPacket';
 import { Button, Notice } from './design/ui';
 import { saveDraft } from './views/ReportForm';
 import { removePending, sendPending, usePending, type PendingReport } from './pending';
+import type RelayCode from './RelayCode';
+import { loadCode, useRelay } from './relay';
 
 const when = new Intl.DateTimeFormat('es-EC', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 function Item({ item, sending }: { item: PendingReport; sending: boolean }) {
   const [confirming, setConfirming] = useState(false);
+  const [code, setCode] = useState<{ Show: ComponentType<ComponentProps<typeof RelayCode>> } | 'failed' | null>(null);
+  const { serverKey } = useRelay();
   const name = item.kind === 'ayuda' ? 'pedido de ayuda' : 'reporte';
   const forget = () => void removePending(item.key).catch(() => {});
 
@@ -31,6 +36,10 @@ function Item({ item, sending }: { item: PendingReport; sending: boolean }) {
       </Notice>
     );
   }
+  const canRelay = Boolean(serverKey) && item.kind === 'ayuda' && !item.error && item.payload !== null;
+  if (canRelay && code && code !== 'failed') {
+    return <code.Show request={item.payload as unknown as RelayRequest} serverKey={serverKey!} onClose={() => setCode(null)} />;
+  }
   return (
     <Notice
       tone={item.error ? 'danger' : 'warn'}
@@ -43,6 +52,18 @@ function Item({ item, sending }: { item: PendingReport; sending: boolean }) {
           ? `${item.error} Corrígelo y envíalo otra vez. Tendrás que elegir las fotos de nuevo.`
           : `Lo guardamos en este teléfono el ${when.format(new Date(item.saved_at))}. Se enviará al volver la señal, con esta página abierta.`}
       </p>
+      {canRelay && !confirming && (
+        <>
+          <p role={code ? 'alert' : undefined}>
+            {code === 'failed'
+              ? 'No pudimos preparar el código en este teléfono. Tu pedido sigue guardado.'
+              : '¿Alguien va a salir a un lugar con señal? Puede llevar tu pedido en su teléfono.'}
+          </p>
+          <div>
+            <Button icon={QrCode} onClick={() => void loadCode().then((Show) => setCode({ Show }), () => setCode('failed'))}>Que otra persona lo lleve</Button>
+          </div>
+        </>
+      )}
       {confirming ? (
         <div className="pub-pair">
           <Button variant="quiet" compact onClick={forget}>Sí, borrar sin enviar</Button>

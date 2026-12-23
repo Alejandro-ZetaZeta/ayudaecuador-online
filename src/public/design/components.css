@@ -206,6 +206,13 @@ textarea.pub-input { min-height: 8rem; resize: vertical; }
 .adm-review-photo img { width: 100%; height: 100%; object-fit: contain; }
 .adm-review-photo span { position: absolute; inset: auto 0 0; padding: var(--pub-s2); background: var(--pub-ground); color: var(--pub-ink); font-weight: 700; }
 
+.pub-notes { display: grid; gap: var(--pub-s2); padding-left: 1.25rem; list-style: disc; }
+ol.pub-notes { gap: var(--pub-s4); padding-left: 1.5rem; list-style: decimal; }
+
+/* Relevo: el código ocupa todo el ancho para que otra cámara lo lea. Blanco también en pantalla oscura. */
+.pub-relay h2 { scroll-margin-top: 5rem; }
+.pub-relay-qr { display: block; width: 100%; max-width: 30rem; border-radius: var(--pub-r-control); background: #fff; }
+
 .pub-code { font-size: 2.25rem; line-height: 1.1; font-weight: 800; letter-spacing: 0.02em; user-select: all; }
 
 /* Vistas */

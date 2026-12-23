@@ -1,0 +1,198 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import {
+  bytesToDigits, checksum, digitsToBytes, MAX_DIGITS, parsePacket, sealRequest, type RelayRequest,
+} from '../src/lib/relayPacket.ts';
+import { TEST_ADMIN_TOKEN, curatorTokenHeader, jsonFetch, startTestServer, type StartedServer } from './helpers.ts';
+
+const PNG =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+const KEY = 'llave-inventada-de-relevo-para-pruebas-1';
+const OLD_KEY = 'llave-inventada-de-relevo-para-pruebas-0';
+
+/** Lo que guarda el teléfono sin señal. Todo inventado. */
+const request = (key: string, changes: Partial<RelayRequest> = {}): RelayRequest => ({
+  topic: 'agua_comida', province: 'Manabí', place: 'Junto a la iglesia inventada', details: 'Somos 6, hay un bebé y una señora de 80 años.',
+  phone: '0990000111', latitude: null, longitude: null, idempotency_key: key, lopdp_consent_accepted: true,
+  written_at: new Date(Date.now() - 2 * 86_400_000).toISOString(), photos: [], ...changes,
+});
+
+describe('relevo: el código que viaja en el QR', () => {
+  it('convierte bytes en números y de vuelta, con cualquier largo', () => {
+    for (let n = 0; n <= 40; n++) {
+      for (const fill of [0, 255, 7]) {
+        const bytes = new Uint8Array(n).fill(fill);
+        const digits = bytesToDigits(bytes);
+        assert.match(digits, /^\d*$/);
+        assert.deepEqual(digitsToBytes(digits), bytes);
+      }
+    }
+  });
+
+  it('rechaza números que no salieron de aquí', () => {
+    for (const bad of ['1', '12a', '999', '99999999999999999', '-12', ' 012']) assert.equal(digitsToBytes(bad), null, bad);
+  });
+});
+
+describe('relevo: pedidos que trae otra persona', { timeout: 60000 }, () => {
+  let server: StartedServer;
+  let dir: string;
+  let serverKey: string;
+  const start = (env: Record<string, string> = { RELAY_PRIVATE_KEY: KEY }) => startTestServer({ UPLOADS_DIR: dir, ...env });
+  const post = (route: string, body: unknown) =>
+    jsonFetch(`${server.baseUrl}${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const deliver = (packet: unknown) => post('/api/v1/relevo', { packet });
+  const direct = (r: RelayRequest) => post('/api/v1/quick-reports', { kind: 'ayuda', ...r });
+  const inbox = async () => (await jsonFetch(`${server.baseUrl}/api/v1/quick-reports`, { headers: curatorTokenHeader(TEST_ADMIN_TOKEN) })).body.reports as Array<Record<string, any>>;
+  const stored = async (key: string) => (await inbox()).filter((r) => r.idempotency_key === key);
+  const readKey = async () => String((await jsonFetch(`${server.baseUrl}/api/v1/relevo`)).body.key);
+
+  before(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'ayudaec-relevo-'));
+    server = await start();
+    serverKey = await readKey();
+  });
+  after(async () => {
+    await server?.stop();
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it('llega igual que un pedido directo, con la hora en que se escribió', async () => {
+    const r = request('igual', { latitude: -0.95123, longitude: -80.72987, photos: [PNG, PNG] });
+    const { res, body } = await deliver((await sealRequest(serverKey, r)).packet);
+    assert.equal(res.status, 200);
+    assert.deepEqual(body, { delivered: true }, 'quien lo lleva no recibe el código del pedido');
+    const [saved, ...others] = await stored('igual');
+    assert.equal(others.length, 0);
+    assert.match(saved.id, /^AY-/);
+    assert.equal(saved.kind, 'ayuda');
+    assert.equal(saved.status, 'nuevo');
+    for (const k of ['topic', 'province', 'place', 'details', 'phone', 'latitude', 'longitude'] as const) assert.equal(saved[k], r[k], k);
+    assert.ok(Math.abs(Date.parse(saved.written_at) - Date.parse(r.written_at)) < 1000);
+    assert.ok(saved.consent?.version, 'conserva la constancia de privacidad');
+    assert.equal(saved.photos.length, 0);
+    assert.equal(saved.relayed.photos, 2, 'el equipo sabe que faltan 2 fotos');
+    assert.equal(saved.relayed.cut, false);
+  });
+
+  it('quien lo lleva no puede leerlo', async () => {
+    const r = request('secreto');
+    const { packet } = await sealRequest(serverKey, r);
+    const bytes = Buffer.from(digitsToBytes(packet)!);
+    for (const secret of [r.phone, 'iglesia', 'bebé', 'secreto', 'Manab']) assert.equal(bytes.includes(Buffer.from(secret)), false, secret);
+    const again = await sealRequest(serverKey, r);
+    assert.notEqual(again.packet, packet, 'cada código usa una llave de un solo uso');
+    assert.equal((await parsePacket(again.packet))!.tag, (await parsePacket(packet))!.tag, 'pero se reconoce que es el mismo pedido');
+  });
+
+  it('un código alterado o incompleto se rechaza y no guarda nada', async () => {
+    const before = (await inbox()).length;
+    const { packet } = await sealRequest(serverKey, request('alterado'));
+    const bytes = digitsToBytes(packet)!;
+    const forge = async (at: number) => {
+      const body = bytes.slice(0, -4);
+      body[at] ^= 1;
+      return bytesToDigits(new Uint8Array([...body, ...await checksum(body)]));
+    };
+    const other = packet[30] === '1' ? '2' : '1';
+    const bad: unknown[] = [
+      packet.slice(0, -17), packet.slice(0, 30) + other + packet.slice(31), '', '123', null, 5, '9'.repeat(MAX_DIGITS + 1),
+      await forge(6), await forge(20), await forge(60), await forge(bytes.length - 6),
+    ];
+    for (const packet of bad) {
+      const { res, body } = await deliver(packet);
+      assert.equal(res.status, 422, String(packet).slice(0, 40));
+      assert.equal(typeof body.error, 'string');
+    }
+    assert.equal((await inbox()).length, before);
+  });
+
+  it('aplica las mismas reglas que un pedido normal', async () => {
+    const { res, body } = await deliver((await sealRequest(serverKey, request('sin-telefono', { phone: '' }))).packet);
+    assert.equal(res.status, 422);
+    assert.match(String(body.error), /teléfono/);
+    assert.equal((await stored('sin-telefono')).length, 0);
+  });
+
+  it('llevarlo dos veces, o entre dos personas a la vez, crea uno solo', async () => {
+    const r = request('repetido');
+    const [one, two] = [await sealRequest(serverKey, r), await sealRequest(serverKey, r)];
+    const answers = await Promise.all([deliver(one.packet), deliver(two.packet), deliver(one.packet)]);
+    for (const { res } of answers) assert.equal(res.status, 200);
+    assert.equal((await deliver(two.packet)).res.status, 200);
+    assert.equal((await stored('repetido')).length, 1);
+  });
+
+  it('si después llega el teléfono original, completa las fotos y el texto sin crear otro', async () => {
+    const long = `Empieza aquí. ${'Necesitamos agua para varias familias. '.repeat(25)}Termina aquí.`.slice(0, 1000);
+    const r = request('completar', { details: long, photos: [PNG] });
+    const sealed = await sealRequest(serverKey, r);
+    assert.equal(sealed.cut, true);
+    assert.equal((await deliver(sealed.packet)).res.status, 200);
+    const [short] = await stored('completar');
+    assert.equal(short.relayed.cut, true);
+    assert.ok(short.details.startsWith('Empieza aquí.') && short.details.length < long.length);
+
+    const original = await direct(r);
+    assert.deepEqual(original.body, { id: short.id, photos_saved: 1 });
+    const check = async () => {
+      const [full, ...others] = await stored('completar');
+      assert.equal(others.length, 0);
+      assert.equal(full.details, long.trim());
+      assert.equal(full.photos.length, 1);
+      assert.equal(full.relayed, undefined);
+      assert.equal(full.history.at(-1).action, 'completado');
+    };
+    await check();
+    // Otra persona que lo llevaba llega tarde: no debe recortar lo que ya está completo.
+    assert.equal((await deliver(sealed.packet)).res.status, 200);
+    await check();
+  });
+
+  it('si el original y el relevo llegan a la vez, no se pierden las fotos', async () => {
+    for (let i = 0; i < 6; i++) {
+      const r = request(`a-la-vez-${i}`, { photos: [PNG] });
+      const { packet } = await sealRequest(serverKey, r);
+      const sends = [() => deliver(packet), () => direct(r)];
+      await Promise.all((i % 2 ? sends.reverse() : sends).map((send) => send()));
+      const [saved, ...others] = await stored(`a-la-vez-${i}`);
+      assert.equal(others.length, 0);
+      assert.equal(saved.photos.length, 1);
+      assert.equal(saved.relayed, undefined);
+    }
+  });
+
+  it('un pedido con textos muy largos cabe en un QR fácil de leer', async () => {
+    const { packet, cut } = await sealRequest(serverKey, request('largo', { place: 'ñ'.repeat(220), details: '"á😀'.repeat(250), phone: '+593 99 000 0111' }));
+    assert.equal(cut, true);
+    assert.ok(packet.length <= MAX_DIGITS, `${packet.length} números`);
+    assert.equal((await deliver(packet)).res.status, 200);
+    assert.equal((await stored('largo'))[0].place, 'ñ'.repeat(220));
+  });
+
+  it('al cambiar la llave, lo que ya iba en camino se puede abrir con la anterior', async () => {
+    const onTheWay = await sealRequest(serverKey, request('en-camino'));
+    await server.stop();
+    server = await start({ RELAY_PRIVATE_KEY: OLD_KEY });
+    assert.equal((await deliver(onTheWay.packet)).res.status, 422, 'sin la llave anterior no se abre');
+    await server.stop();
+    server = await start({ RELAY_PRIVATE_KEY: OLD_KEY, RELAY_PRIVATE_KEY_ANTERIOR: KEY });
+    assert.notEqual(await readKey(), serverKey);
+    assert.equal((await deliver(onTheWay.packet)).res.status, 200);
+    assert.equal((await stored('en-camino')).length, 1);
+  });
+
+  it('sin la variable, la función está apagada', async () => {
+    const { packet } = await sealRequest(serverKey, request('apagado'));
+    for (const RELAY_PRIVATE_KEY of ['', 'corta']) {
+      await server.stop();
+      server = await start({ RELAY_PRIVATE_KEY });
+      assert.equal((await jsonFetch(`${server.baseUrl}/api/v1/relevo`)).body.key, null);
+      assert.equal((await deliver(packet)).res.status, 503, 'se puede reintentar: no se pierde');
+    }
+    assert.equal((await stored('apagado')).length, 0);
+  });
+});

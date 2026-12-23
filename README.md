@@ -77,6 +77,7 @@ Las variables están explicadas en [.env.example](.env.example). Para un servido
 | `CURATOR_TOKENS` | Credenciales compartidas, de respaldo o para programas. Guarda huellas, nunca la credencial. |
 | `SESSION_SECRET` | Firma las sesiones del panel. |
 | `LOPDP_HMAC_KEY` | Cifra pedidos de ayuda, fotos y solicitudes de derechos. Guarda una copia: sin ella no se pueden leer. |
+| `RELAY_PRIVATE_KEY` | Activa el relevo: otra persona saca un pedido de ayuda de una zona sin señal, cifrado en un QR. |
 | `RECEIPT_SIGNING_KEY` | Firma recibos. |
 | `PHASE2_CONTACT_KEY` | Cifra los contactos de la búsqueda de personas. |
 | `PERSISTENCE_DIR`, `UPLOADS_DIR` | Dónde se guardan los datos y las fotos. |
@@ -129,7 +130,7 @@ portable/          Paquetes para llevar a otro servidor
 - La mensajería, las donaciones, los reportes, las cargas en custodia, la ontología y las fuentes RSS agregadas se conservan al reiniciar. Las ideas de la comunidad, los reportes de agentes (A2A), las apps y sus claves, y las credenciales sin conexión (UCAN) siguen en memoria.
 - La app no envía correos. Los pedidos nuevos se avisan dentro del panel: alguien de coordinación debe tenerlo abierto.
 - Quien pide ayuda recibe un código, pero todavía no puede consultar el estado.
-- Sin conexión se puede consultar lo ya cargado. Un pedido enviado sin señal espera en el teléfono y sale al volver la conexión, pero la persona debe tener la página abierta o volver a abrirla.
+- Sin conexión se puede consultar lo ya cargado. Un pedido enviado sin señal espera en el teléfono y sale al volver la conexión, pero la persona debe tener la página abierta o volver a abrirla. Con el relevo activado, otra persona puede llevarlo en su teléfono; en el QR no caben las fotos ni los textos muy largos.
 - Las solicitudes de derechos sobre datos personales aparecen en el panel de administración (Reportes, Datos personales) y se responden a mano.
 - Los pedidos de ayuda se cifran solo si el servidor tiene `LOPDP_HMAC_KEY`. Sin ella se guardan en claro y el servidor lo avisa al arrancar.
 - Las fichas de personas y mascotas se borran al vencer. Los pedidos de ayuda y los demás datos no se borran solos.

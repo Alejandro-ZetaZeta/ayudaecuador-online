@@ -31,3 +31,28 @@ Con un teléfono que pierde la señal. Cómo se usan: [README](README.md).
 - **Rol:** visitante
 - **Pasos:** entrar una vez con señal. Cortar la conexión y volver a abrir la web.
 - **Resultado esperado:** la portada y «Necesito ayuda» abren. Un aviso dice que no hay conexión.
+
+## SIN-06 · Otra persona saca un pedido de una zona sin señal
+
+- **Rol:** visitante
+- **Cubre:** `#relevo`
+- **Pasos:** dos personas abren la web con señal y la pierden. Una pide ayuda con foto y un texto largo, y pulsa «Que otra persona lo lleve». La otra escanea el código, pulsa «Llevar el pedido», cierra la web y la abre donde hay señal. Después, el primer teléfono recupera la señal.
+- **Resultado esperado:** quien lo lleva no puede leer nada del pedido y ve «Entregaste 1 pedido de ayuda». El equipo ve que lo trajo otra persona y qué falta. Al final hay un solo pedido, con la foto y el texto completos.
+
+## SIN-07 · Lleva un pedido quien nunca había abierto la web
+
+- **Rol:** visitante
+- **Pasos:** escanear el código sin señal en un teléfono que nunca abrió la web. No carga. Cargar esa misma pestaña cuando hay señal y pulsar «Llevar el pedido».
+- **Resultado esperado:** el pedido llega.
+
+## SIN-08 · Dejar de llevar un pedido
+
+- **Rol:** visitante
+- **Pasos:** abrir un código cortado. Después, abrir uno completo sin señal, llevarlo, pulsar «Dejar de llevar» y confirmar. Recuperar la señal.
+- **Resultado esperado:** el código cortado avisa que está incompleto. Pide confirmar antes de borrar. No se entrega nada.
+
+## SIN-09 · Sin configurar, el relevo no se ofrece
+
+- **Rol:** visitante
+- **Pasos:** con el servidor sin `RELAY_PRIVATE_KEY`, dejar un pedido en espera y abrir `#relevo`.
+- **Resultado esperado:** el pedido en espera funciona como siempre y no aparece «Que otra persona lo lleve». La página dice que todavía no está disponible.

@@ -221,6 +221,7 @@ const sections = (onOpenRights: () => void): LegalSection[] => [
           <li>Tu navegador guarda preferencias, como la pantalla oscura, y datos públicos para usar la app sin internet.</li>
           <li>Si dejas un pedido o reporte a medias, el borrador queda en esa pestaña, con el teléfono y la ubicación. Se borra al enviarlo o cerrar la pestaña. Las fotos no se guardan ahí.</li>
           <li>Si envías un pedido o reporte y no hay señal, se guarda completo en este teléfono, con tus fotos, hasta que se envíe o lo borres. Al enviarse solo queda tu código. Quien use este teléfono puede enviarlo o borrarlo.</li>
+          <li>Si pides que otra persona lleve tu pedido, va cifrado en un código: su teléfono lo guarda hasta entregarlo, máximo 7 días, y no puede leerlo. No incluye tus fotos.</li>
           <li>Si usas el panel sin conexión, algunos formularios esperan en el teléfono hasta enviarse, con los datos que escribiste.</li>
           <li>Si buscas centros cercanos, tu ubicación no sale de tu teléfono.</li>
         </Items>

@@ -16,7 +16,7 @@ const STATUS_LABEL: Record<QuickReportStatus, string> = {
 const STATUSES = Object.keys(STATUS_LABEL) as QuickReportStatus[];
 
 const ACTION_LABEL: Record<NonNullable<QuickReport['history']>[number]['action'], string> = {
-  ...STATUS_LABEL, archivado: 'Archivado', recuperado: 'Recuperado', a_revision: 'Pasado a revisión pública',
+  ...STATUS_LABEL, archivado: 'Archivado', recuperado: 'Recuperado', a_revision: 'Pasado a revisión pública', completado: 'Se completó con el texto y las fotos',
 };
 
 const when = new Intl.DateTimeFormat('es-EC', {
@@ -109,6 +109,13 @@ function ReportItem({
       defaultOpen={defaultOpen}
     >
       {r.written_at && <p className="pub-hint">Se escribió el {when.format(new Date(r.written_at))}, sin señal. Llegó después: confirma si todavía hace falta.</p>}
+      {r.relayed && (
+        <p className="pub-hint">
+          Lo trajo otra persona en su teléfono.{' '}
+          {[r.relayed.photos > 0 && (r.relayed.photos === 1 ? 'Falta 1 foto' : `Faltan ${r.relayed.photos} fotos`), r.relayed.cut && 'el texto está recortado'].filter(Boolean).join(' y ')}
+          {(r.relayed.photos > 0 || r.relayed.cut) && ': se completará si el teléfono original recupera la señal.'}
+        </p>
+      )}
       {r.details && <p className="pub-prose whitespace-pre-wrap">{r.details}</p>}
 
       <Actions>
