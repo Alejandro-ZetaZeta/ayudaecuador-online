@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { jsonFetch, startTestServer, type StartedServer } from './helpers.ts';
+import { jsonFetch, startTestServer, teamHeaders, type StartedServer } from './helpers.ts';
 
 test('persiste fuentes, revisión, auditoría y flags de redacción al reiniciar', { timeout: 90000 }, async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ayudaec-sources-'));
@@ -19,7 +19,7 @@ test('persiste fuentes, revisión, auditoría y flags de redacción al reiniciar
     ) => {
       const { res, body } = await jsonFetch(`${server!.baseUrl}${route}`, {
         method,
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...teamHeaders(payload?.actor_role) },
         body: payload ? JSON.stringify(payload) : undefined,
       });
       return { status: res.status, body: body as Record<string, any> };
@@ -78,7 +78,7 @@ test('persiste fuentes, revisión, auditoría y flags de redacción al reiniciar
       reason: 'Intento de revisión no autorizado en prueba.',
       new_tier: 3,
     });
-    assert.equal(rejected.status, 403, JSON.stringify(rejected.body));
+    assert.equal(rejected.status, 401, JSON.stringify(rejected.body));
     const snapshotAfterRejected = JSON.parse(fs.readFileSync(snapshotPath, 'utf8'));
     assert.deepEqual(
       snapshotAfterRejected.data,

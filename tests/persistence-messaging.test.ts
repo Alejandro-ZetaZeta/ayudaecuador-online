@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { jsonFetch, sha256Hex, startTestServer, type StartedServer } from './helpers.ts';
+import { jsonFetch, sha256Hex, startTestServer, teamHeaders, type StartedServer } from './helpers.ts';
 
 test('persiste hilos, mensajes, estado y sesiones verificadas al reiniciar', { timeout: 90000 }, async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ayudaec-persist-messaging-'));
@@ -14,7 +14,7 @@ test('persiste hilos, mensajes, estado y sesiones verificadas al reiniciar', { t
     const post = async (route: string, payload: Record<string, unknown>, headers: Record<string, string> = {}) => {
       const { res, body } = await jsonFetch(`${server!.baseUrl}${route}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...headers },
+        headers: { 'Content-Type': 'application/json', ...teamHeaders(payload?.actor_role), ...headers },
         body: JSON.stringify(payload),
       });
       return { status: res.status, body: body as Record<string, any> };
@@ -69,7 +69,7 @@ test('persiste hilos, mensajes, estado y sesiones verificadas al reiniciar', { t
       `${server.baseUrl}/api/v1/messages/threads/${encodeURIComponent(threadId)}/flag`,
       {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...teamHeaders('super_admin') },
         body: JSON.stringify({
           status: 'bloqueado',
           actor_role: 'super_admin',

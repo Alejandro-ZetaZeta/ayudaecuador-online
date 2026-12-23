@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { jsonFetch, startTestServer, type StartedServer } from './helpers.ts';
+import { jsonFetch, startTestServer, teamHeaders, type StartedServer } from './helpers.ts';
 
 const RECEIPT_SIGNING_KEY = 'test-receipt-signing-key-volunteers';
 const LOPDP_HMAC_KEY = 'test-lopdp-hmac-key-volunteers';
@@ -22,7 +22,7 @@ test('persiste voluntarios, actividades, cadena de recibos y tareas al reiniciar
     ) => {
       const { res, body } = await jsonFetch(`${server!.baseUrl}${route}`, {
         method,
-        headers: payload ? { 'Content-Type': 'application/json' } : undefined,
+        headers: payload ? { 'Content-Type': 'application/json', ...teamHeaders(payload.actor_role) } : undefined,
         body: payload ? JSON.stringify(payload) : undefined,
       });
       return { status: res.status, body: body as Record<string, any> };

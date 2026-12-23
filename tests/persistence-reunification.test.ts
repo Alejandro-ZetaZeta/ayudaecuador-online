@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { jsonFetch, startTestServer, type StartedServer } from './helpers.ts';
+import { jsonFetch, startTestServer, teamHeaders, type StartedServer } from './helpers.ts';
 
 test('persiste casos, claims, matches, auditoría y contadores de reunificación al reiniciar', { timeout: 90000 }, async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ayudaec-persist-reu-'));
@@ -24,7 +24,7 @@ test('persiste casos, claims, matches, auditoría y contadores de reunificación
     const post = async (route: string, payload: Record<string, unknown>) => {
       const { res, body } = await jsonFetch(`${server!.baseUrl}${route}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...teamHeaders(payload?.actor_role) },
         body: JSON.stringify(payload),
       });
       return { status: res.status, body: body as Record<string, any> };
@@ -153,7 +153,7 @@ test('persiste casos, claims, matches, auditoría y contadores de reunificación
     // 7. Reiniciar el servidor con el mismo directorio de persistencia.
     server = await startTestServer(env);
     const get = async (route: string) => {
-      const { res, body } = await jsonFetch(`${server!.baseUrl}${route}`);
+      const { res, body } = await jsonFetch(`${server!.baseUrl}${route}`, { headers: teamHeaders('super_admin') });
       assert.equal(res.status, 200, `${route} respondió ${res.status}`);
       return body as Record<string, any>;
     };
@@ -218,6 +218,14 @@ test('persiste casos, claims, matches, auditoría y contadores de reunificación
     assert.equal(petRes.status, 201, JSON.stringify(petRes.body));
     const petCase = petRes.body.case as Record<string, any>;
     assert.equal(petCase.case_code, 'REU-M-2026-0004', 'el secuencial de mascotas no debe colisionar con los seeds');
+
+    // Un caso sin aprobar no se muestra ni admite solicitudes.
+    const secondModerateRes = await post(`/api/v2/reunification/cases/${secondCase.id}/moderate`, {
+      actor_role: 'super_admin',
+      decision: 'approve',
+      note: 'Segundo caso aprobado en prueba de persistencia.',
+    });
+    assert.equal(secondModerateRes.status, 200, JSON.stringify(secondModerateRes.body));
 
     const secondClaimRes = await post(`/api/v2/reunification/cases/${secondCase.id}/claims`, {
       relationship_type: 'vecino',

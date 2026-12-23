@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { jsonFetch, startTestServer, type StartedServer } from './helpers.ts';
+import { jsonFetch, startTestServer, teamHeaders, type StartedServer } from './helpers.ts';
 
 test('persiste solicitudes de entidad y cadena de auditoría al reiniciar', { timeout: 90000 }, async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ayudaec-persist-gov-'));
@@ -18,7 +18,7 @@ test('persiste solicitudes de entidad y cadena de auditoría al reiniciar', { ti
     ) => {
       const { res, body } = await jsonFetch(`${server!.baseUrl}${route}`, {
         method,
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...teamHeaders(method === 'GET' ? 'super_admin' : payload?.actor_role) },
         ...(payload ? { body: JSON.stringify(payload) } : {}),
       });
       return { status: res.status, body: body as Record<string, any> };
