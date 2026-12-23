@@ -60,7 +60,8 @@ No hace falta ninguna clave para probarlo. Sin clave de Google, el mapa usa Open
 |---|---|
 | `npm run dev` | Arranca la app para desarrollar |
 | `npm run lint` | Revisa los tipos |
-| `npm test` | Corre las pruebas |
+| `npm test` | Corre las pruebas del servidor |
+| `npm run test:e2e` | Ejecuta los [guiones de QA](docs/qa/README.md) en un navegador |
 | `npm run build` | Compila la web en `dist/` |
 | `NODE_ENV=production npm start` | Sirve la versión compilada |
 | `npm run test:qr` | Prueba la recepción por QR en un navegador. Necesita `npx playwright install chromium` |
@@ -108,6 +109,7 @@ src/App.tsx        Panel del equipo
 src/components/    Pantallas del panel
 src/data/          Centros oficiales
 tests/             Pruebas
+tests/e2e/         Pruebas en navegador, una por guion de docs/qa
 docs/              Guías
 cpanel_deploy/     Versión en PHP
 portable/          Paquetes para llevar a otro servidor
@@ -136,9 +138,10 @@ portable/          Paquetes para llevar a otro servidor
 
 1. Lee la [guía de colaboradores](docs/DOCUMENTACION_COLABORADORES.md) y, si tocas pantallas, [DESIGN.md](DESIGN.md).
 2. Crea una rama: `fix/...`, `feat/...` o `docs/...`.
-3. Corre `npm run lint`, `npm test` y `npm run build`.
-4. En el PR explica el problema, qué cambia para la persona y cómo probarlo.
-5. No subas claves, datos personales reales ni fotos de víctimas.
+3. Si cambias lo que hace la app, actualiza su [guion de QA](docs/qa/README.md) y su prueba.
+4. Corre `npm run lint`, `npm test`, `npm run build` y `npm run test:e2e`. Si no pasan, no se aprueba.
+5. En el PR explica el problema, qué cambia para la persona y cómo probarlo.
+6. No subas claves, datos personales reales ni fotos de víctimas.
 
 Los PR pequeños, de un solo tema, entran más rápido.
 

@@ -15,6 +15,8 @@ function pin(className: string, text: string, size: number): L.DivIcon {
   const el = document.createElement('span');
   el.className = className;
   el.textContent = text;
+  // Un lector de pantalla lee el nombre del lugar (title), no el signo.
+  el.setAttribute('aria-hidden', 'true');
   return L.divIcon({ className: '', html: el, iconSize: [size, size] });
 }
 
@@ -30,6 +32,8 @@ export default function PublicOsmMap({ points, from, fit, selected, onSelect, wh
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>',
     }).addTo(made);
+    // Las líneas de las vías repiten lo que ya dicen los puntos y la lista.
+    made.getPane('overlayPane')!.setAttribute('aria-hidden', 'true');
     made.on('zoomend', () => setZoom(made.getZoom()));
     const resize = new ResizeObserver(() => made.invalidateSize({ animate: false }));
     resize.observe(box.current!);

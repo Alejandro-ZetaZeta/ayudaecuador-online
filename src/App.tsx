@@ -548,7 +548,7 @@ export default function App() {
                   onOpenVerification={() => goTo('verification')}
                 />
               )}
-              {infraSubTab === 'governance' && <GovernanceHub key={sessionRole} activeRole={activeRole} />}
+              {infraSubTab === 'governance' && <GovernanceHub key={sessionRole} activeRole={activeRole} sessionRole={sessionRole} />}
             </div>
           )}
 
@@ -558,6 +558,7 @@ export default function App() {
               initialProvince={donorPresetProvince}
               initialEmergencyType={donorPresetEmergency}
               lot={linkedLot}
+              canUpdate={signedIn}
               onFocusCenter={(slug) => {
                 setActiveView('centers');
                 setExternalFocusRequest({ slug, openDrawer: true, nonce: Date.now() });
@@ -593,7 +594,7 @@ export default function App() {
             </div>
           )}
 
-          {activeView === 'paquidermus' && <PaquidermusAppManager key={sessionRole} actorRole={activeRole} />}
+          {activeView === 'paquidermus' && <PaquidermusAppManager key={sessionRole} actorRole={activeRole} sessionRole={sessionRole} />}
 
           {activeView === 'mesh' && <UcantoMeshHub actorRole={activeRole} />}
 
