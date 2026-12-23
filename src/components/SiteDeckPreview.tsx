@@ -1,14 +1,15 @@
 import FederatedPhoto from './FederatedPhoto';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowUpDown, LocateFixed } from 'lucide-react';
+import { ArrowUpDown } from 'lucide-react';
 import HumanitarianMapDeck from './HumanitarianMapDeck';
 import IntelligenceReportsSection from './IntelligenceReportsSection';
 import { CENTER_STATUS, URGENCY_WORDS } from './centerWords';
 import MapDetailModal, { type MapModalSubject } from './MapDetailModal';
 import OperationalWorkflowsDeck from './OperationalWorkflowsDeck';
 import QrPosterModal from './QrPosterModal';
+import RoadNotice from './RoadNotice';
 import {
-  Actions, Button, Check, Choices, Empty, Facts, List, More, Notice, OutLink, Page, Row, Section, SelectField, Status, Tabs,
+  Actions, Button, ButtonLink, Check, Choices, Empty, Facts, List, More, Notice, OutLink, Page, Row, Section, SelectField, Status, Tabs,
   TextField, Toolbar, type Tone,
 } from './ui/admin';
 import type { InfrastructureReport } from './InfrastructureReportsPanel';
@@ -16,7 +17,6 @@ import type { TacticalRoleId } from '../data/tacticalCatalog';
 import { OFFICIAL_ASAMBLEA_CENTERS } from '../data/officialAsambleaCenters';
 import { MTDH_2026_PDF_URL, OFFICIAL_MTDH_CENTERS } from '../data/officialMtdhCenters';
 import {
-  DONOR_ORIGINS,
   ENTITY_SECTOR_LABELS,
   INITIAL_BULLETINS,
   INITIAL_INTELLIGENCE_REPORTS,
@@ -24,7 +24,6 @@ import {
   SECTOR_PRIORITY_ORDER,
   matchesCenterNeeds,
   sortCentersByHierarchy,
-  type DonorOriginOption,
   type IntelligenceReportItem,
   type OfficialBulletinItem,
   type PendingCenterRequest,
@@ -32,6 +31,7 @@ import {
   type PreviewNeed,
 } from '../types/sitedeck';
 import { curatorAuthHeaders } from '../lib/curatorSession';
+import { directionsUrl } from '../lib/situation';
 
 interface SiteDeckPreviewProps {
   quotaExceeded: boolean;
@@ -46,13 +46,6 @@ interface SiteDeckPreviewProps {
     pendingCenters: number;
     pendingReports: number;
   }) => void;
-}
-
-interface RouteMetricsState {
-  centerSlug: string;
-  originLabel: string;
-  distanceKm: number;
-  durationMinutes: number;
 }
 
 const CATEGORIES: { id: string; label: string }[] = [
@@ -108,16 +101,11 @@ export default function SiteDeckPreview({
   );
   const [bulletins, setBulletins] = useState<OfficialBulletinItem[]>(INITIAL_BULLETINS);
 
-  // Map & Route State
+  // Map State
   const [selectedCenter, setSelectedCenter] = useState<PreviewCenter | null>(null);
   const [modalSubject, setModalSubject] = useState<MapModalSubject | null>(null);
   const [qrPosterCenter, setQrPosterCenter] = useState<PreviewCenter | null>(null);
   const [hoveredSlug, setHoveredSlug] = useState<string | null>(null);
-  const [originId, setOriginId] = useState<string>('quito');
-  const [customGpsOrigin, setCustomGpsOrigin] = useState<DonorOriginOption | null>(null);
-  const [gpsStatus, setGpsStatus] = useState<string | null>(null);
-  const [routeTargetSlug, setRouteTargetSlug] = useState<string | null>(null);
-  const [routeMetrics, setRouteMetrics] = useState<RouteMetricsState | null>(null);
 
   // Interactive Intelligence Reports Stream
   const [reports, setReports] = useState<IntelligenceReportItem[]>(INITIAL_INTELLIGENCE_REPORTS);
@@ -179,11 +167,6 @@ export default function SiteDeckPreview({
       }
     }
   }, [externalFocusRequest, centers]);
-
-  const donorOrigin = useMemo<DonorOriginOption>(() => {
-    if (originId === 'gps' && customGpsOrigin) return customGpsOrigin;
-    return DONOR_ORIGINS.find((o) => o.id === originId) || DONOR_ORIGINS[0];
-  }, [originId, customGpsOrigin]);
 
   const provinces = useMemo(
     () => Array.from(new Set(centers.map((c) => c.province))).sort(),
@@ -252,30 +235,6 @@ export default function SiteDeckPreview({
     });
   }, [localInfra, selectedProvince, selectedUrgency]);
 
-  const handleUseMyLocation = () => {
-    if (!navigator.geolocation) {
-      setGpsStatus('Tu navegador no soporta geolocalización.');
-      return;
-    }
-    setGpsStatus('Obteniendo ubicación...');
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setCustomGpsOrigin({
-          id: 'gps',
-          label: 'Mi ubicación',
-          lat: Number(pos.coords.latitude.toFixed(6)),
-          lng: Number(pos.coords.longitude.toFixed(6)),
-        });
-        setOriginId('gps');
-        setGpsStatus(null);
-      },
-      () => {
-        setGpsStatus('No diste permiso de ubicación. Elige una ciudad.');
-      },
-      { enableHighAccuracy: false, timeout: 7000 }
-    );
-  };
-
   const handleCitizenMatch = async () => {
     setMatchLoading(true);
     setMatchError(null);
@@ -297,17 +256,6 @@ export default function SiteDeckPreview({
       setMatchLoading(false);
     }
   };
-
-  const handleRequestRoute = useCallback((center: PreviewCenter) => {
-    setSelectedCenter(center);
-    setRouteTargetSlug(center.slug);
-    setViewMode('spatial');
-  }, []);
-
-  const handleClearRoute = useCallback(() => {
-    setRouteTargetSlug(null);
-    setRouteMetrics(null);
-  }, []);
 
   const handleAddReport = useCallback((report: IntelligenceReportItem) => {
     setReports((prev) => [report, ...prev]);
@@ -437,15 +385,10 @@ export default function SiteDeckPreview({
       infrastructureReports={filteredInfra}
       selectedCenter={selectedCenter}
       hoveredSlug={hoveredSlug}
-      donorOrigin={donorOrigin}
-      routeTargetSlug={routeTargetSlug}
       quotaExceeded={quotaExceeded}
       onSelectCenter={(c) => setSelectedCenter(c)}
       onOpenDrawer={openCard}
       onOpenInfraReport={(r) => setModalSubject({ kind: 'infra', report: r })}
-      onRequestRoute={handleRequestRoute}
-      onClearRoute={handleClearRoute}
-      onRouteMetricsChange={setRouteMetrics}
     />
   );
 
@@ -468,13 +411,13 @@ export default function SiteDeckPreview({
                 ['Necesita', c.needs.slice(0, 3).map((n) => `${n.item_name} (${URGENCY_WORDS[n.urgency] ?? n.urgency})`).join(', ')],
                 !c.needs.length && ['Recibe', c.accepted_items?.join(', ') || 'Por confirmar'],
                 ['Administra', ENTITY_SECTOR_LABELS[c.sector]],
-                routeMetrics?.centerSlug === c.slug && ['Ruta', `${routeMetrics.distanceKm} km, unos ${routeMetrics.durationMinutes} minutos desde ${routeMetrics.originLabel}`],
               ]}
             />
+            <RoadNotice province={c.province} reports={localInfra} />
             <div className="max-w-sm"><FederatedPhoto media={c.media} photos={c.photos} alt={c.name} /></div>
             <Actions>
               <Button variant="quiet" compact onClick={() => openCard(c)}>Abrir ficha</Button>
-              <Button variant="quiet" compact onClick={() => handleRequestRoute(c)}>Ver ruta</Button>
+              <ButtonLink variant="quiet" compact href={directionsUrl(c.latitude, c.longitude)} target="_blank" rel="noreferrer">Cómo llegar</ButtonLink>
               {c.official_source_url && <OutLink href={c.official_source_url} about={c.name}>Fuente oficial</OutLink>}
             </Actions>
           </Row>
@@ -526,14 +469,6 @@ export default function SiteDeckPreview({
                 </SelectField>
                 <Check label="Solo los abiertos" checked={onlyActive} onChange={(e) => setOnlyActive(e.target.checked)} />
               </Toolbar>
-              <Toolbar>
-                <SelectField label="Calcular rutas desde" value={originId} onChange={(e) => setOriginId(e.target.value)}>
-                  {customGpsOrigin && <option value="gps">{customGpsOrigin.label}</option>}
-                  {DONOR_ORIGINS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-                </SelectField>
-                <Button variant="quiet" icon={LocateFixed} onClick={handleUseMyLocation}>Usar mi ubicación</Button>
-              </Toolbar>
-              {gpsStatus && <p role="status">{gpsStatus}</p>}
             </More>
           </div>
 
@@ -648,12 +583,8 @@ export default function SiteDeckPreview({
       <MapDetailModal
         subject={modalSubject}
         activeRole={activeRole}
-        donorOrigin={donorOrigin}
+        infrastructureReports={localInfra}
         onClose={() => setModalSubject(null)}
-        onRequestRoute={(c) => {
-          setModalSubject(null);
-          handleRequestRoute(c);
-        }}
         onOpenQrPoster={(c) => setQrPosterCenter(c)}
       />
 

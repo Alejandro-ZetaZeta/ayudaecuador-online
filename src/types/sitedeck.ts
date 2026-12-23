@@ -228,13 +228,6 @@ export function sortCentersByHierarchy(centers: PreviewCenter[]): PreviewCenter[
   });
 }
 
-export interface DonorOriginOption {
-  id: string;
-  label: string;
-  lat: number;
-  lng: number;
-}
-
 export interface NeedCategorySpec {
   id: NeedCategory;
   label: string;
@@ -525,15 +518,6 @@ export interface IntelligenceReportItem {
     latency_ms: number;
   };
 }
-
-export const DONOR_ORIGINS: DonorOriginOption[] = [
-  { id: 'quito', label: 'Quito · Parque La Carolina', lat: -0.1837, lng: -78.4851 },
-  { id: 'guayaquil', label: 'Guayaquil · Malecón 2000', lat: -2.1939, lng: -79.8812 },
-  { id: 'manta', label: 'Manta · Puerto Pesquero', lat: -0.9498, lng: -80.7089 },
-  { id: 'cuenca', label: 'Cuenca · Parque Calderón', lat: -2.8974, lng: -79.0045 },
-  { id: 'ambato', label: 'Ambato · Parque Cevallos', lat: -1.2417, lng: -78.6197 },
-  { id: 'esmeraldas', label: 'Esmeraldas · Las Palmas', lat: 0.9854, lng: -79.6582 },
-];
 
 // Sample centers intentionally removed for clean production.
 // Only verified official sources (MTDH, Asamblea Nacional) and curated submissions enter the app.

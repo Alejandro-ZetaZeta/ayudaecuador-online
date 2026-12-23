@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { MapPin } from 'lucide-react';
 import type { TacticalRoleId } from '../data/tacticalCatalog';
-import { ENTITY_SECTOR_LABELS, type DonorOriginOption, type PreviewCenter } from '../types/sitedeck';
+import { ENTITY_SECTOR_LABELS, type PreviewCenter } from '../types/sitedeck';
 import { INFRA_CATEGORY_LABELS, type InfrastructureReport } from './InfrastructureReportsPanel';
 import { CENTER_STATUS, URGENCY_WORDS } from './centerWords';
 import { Actions, Button, ButtonLink, CopyButton, Dialog, Facts, List, More, OutLink, Row, Section, Status, Tabs } from './ui/admin';
+import RoadNotice from './RoadNotice';
 import SecureMessagingPanel from './SecureMessagingPanel';
-import { roadStaleNotice } from '../lib/situation';
+import { directionsUrl, roadStaleNotice } from '../lib/situation';
 
 export type MapModalSubject =
   | { kind: 'center'; center: PreviewCenter }
@@ -15,18 +16,16 @@ export type MapModalSubject =
 interface MapDetailModalProps {
   subject: MapModalSubject | null;
   activeRole: TacticalRoleId;
-  donorOrigin: DonorOriginOption;
+  infrastructureReports: InfrastructureReport[];
   onClose: () => void;
-  onRequestRoute?: (center: PreviewCenter) => void;
   onOpenQrPoster?: (center: PreviewCenter) => void;
 }
 
 export default function MapDetailModal({
   subject,
   activeRole,
-  donorOrigin,
+  infrastructureReports,
   onClose,
-  onRequestRoute,
   onOpenQrPoster,
 }: MapDetailModalProps) {
   const [tab, setTab] = useState<'details' | 'message'>('details');
@@ -85,18 +84,10 @@ export default function MapDetailModal({
             ]}
           />
           <Actions>
-            {onRequestRoute && <Button onClick={() => { onRequestRoute(subject.center); onClose(); }}>Ver ruta</Button>}
-            <ButtonLink
-              variant="quiet"
-              icon={MapPin}
-              href={`https://www.google.com/maps/dir/?api=1&origin=${donorOrigin.lat},${donorOrigin.lng}&destination=${lat},${lng}&travelmode=driving`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Abrir en Google Maps
-            </ButtonLink>
+            <ButtonLink icon={MapPin} href={directionsUrl(lat, lng)} target="_blank" rel="noreferrer">Cómo llegar</ButtonLink>
             {onOpenQrPoster && <Button variant="quiet" onClick={() => onOpenQrPoster(subject.center)}>Cartel con QR</Button>}
           </Actions>
+          <RoadNotice province={province} reports={infrastructureReports} />
           <Section title={subject.center.needs.length ? 'Lo que necesita' : 'Lo que recibe'}>
             {subject.center.needs.length === 0 ? <p>{subject.center.accepted_items?.join(', ') || 'Por confirmar'}. <span className="pub-soft">No hay un pedido vigente: confirma cantidades antes de salir.</span></p> : (
               <List label="Necesidades">

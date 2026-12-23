@@ -1,28 +1,18 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import * as L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Navigation } from 'lucide-react';
-import type { DonorOriginOption, PreviewCenter } from '../types/sitedeck';
+import type { PreviewCenter } from '../types/sitedeck';
 import { INFRA_CATEGORY_LABELS, type InfrastructureReport } from './InfrastructureReportsPanel';
-import { roadStaleNotice } from '../lib/situation';
-import {
-  buildOsmDirectionsUrl,
-  centerPinPalette,
-  haversineKm,
-  type CenterPinPalette,
-} from '../lib/osmFallback';
+import { directionsUrl, roadStaleNotice } from '../lib/situation';
+import { centerPinPalette, type CenterPinPalette } from '../lib/osmFallback';
 
 export interface OsmFallbackMapProps {
   centers: PreviewCenter[];
   infrastructureReports?: InfrastructureReport[];
   selectedCenter: PreviewCenter | null;
-  donorOrigin: DonorOriginOption;
-  routeTargetSlug: string | null;
   onSelectCenter: (center: PreviewCenter) => void;
   onOpenDrawer: (center: PreviewCenter) => void;
   onOpenInfraReport?: (report: InfrastructureReport) => void;
-  onRequestRoute: (center: PreviewCenter) => void;
-  onClearRoute: () => void;
 }
 
 const INITIAL_CENTER: [number, number] = [-1.45, -78.6];
@@ -83,8 +73,7 @@ function makeActionButton(
 
 function buildCenterPopup(
   center: PreviewCenter,
-  onOpenDrawer: (center: PreviewCenter) => void,
-  onRequestRoute: (center: PreviewCenter) => void
+  onOpenDrawer: (center: PreviewCenter) => void
 ): HTMLElement {
   const root = document.createElement('div');
   root.style.cssText = 'max-width:260px;margin:0;color:#1c1917;line-height:1.35;';
@@ -106,11 +95,18 @@ function buildCenterPopup(
   const chip = makeNeedsChip(center);
   if (chip) root.append(chip);
 
+  const directions = document.createElement('a');
+  directions.textContent = 'Cómo llegar';
+  directions.href = directionsUrl(center.latitude, center.longitude);
+  directions.target = '_blank';
+  directions.rel = 'noreferrer';
+  directions.style.cssText = 'padding:4px 9px;border-radius:4px;background:#0a4a9e;color:#ffffff;font-size:11px;font-weight:600;text-decoration:none;';
+
   const actions = document.createElement('div');
   actions.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;';
   actions.append(
     makeActionButton('Abrir ficha', '#0e1726', () => onOpenDrawer(center)),
-    makeActionButton('Trazar ruta', '#0a4a9e', () => onRequestRoute(center))
+    directions
   );
   root.append(actions);
   return root;
@@ -163,47 +159,27 @@ export default function OsmFallbackMap({
   centers,
   infrastructureReports = [],
   selectedCenter,
-  donorOrigin,
-  routeTargetSlug,
   onSelectCenter,
   onOpenDrawer,
   onOpenInfraReport,
-  onRequestRoute,
-  onClearRoute,
 }: OsmFallbackMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const centersLayerRef = useRef<L.LayerGroup | null>(null);
   const infraLayerRef = useRef<L.LayerGroup | null>(null);
-  const routeLayerRef = useRef<L.LayerGroup | null>(null);
   const markersRef = useRef<Map<string, L.Marker>>(new Map());
-  const callbacksRef = useRef({ onSelectCenter, onOpenDrawer, onOpenInfraReport, onRequestRoute });
+  const callbacksRef = useRef({ onSelectCenter, onOpenDrawer, onOpenInfraReport });
   const selectedSlugRef = useRef<string | null>(null);
   const highlightedSlugRef = useRef<string | null>(null);
   const initialSelectionHandledRef = useRef(false);
   const lastSelectionSlugRef = useRef<string | null>(null);
 
   useEffect(() => {
-    callbacksRef.current = { onSelectCenter, onOpenDrawer, onOpenInfraReport, onRequestRoute };
-  }, [onSelectCenter, onOpenDrawer, onOpenInfraReport, onRequestRoute]);
+    callbacksRef.current = { onSelectCenter, onOpenDrawer, onOpenInfraReport };
+  }, [onSelectCenter, onOpenDrawer, onOpenInfraReport]);
 
   const selectedSlug = selectedCenter?.slug ?? null;
   selectedSlugRef.current = selectedSlug;
-
-  const routeTargetCenter = useMemo(
-    () => centers.find((center) => center.slug === routeTargetSlug) || null,
-    [centers, routeTargetSlug]
-  );
-
-  const routeDistanceKm = useMemo(() => {
-    if (!routeTargetCenter) return null;
-    return haversineKm(
-      donorOrigin.lat,
-      donorOrigin.lng,
-      routeTargetCenter.latitude,
-      routeTargetCenter.longitude
-    );
-  }, [donorOrigin.lat, donorOrigin.lng, routeTargetCenter]);
 
   // Crea el mapa una sola vez.
   useEffect(() => {
@@ -227,7 +203,6 @@ export default function OsmFallbackMap({
 
     centersLayerRef.current = L.layerGroup().addTo(map);
     infraLayerRef.current = L.layerGroup().addTo(map);
-    routeLayerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
 
     let resizeObserver: ResizeObserver | null = null;
@@ -244,7 +219,6 @@ export default function OsmFallbackMap({
       mapRef.current = null;
       centersLayerRef.current = null;
       infraLayerRef.current = null;
-      routeLayerRef.current = null;
       markersRef.current.clear();
     };
   }, []);
@@ -272,8 +246,7 @@ export default function OsmFallbackMap({
         () =>
           buildCenterPopup(
             center,
-            (value) => callbacksRef.current.onOpenDrawer(value),
-            (value) => callbacksRef.current.onRequestRoute(value)
+            (value) => callbacksRef.current.onOpenDrawer(value)
           ),
         { maxWidth: 280, minWidth: 220, autoPan: true }
       );
@@ -282,7 +255,7 @@ export default function OsmFallbackMap({
       markersRef.current.set(center.slug, marker);
     }
 
-    if (centers.length > 0 && !selectedSlugRef.current && !routeTargetSlug) {
+    if (centers.length > 0 && !selectedSlugRef.current) {
       // Galápagos está a 1.000 km: solo se encuadra si no hay nada en el continente.
       const continental = centers.filter((center) => center.longitude > -85);
       const mainland = continental.length ? continental : centers;
@@ -295,7 +268,7 @@ export default function OsmFallbackMap({
         map.fitBounds(bounds, { padding: [36, 36], maxZoom: 10, animate: false });
       }
     }
-  }, [centers, routeTargetSlug]);
+  }, [centers]);
 
   // Vías y alertas de infraestructura.
   useEffect(() => {
@@ -342,8 +315,8 @@ export default function OsmFallbackMap({
       highlightedSlugRef.current = null;
     }
 
-    if (!selectedSlug || routeTargetSlug) {
-      if (!selectedSlug) lastSelectionSlugRef.current = null;
+    if (!selectedSlug) {
+      lastSelectionSlugRef.current = null;
       return;
     }
     const center = centers.find((item) => item.slug === selectedSlug);
@@ -368,50 +341,7 @@ export default function OsmFallbackMap({
       Math.max(map.getZoom() ?? INITIAL_ZOOM, 9),
       { animate: false }
     );
-  }, [selectedSlug, routeTargetSlug, centers]);
-
-  // Ruta directa entre el origen logístico y el centro destino.
-  useEffect(() => {
-    const map = mapRef.current;
-    const layer = routeLayerRef.current;
-    if (!map || !layer) return;
-    layer.clearLayers();
-    if (!routeTargetCenter) return;
-
-    const originIcon = makeCircleIcon(
-      { background: '#0f172a', borderColor: '#ffffff', glyphColor: '#ffffff', glyph: 'O' },
-      false
-    );
-    L.marker([donorOrigin.lat, donorOrigin.lng], {
-      icon: originIcon,
-      title: `Origen logístico: ${donorOrigin.label}`,
-      keyboard: false,
-    }).addTo(layer);
-
-    L.polyline(
-      [
-        [donorOrigin.lat, donorOrigin.lng],
-        [routeTargetCenter.latitude, routeTargetCenter.longitude],
-      ],
-      { color: '#0a4a9e', weight: 4, opacity: 0.9, dashArray: '8 8' }
-    ).addTo(layer);
-
-    const bounds = L.latLngBounds([
-      [donorOrigin.lat, donorOrigin.lng],
-      [routeTargetCenter.latitude, routeTargetCenter.longitude],
-    ]);
-    if (bounds.isValid()) {
-      map.fitBounds(bounds, { padding: [40, 40], maxZoom: 11, animate: false });
-    }
-  }, [routeTargetCenter, donorOrigin.lat, donorOrigin.lng, donorOrigin.label]);
-
-  const directionsUrl =
-    routeTargetCenter && routeDistanceKm !== null
-      ? buildOsmDirectionsUrl(donorOrigin, {
-          lat: routeTargetCenter.latitude,
-          lng: routeTargetCenter.longitude,
-        })
-      : null;
+  }, [selectedSlug, centers]);
 
   return (
     <div className="space-y-2.5">
@@ -422,42 +352,6 @@ export default function OsmFallbackMap({
           role="application"
           aria-label="Mapa de centros verificados con OpenStreetMap"
         />
-
-        {routeTargetCenter && routeDistanceKm !== null && directionsUrl ? (
-          <div className="absolute top-3 right-3 z-[1000] max-w-[290px] rounded-lg border border-stone-300 bg-white/95 backdrop-blur px-3.5 py-2.5 shadow-md text-xs space-y-1">
-            <div className="flex items-center gap-1.5 font-semibold text-emerald-800">
-              <Navigation className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Ruta logística de entrega</span>
-            </div>
-            <div className="text-stone-700">
-              {donorOrigin.label} → <strong>{routeTargetCenter.canton}</strong>
-            </div>
-            <div className="font-mono text-stone-950 font-semibold tabular-nums">
-              {Math.round(routeDistanceKm)} km en línea recta
-            </div>
-            <div className="flex flex-wrap items-center gap-2 pt-0.5">
-              <a
-                href={directionsUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 rounded bg-[#0a4a9e] px-2.5 py-1 font-semibold text-white hover:bg-[#083a7c]"
-              >
-                Indicaciones en OpenStreetMap
-              </a>
-              <button
-                type="button"
-                onClick={onClearRoute}
-                className="text-[11px] font-medium text-stone-500 hover:text-stone-900 underline cursor-pointer"
-              >
-                Limpiar
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="pointer-events-none absolute top-3 right-3 z-[1000] rounded-md border border-stone-200 bg-white/90 backdrop-blur px-2.5 py-1 text-[11px] font-medium text-stone-600">
-            Mapa: OpenStreetMap
-          </div>
-        )}
 
         <div className="pointer-events-none absolute bottom-7 left-3 right-3 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
           <div className="pointer-events-auto bg-[var(--surface-panel)]/95 backdrop-blur border border-[var(--border-hairline)] rounded-lg px-3 py-2 shadow-sm flex flex-wrap items-center gap-3 text-[11px] text-[var(--ink-secondary)]">
@@ -481,17 +375,6 @@ export default function OsmFallbackMap({
             <span className="text-[var(--ink-muted)]">Complementaria al ECU 911</span>
           </div>
         </div>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500 px-1">
-        <span className="inline-flex items-center gap-1.5">
-          <Navigation className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
-          <span>
-            Origen logístico seleccionado:{' '}
-            <strong className="text-stone-800">{donorOrigin.label}</strong>
-          </span>
-        </span>
-        <span>Haz clic en cualquier pin o tarjeta para ver déficit y trazar ruta de entrega.</span>
       </div>
     </div>
   );
