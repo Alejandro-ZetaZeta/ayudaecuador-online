@@ -656,6 +656,8 @@ export default function App() {
         <footer className="adm-foot">
           <span>Emergencias: <a className="pub-link" href="tel:911">llama al 911</a></span>
           <button type="button" className="pub-link" onClick={() => setPrivacyOpen(true)}>Privacidad (LOPDP)</button>
+          <a className="pub-link" href="#terminos">Términos de uso</a>
+          <a className="pub-link" href="#privacidad">Política de privacidad</a>
           <a className="pub-link" href="https://entusideas.com" target="_blank" rel="noreferrer">entusideas.com</a>
           <a className="pub-link" href="https://github.com/the-shop/mitnc" target="_blank" rel="noreferrer">Licencia MITNC-1.0</a>
           <PWAInstallButton />

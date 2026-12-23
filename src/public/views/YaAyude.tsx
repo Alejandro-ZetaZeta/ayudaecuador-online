@@ -4,6 +4,7 @@ import { ECUADOR_PROVINCES } from '../../types/sitedeck';
 import { WALL_KINDS, WALL_MAX_PHOTOS, type WallKind } from '../../types/wall';
 import { Button, ButtonLink, ChoiceGroup, Field, FieldError, Notice, PhotoPicker } from '../design/ui';
 import { newKey, sendReport, shrinkPhoto } from '../submit';
+import LegalLine from '../LegalLine';
 
 type Errors = Partial<Record<'kind' | 'text' | 'province' | 'photos' | 'name' | 'consent', string>>;
 
@@ -209,6 +210,7 @@ export default function YaAyude() {
 
         <div className="pub-stack">
           {failure && <Notice tone="danger" icon={TriangleAlert} title={failure} live="alert"><p>No perdiste nada: tus datos siguen aquí.</p></Notice>}
+          <LegalLine />
           <Button type="submit" wide busy={progress !== null || photoBusy}>
             {progress !== null ? (progress < 100 && photos.length ? `Enviando… ${progress} %` : 'Enviando…') : failure ? 'Intentar otra vez' : 'Enviar'}
           </Button>

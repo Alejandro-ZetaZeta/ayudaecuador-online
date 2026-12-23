@@ -4,6 +4,7 @@ import {
   Actions, Button, ButtonLink, Choices, CopyButton, DataTable, Empty, Facts, Fields, List, LoadError, More, OutLink, Page, Row, Section, SelectField, Status, TextAreaField, TextField,
 } from './ui/admin';
 import { EXTENSION_CONTRACT_SNIPPET, listExtensions, PLUGIN_HOOKS } from '../extensions/registry';
+import LegalLine from '../public/LegalLine';
 
 interface CommunityIdea {
   id: string;
@@ -216,6 +217,7 @@ export default function CommunityRoadmapHub() {
                 <div className="adm-wide"><TextAreaField label="Qué problema resuelve" required rows={3} value={summary} onChange={(e) => setSummary(e.target.value)} /></div>
                 <TextField label="Tu nombre o grupo (opcional)" hint="Se publica junto a la idea." value={author} onChange={(e) => setAuthor(e.target.value)} />
                 <div className="adm-wide">
+                  <LegalLine />
                   <Actions>
                     <Button type="submit">Publicar idea</Button>
                     <Button variant="quiet" onClick={() => setProposing(false)}>Cancelar</Button>

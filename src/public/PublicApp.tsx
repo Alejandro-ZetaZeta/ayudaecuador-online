@@ -17,6 +17,8 @@ import YaAyude from './views/YaAyude';
 
 const Privacy = lazy(() => import('./Privacy'));
 const Provincia = lazy(() => import('./views/Provincia'));
+const Terminos = lazy(() => import('./views/Terminos'));
+const Privacidad = lazy(() => import('./views/Privacidad'));
 
 export const PUBLIC_VIEWS = {
   '': 'Pide ayuda, dona o reporta',
@@ -31,6 +33,8 @@ export const PUBLIC_VIEWS = {
   'ya-ayude': 'Ya ayudé',
   muro: 'Así estamos ayudando',
   'quienes-somos': 'Quiénes somos',
+  terminos: 'Términos de uso',
+  privacidad: 'Política de privacidad',
 } as const;
 export type PublicView = keyof typeof PUBLIC_VIEWS;
 
@@ -118,6 +122,8 @@ export default function PublicApp({ view }: { view: PublicView }) {
               {view === 'ya-ayude' && <YaAyude />}
               {view === 'muro' && <Muro />}
               {view === 'quienes-somos' && <About />}
+              {view === 'terminos' && <Suspense fallback={<p role="status">Cargando…</p>}><Terminos /></Suspense>}
+              {view === 'privacidad' && <Suspense fallback={<p role="status">Cargando…</p>}><Privacidad onOpenRights={() => setPrivacy(true)} /></Suspense>}
             </MapBoundary>
           </div>
         </main>
@@ -129,7 +135,9 @@ export default function PublicApp({ view }: { view: PublicView }) {
               <a className="pub-link" href="#provincias">Tu provincia</a>
               <a className="pub-link" href="#muro">Así estamos ayudando</a>
               <a className="pub-link" href="#quienes-somos">Quiénes somos</a>
-              <button type="button" className="pub-link" onClick={() => setPrivacy(true)}>Privacidad</button>
+              <a className="pub-link" href="#terminos">Términos de uso</a>
+              <a className="pub-link" href="#privacidad">Privacidad</a>
+              <button type="button" className="pub-link" onClick={() => setPrivacy(true)}>Tus datos y derechos</button>
               <a className="pub-link" href="#panel">Acceso del equipo</a>
               <button type="button" className="pub-link" onClick={() => updatePref('theme', dark ? 'paper' : 'dark')}>
                 {dark ? 'Pantalla clara' : 'Pantalla oscura'}
@@ -138,6 +146,7 @@ export default function PublicApp({ view }: { view: PublicView }) {
             <p className="pub-soft">Red ciudadana. No reemplaza al ECU 911.</p>
           </div>
         </footer>
+        {/* Dentro de .pub: fuera de aquí la ventana pierde sus colores. */}
         {privacy && (
           <Suspense fallback={null}>
             <Privacy open onClose={() => setPrivacy(false)} />

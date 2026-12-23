@@ -9,6 +9,7 @@ import {
   TextAreaField, TextField, Toolbar, type Tone,
 } from './ui/admin';
 import { curatorAuthHeaders } from '../lib/curatorSession';
+import LegalLine from '../public/LegalLine';
 
 type VolunteerSubTab = 'log' | 'register' | 'directory' | 'worker';
 
@@ -773,6 +774,7 @@ export default function VolunteersHub({
                 </div>
               </fieldset>
             </Fields>
+            <LegalLine />
             <Actions><Button type="submit" busy={submittingReg}>{submittingReg ? 'Guardando…' : isOnline ? 'Inscribir' : 'Guardar sin conexión'}</Button></Actions>
           </form>
         </Section>

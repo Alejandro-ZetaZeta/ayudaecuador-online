@@ -7,6 +7,7 @@ export const RIGHTS = [
   { id: 'suspension', label: 'Suspender su uso' },
   { id: 'portabilidad', label: 'Recibir una copia para llevarla a otro lado' },
   { id: 'revocatoria', label: 'Retirar mi consentimiento' },
+  { id: 'decision_automatica', label: 'Que una persona revise una decisión automática' },
 ] as const;
 
 export const RIGHTS_SCOPES = [

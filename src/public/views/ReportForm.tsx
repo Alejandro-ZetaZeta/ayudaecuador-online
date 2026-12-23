@@ -8,6 +8,7 @@ import {
 } from '../design/ui';
 import { ItemList } from '../ItemList';
 import { newKey, sendReport, shrinkPhoto } from '../submit';
+import LegalLine from '../LegalLine';
 
 const COPY = {
   ayuda: {
@@ -337,6 +338,7 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
 
         <div className="pub-stack">
           <p className="pub-hint">{copy.privacy}</p>
+          <LegalLine />
           {failure && (
             <Notice tone="danger" icon={TriangleAlert} title={failure} live="alert">
               <p>No perdiste nada: tus datos siguen aquí.</p>

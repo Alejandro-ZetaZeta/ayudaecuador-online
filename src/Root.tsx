@@ -32,7 +32,7 @@ class PanelBoundary extends Component<{ children: ReactNode }, { failed: boolean
   }
 }
 
-/** '', #ayuda, #donar, #reportar, #mapa y #vias (el mapa con las vías elegidas) son públicas. Todo lo demás (QR, enlaces viejos, #panel) abre el panel. */
+/** Lo que está en PUBLIC_VIEWS (#ayuda, #donar, #mapa, #terminos, #privacidad…) es público. Todo lo demás (QR, enlaces viejos, #panel) abre el panel. */
 export default function Root() {
   const hash = useSyncExternalStore(onHash, readHash);
   if (hash in PUBLIC_VIEWS) return <PublicApp view={hash as PublicView} />;

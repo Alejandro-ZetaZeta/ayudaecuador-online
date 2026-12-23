@@ -9,6 +9,7 @@ import {
   Actions, Button, Check, DataTable, Empty, Facts, Fields, List, More, Notice, OutLink, Page, Row, Section, SelectField,
   Skeleton, Status, Tabs, TextAreaField, TextField, Toolbar, type Tone,
 } from './ui/admin';
+import LegalLine from '../public/LegalLine';
 
 export type IntakeTab = 'privados' | 'muro' | 'revisar' | 'publicados' | 'nuevo' | 'derechos';
 type IntakeFlow = 'centros' | 'necesidades' | 'vias_alertas';
@@ -980,6 +981,7 @@ export function QuickIntakeHub({
               </details>
 
               <p className="pub-hint">Si falta la ciudad o la provincia, queda «Por confirmar». Las cédulas y cuentas bancarias personales se borran solas.</p>
+              <LegalLine />
               <div><Button type="submit" busy={submitting}>{submitting ? 'Enviando…' : 'Enviar a revisión'}</Button></div>
             </Fields>
           </form>

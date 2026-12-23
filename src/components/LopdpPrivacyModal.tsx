@@ -78,6 +78,8 @@ export default function LopdpPrivacyModal({ open, onClose }: LopdpPrivacyModalPr
         </Section>
       )}
 
+      <p><a className="pub-link" href="#privacidad" onClick={onClose}>Leer la política de privacidad completa</a></p>
+
       <Section title="Pide ver, corregir o borrar tus datos" hint={`Es tu derecho según la ley de datos personales del Ecuador (LOPDP). Respondemos en un máximo de ${policy?.sla_days ?? 15} días.`}>
         {receipt ? (
           <Notice tone="success" title={`Tu código es ${receipt.folio}`} live="status"><p>{receipt.message} Guarda el código.</p></Notice>
