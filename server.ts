@@ -9,6 +9,13 @@ import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import { tipRoutes } from './server/reunificationTips.ts';
 import {
+  addRssSource,
+  loadRssSources,
+  removeRssSource,
+  rssSourcesStore,
+  type RegisteredRssSource,
+} from './server/rssSourcesStore.ts';
+import {
   FACT_CHECK_VERDICT_LABELS,
   matchesCenterNeeds,
   ECUADOR_PROVINCES,
@@ -2801,37 +2808,7 @@ function parseRssItemsSafely(xml: string, maxItems = 4): Array<{ title: string; 
   return items;
 }
 
-interface RegisteredRssSource {
-  id: string;
-  name: string;
-  url: string;
-  source_group?: 'publico' | 'privado' | 'verificacion';
-  emergency_type: EmergencyTypeId;
-  province: string;
-  builtin: boolean;
-  added_at: string;
-  last_status: 'live_rss' | 'unavailable' | 'pending';
-  last_items_count: number;
-  last_checked_at: string | null;
-}
-
-const rssSourcesStore: RegisteredRssSource[] = [
-  // Fuentes públicas / oficiales verificadas (HTTP 200 XML real)
-  { id: 'rss_sngr_official', name: 'SNGR / Gestión de Riesgos', url: 'https://www.gestionderiesgos.gob.ec/feed/', source_group: 'publico', emergency_type: 'otra', province: 'Ecuador', builtin: true, added_at: '2026-01-01T00:00:00.000Z', last_status: 'pending', last_items_count: 0, last_checked_at: null },
-  { id: 'rss_ecu911_official', name: 'ECU 911', url: 'https://www.ecu911.gob.ec/feed/', source_group: 'publico', emergency_type: 'otra', province: 'Ecuador', builtin: true, added_at: '2026-12-22T00:00:00.000Z', last_status: 'pending', last_items_count: 0, last_checked_at: null },
-  { id: 'rss_mtdh_official', name: 'Ministerio de Desarrollo Humano (MTDH)', url: 'https://www.desarrollohumano.gob.ec/feed/', source_group: 'publico', emergency_type: 'inundaciones', province: 'Ecuador', builtin: true, added_at: '2026-12-22T00:00:00.000Z', last_status: 'pending', last_items_count: 0, last_checked_at: null },
-  { id: 'rss_msp_official', name: 'Ministerio de Salud Pública', url: 'https://www.salud.gob.ec/feed/', source_group: 'publico', emergency_type: 'sanitaria', province: 'Ecuador', builtin: true, added_at: '2026-12-22T00:00:00.000Z', last_status: 'pending', last_items_count: 0, last_checked_at: null },
-  { id: 'rss_inamhi_official', name: 'INAMHI Meteorología e Hidrología', url: 'https://www.inamhi.gob.ec/feed/', source_group: 'publico', emergency_type: 'inundaciones', province: 'Ecuador', builtin: true, added_at: '2026-12-22T00:00:00.000Z', last_status: 'pending', last_items_count: 0, last_checked_at: null },
-  { id: 'rss_defensa_official', name: 'Ministerio de Defensa', url: 'https://www.defensa.gob.ec/feed/', source_group: 'publico', emergency_type: 'otra', province: 'Ecuador', builtin: true, added_at: '2026-12-22T00:00:00.000Z', last_status: 'pending', last_items_count: 0, last_checked_at: null },
-  { id: 'rss_presidencia_official', name: 'Presidencia del Ecuador', url: 'https://www.presidencia.gob.ec/feed/', source_group: 'publico', emergency_type: 'otra', province: 'Ecuador', builtin: true, added_at: '2026-12-22T00:00:00.000Z', last_status: 'pending', last_items_count: 0, last_checked_at: null },
-  // Medios privados, independientes y verificación periodística (HTTP 200 XML real)
-  { id: 'rss_eluniverso', name: 'El Universo', url: 'https://www.eluniverso.com/arc/outboundfeeds/rss/?outputType=xml', source_group: 'privado', emergency_type: 'otra', province: 'Ecuador', builtin: true, added_at: '2026-12-22T00:00:00.000Z', last_status: 'pending', last_items_count: 0, last_checked_at: null },
-  { id: 'rss_primicias', name: 'Primicias', url: 'https://www.primicias.ec/rss/home.xml', source_group: 'privado', emergency_type: 'otra', province: 'Ecuador', builtin: true, added_at: '2026-12-22T00:00:00.000Z', last_status: 'pending', last_items_count: 0, last_checked_at: null },
-  { id: 'rss_elcomercio', name: 'El Comercio', url: 'https://www.elcomercio.com/feed/', source_group: 'privado', emergency_type: 'otra', province: 'Ecuador', builtin: true, added_at: '2026-12-22T00:00:00.000Z', last_status: 'pending', last_items_count: 0, last_checked_at: null },
-  { id: 'rss_planv', name: 'Plan V', url: 'https://planv.com.ec/feed/', source_group: 'privado', emergency_type: 'otra', province: 'Ecuador', builtin: true, added_at: '2026-12-22T00:00:00.000Z', last_status: 'pending', last_items_count: 0, last_checked_at: null },
-  { id: 'rss_gk', name: 'GK Ecuador', url: 'https://gk.city/feed/', source_group: 'privado', emergency_type: 'otra', province: 'Ecuador', builtin: true, added_at: '2026-12-22T00:00:00.000Z', last_status: 'pending', last_items_count: 0, last_checked_at: null },
-  { id: 'rss_ecuadorchequea', name: 'Ecuador Chequea (Verificación)', url: 'https://ecuadorchequea.com/feed/', source_group: 'verificacion', emergency_type: 'otra', province: 'Ecuador', builtin: true, added_at: '2026-12-22T00:00:00.000Z', last_status: 'pending', last_items_count: 0, last_checked_at: null },
-];
+loadRssSources((url) => validateSafePublicHttpsUrl(url).valid);
 
 let rssFeedCache: { fetchedAt: number; liveEntries: IntelligenceFeedEntry[]; sourceChecks: Array<{ id: string; name: string; url: string; source_group: 'publico' | 'privado' | 'verificacion'; status: 'live_rss' | 'unavailable'; items_count: number; builtin: boolean }> } | null = null;
 const RSS_CACHE_TTL_MS = 120_000;
@@ -3348,6 +3325,10 @@ app.patch('/api/v1/factcheck/:id/review', async (req, res) => {
 });
 
 // Dynamic RSS sources management (anti-SSRF + editorial RBAC)
+function notSaved(res: express.Response): void {
+  res.status(503).json({ error: 'No se pudo guardar el cambio, así que no se aplicó. Vuelve a intentarlo.' });
+}
+
 app.get('/api/v1/intelligence/rss-sources', (_req, res) => {
   res.json({
     count: rssSourcesStore.length,
@@ -3396,7 +3377,10 @@ app.post('/api/v1/intelligence/rss-sources', async (req, res) => {
     last_items_count: 0,
     last_checked_at: null,
   };
-  rssSourcesStore.push(created);
+  if (!addRssSource(created)) {
+    notSaved(res);
+    return;
+  }
   rssFeedCache = null;
   res.status(201).json({ source: created });
 });
@@ -3418,7 +3402,11 @@ app.delete('/api/v1/intelligence/rss-sources/:id', (req, res) => {
     res.status(422).json({ error: 'No se puede eliminar la fuente oficial base.' });
     return;
   }
-  const [removed] = rssSourcesStore.splice(idx, 1);
+  const removed = removeRssSource(idx);
+  if (removed === 'not_saved') {
+    notSaved(res);
+    return;
+  }
   rssFeedCache = null;
   res.json({ removed });
 });
@@ -6202,6 +6190,10 @@ app.get('/api/v1/ontology/versions', (_req, res) => {
 app.post('/api/v1/ontology/versions/publish', (req, res) => {
   if (!requireOntologyAdmin(req, res)) return;
   const published = publishOntologyCandidate();
+  if (published === 'not_saved') {
+    notSaved(res);
+    return;
+  }
   res.json({
     idempotent: published.idempotent,
     version: published.version.version,
@@ -6225,6 +6217,10 @@ app.post('/api/v1/ontology/types', (req, res) => {
   const body = req.body ?? {};
   try {
     const saved = upsertEntityType(body as OntologyEntityTypeDef);
+    if (saved === 'not_saved') {
+      notSaved(res);
+      return;
+    }
     res.status(201).json({
       type: saved,
       candidate: true,
@@ -6249,6 +6245,10 @@ app.post('/api/v1/ontology/edges', (req, res) => {
       verified_by_human: true,
       note: typeof body.note === 'string' ? body.note : null,
     });
+    if (edge === 'not_saved') {
+      notSaved(res);
+      return;
+    }
     res.status(201).json({ edge, edges: listOntologyEdges() });
   } catch (err) {
     res.status(422).json({ error: (err as Error).message });
@@ -6263,6 +6263,10 @@ app.post('/api/v1/ontology/edges/:edgeId/verify', (req, res) => {
       res.status(404).json({ error: 'Relación no encontrada.' });
       return;
     }
+    if (edge === 'not_saved') {
+      notSaved(res);
+      return;
+    }
     res.json({ edge, edges: listOntologyEdges() });
   } catch (err) {
     res.status(422).json({ error: (err as Error).message });
@@ -6272,6 +6276,10 @@ app.post('/api/v1/ontology/edges/:edgeId/verify', (req, res) => {
 app.delete('/api/v1/ontology/edges/:edgeId', (req, res) => {
   if (!requireCurator(req, res)) return;
   const removed = deleteOntologyEdge(req.params.edgeId);
+  if (removed === 'not_saved') {
+    notSaved(res);
+    return;
+  }
   if (!removed) {
     res.status(404).json({ error: 'Relación no encontrada.' });
     return;
