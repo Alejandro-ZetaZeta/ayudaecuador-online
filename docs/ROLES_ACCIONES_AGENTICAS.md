@@ -47,8 +47,8 @@ La misma estructura se expone en formato legible por máquina en `GET /api/v1/ag
 
 ### Flujo D: Cumplimiento LOPDP & Derechos ARCO+
 1. **Disparador (`public`)**: Titular solicita `acceso`, `rectificacion`, `actualizacion`, `eliminacion`, `oposicion`, `portabilidad` o `revocatoria` en `POST /api/public/lopdp/arco-requests`.
-2. **Registro Seguro**: Genera folio `ARCO-EC-YYYYMMDD-XXXXXX`, cifra datos del solicitante (AES-256) y registra SLA de **15 días hábiles**.
-3. **Compuerta Humana (`super_admin`)**: Resuelve en `/api/admin/lopdp/arco-requests/{id}/resolve` y cron diario `ayuda:lopdp-purge` anonimiza registros tras `90` días.
+2. **Registro Seguro**: Genera folio `ARCO-EC-YYYYMMDD-XXXXXXXX`, guarda la solicitud (cifrada si hay `LOPDP_HMAC_KEY`) y fija un plazo de **15 días**.
+3. **Compuerta Humana (`super_admin`)**: Las ve en Reportes, Datos personales (`GET /api/admin/lopdp/arco-requests`) y anota qué hizo con `PATCH /api/admin/lopdp/arco-requests/{folio}`. Los datos se corrigen o borran a mano; no hay borrado automático.
 
 ---
 

@@ -90,6 +90,10 @@ import {
 } from './server/federatedOpsStore.ts';
 
 import { createWallRouter } from './server/wall.ts';
+import { encryptionEnabled } from './server/atRest.ts';
+import { privateFiles } from './server/privateFiles.ts';
+import { adminRightsRouter, publicRightsRouter, RIGHTS_DAYS } from './server/rightsRequests.ts';
+import { RIGHTS } from './src/types/rightsRequests.ts';
 import { createQuickReportsRouter } from './server/quickReports.ts';
 
 const PUBLIC_ALL_CENTERS = sortCentersByHierarchy([
@@ -825,7 +829,23 @@ app.get('/api/v1/openapi.json', (req, res) => {
         post: {
           summary: 'Ejercicio de derechos ARCO+ (acceso, rectificación, actualización, eliminación, oposición, portabilidad, revocatoria)',
           security: [],
-          responses: { '201': { description: 'Solicitud registrada con folio de seguimiento (plazo legal 15 días)' } },
+          responses: {
+            '201': { description: 'Solicitud guardada con folio de seguimiento (plazo de 15 días)' },
+            '503': { description: 'No se pudo guardar; no hay folio' },
+          },
+        },
+      },
+      '/api/admin/lopdp/arco-requests': {
+        get: {
+          summary: 'Solicitudes de derechos sobre datos personales (solo super_admin)',
+          responses: { '200': { description: 'Solicitudes ordenadas por fecha límite' } },
+        },
+      },
+      '/api/admin/lopdp/arco-requests/{folio}': {
+        patch: {
+          summary: 'Cambia el estado de una solicitud y anota qué se hizo (solo super_admin)',
+          parameters: [{ name: 'folio', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { '200': { description: 'Solicitud actualizada' } },
         },
       },
       '/api/media/bulletins': {
@@ -1137,17 +1157,6 @@ app.post('/api/public/validate-ecuador-id', async (req, res) => {
 // ---------------------------------------------------------------------------
 // 1C. LOPDP Ecuador (Ley Orgánica de Protección de Datos Personales) Endpoints
 // ---------------------------------------------------------------------------
-const ARCO_RIGHT_TYPES = new Set([
-  'acceso',
-  'rectificacion',
-  'actualizacion',
-  'eliminacion',
-  'oposicion',
-  'portabilidad',
-  'revocatoria',
-]);
-const ARCO_SCOPES = new Set(['center_application', 'citizen_report', 'center_staff', 'general']);
-
 app.get('/api/public/lopdp/policy', (_req, res) => {
   res.json({
     framework: 'Ley Orgánica de Protección de Datos Personales del Ecuador (LOPDP)',
@@ -1159,82 +1168,21 @@ app.get('/api/public/lopdp/policy', (_req, res) => {
       'Interés público y asistencia humanitaria verificada en situaciones de emergencia (Art. 7 num. 5 y 6 LOPDP)',
     ],
     safeguards: [
-      'Minimización estricta: los feeds públicos, GeoJSON y LANDDY (.lnd) jamás exponen cédulas, RUC, correos, teléfonos personales ni IP',
-      'Cifrado en tránsito (TLS 1.2/1.3 + HSTS) y cifrado AES-256 en reposo para datos identificativos de representantes y reportantes',
-      'Registro de IPs únicamente mediante resumen HMAC-SHA256 con clave secreta rotativa y eliminación de metadatos EXIF en fotografías',
-      'Retención máxima de 90 días para contactos de reportes ciudadanos y postulaciones rechazadas con anonimización programada',
+      'Los datos públicos (mapa, RSS y exportaciones) no incluyen cédulas, correos, teléfonos personales ni direcciones IP',
+      encryptionEnabled
+        ? 'Los pedidos de ayuda, sus fotos y estas solicitudes se guardan cifrados (AES-256)'
+        : 'Los pedidos de ayuda y estas solicitudes se guardan en un servidor privado. El cifrado en disco todavía no está activado',
+      'Las fichas de menores de edad no se publican ni aceptan fotos',
+      'El navegador quita la ubicación escondida de las fotos antes de enviarlas',
+      'Las fichas de personas y mascotas se borran al vencer su plazo. Los demás datos no se borran solos: pídelo con este formulario',
     ],
-    arco_sla_business_days: 15,
-    available_rights: Array.from(ARCO_RIGHT_TYPES),
+    sla_days: RIGHTS_DAYS,
+    available_rights: RIGHTS.map((item) => item.id),
   });
 });
 
-app.post('/api/public/lopdp/arco-requests', (req, res) => {
-  const rightType = typeof req.body?.right_type === 'string' ? req.body.right_type.trim().toLowerCase() : '';
-  const subjectScope =
-    typeof req.body?.subject_scope === 'string' ? req.body.subject_scope.trim().toLowerCase() : 'general';
-  const requesterName =
-    typeof req.body?.requester_name === 'string' ? req.body.requester_name.trim() : '';
-  const requesterEmail =
-    typeof req.body?.requester_email === 'string' ? req.body.requester_email.trim().toLowerCase() : '';
-  const referenceUuid =
-    typeof req.body?.reference_uuid === 'string' ? req.body.reference_uuid.trim().slice(0, 36) : null;
-  const details = typeof req.body?.details === 'string' ? req.body.details.trim() : '';
-  const consentAccepted = req.body?.lopdp_consent_accepted === true;
-
-  if (!consentAccepted) {
-    res.status(422).json({
-      error: 'Debes confirmar el consentimiento informado LOPDP para tramitar tu solicitud ARCO+.',
-    });
-    return;
-  }
-  if (!ARCO_RIGHT_TYPES.has(rightType)) {
-    res.status(422).json({ error: 'Tipo de derecho ARCO+ no reconocido.' });
-    return;
-  }
-  if (!ARCO_SCOPES.has(subjectScope)) {
-    res.status(422).json({ error: 'Ámbito de datos no válido.' });
-    return;
-  }
-  if (requesterName.length < 3 || requesterName.length > 150) {
-    res.status(422).json({ error: 'Ingresa tu nombre completo (entre 3 y 150 caracteres).' });
-    return;
-  }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(requesterEmail) || requesterEmail.length > 190) {
-    res.status(422).json({ error: 'Ingresa un correo electrónico válido para recibir la respuesta oficial.' });
-    return;
-  }
-  if (details.length < 10 || details.length > 2000) {
-    res.status(422).json({ error: 'Describe tu solicitud ARCO+ con al menos 10 caracteres.' });
-    return;
-  }
-
-  const folio = `ARCO-EC-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${crypto
-    .randomBytes(3)
-    .toString('hex')
-    .toUpperCase()}`;
-  const ipHash = crypto
-    .createHmac('sha256', LOPDP_HMAC_KEY)
-    .update(req.ip || 'unknown')
-    .digest('hex')
-    .slice(0, 16);
-
-  const dueAt = new Date(Date.now() + 21 * 86_400_000).toISOString();
-
-  res.status(201).json({
-    folio,
-    status: 'received',
-    right_type: rightType,
-    subject_scope: subjectScope,
-    reference_uuid: referenceUuid || null,
-    consent_version: LOPDP_CONSENT_VERSION,
-    sla_business_days: 15,
-    due_at: dueAt,
-    audit_ip_digest: ipHash,
-    message:
-      'Solicitud ARCO+ registrada conforme a la LOPDP del Ecuador. Plazo máximo de atención: 15 días hábiles.',
-  });
-});
+app.use('/api/public/lopdp/arco-requests', publicRightsRouter(LOPDP_CONSENT_VERSION));
+app.use('/api/admin/lopdp/arco-requests', adminRightsRouter());
 
 // ---------------------------------------------------------------------------
 // 2. Live Gemini AI: Needs Extractor from Unstructured Field Notes
@@ -7022,6 +6970,17 @@ async function startServer() {
 
   app.listen(port, '0.0.0.0', () => {
     console.log(`Server listening on http://0.0.0.0:${port}`);
+    if (!encryptionEnabled) {
+      console.warn('[cifrado] Falta LOPDP_HMAC_KEY: los pedidos de ayuda se guardan SIN cifrar. Genera una con: openssl rand -hex 32');
+      return;
+    }
+    // Se espera a que la versión nueva quede en firme: la anterior no sabe leer lo cifrado.
+    setTimeout(() => {
+      privateFiles.sealExisting().then(
+        (n) => n > 0 && console.log(`[cifrado] ${n} archivos antiguos quedaron cifrados.`),
+        (err: Error) => console.error('[cifrado]', err.message),
+      );
+    }, 10 * 60_000).unref();
   });
 }
 

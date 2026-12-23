@@ -251,8 +251,8 @@ export const ENV_VARIABLES_CATALOG: EnvVariableDoc[] = [
     phase2Policy: 'Transversal',
     defaultValue: '(aleatoria efímera al iniciar)',
     example: 'openssl rand -hex 32',
-    description: 'Clave secreta (64 hex chars) para calcular digests HMAC anónimos de IPs, donaciones y auditorías.',
-    manual: 'Genera una vez en tu VPS con `openssl rand -hex 32`. Si la cambias o la dejas vacía en producción, los hashes de auditoría previos no coincidirán tras un reinicio.',
+    description: 'Clave secreta (64 hex chars) que cifra pedidos de ayuda, fotos y solicitudes de derechos. También calcula digests HMAC de IPs, donaciones y auditorías.',
+    manual: 'Genera una vez en tu VPS con `openssl rand -hex 32` y guarda una copia fuera del servidor: sin ella los pedidos cifrados no se pueden leer. Si falta, los pedidos se guardan sin cifrar. Para cambiarla, pon la anterior en LOPDP_HMAC_KEY_ANTERIOR.',
     testHint: 'Verifica que el mismo valor persista entre reinicios del contenedor.',
   },
   {

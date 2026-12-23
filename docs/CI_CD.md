@@ -29,6 +29,7 @@ gh workflow run ci.yml --repo vikingux/ayudaecuador-online
 - Si SSH no usa el puerto 22: `SSH_PORT=2222 bash scripts/subir-secretos.sh ssh IP_DEL_SERVIDOR`.
 - El despliegue reemplaza `docker-compose.yml` (deja una copia `.anterior`). Pon tus ajustes propios en `docker-compose.override.yml`, que no se toca.
 - Si la versión nueva no arranca, el servidor vuelve a la anterior.
+- Con `LOPDP_HMAC_KEY`, los pedidos nuevos se guardan cifrados y los antiguos se cifran 10 minutos después de arrancar. Una versión anterior a este cambio no puede leerlos: si necesitas volver a una, saca antes un respaldo y no la uses con esa carpeta.
 
 Desde entonces, el `.env` que manda es el de GitHub. Para cambiarlo, edita el del servidor y corre el script otra vez.
 

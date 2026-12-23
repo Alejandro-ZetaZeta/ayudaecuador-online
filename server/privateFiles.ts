@@ -1,7 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { needsSealing, seal, unseal, UnreadableFileError } from './atRest.ts';
 
-/** Archivos privados en disco: los reportes contienen teléfonos y fotos de personas afectadas. */
+/** Archivos privados en disco, cifrados si hay clave: traen teléfonos y fotos de personas afectadas. */
 export interface PrivateFiles {
   put(key: string, body: Buffer): Promise<void>;
   get(key: string): Promise<Buffer | null>;
@@ -9,6 +10,8 @@ export interface PrivateFiles {
   remove(key: string): Promise<void>;
   /** ¿Caben estos bytes sin pasar de esa parte del tope (UPLOADS_MAX_MB)? */
   hasRoom(bytes: number, share?: number): Promise<boolean>;
+  /** Cifra lo que versiones anteriores guardaron en claro. Devuelve cuántos archivos cambió. */
+  sealExisting(): Promise<number>;
 }
 
 function assertKey(key: string): void {
@@ -36,23 +39,35 @@ export function createPrivateFiles(root = path.resolve(process.env.UPLOADS_DIR?.
   const track = (delta: number) => {
     used = usage().then((n) => Math.max(0, n + delta));
   };
-  return {
+  // Un archivo a la vez: cifrar lo antiguo no debe revivir algo que se está borrando.
+  const busy = new Map<string, Promise<unknown>>();
+  const alone = <T>(key: string, task: () => Promise<T>): Promise<T> => {
+    const run = (busy.get(key) ?? Promise.resolve()).then(task, task);
+    const done = run.catch(() => undefined).finally(() => { if (busy.get(key) === done) busy.delete(key); });
+    busy.set(key, done);
+    return run;
+  };
+  const write = async (key: string, plain: Buffer) => {
+    const file = resolve(key);
+    const body = seal(key, plain);
+    await usage();
+    const before = await fs.stat(file).then((s) => s.size, () => 0);
+    await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+    const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+    await fs.writeFile(tmp, body, { mode: 0o600 });
+    await fs.rename(tmp, file);
+    track(body.length - before);
+  };
+  const files: PrivateFiles = {
     async hasRoom(bytes, share = 1) {
       return (await usage()) + bytes <= maxBytes * share;
     },
     async put(key, body) {
-      const file = resolve(key);
-      await usage();
-      const before = await fs.stat(file).then((s) => s.size, () => 0);
-      await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
-      const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-      await fs.writeFile(tmp, body, { mode: 0o600 });
-      await fs.rename(tmp, file);
-      track(body.length - before);
+      await alone(key, () => write(key, body));
     },
     async get(key) {
       try {
-        return await fs.readFile(resolve(key));
+        return unseal(key, await fs.readFile(resolve(key)));
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
         throw err;
@@ -69,12 +84,29 @@ export function createPrivateFiles(root = path.resolve(process.env.UPLOADS_DIR?.
     },
     async remove(key) {
       const file = resolve(key);
-      await usage();
-      const before = await fs.stat(file).then((s) => s.size, () => 0);
-      await fs.rm(file, { force: true });
-      track(-before);
+      await alone(key, async () => {
+        await usage();
+        const before = await fs.stat(file).then((s) => s.size, () => 0);
+        await fs.rm(file, { force: true });
+        track(-before);
+      });
+    },
+    async sealExisting() {
+      let changed = 0;
+      for (const folder of ['reports', 'photos', 'wall', 'wall-photos', 'derechos']) {
+        for (const key of await files.list(folder)) {
+          await alone(key, async () => {
+            const raw = await fs.readFile(resolve(key)).catch(() => null);
+            if (!raw || !needsSealing(raw)) return;
+            await write(key, unseal(key, raw));
+            changed += 1;
+          }).catch((err: Error) => console.error('[cifrado]', err.message));
+        }
+      }
+      return changed;
     },
   };
+  return files;
 }
 
 /** Una sola instancia: pedidos, fotos y muro comparten carpeta y tope. */
@@ -99,4 +131,15 @@ export function decodePhoto(raw: unknown): { body: Buffer; type: string } | { er
   if (!body || !type) return { error: 'Una de las fotos no es una imagen válida.' };
   if (body.length > MAX_PHOTO_BYTES) return { error: 'Una de las fotos pesa demasiado.' };
   return { body, type };
+}
+
+/** Lee un registro. Si está dañado o cifrado con otra clave, lanza UnreadableFileError: se salta ese, no todos. */
+export async function readRecord<T>(key: string): Promise<T | null> {
+  const body = await privateFiles.get(key);
+  if (!body) return null;
+  try {
+    return JSON.parse(body.toString('utf8')) as T;
+  } catch {
+    throw new UnreadableFileError(`${key} está dañado.`);
+  }
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, ty
 import { Image as ImageIcon, WifiOff } from 'lucide-react';
 import { CuratorTokenBar } from './CuratorTokenBar';
 import QuickReportsInbox from './QuickReportsInbox';
+import RightsInbox from './RightsInbox';
 import WallReview from './WallReview';
 import { curatorAuthHeaders, readCuratorSession } from '../lib/curatorSession';
 import {
@@ -9,7 +10,7 @@ import {
   Skeleton, Status, Tabs, TextAreaField, TextField, Toolbar, type Tone,
 } from './ui/admin';
 
-export type IntakeTab = 'privados' | 'muro' | 'revisar' | 'publicados' | 'nuevo';
+export type IntakeTab = 'privados' | 'muro' | 'revisar' | 'publicados' | 'nuevo' | 'derechos';
 type IntakeFlow = 'centros' | 'necesidades' | 'vias_alertas';
 type VerificationTier = 'oficial' | 'centro' | 'medio' | 'ciudadano' | 'por_confirmar';
 type OntologyExtraField = 'none' | 'new_address' | 'alternate_route' | 'note';
@@ -847,6 +848,7 @@ export function QuickIntakeHub({
           { id: 'revisar', label: 'Por revisar', count: counts.en_cola + counts.por_confirmar },
           { id: 'publicados', label: 'Publicados', count: counts.aprobado },
           { id: 'nuevo', label: 'Agregar' },
+          ...(sessionRole === 'super_admin' ? [{ id: 'derechos' as const, label: 'Datos personales' }] : []),
         ]}
       />
 
@@ -865,6 +867,8 @@ export function QuickIntakeHub({
           <QuickReportsInbox role={sessionRole} />
         </>
       )}
+
+      {tab === 'derechos' && sessionRole === 'super_admin' && <RightsInbox />}
 
       {tab === 'muro' && (
         <>

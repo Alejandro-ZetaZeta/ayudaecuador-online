@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { RIGHTS, RIGHTS_SCOPES } from '../types/rightsRequests';
 import { Actions, Button, Check, Dialog, Fields, Notice, Section, SelectField, TextAreaField, TextField } from './ui/admin';
 
 interface LopdpPrivacyModalProps {
@@ -8,29 +9,20 @@ interface LopdpPrivacyModalProps {
 
 interface PolicySummary {
   framework: string;
-  consent_version: string;
   dpo_contact: string;
   safeguards: string[];
-  arco_sla_business_days: number;
+  sla_days: number;
 }
+
+const EMPTY = { right_type: 'acceso', subject_scope: 'general', requester_name: '', requester_email: '', reference_uuid: '', details: '' };
 
 export default function LopdpPrivacyModal({ open, onClose }: LopdpPrivacyModalProps) {
   const [policy, setPolicy] = useState<PolicySummary | null>(null);
-  const [rightType, setRightType] = useState('acceso');
-  const [subjectScope, setSubjectScope] = useState('center_application');
-  const [requesterName, setRequesterName] = useState('');
-  const [requesterEmail, setRequesterEmail] = useState('');
-  const [referenceUuid, setReferenceUuid] = useState('');
-  const [details, setDetails] = useState('');
-  const [consentAccepted, setConsentAccepted] = useState(false);
-
+  const [form, setForm] = useState(EMPTY);
+  const [accepted, setAccepted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [receipt, setReceipt] = useState<{
-    folio: string;
-    due_at: string;
-    message: string;
-  } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [receipt, setReceipt] = useState<{ folio: string; message: string } | null>(null);
 
   useEffect(() => {
     if (!open || policy) return;
@@ -40,48 +32,38 @@ export default function LopdpPrivacyModal({ open, onClose }: LopdpPrivacyModalPr
         if (data?.framework) setPolicy(data);
       })
       .catch(() => {
-        // Fallback silencioso a textos base integrados
+        // Sin conexión se muestra el formulario igual; solo falta la lista de garantías.
       });
   }, [open, policy]);
 
   if (!open) return null;
 
+  const field = (name: keyof typeof EMPTY) => ({
+    value: form[name],
+    onChange: (e: { target: { value: string } }) => setForm({ ...form, [name]: e.target.value }),
+  });
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMsg(null);
-    setReceipt(null);
+    if (submitting) return;
+    setError(null);
     setSubmitting(true);
     try {
       const res = await fetch('/api/public/lopdp/arco-requests', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          right_type: rightType,
-          subject_scope: subjectScope,
-          requester_name: requesterName,
-          requester_email: requesterEmail,
-          reference_uuid: referenceUuid || undefined,
-          details,
-          lopdp_consent_accepted: consentAccepted,
-        }),
+        body: JSON.stringify({ ...form, lopdp_consent_accepted: accepted }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setErrorMsg(data.error || 'No se pudo registrar la solicitud ARCO+.');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.folio) {
+        setError(data.error || 'No pudimos guardar tu solicitud. Intenta otra vez.');
         return;
       }
-      setReceipt({
-        folio: data.folio,
-        due_at: data.due_at,
-        message: data.message,
-      });
-      setRequesterName('');
-      setRequesterEmail('');
-      setReferenceUuid('');
-      setDetails('');
-      setConsentAccepted(false);
+      setReceipt({ folio: data.folio, message: data.message });
+      setForm(EMPTY);
+      setAccepted(false);
     } catch {
-      setErrorMsg('Error de red al enviar la solicitud ARCO+.');
+      setError('No hay conexión. Tu solicitud no se envió. Intenta otra vez.');
     } finally {
       setSubmitting(false);
     }
@@ -89,59 +71,39 @@ export default function LopdpPrivacyModal({ open, onClose }: LopdpPrivacyModalPr
 
   return (
     <Dialog open onClose={onClose} title="Privacidad de datos" width="46rem">
-      <Section hint={`Cumplimiento LOPDP del Ecuador. Versión ${policy?.consent_version || 'lopdp-ec-2026.1'}.`}>
-        <div className="grid gap-2">
-          <h3 className="pub-h3">Qué se publica</h3>
-          <p>Los feeds públicos, GeoJSON y LANDDY (.lnd) solo exponen datos de puntos de acopio verificados. Jamás publican cédulas, RUC, correos, teléfonos personales ni IPs.</p>
-        </div>
-        <div className="grid gap-2">
-          <h3 className="pub-h3">Cifrado y retención de 90 días</h3>
-          <p>Cifrado AES-256 en reposo, registros IP con resumen HMAC-SHA256, remoción de metadatos EXIF en fotografías y anonimización automática programada tras 90 días.</p>
-        </div>
-        {policy?.safeguards && (
-          <div className="grid gap-2">
-            <h3 className="pub-h3">Garantías</h3>
-            <ul className="grid gap-2 list-disc pl-6">{policy.safeguards.map((item) => <li key={item}>{item}</li>)}</ul>
-            <p>Delegado o contacto de privacidad: <strong className="break-all">{policy.dpo_contact}</strong></p>
-          </div>
-        )}
-      </Section>
+      {policy && (
+        <Section title="Cómo cuidamos tus datos">
+          <ul className="grid gap-2 list-disc pl-6">{policy.safeguards.map((item) => <li key={item}>{item}.</li>)}</ul>
+          <p>También puedes escribir a <a className="pub-link break-all" href={`mailto:${policy.dpo_contact}`}>{policy.dpo_contact}</a>.</p>
+        </Section>
+      )}
 
-      <Section title="Ejercer tus derechos (ARCO+)" hint={`Formulario oficial de la LOPDP Ecuador. Plazo legal: ${policy?.arco_sla_business_days ?? 15} días hábiles.`}>
+      <Section title="Pide ver, corregir o borrar tus datos" hint={`Es tu derecho según la ley de datos personales del Ecuador (LOPDP). Respondemos en un máximo de ${policy?.sla_days ?? 15} días.`}>
         {receipt ? (
-          <Notice tone="success" title={`Solicitud registrada: ${receipt.folio}`} live="status"><p>{receipt.message}</p></Notice>
+          <Notice tone="success" title={`Tu código es ${receipt.folio}`} live="status"><p>{receipt.message} Guarda el código.</p></Notice>
         ) : (
           <form onSubmit={handleSubmit} className="adm-section">
             <Fields two>
-              <SelectField label="Derecho" value={rightType} onChange={(e) => setRightType(e.target.value)}>
-                <option value="acceso">Acceso a mis datos</option>
-                <option value="rectificacion">Rectificación</option>
-                <option value="actualizacion">Actualización</option>
-                <option value="eliminacion">Eliminación o supresión</option>
-                <option value="oposicion">Oposición al tratamiento</option>
-                <option value="portabilidad">Portabilidad</option>
-                <option value="revocatoria">Revocatoria del consentimiento</option>
+              <SelectField label="Qué quieres pedir" {...field('right_type')}>
+                {RIGHTS.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
               </SelectField>
-              <SelectField label="Sobre qué registro" value={subjectScope} onChange={(e) => setSubjectScope(e.target.value)}>
-                <option value="center_application">Postulación de centro</option>
-                <option value="citizen_report">Reporte ciudadano</option>
-                <option value="center_staff">Personal de centro verificado</option>
-                <option value="general">Consulta general</option>
+              <SelectField label="Sobre qué datos" {...field('subject_scope')}>
+                {RIGHTS_SCOPES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
               </SelectField>
-              <TextField label="Nombre completo del titular" required minLength={3} maxLength={150} autoComplete="name" value={requesterName} onChange={(e) => setRequesterName(e.target.value)} />
-              <TextField label="Correo para responderte" type="email" required maxLength={190} autoComplete="email" value={requesterEmail} onChange={(e) => setRequesterEmail(e.target.value)} />
-              <div className="adm-wide"><TextAreaField label="Detalle de la solicitud" hint="Qué datos quieres consultar, rectificar o suprimir." required minLength={10} maxLength={2000} value={details} onChange={(e) => setDetails(e.target.value)} /></div>
-              <div className="adm-wide"><TextField label="Folio o código de referencia (opcional)" maxLength={36} value={referenceUuid} onChange={(e) => setReferenceUuid(e.target.value)} /></div>
+              <TextField label="Nombre completo" required minLength={3} maxLength={150} autoComplete="name" {...field('requester_name')} />
+              <TextField label="Correo para responderte" type="email" required maxLength={190} autoComplete="email" {...field('requester_email')} />
+              <div className="adm-wide"><TextAreaField label="Explica tu solicitud" hint="Qué datos son y qué quieres que hagamos." required minLength={10} maxLength={2000} {...field('details')} /></div>
+              <div className="adm-wide"><TextField label="Código de tu pedido o reporte (opcional)" maxLength={40} {...field('reference_uuid')} /></div>
               <div className="adm-wide">
                 <Check
-                  checked={consentAccepted}
-                  onChange={(e) => setConsentAccepted(e.target.checked)}
-                  label="Confirmo ser el titular o representante autorizado de los datos y acepto el tratamiento exclusivamente para tramitar esta solicitud ARCO+."
+                  checked={accepted}
+                  onChange={(e) => setAccepted(e.target.checked)}
+                  label="Los datos son míos o represento a su titular. Acepto que usen lo que escribo aquí solo para responder esta solicitud."
                 />
               </div>
             </Fields>
-            {errorMsg && <Notice tone="danger" title={errorMsg} live="alert" />}
-            <Actions><Button type="submit" busy={submitting}>{submitting ? 'Registrando…' : 'Enviar solicitud'}</Button></Actions>
+            {error && <Notice tone="danger" title={error} live="alert" />}
+            <Actions><Button type="submit" busy={submitting}>{submitting ? 'Enviando…' : 'Enviar solicitud'}</Button></Actions>
           </form>
         )}
       </Section>

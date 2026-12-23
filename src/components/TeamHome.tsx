@@ -3,7 +3,9 @@ import { ChevronRight } from 'lucide-react';
 import { curatorAuthHeaders } from '../lib/curatorSession';
 import type { TeamWallPost } from '../types/wall';
 import type { QuickReport } from '../types/quickReports';
+import type { RightsRequest } from '../types/rightsRequests';
 import type { IntakeTab } from './QuickIntakeHub';
+import { deadline } from './RightsInbox';
 import { Button, Empty, Page, Section, Skeleton } from './ui/admin';
 
 type Target = 'intake' | 'infra' | 'verification';
@@ -22,9 +24,10 @@ const ago = (iso: string) => {
 
 /** Portada del equipo: solo lo que espera una decisión, con cantidades leídas de los datos. */
 export default function TeamHome({
-  canSeePrivate, onOpenSession, onGo, children,
+  canSeePrivate, canSeeRights, onOpenSession, onGo, children,
 }: {
   canSeePrivate: boolean;
+  canSeeRights: boolean;
   onOpenSession: () => void;
   onGo: (view: Target, tab?: IntakeTab) => void;
   children: ReactNode;
@@ -36,12 +39,13 @@ export default function TeamHome({
   useEffect(() => {
     let alive = true;
     const load = async () => {
-      const [quick, intake, infra, sources, wall] = await Promise.allSettled([
+      const [quick, intake, infra, sources, wall, rights] = await Promise.allSettled([
         canSeePrivate ? getJson('/api/v1/quick-reports') : Promise.resolve(null),
         getJson('/api/v1/intake'),
         getJson('/api/v1/infrastructure'),
         getJson('/api/v1/sources'),
         canSeePrivate ? getJson('/api/v1/muro/equipo') : Promise.resolve(null),
+        canSeeRights ? getJson('/api/admin/lopdp/arco-requests') : Promise.resolve(null),
       ]);
       if (!alive) return;
       const next: Task[] = [];
@@ -74,8 +78,16 @@ export default function TeamHome({
         const waiting = (wall.value.posts as TeamWallPost[]).filter((p) => p.status === 'pendiente' && p.may_publish).length;
         if (waiting > 0) next.push({ title: 'Fotos y mensajes para el muro', meta: 'No salen en público hasta que los apruebes', count: waiting, target: 'intake', tab: 'muro' });
       }
+      if (rights.status === 'fulfilled' && rights.value) {
+        // El servidor las manda por fecha límite: la primera es la que vence antes.
+        const open = (rights.value.requests as RightsRequest[]).filter((r) => r.status !== 'respondida');
+        if (open.length > 0) {
+          const urgent = new Date(open[0].due_at).getTime() - Date.now() < 5 * 86_400_000;
+          next.push({ title: 'Solicitudes sobre datos personales', meta: `La ley da 15 días. ${deadline(open[0].due_at)} para la primera`, count: open.length, urgent, target: 'intake', tab: 'derechos' });
+        }
+      }
       setTasks(next);
-      setFailed([quick, intake, infra, sources, wall].filter((r) => r.status === 'rejected').length);
+      setFailed([quick, intake, infra, sources, wall, rights].filter((r) => r.status === 'rejected').length);
     };
     void load();
     const timer = window.setInterval(() => document.hidden || void load(), 60_000);
@@ -83,7 +95,7 @@ export default function TeamHome({
       alive = false;
       window.clearInterval(timer);
     };
-  }, [canSeePrivate, nonce]);
+  }, [canSeePrivate, canSeeRights, nonce]);
 
   return (
     <Page>

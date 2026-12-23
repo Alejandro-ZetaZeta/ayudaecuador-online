@@ -2,9 +2,10 @@ import crypto from 'node:crypto';
 import { Router, type RequestHandler } from 'express';
 import { ECUADOR_PROVINCES } from '../src/types/sitedeck.ts';
 import { WALL_KINDS, WALL_MAX_PHOTOS, type TeamWallPost, type WallKind, type WallPost } from '../src/types/wall.ts';
+import { UnreadableFileError } from './atRest.ts';
 import { requireRole } from './auth/actor.ts';
 import { hasRole, REVIEWERS } from './auth/routeGuards.ts';
-import { decodePhoto, EXTENSION, privateFiles as storage } from './privateFiles.ts';
+import { decodePhoto, EXTENSION, privateFiles as storage, readRecord } from './privateFiles.ts';
 
 /** El muro nunca ocupa más de la mitad del espacio: el resto es para pedidos de ayuda. */
 const DISK_SHARE = 0.5;
@@ -23,10 +24,12 @@ let queue: Promise<unknown> = Promise.resolve();
 function ensureLoaded(): Promise<void> {
   loading ??= (async () => {
     for (const key of (await storage.list('wall')).filter((k) => k.endsWith('.json'))) {
-      const body = await storage.get(key);
-      if (!body) continue;
-      const post = JSON.parse(body.toString('utf8')) as StoredPost;
-      posts.set(post.id, post);
+      const post = await readRecord<StoredPost>(key).catch((err: Error) => {
+        if (!(err instanceof UnreadableFileError)) throw err;
+        console.error('[muro]', err.message);
+        return null;
+      });
+      if (post) posts.set(post.id, post);
     }
   })().catch((err) => {
     loading = null;

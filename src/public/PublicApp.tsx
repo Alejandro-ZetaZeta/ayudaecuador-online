@@ -138,12 +138,12 @@ export default function PublicApp({ view }: { view: PublicView }) {
             <p className="pub-soft">Red ciudadana. No reemplaza al ECU 911.</p>
           </div>
         </footer>
+        {privacy && (
+          <Suspense fallback={null}>
+            <Privacy open onClose={() => setPrivacy(false)} />
+          </Suspense>
+        )}
       </div>
-      {privacy && (
-        <Suspense fallback={null}>
-          <Privacy open onClose={() => setPrivacy(false)} />
-        </Suspense>
-      )}
     </>
   );
 }

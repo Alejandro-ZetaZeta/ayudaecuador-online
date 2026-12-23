@@ -394,6 +394,7 @@ export default function App() {
           {activeView === 'overview' && (
             <TeamHome
               canSeePrivate={sessionRole === 'coordinator' || sessionRole === 'super_admin'}
+              canSeeRights={sessionRole === 'super_admin'}
               onOpenSession={() => setSessionOpen(true)}
               onGo={(view, tab) => {
                 setIntakeTab(tab ?? 'privados');
