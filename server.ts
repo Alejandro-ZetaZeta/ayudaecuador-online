@@ -209,6 +209,7 @@ import {
   issueCuratorSessionCookie,
   requireCurator,
   requireOntologyAdmin,
+  requireRole,
   resolveActor,
   resolveRoleFromToken,
 } from './server/auth/actor.ts';
@@ -263,6 +264,7 @@ import {
   createClaimRequest,
   createReunificationRecord,
   findClaimCase,
+  getReviewSummary,
   hasSupervisedClaim,
   isCurrentCase,
   mayReadCase,
@@ -4720,34 +4722,33 @@ app.get('/portable/cpanel-python/:filename', (req, res) => {
 const PHASE2_MODERATOR_ROLES = new Set(['super_admin', 'official_media']);
 const PHASE2_DECISIONS = new Set(['approve', 'reject', 'mark_reunited', 'archive']);
 
-function reunificationReviewer(req: Request, res: Response) {
-  const actor = resolveActor(req);
-  if (actor.authenticated && PHASE2_MODERATOR_ROLES.has(actor.role)) return actor.role;
-  res.status(actor.authenticated ? 403 : 401).json({ error: 'Se requiere una credencial de revisión de reunificación.' });
-  return null;
-}
-
 app.get('/api/v2/reunification/cases', (req, res) => {
+  // Una sesión abierta no basta para incluir a menores. El equipo debe abrir la revisión.
+  const reviewing = req.query.review === '1';
+  const session = reviewing
+    ? requireRole(req, res, PHASE2_MODERATOR_ROLES, 'Se requiere una credencial de revisión de reunificación.')
+    : resolveActor(req);
+  if (!session) return;
+  // Los clientes editoriales con credencial propia conservan su vista de adultos y mascotas.
+  const editorial = req.query.review === undefined && session.source === 'bearer' && session.role === 'official_media';
+  const role = reviewing || editorial ? session.role : 'public';
+  if (role !== 'public') {
+    addAudit(null, role, 'private_cases_read', 'Consulta de la bandeja privada de reunificación.');
+  }
   const kind = typeof req.query.kind === 'string' ? req.query.kind : undefined;
   const direction = typeof req.query.direction === 'string' ? req.query.direction : undefined;
   const province = typeof req.query.province === 'string' ? req.query.province : undefined;
   const status = typeof req.query.status === 'string' ? req.query.status : undefined;
   const q = typeof req.query.q === 'string' ? req.query.q : undefined;
 
-  // La consulta normal sigue siendo pública incluso en un navegador con sesión del equipo.
-  const role = req.query.review === '1' ? reunificationReviewer(req, res) : 'public';
-  if (!role) return;
-  const cases = listReunificationCases({ kind, direction, province, status, q }, role);
-  if (role !== 'public') {
-    addAudit(null, role, 'private_cases_read', 'Consulta de la bandeja privada de reunificación.');
-  }
   res.json({
     lopdp_policy: LOPDP_CONSENT_VERSION,
-    summary: getReunificationSummary(role),
-    cases,
+    summary: getReunificationSummary(),
+    review_summary: role === 'public' ? undefined : getReviewSummary(role),
+    cases: listReunificationCases({ kind, direction, province, status, q }, role),
     matches: listReunificationMatches(role),
     claims: listPublicClaims(role),
-    audit_logs: role === 'super_admin' ? listReunificationAuditLogs() : [],
+    audit_logs: listReunificationAuditLogs(role),
   });
 });
 
@@ -5000,8 +5001,14 @@ app.post('/api/v2/reunification/cases/:id/claims', createRateLimiter('phase2_cla
 });
 
 app.post('/api/v2/reunification/claims/:id/review', (req, res) => {
-  const actorRole = reunificationReviewer(req, res);
-  if (!actorRole) return;
+  const actor = requireRole(
+    req,
+    res,
+    PHASE2_MODERATOR_ROLES,
+    'Solo un revisor autorizado (super_admin u official_media) puede decidir sobre reclamos de entrega.'
+  );
+  if (!actor) return;
+  const actorRole = actor.role;
   const decision = typeof req.body?.decision === 'string' ? req.body.decision.trim() : '';
   const note = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
 
@@ -5038,13 +5045,19 @@ app.post('/api/v2/reunification/claims/:id/review', (req, res) => {
 
   res.json({
     claim: updated,
-    summary: getReunificationSummary(actorRole),
+    summary: getReviewSummary(actorRole),
   });
 });
 
 app.post('/api/v2/reunification/cases/:id/moderate', (req, res) => {
-  const actorRole = reunificationReviewer(req, res);
-  if (!actorRole) return;
+  const actor = requireRole(
+    req,
+    res,
+    PHASE2_MODERATOR_ROLES,
+    'Compuerta humana denegada: solo los roles super_admin u official_media pueden moderar casos de Fase 2.'
+  );
+  if (!actor) return;
+  const actorRole = actor.role;
   const decision = typeof req.body?.decision === 'string' ? req.body.decision.trim() : '';
   const note = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
 
@@ -5076,13 +5089,19 @@ app.post('/api/v2/reunification/cases/:id/moderate', (req, res) => {
 
   res.json({
     case: updated.is_minor ? { id: updated.id, case_code: updated.case_code, status: updated.status } : updated,
-    summary: getReunificationSummary(actorRole),
+    summary: getReviewSummary(actorRole),
   });
 });
 
 app.post('/api/v2/reunification/matches/:id/review', (req, res) => {
-  const actorRole = reunificationReviewer(req, res);
-  if (!actorRole) return;
+  const actor = requireRole(
+    req,
+    res,
+    PHASE2_MODERATOR_ROLES,
+    'Solo un revisor humano autorizado (super_admin u official_media) puede confirmar o descartar coincidencias.'
+  );
+  if (!actor) return;
+  const actorRole = actor.role;
   const decision = typeof req.body?.decision === 'string' ? req.body.decision.trim() : '';
   const note = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
 
@@ -5099,7 +5118,7 @@ app.post('/api/v2/reunification/matches/:id/review', (req, res) => {
 
   res.json({
     match: updated,
-    summary: getReunificationSummary(actorRole),
+    summary: getReviewSummary(actorRole),
   });
 });
 

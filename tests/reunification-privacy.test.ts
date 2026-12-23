@@ -108,6 +108,36 @@ test('las mascotas aprobadas siguen visibles sin notas internas ni reclamos priv
   await request(`cases/${id}/claims`, 404, guest, claim);
 });
 
+test('el modo público conserva sus contadores incluso con credenciales y la vista editorial excluye menores', async t => {
+  const request = await openServer(t);
+  const initial = await request('cases');
+  const { case: { id } } = await request('cases', 201, guest, report);
+  await request(`cases/${id}/moderate`, 200, admin, { decision: 'approve' });
+  const pet = await request('cases', 201, guest, { ...report, subject_kind: 'pet', is_minor: false, full_name: 'Mascota R9' });
+  for (const headers of [guest, admin, media]) {
+    const data = await request('cases?review=0', 200, headers);
+    assert.deepEqual(data.summary, initial.summary);
+    assert.equal(data.review_summary, undefined);
+    assert.deepEqual(data.audit_logs, []);
+    assert.deepEqual(data.claims, []);
+    assert.ok(data.cases.every((x: { id: string }) => x.id !== id && x.id !== pet.case.id));
+  }
+  const editorial = await request('cases', 200, media);
+  assert.ok(editorial.cases.some((x: { id: string }) => x.id === pet.case.id));
+  assert.ok(editorial.cases.every((x: { is_minor: boolean }) => !x.is_minor));
+  assert.ok(editorial.audit_logs.length > 0);
+  assert.ok(editorial.audit_logs.every((x: { actor_role: string }) => x.actor_role === 'official_media'));
+  const team = await request('cases?review=1', 200, admin);
+  assert.equal(team.review_summary.total_cases, team.cases.length);
+  assert.deepEqual(team.summary, initial.summary);
+  assert.ok(team.review_summary.total_cases > editorial.review_summary.total_cases);
+  await request(`cases/${pet.case.id}/moderate`, 200, media, { decision: 'approve' });
+  await request(`cases/${pet.case.id}/moderate`, 200, media, { decision: 'approve' });
+  assert.equal((await request('cases')).summary.total_cases, initial.summary.total_cases + 1);
+  await request(`cases/${pet.case.id}/moderate`, 200, media, { decision: 'archive' });
+  assert.deepEqual((await request('cases')).summary, initial.summary);
+});
+
 test('el vencimiento retira el expediente y sus registros asociados en memoria', async () => {
   const store = await import('../server/reunificationStore.ts');
   const minor = store.listPublicCases({}, 'super_admin').find(x => x.is_minor)!;
@@ -130,7 +160,7 @@ test('el vencimiento retira el expediente y sus registros asociados en memoria',
   assert.equal(store.getInternalRecordById(candidate.id), candidate);
   assert.equal(store.reviewMatchCandidate(suggestion.id, 'confirm_reunion', 'super_admin', ''), null);
   assert.equal(store.findClaimCase(verification.id), undefined);
-  assert.doesNotMatch(JSON.stringify(store.listAuditLogs()), new RegExp(minor.case_code));
+  assert.doesNotMatch(JSON.stringify(store.listAuditLogs('super_admin')), new RegExp(minor.case_code));
   assert.equal(store.purgeExpiredReunification(Date.parse(minor.expires_at)), 0);
 });
 

@@ -11,7 +11,6 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { curatorAuthHeaders } from '../lib/curatorSession';
 import type { TacticalRoleId } from '../data/tacticalCatalog';
 import type {
   AffinityBand,
@@ -26,6 +25,7 @@ import type {
 import { CuratorTokenBar } from './CuratorTokenBar';
 import { openCuratorSession } from '../lib/curatorSession';
 import ListSkeleton from './shell/ListSkeleton';
+import { curatorAuthHeaders } from '../lib/curatorSession';
 
 interface ReunificationPhase2DeckProps {
   activeRole: TacticalRoleId;
@@ -173,12 +173,13 @@ export default function ReunificationPhase2Deck(_props: ReunificationPhase2DeckP
         <CuratorTokenBar onSessionChange={session => setReviewer(session.authenticated ? session.role : '')} />
       )}
       {team && !reviewing && <p className="text-sm" role="status">Se requiere una credencial de revisión.</p>}
-      <CaseDirectory key={reviewing ? reviewer : 'public'} canModerate={reviewing} />
+      <CaseDirectory key={reviewing ? reviewer : 'public'} activeRole={reviewing ? reviewer : 'public'} />
     </div>
   );
 }
 
-function CaseDirectory({ canModerate }: { canModerate: boolean }) {
+function CaseDirectory({ activeRole }: { activeRole: string }) {
+  const canModerate = activeRole === 'super_admin' || activeRole === 'official_media';
   const requestVersion = useRef(0);
 
   const [subTab, setSubTab] = useState<'cases' | 'matches' | 'claims'>('cases');
@@ -254,15 +255,14 @@ function CaseDirectory({ canModerate }: { canModerate: boolean }) {
     setLoadError(null);
     try {
       const params = new URLSearchParams();
+      params.set('review', canModerate ? '1' : '0');
       if (kindFilter !== 'all') params.set('kind', kindFilter);
       if (directionFilter !== 'all') params.set('direction', directionFilter);
       if (provinceFilter) params.set('province', provinceFilter);
       if (searchQuery.trim()) params.set('q', searchQuery.trim());
 
-      if (canModerate) params.set('review', '1');
       const res = await fetch(`/api/v2/reunification/cases?${params.toString()}`, {
-        headers: canModerate ? curatorAuthHeaders() : {},
-        cache: 'no-store',
+        headers: curatorAuthHeaders(),
       });
       const data = await res.json();
       if (version !== requestVersion.current) return;
@@ -270,7 +270,7 @@ function CaseDirectory({ canModerate }: { canModerate: boolean }) {
         setLoadError(data.error || 'No se pudieron cargar los reportes.');
         return;
       }
-      setSummary(data.summary);
+      setSummary(data.review_summary ?? data.summary);
       setCases(data.cases || []);
       setMatches(data.matches || []);
       setClaims(data.claims || []);
@@ -283,7 +283,7 @@ function CaseDirectory({ canModerate }: { canModerate: boolean }) {
     } finally {
       if (version === requestVersion.current) setLoading(false);
     }
-  }, [canModerate, kindFilter, directionFilter, provinceFilter, searchQuery]);
+  }, [kindFilter, directionFilter, provinceFilter, searchQuery, activeRole]);
 
   useEffect(() => {
     const timer = window.setTimeout(loadData, searchQuery.trim() ? 250 : 0);

@@ -367,7 +367,25 @@ function seedDemoRecords(): InternalReunificationRecord[] {
   ];
 }
 
-const records: InternalReunificationRecord[] = seedDemoRecords();
+// El directorio contiene exclusivamente adultos y mascotas aprobados y vigentes.
+// Un menor nunca sale de la colección reservada, ni siquiera al aprobarlo.
+const records: InternalReunificationRecord[] = [];
+const reserved: InternalReunificationRecord[] = [];
+function fileCase(rec: InternalReunificationRecord) {
+  const visible = !rec.is_minor && isCurrentCase(rec);
+  const previous = visible ? reserved : records;
+  const next = visible ? records : reserved;
+  const index = previous.indexOf(rec);
+  if (index !== -1) previous.splice(index, 1);
+  if (!next.includes(rec)) next.unshift(rec);
+}
+for (const rec of seedDemoRecords()) fileCase(rec);
+
+function casesFor(role: string) {
+  const source = role === 'super_admin' || role === 'official_media' ? [...records, ...reserved] : records;
+  return source.filter(r => mayReadCase(r, role));
+}
+
 const matches: ReunificationMatchCandidate[] = [];
 const claims: InternalClaimRecord[] = [];
 const auditLogs: ReunificationAuditEntry[] = [
@@ -384,6 +402,45 @@ const auditLogs: ReunificationAuditEntry[] = [
 let personSeq = 4;
 let petSeq = 4;
 let claimSeq = 1;
+
+export function isCurrentCase(rec: InternalReunificationRecord): boolean {
+  return (rec.status === 'active' || rec.status === 'potential_match') && Date.parse(rec.expires_at) > Date.now();
+}
+
+// Un rol interno solo llega desde la sesión verificada por el servidor.
+export function mayReadCase(rec: InternalReunificationRecord, role: string): boolean {
+  if (!(Date.parse(rec.expires_at) > Date.now())) return false;
+  if (rec.is_minor) return role === 'super_admin';
+  return role === 'super_admin' || role === 'official_media' || isCurrentCase(rec);
+}
+
+function visibleIds(role: string) {
+  return new Set(casesFor(role).map(r => r.id));
+}
+
+function removeCases(expired: InternalReunificationRecord[]): void {
+  if (expired.length === 0) return;
+  const ids = new Set(expired.map(rec => rec.id));
+  const codes = new Set(expired.map(rec => rec.case_code));
+  function drop<T>(list: T[], shouldRemove: (item: T) => boolean) {
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (shouldRemove(list[i])) list.splice(i, 1);
+    }
+  }
+  drop(records, rec => ids.has(rec.id));
+  drop(reserved, rec => ids.has(rec.id));
+  drop(claims, c => ids.has(c.case_id));
+  drop(matches, m => ids.has(m.source_case_id) || ids.has(m.candidate_case_id));
+  drop(auditLogs, e => e.case_code !== null && codes.has(e.case_code));
+}
+
+export function purgeExpiredReunification(now = Date.now()): number {
+  const expired = [...records, ...reserved].filter(rec => !(Date.parse(rec.expires_at) > now));
+  removeCases(expired);
+  return expired.length;
+}
+
+setInterval(purgeExpiredReunification, 60 * 60 * 1000).unref();
 
 export function toPublicCase(rec: InternalReunificationRecord): PublicReunificationCase {
   // Never expose photo preview for hidden_minor unless authorized outside public feed
@@ -419,46 +476,12 @@ export function toPublicCase(rec: InternalReunificationRecord): PublicReunificat
   };
 }
 
-export function isCurrentCase(rec: InternalReunificationRecord): boolean {
-  return (rec.status === 'active' || rec.status === 'potential_match') && Date.parse(rec.expires_at) > Date.now();
+export function getSummary(): ReunificationSummary {
+  return getReviewSummary('public');
 }
 
-// Un rol interno solo llega desde la sesión verificada por el servidor.
-export function mayReadCase(rec: InternalReunificationRecord, role: string): boolean {
-  if (!(Date.parse(rec.expires_at) > Date.now())) return false;
-  if (rec.is_minor) return role === 'super_admin';
-  return role === 'super_admin' || role === 'official_media' || isCurrentCase(rec);
-}
-
-function visibleIds(role: string) {
-  return new Set(records.filter(r => mayReadCase(r, role)).map(r => r.id));
-}
-
-function removeCases(expired: InternalReunificationRecord[]): void {
-  if (expired.length === 0) return;
-  const ids = new Set(expired.map(rec => rec.id));
-  const codes = new Set(expired.map(rec => rec.case_code));
-  function drop<T>(list: T[], shouldRemove: (item: T) => boolean) {
-    for (let i = list.length - 1; i >= 0; i--) {
-      if (shouldRemove(list[i])) list.splice(i, 1);
-    }
-  }
-  drop(records, rec => ids.has(rec.id));
-  drop(claims, c => ids.has(c.case_id));
-  drop(matches, m => ids.has(m.source_case_id) || ids.has(m.candidate_case_id));
-  drop(auditLogs, e => e.case_code !== null && codes.has(e.case_code));
-}
-
-export function purgeExpiredReunification(now = Date.now()): number {
-  const expired = records.filter(rec => !(Date.parse(rec.expires_at) > now));
-  removeCases(expired);
-  return expired.length;
-}
-
-setInterval(purgeExpiredReunification, 60 * 60 * 1000).unref();
-
-export function getSummary(role = 'public'): ReunificationSummary {
-  const visible = records.filter(r => mayReadCase(r, role));
+export function getReviewSummary(role: string): ReunificationSummary {
+  const visible = casesFor(role);
   const ids = new Set(visible.map(r => r.id));
   const reviewer = role === 'super_admin' || role === 'official_media';
   return {
@@ -487,9 +510,8 @@ export function listPublicCases(filters: {
   const status = filters.status?.trim().toLowerCase();
   const q = filters.q?.trim().toLowerCase();
 
-  return records
+  return casesFor(role)
     .filter((rec) => {
-      if (!mayReadCase(rec, role)) return false;
       if (kind && kind !== 'all' && rec.subject_kind !== kind) return false;
       if (direction && direction !== 'all' && rec.direction !== direction) return false;
       if (province && rec.province.toLowerCase() !== province) return false;
@@ -526,7 +548,7 @@ export function listPublicCases(filters: {
 }
 
 export function getInternalRecordById(id: string): InternalReunificationRecord | undefined {
-  return records.find((r) => r.id === id);
+  return records.find(r => r.id === id) ?? reserved.find(r => r.id === id);
 }
 
 export function listOppositeActiveCandidates(
@@ -564,8 +586,10 @@ export function addAudit(
   }
 }
 
-export function listAuditLogs(): ReunificationAuditEntry[] {
-  return auditLogs.slice(0, 30);
+export function listAuditLogs(role = 'public'): ReunificationAuditEntry[] {
+  if (role === 'super_admin') return auditLogs.slice(0, 30);
+  if (role === 'official_media') return auditLogs.filter(e => e.actor_role === role).slice(0, 30);
+  return [];
 }
 
 export function createReunificationRecord(input: {
@@ -640,7 +664,7 @@ export function createReunificationRecord(input: {
     is_synthetic_demo: false,
   };
 
-  records.unshift(record);
+  fileCase(record);
   addAudit(
     caseCode,
     'reporter',
@@ -657,7 +681,7 @@ export function moderateRecord(
   actorRole: string,
   note: string
 ): PublicReunificationCase | null {
-  const rec = records.find((r) => r.id === id);
+  const rec = getInternalRecordById(id);
   if (!rec) return null;
 
   const statusMap: Record<typeof decision, ReunificationStatus> = {
@@ -668,6 +692,7 @@ export function moderateRecord(
   };
 
   rec.status = statusMap[decision];
+  fileCase(rec);
   rec.reviewed_by_role = actorRole;
   rec.review_note = note.trim().slice(0, 400) || null;
 

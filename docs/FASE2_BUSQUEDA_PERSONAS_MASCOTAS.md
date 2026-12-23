@@ -35,7 +35,8 @@ Este documento define la arquitectura, salvaguardas **LOPDP del Ecuador**, aisla
 - `POST /api/v2/reunification/cases` — Registro de nuevo caso (requiere `lopdp_consent_accepted: true`; para menores exige `guardian_authorization: true`). Entra siempre en `pending_review`.
 - `POST /api/v2/reunification/cases/:id/moderate` — Compuerta humana (`super_admin` o `official_media`) para aprobar, rechazar, marcar `reunited` o archivar.
 - `POST /api/v2/reunification/ai-match` — Emparejamiento multimodal servidor-a-servidor (texto + imagen opcional) contra casos activos en sentido opuesto (`missing` <-> `found`).
-- En Node, `GET /api/v2/reunification/cases?review=1` requiere una credencial de `CURATOR_TOKENS`. El rol `official_media` solo revisa adultos y mascotas. La consulta normal excluye los casos pendientes, cerrados, vencidos y de menores incluso con sesión abierta. Las coincidencias y reclamos se limitan al equipo autorizado y la bitácora a `super_admin`.
+- En Node, `GET /api/v2/reunification/cases?review=0` fuerza la vista pública, incluso con sesión abierta. Excluye pendientes, cerrados, vencidos y menores. El campo `summary` solo cuenta las fichas públicas. Sin el parámetro, la credencial Bearer de `official_media` conserva la vista editorial de adultos y mascotas.
+- `GET /api/v2/reunification/cases?review=1` exige credenciales de revisión. El equipo ve el recuento de sus casos en `review_summary`, los reclamos a su cargo y sus coincidencias. Solo `super_admin` con `review=1` puede ver fichas de menores y la bitácora completa. Los medios oficiales solo acceden a eventos de su rol.
 - `POST /api/v2/reunification/matches/:id/review` — Confirmación o descarte humano de una coincidencia sugerida por IA.
 
 ## 4. Variables de Entorno Adicionales (Laravel / cPanel)
