@@ -68,11 +68,12 @@ const VALID_SCOPES = new Set<PaquidermusScope>([
 
 const SNAPSHOT = 'paquidermus_apps';
 const USAGE_SAVE_INTERVAL_MS = 60_000;
+const USAGE_RETRY_MS = 5_000;
 
 const appsStore: PaquidermusAppRecord[] = [];
 /** Lo que no se reconoció al cargar. Debe quedar en una copia antes de volver a guardar. */
 const discardedRows: unknown[] = [];
-let lastUsageSaveAt = 0;
+let nextUsageSaveAt = 0;
 
 const isDate = (value: unknown): value is string =>
   typeof value === 'string' && !Number.isNaN(Date.parse(value));
@@ -100,12 +101,33 @@ function isValidRecord(raw: unknown): raw is PaquidermusAppRecord {
   );
 }
 
+/** Solo los campos conocidos: lo que alguien agregue a mano en el archivo no se muestra ni se vuelve a guardar. */
+function onlyKnownFields(r: PaquidermusAppRecord): PaquidermusAppRecord {
+  return {
+    id: r.id,
+    name: r.name,
+    organization: r.organization,
+    namespace: r.namespace,
+    role: r.role,
+    scopes: [...r.scopes],
+    token_prefix: r.token_prefix,
+    token_hash: r.token_hash,
+    status: r.status,
+    created_by_role: r.created_by_role,
+    created_at: r.created_at,
+    expires_at: r.expires_at,
+    last_used_at: r.last_used_at,
+    request_count: r.request_count,
+    notes: r.notes,
+  };
+}
+
 function hydrateApps(): void {
   const saved = loadPersisted<unknown>(SNAPSHOT);
   if (saved === null) return;
   const rows = Array.isArray(saved) ? saved : [saved];
   for (const row of rows) {
-    if (isValidRecord(row) && !appsStore.some((a) => a.id === row.id)) appsStore.push(row);
+    if (isValidRecord(row) && !appsStore.some((a) => a.id === row.id)) appsStore.push(onlyKnownFields(row));
     else discardedRows.push(row);
   }
   const discarded = discardedRows.length;
@@ -137,7 +159,7 @@ function hashToken(raw: string): string {
 
 function toPublic(record: PaquidermusAppRecord): PublicPaquidermusApp {
   const { token_hash: _omit, ...pub } = record;
-  return pub;
+  return { ...pub, scopes: [...pub.scopes] };
 }
 
 function generateOpaqueToken(): { plaintext: string; prefix: string; hash: string } {
@@ -253,9 +275,9 @@ export function verifyPaquidermusBearerToken(authHeader?: string | null): Public
       record.last_used_at = new Date().toISOString();
       record.request_count += 1;
       // El uso es informativo: se guarda como máximo una vez por minuto y su fallo no rechaza la clave.
-      if (firstUse || Date.now() - lastUsageSaveAt >= USAGE_SAVE_INTERVAL_MS) {
-        lastUsageSaveAt = Date.now();
-        saveApps();
+      // Si falla, se reintenta a los pocos segundos y no en cada petición, para no insistir sobre un disco lleno.
+      if (firstUse || Date.now() >= nextUsageSaveAt) {
+        nextUsageSaveAt = Date.now() + (saveApps() ? USAGE_SAVE_INTERVAL_MS : USAGE_RETRY_MS);
       }
       return toPublic(record);
     }

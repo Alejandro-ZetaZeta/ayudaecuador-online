@@ -167,6 +167,10 @@ test('al arrancar, un registro dañado o vencido no concede acceso', { timeout: 
     'sin-permisos': { scopes: [] },
     vencimiento: { expires_at: 'nunca' },
     huella: { token_hash: 'abc' },
+    alta: { created_at: 'ayer en la noche' },
+    'ultimo-uso': { last_used_at: 'hace poco' },
+    contador: { request_count: -1 },
+    'contador-texto': { request_count: '3' },
   };
   const s = await setup({}, [
     ...Object.entries(broken).map(([n, o]) => savedApp(key(n), o)),
@@ -242,12 +246,83 @@ test('si no se puede guardar la copia, no se escribe encima del original', { tim
   const print = sha256Hex(JSON.stringify([strange])).slice(0, 12);
   const s = await setup({}, rows, (dir) => fs.mkdirSync(path.join(dir, `paquidermus_apps.descartados-${print}.json`)));
   try {
+    const good = `${APPS}/${rows[0].id}`;
     assert.equal((await s.register('App nueva')).status, 503);
+    assert.equal((await s.admin('POST', `${good}/rotate`, {})).status, 503);
+    assert.equal(await s.verify('pq_aec_live_buena'), 200, 'la clave anterior sigue sirviendo');
+    assert.equal((await s.admin('POST', `${good}/revoke`, {})).status, 503);
+    assert.equal(await s.verify('pq_aec_live_buena'), 401, 'la revocación corta el acceso aunque no se guarde');
     assert.deepEqual(JSON.parse(fs.readFileSync(s.file, 'utf8')).data, rows);
 
     fs.rmdirSync(path.join(s.dir, `paquidermus_apps.descartados-${print}.json`));
     assert.equal((await s.register('App nueva')).status, 201);
     assert.equal((await s.list()).length, 2);
+  } finally {
+    await s.close();
+  }
+});
+
+test('un campo ajeno en el archivo no se muestra ni se vuelve a guardar', { timeout: 60000 }, async () => {
+  const s = await setup({}, [savedApp('pq_aec_live_buena', { token: 'secreto-ajeno', otro: { a: 1 } })]);
+  try {
+    const listed = await s.admin('GET', APPS);
+    assert.equal(listed.body.apps.length, 1);
+    assert.ok(!JSON.stringify(listed.body).includes('secreto-ajeno'));
+    assert.ok(!('otro' in listed.body.apps[0]));
+    assert.equal(await s.verify('pq_aec_live_buena'), 200);
+
+    assert.equal((await s.register('App nueva')).status, 201);
+    const saved = fs.readFileSync(s.file, 'utf8');
+    assert.ok(!saved.includes('secreto-ajeno') && !saved.includes('otro'));
+    assert.equal(JSON.parse(saved).data.length, 2);
+  } finally {
+    await s.close();
+  }
+});
+
+test('si se repite un id, vale el primero y el otro queda en la copia', { timeout: 60000 }, async () => {
+  const first = savedApp('pq_aec_live_uno', { name: 'Primera' });
+  const second = savedApp('pq_aec_live_dos', { id: first.id, name: 'Segunda' });
+  const s = await setup({}, [first, second]);
+  try {
+    assert.deepEqual((await s.list()).map((a) => a.name), ['Primera']);
+    assert.equal(await s.verify('pq_aec_live_dos'), 401);
+    const copy = fs.readdirSync(s.dir).find((f) => f.startsWith('paquidermus_apps.descartados-'));
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(s.dir, copy!), 'utf8')).data, [second]);
+  } finally {
+    await s.close();
+  }
+});
+
+test('con LOPDP_HMAC_KEY, las apps y la copia quedan cifradas y se vuelven a leer', { timeout: 60000 }, async () => {
+  const strange = savedApp('pq_aec_live_rara', { status: 'en pausa', name: 'Nombre reconocible' });
+  const s = await setup({ LOPDP_HMAC_KEY: 'clave-de-prueba-'.repeat(3), SEAL_DELAY_MS: '0' }, [strange]);
+  try {
+    const app = await s.register('App cifrada');
+    assert.equal(app.status, 201);
+    const files = fs.readdirSync(s.dir).filter((f) => f.startsWith('paquidermus_apps'));
+    assert.equal(files.length, 2, files.join(', '));
+    for (const f of files) {
+      const raw = fs.readFileSync(path.join(s.dir, f), 'latin1');
+      assert.ok(raw.startsWith('AYC1') && !raw.includes('App cifrada') && !raw.includes('Nombre reconocible'), f);
+    }
+    await s.restart();
+    assert.equal(await s.verify(app.body.plaintext_token), 200);
+  } finally {
+    await s.close();
+  }
+});
+
+test('si falla el guardado del uso, se reintenta a los pocos segundos', { timeout: 60000 }, async () => {
+  const s = await setup();
+  try {
+    const app = await s.register('App en uso');
+    s.breakDisk();
+    assert.equal(await s.verify(app.body.plaintext_token), 200);
+    s.fixDisk();
+    await new Promise((resolve) => setTimeout(resolve, 5_200));
+    assert.equal(await s.verify(app.body.plaintext_token), 200);
+    assert.equal(JSON.parse(fs.readFileSync(s.file, 'utf8')).data[0].request_count, 2);
   } finally {
     await s.close();
   }

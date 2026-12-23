@@ -10,6 +10,11 @@ export function setAsideDiscarded(store: string, rows: unknown[]): boolean {
   if (rows.length === 0) return true;
   const print = crypto.createHash('sha256').update(JSON.stringify(rows)).digest('hex').slice(0, 12);
   const name = `${store}.descartados-${print}`;
-  // Leerla primero dice si ya existe y la incluye entre los archivos que se cifran.
-  return loadPersisted(name) !== null || savePersisted(name, rows);
+  try {
+    // Leerla primero dice si ya existe y la incluye entre los archivos que se cifran.
+    return loadPersisted(name) !== null || savePersisted(name, rows);
+  } catch (error) {
+    console.error(`[persistencia] No se pudo revisar la copia ${name}:`, error);
+    return false;
+  }
 }
