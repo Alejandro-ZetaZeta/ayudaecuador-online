@@ -40,7 +40,7 @@ const COPY = {
   },
 } satisfies Record<QuickReportKind, Record<string, string>>;
 
-interface Draft { topic: string; province: string; place: string; details: string; phone: string; at: Coords | null }
+export interface Draft { topic: string; province: string; place: string; details: string; phone: string; at: Coords | null }
 type ErrorKey = 'topic' | 'province' | 'place' | 'details' | 'phone';
 type Errors = Partial<Record<ErrorKey, string>>;
 const EMPTY: Draft = { topic: '', province: '', place: '', details: '', phone: '', at: null };
@@ -54,7 +54,7 @@ function loadDraft(kind: QuickReportKind): Draft {
     return EMPTY;
   }
 }
-function saveDraft(kind: QuickReportKind, draft: Draft | null) {
+export function saveDraft(kind: QuickReportKind, draft: Draft | null) {
   try {
     if (draft) sessionStorage.setItem(draftKey(kind), JSON.stringify(draft));
     else sessionStorage.removeItem(draftKey(kind));

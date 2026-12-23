@@ -64,7 +64,7 @@ export async function sendPending(): Promise<void> {
         const photos = Array.isArray(item.payload.photos) ? item.payload.photos.length : 0;
         await put({ ...item, payload: null, sent: { id: res.id, no_photos: photos > 0 && res.photos_saved === 0 } });
       } catch (err) {
-        if (!(err instanceof SendError) || err.retry) break;
+        if (!(err instanceof SendError) || err.retry) continue;
         await put({ ...item, error: err.message });
       }
     }

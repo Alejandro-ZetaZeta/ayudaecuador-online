@@ -36,7 +36,7 @@ it('avisa por WhatsApp sin datos personales, junta los siguientes y reintenta si
   });
   const state = async () => ((await jsonFetch(api, { headers: curatorTokenHeader(TEST_ADMIN_TOKEN) })).body as any).notices;
   try {
-    assert.equal(await state(), 'activos');
+    assert.equal(await state(), 'sin_probar');
     assert.equal((await ask({ kind: 'reporte', topic: 'puente' })).res.status, 201);
     assert.equal((await ask({ idempotency_key: 'uno' })).res.status, 201, 'si WhatsApp falla, el pedido entra igual');
     await until(() => got.length > 0);

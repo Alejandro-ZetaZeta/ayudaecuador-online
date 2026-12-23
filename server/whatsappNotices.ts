@@ -2,10 +2,10 @@
  * Avisa por WhatsApp al equipo cuando llega un pedido de ayuda. Usa la API oficial de Meta con una plantilla aprobada.
  * El aviso solo lleva cuántos pedidos hay y en qué provincias: nunca nombres, teléfonos, detalles ni lugares exactos.
  */
-export type NoticesState = 'apagados' | 'activos' | 'con_fallas';
+export type NoticesState = 'apagados' | 'sin_probar' | 'activos' | 'con_fallas';
 
 /** El primero sale enseguida; los siguientes se juntan, para no llenar el teléfono ni gastar de más. */
-const PAUSE_MS = (Number(process.env.WHATSAPP_NOTIFY_MINUTES) || 5) * 60_000;
+const PAUSE_MS = Math.max(1000, (Number(process.env.WHATSAPP_NOTIFY_MINUTES) || 5) * 60_000);
 const MAX_PEOPLE = 20;
 
 const env = (name: string) => process.env[name]?.trim() || '';
@@ -23,9 +23,9 @@ if (!enabled && (token || phoneId || people.length)) {
 let waiting: string[] = [];
 let timer: NodeJS.Timeout | null = null;
 let lastTry = 0;
-let failing = false;
+let failing: boolean | null = null;
 
-export const noticesState = (): NoticesState => (!enabled ? 'apagados' : failing ? 'con_fallas' : 'activos');
+export const noticesState = (): NoticesState => (!enabled ? 'apagados' : failing === null ? 'sin_probar' : failing ? 'con_fallas' : 'activos');
 
 export function noticeHelpRequest(province: string): void {
   if (!enabled) return;

@@ -208,6 +208,7 @@ const EMPTY: Record<Filter, string> = {
 };
 const NOTICES: Record<string, string> = {
   activos: 'El equipo recibe un aviso por WhatsApp cuando llega un pedido de ayuda.',
+  sin_probar: 'Los avisos por WhatsApp están configurados, pero todavía no ha salido ninguno desde el último reinicio.',
   apagados: 'Los avisos por WhatsApp están apagados: deja esta página abierta para enterarte.',
   con_fallas: 'El último aviso por WhatsApp no le llegó a todos: deja esta página abierta y avisa a administración.',
 };

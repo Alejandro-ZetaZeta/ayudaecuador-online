@@ -75,7 +75,9 @@ describe('reportes rápidos privados', { timeout: 60000 }, () => {
     assert.deepEqual(kept.history.map((h: any) => h.action), ['en_atencion', 'archivado']);
     assert.equal(kept.photos.length, 3);
     assert.equal((await fetch(item, { method: 'DELETE', ...coordinator })).status, 403);
-    assert.equal((await fetch(item, { method: 'DELETE', ...admin })).status, 204);
+    const [erased] = await Promise.all([fetch(item, { method: 'DELETE', ...admin }), patch({ status: 'resuelto' })]);
+    assert.equal(erased.status, 204);
+    assert.equal((await fs.readdir(path.join(dir, 'reports'))).length, 1, 'un cambio simultáneo no revive lo borrado');
     assert.equal((await fs.readdir(path.join(dir, 'photos'))).length, 1);
   });
 

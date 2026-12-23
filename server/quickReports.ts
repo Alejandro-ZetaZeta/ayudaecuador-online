@@ -56,8 +56,13 @@ async function save(report: QuickReport): Promise<void> {
 
 /** Un cambio a la vez: dos personas en el mismo pedido no se pisan. */
 let turn: Promise<unknown> = Promise.resolve();
+function inTurn<T>(task: () => Promise<T>): Promise<T> {
+  const run = turn.then(task);
+  turn = run.catch(() => undefined);
+  return run;
+}
 function change(id: string, by: string, edit: (r: QuickReport) => { set: Partial<QuickReport>; action: NonNullable<QuickReport['history']>[number]['action'] } | null): Promise<QuickReport | null> {
-  const run = turn.then(async () => {
+  return inTurn(async () => {
     const current = reports.get(id);
     const next = current && edit(current);
     if (!current || !next) return current ?? null;
@@ -66,8 +71,6 @@ function change(id: string, by: string, edit: (r: QuickReport) => { set: Partial
     await save(report);
     return report;
   });
-  turn = run.catch(() => undefined);
-  return run;
 }
 
 type Draft = Omit<QuickReport, 'archived_at' | 'history' | 'id' | 'photos' | 'status' | 'published_code' | 'created_at' | 'updated_at'>;
@@ -297,7 +300,8 @@ export function createQuickReportsRouter(submitLimiter: RequestHandler): Router 
         address_or_ref: current.place || null,
         idempotency_key: `quick_${current.id}`,
       });
-      const report = await change(current.id, actorLabel(res.locals.actor as ResolvedActor), () => ({ set: { published_code: item.code }, action: 'a_revision' }));
+      const report = await change(current.id, actorLabel(res.locals.actor as ResolvedActor), (r) =>
+        r.published_code ? null : { set: { published_code: item.code }, action: 'a_revision' });
       res.json({ report });
     } catch (err) {
       storageError(res, err);
@@ -307,22 +311,25 @@ export function createQuickReportsRouter(submitLimiter: RequestHandler): Router 
   // Lo normal es archivar. Borrar existe solo para cumplir cuando la persona pide que eliminen sus datos.
   router.delete('/:id', async (req, res) => {
     const actor = res.locals.actor as ResolvedActor;
-    const report = reports.get(req.params.id)!;
     if (actor.role !== 'super_admin') {
       res.status(403).json({ error: 'Solo administración puede borrar un pedido. Puedes archivarlo.' });
       return;
     }
-    if (!report.archived_at) {
-      res.status(409).json({ error: 'Archívalo primero.' });
-      return;
-    }
     try {
-      await Promise.all(report.photos.map((p) => storage.remove(p.key)));
-      await storage.remove(recordKey(report.id));
-      reports.delete(report.id);
+      const erased = await inTurn(async () => {
+        const report = reports.get(req.params.id);
+        if (!report?.archived_at) return false;
+        await Promise.all(report.photos.map((p) => storage.remove(p.key)));
+        await storage.remove(recordKey(report.id));
+        return reports.delete(report.id);
+      });
+      if (!erased) {
+        res.status(409).json({ error: 'Archívalo primero.' });
+        return;
+      }
       appendAuditLog({
         actor_role: actor.role, actor_label: actorLabel(actor), ip: req.ip, user_agent: req.get('user-agent'),
-        action: 'quick_report.erased', target_type: 'quick_report', target_id: report.id, note: 'Borrado definitivo a pedido de la persona.',
+        action: 'quick_report.erased', target_type: 'quick_report', target_id: req.params.id, note: 'Borrado definitivo a pedido de la persona.',
       });
       res.status(204).end();
     } catch (err) {

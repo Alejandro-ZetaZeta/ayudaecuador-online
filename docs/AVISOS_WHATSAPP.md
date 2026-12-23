@@ -29,6 +29,6 @@ Usa la API oficial de Meta. Los avisos llegan a cada persona, no a un grupo: Met
    WHATSAPP_NOTIFY_TO="593990000001,593990000002"
    ```
 
-7. Reinicia. En **Reportes → Pedidos de ayuda** debe decir que el equipo recibe avisos.
+7. Reinicia. En **Reportes → Pedidos de ayuda** dirá que están configurados. Envía un pedido de prueba: si llegó a todos, dirá que el equipo recibe avisos. Después archiva la prueba.
 
 La app usa la versión `v23.0` de la API. Para otra, define `WHATSAPP_API_URL`, por ejemplo `https://graph.facebook.com/v26.0`.
