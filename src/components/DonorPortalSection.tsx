@@ -76,10 +76,6 @@ export default function DonorPortalSection({
 }: DonorPortalSectionProps) {
   const [subTab, setSubTab] = useState<'donate' | 'track' | 'confirm'>(linkedLot ? (linkedLot.folio ? 'confirm' : 'track') : 'donate');
 
-  useEffect(() => {
-    if (linkedLot) setSubTab(linkedLot.folio ? 'confirm' : 'track');
-  }, [linkedLot]);
-
   // Donor intent & prioritizer state
   const [actorType, setActorType] = useState<DonorActorType>('empresa');
   const [intent, setIntent] = useState<DonorIntentType>('donar_bienes');
@@ -111,6 +107,11 @@ export default function DonorPortalSection({
   const [trackStatusFilter, setTrackStatusFilter] = useState('');
   const [updatingFolio, setUpdatingFolio] = useState<string | null>(null);
   const [trackError, setTrackError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSubTab(linkedLot ? (linkedLot.folio ? 'confirm' : 'track') : 'donate');
+    setTrackSearch(linkedLot?.folio ?? '');
+  }, [linkedLot]);
 
   // Printable QR modal state
   const [qrModalOpen, setQrModalOpen] = useState(false);
@@ -179,19 +180,20 @@ export default function DonorPortalSection({
       if (trackSearch.trim()) params.set('q', trackSearch.trim());
       const res = await fetch(`/api/v1/donations?${params.toString()}`);
       const json = await res.json();
-      if (res.ok && Array.isArray(json.donations)) {
-        setLots(json.donations);
-      }
+      if (!res.ok || !Array.isArray(json.donations)) throw new Error('Respuesta de seguimiento no válida');
+      // La búsqueda general también admite coincidencias en el nombre o la descripción.
+      const folio = linkedLot?.folio;
+      setLots(folio && trackSearch === folio ? json.donations.filter((lot: DonationLot) => lot.folio === folio) : json.donations);
     } catch {
       setTrackError('No se pudo cargar el listado de lotes en este momento.');
     } finally {
       setLotsLoading(false);
     }
-  }, [trackStatusFilter, trackSearch]);
+  }, [linkedLot?.folio, trackStatusFilter, trackSearch]);
 
   useEffect(() => {
-    loadMatches();
-  }, [loadMatches]);
+    if (subTab === 'donate') void loadMatches();
+  }, [loadMatches, subTab]);
 
   useEffect(() => {
     loadLots();
@@ -437,7 +439,7 @@ export default function DonorPortalSection({
         </Section>
       )}
 
-      {subTab === 'confirm' && <QrDeliveryScanner defaultFolio={linkedLot?.folio ?? ''} onConfirmed={() => void loadLots()} />}
+      {subTab === 'confirm' && <QrDeliveryScanner key={linkedLot?.folio} defaultFolio={linkedLot?.folio ?? ''} onConfirmed={() => void loadLots()} />}
 
       <Dialog
         open={qrModalOpen}

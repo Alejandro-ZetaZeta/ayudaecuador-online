@@ -212,6 +212,7 @@ export default function App() {
   useEffect(() => {
     const applyHashRoute = () => {
       const hash = window.location.hash || '';
+      if (!hash.startsWith('#lote-')) setLinkedLot(null);
       if (hash.startsWith('#centro-')) {
         const slug = decodeURIComponent(hash.slice('#centro-'.length));
         if (slug) {
@@ -220,7 +221,9 @@ export default function App() {
         }
       } else if (hash.startsWith('#lote-')) {
         setActiveView('donate');
-        setLinkedLot({ folio: decodeURIComponent(hash.slice('#lote-'.length)), nonce: Date.now() });
+        // Solo un folio completo abre la recepción; un enlace dañado deja la página en su inicio.
+        const folio = hash.match(/^#lote-(DON-EC-\d{8}-[a-f0-9]{4})?$/i);
+        setLinkedLot(folio && { folio: (folio[1] ?? '').toUpperCase(), nonce: Date.now() });
       } else if (hash.startsWith('#fuente-')) {
         const code = decodeURIComponent(hash.slice('#fuente-'.length));
         if (code) {
