@@ -18,7 +18,7 @@ Qué puede hacer cada persona y dónde está en la app. Para temas técnicos, le
 
 - Los pedidos de ayuda son privados: solo los ven coordinación y administración.
 - Al enviar un pedido sale un código. Sirve para identificarlo si hablas con el equipo. Todavía no se puede consultar el estado en la app.
-- Si no hay conexión, el pedido **no se envía solo** después. Vuelve a intentarlo cuando tengas señal.
+- Si no hay conexión, el pedido queda guardado en el teléfono. Se envía al volver la señal, **con la página abierta**. Mientras tanto verás «todavía no se envió».
 
 ### Registrar un centro
 
@@ -63,8 +63,9 @@ La portada se actualiza cada dos minutos.
 ## Coordinación
 
 1. Empieza en **Por atender**: muestra lo que espera una decisión.
-2. Revisa primero **Reportes → Pedidos de ayuda**. La app no manda avisos al teléfono: alguien debe tener el panel abierto.
-3. Al atender un pedido, cambia su estado para que nadie lo repita.
+2. Revisa primero **Reportes → Pedidos de ayuda**. Ahí mismo dice si los avisos por WhatsApp están activos. Si están apagados o fallan, alguien debe tener el panel abierto.
+3. Al atender un pedido, cambia su estado para que nadie lo repita. El historial muestra quién hizo cada cambio.
+   - Los falsos o repetidos se **archivan**: salen de la bandeja, pero se conservan y se pueden recuperar.
 4. Para aprobar un centro, abre **Centros y mapa → Por aprobar**, llama al contacto y comprueba el punto en el mapa. Si dice ser una institución pública, llama a su número oficial.
 5. Para asignar un gestor, abre **Actualizar un centro**, elige el centro y busca **Quién lo gestiona**.
 6. Un aviso publicado sale en la portada hasta que alguien lo retire.
@@ -78,4 +79,6 @@ La portada se actualiza cada dos minutos.
 
 - Las cuentas y los grupos se manejan en Authentik: [cómo activarlo](ESPECIFICACION_INTEGRACIONES_OFFLINE_SYNC.md#6-integración-con-authentik-gestión-de-personas-oidc-y-roles).
 - Las solicitudes sobre datos personales llegan a **Reportes → Datos personales** y tienen un plazo de 15 días.
+- Un pedido solo se borra para siempre si la persona pidió eliminar sus datos: archívalo y pulsa **Borrar para siempre**.
+- [Activa los avisos por WhatsApp](AVISOS_WHATSAPP.md).
 - Haz copias de los datos: [cómo hacerlas](lean/09-docker-baremetal.md#persistencia-y-respaldos).

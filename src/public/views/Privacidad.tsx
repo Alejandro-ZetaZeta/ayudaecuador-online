@@ -178,6 +178,7 @@ const sections = (onOpenRights: () => void): LegalSection[] => [
         <Items>
           <li><strong>Google Gemini</strong> (inteligencia artificial): solo la usa el equipo. Puede recibir preguntas sobre donaciones, notas de campo, noticias o imágenes por verificar y datos de una entidad, como su nombre y dirección. No le enviamos el RUC ni la cédula de la entidad. En las búsquedas solo se usa para mascotas y cuando una persona del equipo lo autoriza cada vez: recibe la foto de la mascota y rasgos como el color. Nunca recibe fichas de personas.</li>
           <li><strong>Consulta de RUC:</strong> recibe el RUC o la cédula que se quiere comprobar.</li>
+          <li><strong>WhatsApp (Meta):</strong> avisa al equipo que llegó un pedido de ayuda. Recibe los teléfonos del equipo, cuántos pedidos hay y de qué provincias. Nunca tu nombre, tu teléfono ni lo que escribiste.</li>
           <li><strong>Enlaces cortos:</strong> recibe el enlace, el código de la donación y el nombre del centro.</li>
         </Items>
         <p>Si tocas «Cómo llegar», WhatsApp u otro enlace, sales de la app. Desde ahí valen las reglas de ese sitio.</p>
@@ -203,7 +204,7 @@ const sections = (onOpenRights: () => void): LegalSection[] => [
         <Items>
           <li><strong>Fichas de personas y mascotas, y sus solicitudes:</strong> tienen fecha de vencimiento desde que se crean. Lo normal son 60 días y nunca más de 180. Al vencer salen de la app. La copia del servidor puede tardar más en borrarse.</li>
           <li><strong>Avisos de testigos:</strong> 24 horas.</li>
-          <li><strong>Pedidos, reportes y muro:</strong> no tienen borrado automático. Quedan hasta que el equipo los borra o tú lo pides. Al borrarlos se borran también sus fotos. Si un reporte ya se publicó, su publicación se retira aparte.</li>
+          <li><strong>Pedidos, reportes y muro:</strong> no tienen borrado automático. El equipo puede archivar los pedidos y reportes, pero se conservan, con el registro de quién cambió su estado. Se borran si tú lo pides. Al borrarlos se borran también sus fotos. Si un reporte ya se publicó, su publicación se retira aparte.</li>
           <li><strong>Voluntarios, donaciones, entidades, infraestructura, mensajes, publicaciones y registros de seguridad:</strong> tampoco tienen borrado automático. Los conservamos para llevar el control de qué se necesitó, qué se hizo y quién lo revisó. Puedes pedirnos el borrado de tus datos.</li>
           <li><strong>Copias de respaldo:</strong> si existen, un dato borrado puede seguir en ellas hasta que se reemplacen.</li>
         </Items>
@@ -220,6 +221,7 @@ const sections = (onOpenRights: () => void): LegalSection[] => [
         <Items>
           <li>Tu navegador guarda preferencias, como la pantalla oscura, y datos públicos para usar la app sin internet.</li>
           <li>Si dejas un pedido o reporte a medias, el borrador queda en esa pestaña, con el teléfono y la ubicación. Se borra al enviarlo o cerrar la pestaña. Las fotos no se guardan ahí.</li>
+          <li>Si envías un pedido o reporte y no hay señal, se guarda completo en este teléfono, con tus fotos, hasta que se envíe o lo borres. Al enviarse solo queda tu código. Quien use este teléfono puede enviarlo o borrarlo.</li>
           <li>Si usas el panel sin conexión, algunos formularios esperan en el teléfono hasta enviarse, con los datos que escribiste.</li>
           <li>Si buscas centros cercanos, tu ubicación no sale de tu teléfono.</li>
         </Items>

@@ -119,6 +119,23 @@ export const ENV_VARIABLES_CATALOG: EnvVariableDoc[] = [
     manual: 'En producción (Docker, Easypanel, VPS) ejecuta `npm run build` primero y define `NODE_ENV=production`. Activa cabeceras CSP estrictas y desactiva middleware Vite.',
     testHint: 'curl -I https://tu-dominio/api/v1/health',
   },
+  ...([
+    ['WHATSAPP_TOKEN', 'Credencial de la API de WhatsApp de Meta.', '(secreto)'],
+    ['WHATSAPP_PHONE_NUMBER_ID', 'Identificador del número que envía los avisos.', '106540352242922'],
+    ['WHATSAPP_NOTIFY_TO', 'Teléfonos del equipo con código de país, separados por comas.', '593990000001,593990000002'],
+  ] as const).map(([name, description, example]): EnvVariableDoc => ({
+    name,
+    group: 'Integraciones Opcionales',
+    service: 'WhatsApp Business Platform (Meta)',
+    required: 'Opcional',
+    scope: 'Servidor',
+    phase2Policy: 'Bloqueado (solo Fase 1)',
+    defaultValue: '(vacío)',
+    example,
+    description,
+    manual: 'Sin los tres valores no se envía nada. Pasos en docs/AVISOS_WHATSAPP.md.',
+    testHint: 'La bandeja de pedidos del panel dice si los avisos están activos, apagados o con fallas.',
+  })),
   {
     name: 'PERSISTENCE_DIR',
     group: 'Persistencia',

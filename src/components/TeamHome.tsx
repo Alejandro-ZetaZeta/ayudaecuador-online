@@ -51,7 +51,7 @@ export default function TeamHome({
       if (!alive) return;
       const next: Task[] = [];
       if (quick.status === 'fulfilled' && quick.value) {
-        const reports = quick.value.reports as QuickReport[];
+        const reports = (quick.value.reports as QuickReport[]).filter((r) => !r.archived_at);
         const fresh = reports.filter((r) => r.status === 'nuevo');
         const help = fresh.filter((r) => r.kind === 'ayuda');
         const doing = reports.filter((r) => r.status === 'en_atencion').length;

@@ -102,7 +102,7 @@ Los pasos por rol están en la [guía de uso](GUIA_DE_USO.md).
 - **Datos**: archivos JSON en `PERSISTENCE_DIR` y fotos y pedidos en `UPLOADS_DIR`. No hay base de datos. Usa un solo servidor por carpeta.
 - **Módulos de estado en `server/`** (los principales):
   - `server/centersStore.ts` y `server/governanceStore.ts`: centros, qué reciben, qué necesitan, gestores y solicitudes.
-  - `server/quickReports.ts`: pedidos de ayuda y reportes, privados.
+  - `server/quickReports.ts`: pedidos de ayuda y reportes, privados. `server/whatsappNotices.ts` avisa al equipo.
   - `server/persistence.ts` y `server/atRest.ts`: guardado y cifrado.
   - `server/auth/`: sesiones, roles y Authentik.
   - `server/donationsStore.ts`: catálogo de donaciones, priorizador dinámico conectado a emergencias validadas y folios `DON-EC-...`.
@@ -324,7 +324,7 @@ Todo *Pull Request* debe respetar estas reglas sin excepciones:
 ### Ideas prioritarias donde buscamos ayuda
 
 - **Base de datos**: pasar los archivos JSON a una base de datos manteniendo la misma interfaz de cada módulo.
-- **Modo sin conexión (PWA)**: la consulta ya funciona con lo cargado antes. Falta guardar los pedidos de ayuda y enviarlos al volver la señal.
+- **Modo sin conexión (PWA)**: la consulta funciona con lo cargado antes y los pedidos esperan en el teléfono. Falta enviarlos aunque la página esté cerrada.
 - **Accesibilidad y lenguas del Ecuador**: mejora continua con lectores de pantalla y futuras traducciones comunitarias (ej. kichwa).
 - **Conectores comunitarios**: plantillas listas para importar en n8n, Telegram bots informativos de solo lectura y capas GIS cantonales.
 - **Pruebas automatizadas**: cobertura E2E de los flujos de donación, verificación periodística, duplicados SHA-256 y permisos editoriales.

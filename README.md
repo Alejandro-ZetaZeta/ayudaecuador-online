@@ -125,9 +125,9 @@ portable/          Paquetes para llevar a otro servidor
 
 - Los datos viven en archivos, no en una base de datos: usa **un solo servidor** por carpeta de datos.
 - La mensajería, las donaciones y los reportes se conservan al reiniciar. La hoja de ruta comunitaria, las herramientas de red entre entidades, los tipos de datos y las claves de otras aplicaciones siguen en memoria: se pierden al reiniciar.
-- La app no envía correos ni avisos al teléfono: el equipo ve los pedidos nuevos solo con el panel abierto.
+- La app no envía correos. Los [avisos al equipo por WhatsApp](docs/AVISOS_WHATSAPP.md) están apagados hasta configurarlos: mientras tanto, los pedidos nuevos solo se ven con el panel abierto.
 - Quien pide ayuda recibe un código, pero todavía no puede consultar el estado.
-- Sin conexión se puede consultar lo ya cargado. Los pedidos de ayuda no se envían solos al volver la señal.
+- Sin conexión se puede consultar lo ya cargado. Un pedido enviado sin señal espera en el teléfono y sale al volver la conexión, pero la persona debe tener la página abierta o volver a abrirla.
 - Las solicitudes de derechos sobre datos personales aparecen en el panel de administración (Reportes, Datos personales) y se responden a mano.
 - Los pedidos de ayuda se cifran solo si el servidor tiene `LOPDP_HMAC_KEY`. Sin ella se guardan en claro y el servidor lo avisa al arrancar.
 - Las fichas de personas y mascotas se borran al vencer. Los pedidos de ayuda y los demás datos no se borran solos.
