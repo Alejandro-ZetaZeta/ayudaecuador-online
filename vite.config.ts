@@ -51,8 +51,8 @@ export default defineConfig(() => {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,txt}'],
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           // El panel y el mapa pesan más que toda la app pública: no se descargan por adelantado,
-          // se guardan la primera vez que alguien los abre.
-          globIgnores: ['**/AdminApp-*', '**/PublicMap-*'],
+          // se guardan la primera vez que alguien los abre. compartir.png solo la leen las redes sociales.
+          globIgnores: ['**/AdminApp-*', '**/PublicMap-*', 'compartir.png'],
           runtimeCaching: [
             {
               urlPattern: /\/assets\/(?:AdminApp|PublicMap)-[^/]+\.(?:js|css)$/,
