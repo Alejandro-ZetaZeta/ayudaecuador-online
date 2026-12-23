@@ -123,6 +123,8 @@ interface OfflineQueuedReport {
   note_tweet: string;
   ocr_text: string;
   flyer_image_data_url: string | null;
+  latitude?: number;
+  longitude?: number;
   created_at: string;
 }
 
@@ -265,6 +267,8 @@ export function QuickIntakeHub({
   const [rawInput, setRawInput] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
   const [addressRef, setAddressRef] = useState('');
+  const [latitude, setLatitude] = useState('');
+  const [longitude, setLongitude] = useState('');
   const [publicContact, setPublicContact] = useState('');
   const [noteTweet, setNoteTweet] = useState('');
   const [ocrText, setOcrText] = useState('');
@@ -430,6 +434,13 @@ export function QuickIntakeHub({
       return;
     }
 
+    const latNum = latitude.trim() === '' ? undefined : Number(latitude);
+    const lngNum = longitude.trim() === '' ? undefined : Number(longitude);
+    if ((latNum === undefined) !== (lngNum === undefined) || (latNum !== undefined && !Number.isFinite(latNum)) || (lngNum !== undefined && !Number.isFinite(lngNum))) {
+      setError('Escribe latitud y longitud juntas, en grados decimales (por ejemplo -1.0500 y -80.4600).');
+      return;
+    }
+
     const idemKey = `intake_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const urlMatch = rawInput.match(/https?:\/\/[^\s<>'"]+/i);
     const payload: OfflineQueuedReport = {
@@ -442,6 +453,7 @@ export function QuickIntakeHub({
       note_tweet: noteTweet.trim(),
       ocr_text: ocrText.trim(),
       flyer_image_data_url: flyerPreview,
+      ...(latNum !== undefined && lngNum !== undefined ? { latitude: latNum, longitude: lngNum } : {}),
       created_at: new Date().toISOString(),
     };
 
@@ -452,6 +464,8 @@ export function QuickIntakeHub({
       setRawInput('');
       setSelectedCategory('');
       setAddressRef('');
+      setLatitude('');
+      setLongitude('');
       setPublicContact('');
       setNoteTweet('');
       setOcrText('');
@@ -478,6 +492,8 @@ export function QuickIntakeHub({
       setRawInput('');
       setSelectedCategory('');
       setAddressRef('');
+      setLatitude('');
+      setLongitude('');
       setPublicContact('');
       setNoteTweet('');
       setOcrText('');
@@ -496,6 +512,8 @@ export function QuickIntakeHub({
       saveOfflineQueue(next);
       setOfflineQueue(next);
       setRawInput('');
+      setLatitude('');
+      setLongitude('');
       setFlyerPreview(null);
       setFeedback('Conexión inestable: guardado en el dispositivo para sincronizar luego.');
     } finally {
@@ -975,6 +993,9 @@ export function QuickIntakeHub({
                     </SelectField>
                   )}
                   <TextField label="Dirección o referencia" value={addressRef} onChange={(e) => setAddressRef(e.target.value)} />
+                  <TextField label="Latitud (opcional)" inputMode="decimal" placeholder="-1.0500" value={latitude} onChange={(e) => setLatitude(e.target.value)} />
+                  <TextField label="Longitud (opcional)" inputMode="decimal" placeholder="-80.4600" value={longitude} onChange={(e) => setLongitude(e.target.value)} />
+                  <p className="pub-hint">Latitud y longitud en grados decimales; si faltan, el registro queda solo en la lista y no se dibuja en el mapa.</p>
                   <TextField label="Teléfono público del centro" type="tel" value={publicContact} onChange={(e) => setPublicContact(e.target.value)} />
                   <TextAreaField rows={2} label="Texto completo de la publicación" hint="Si en X sale cortada." value={noteTweet} onChange={(e) => setNoteTweet(e.target.value)} />
                   <TextAreaField rows={2} label="Lo que dice el afiche" value={ocrText} onChange={(e) => setOcrText(e.target.value)} />

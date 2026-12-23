@@ -5991,6 +5991,17 @@ app.get('/api/v1/intake', (req, res) => {
   });
 });
 
+function readIntakeCoordinates(rawLat: unknown, rawLng: unknown): { latitude: number | null; longitude: number | null } | { error: string } {
+  const missing = (value: unknown) => value === undefined || value === null || value === '';
+  if (missing(rawLat) && missing(rawLng)) return { latitude: null, longitude: null };
+  const latitude = typeof rawLat === 'number' ? rawLat : Number(rawLat);
+  const longitude = typeof rawLng === 'number' ? rawLng : Number(rawLng);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || !(latitude > -5.2 && latitude < 1.8 && longitude > -92.3 && longitude < -75)) {
+    return { error: 'Coordenadas inválidas: envía latitud y longitud dentro de Ecuador.' };
+  }
+  return { latitude, longitude };
+}
+
 app.post('/api/v1/intake', (req, res) => {
   const body = req.body ?? {};
   const rawInput = typeof body.raw_input === 'string' ? body.raw_input.trim() : '';
@@ -6011,6 +6022,12 @@ app.post('/api/v1/intake', (req, res) => {
       res.status(422).json({ error: `Enlace inválido: ${check.reason}` });
       return;
     }
+  }
+
+  const coords = readIntakeCoordinates(body.latitude, body.longitude);
+  if ('error' in coords) {
+    res.status(422).json({ error: coords.error });
+    return;
   }
 
   const idemHeader = req.get('Idempotency-Key') || (typeof body.idempotency_key === 'string' ? body.idempotency_key : '');
@@ -6039,6 +6056,8 @@ app.post('/api/v1/intake', (req, res) => {
     note_tweet: typeof body.note_tweet === 'string' ? body.note_tweet : null,
     idempotency_key: idemHeader || null,
     source_published_at: typeof body.source_published_at === 'string' ? body.source_published_at : null,
+    latitude: coords.latitude,
+    longitude: coords.longitude,
   });
 
   res.status(created.deduplicated ? 200 : 201).json(created);
@@ -6095,6 +6114,12 @@ app.post('/api/v1/intake/:id/action', (req, res) => {
     }
   }
 
+  const coords = readIntakeCoordinates(body.latitude, body.longitude);
+  if ('error' in coords) {
+    res.status(422).json({ error: coords.error });
+    return;
+  }
+
   const outcome = performIntakeAction(req.params.id, {
     action: action as
       | 'confirm_active'
@@ -6121,6 +6146,8 @@ app.post('/api/v1/intake/:id/action', (req, res) => {
     source_label: typeof body.source_label === 'string' ? body.source_label : undefined,
     target_code: typeof body.target_code === 'string' ? body.target_code : undefined,
     note: typeof body.note === 'string' ? body.note : undefined,
+    latitude: coords.latitude ?? undefined,
+    longitude: coords.longitude ?? undefined,
   });
 
   if (outcome.error) {
