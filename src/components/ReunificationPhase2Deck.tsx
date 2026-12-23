@@ -11,6 +11,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { curatorAuthHeaders } from '../lib/curatorSession';
 import type { TacticalRoleId } from '../data/tacticalCatalog';
 import type {
   AffinityBand,
@@ -23,7 +24,7 @@ import type {
   ReunificationSummary,
 } from '../types/reunification';
 import { CuratorTokenBar } from './CuratorTokenBar';
-import { curatorAuthHeaders, openCuratorSession } from '../lib/curatorSession';
+import { openCuratorSession } from '../lib/curatorSession';
 import ListSkeleton from './shell/ListSkeleton';
 
 interface ReunificationPhase2DeckProps {
@@ -333,7 +334,7 @@ function CaseDirectory({ canModerate }: { canModerate: boolean }) {
   };
 
   const handleAnalyzeFormPhoto = async () => {
-    if (!formPhotoUrl || !canAttachPhoto) return;
+    if (!formPhotoUrl) return;
     setPhotoAnalyzing(true);
     setFormError(null);
     setPhotoTip(null);
@@ -920,7 +921,8 @@ function CaseDirectory({ canModerate }: { canModerate: boolean }) {
                 </button>}
 
                 {/* Photo matching block */}
-                {!selectedCase.is_minor && <div className="border-t border-slate-100 pt-4 space-y-3">
+                {!selectedCase.is_minor && (
+                <div className="border-t border-slate-100 pt-4 space-y-3">
                   <p className="text-xs font-semibold text-slate-900">Comparar con una foto (IA)</p>
                   <p className="text-xs text-slate-600 leading-relaxed">
                     Sube o toma una foto de referencia para que la IA compare ropa, tatuajes, manchas o collar contra los casos opuestos.
@@ -978,7 +980,8 @@ function CaseDirectory({ canModerate }: { canModerate: boolean }) {
                       ))}
                     </div>
                   )}
-                </div>}
+                </div>
+                )}
 
                 {/* Authorized reviewer actions */}
                 {canModerate && (

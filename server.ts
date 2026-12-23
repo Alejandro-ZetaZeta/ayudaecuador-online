@@ -393,6 +393,12 @@ app.get('/api/health', (_req, res) => {
 });
 
 app.use('/api/ai', createRateLimiter('ai', 15, 60_000));
+app.use('/api/v2/reunification', (_req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  purgeExpiredReunification();
+  next();
+});
+
 app.use('/api/v2/reunification/ai-match', createRateLimiter('phase2_ai', 10, 60_000));
 app.use('/api/v2/reunification/analyze-photo', createRateLimiter('phase2_photo', 10, 60_000));
 app.use('/api/v2/reunification/cases', createRateLimiter('phase2_cases', 30, 60_000));
@@ -4720,12 +4726,6 @@ function reunificationReviewer(req: Request, res: Response) {
   res.status(actor.authenticated ? 403 : 401).json({ error: 'Se requiere una credencial de revisión de reunificación.' });
   return null;
 }
-
-app.use('/api/v2/reunification', (_req, res, next) => {
-  res.set('Cache-Control', 'private, no-store');
-  purgeExpiredReunification();
-  next();
-});
 
 app.get('/api/v2/reunification/cases', (req, res) => {
   const kind = typeof req.query.kind === 'string' ? req.query.kind : undefined;
