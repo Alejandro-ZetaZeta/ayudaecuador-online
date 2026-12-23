@@ -77,16 +77,22 @@ define(['./workbox-5d155c7a'], (function (workbox) { 'use strict';
    * See https://goo.gl/S9QRab
    */
   workbox.precacheAndRoute([{
-    "url": "registerSW.js",
-    "revision": "3ca0b8505b4bec776b69afdba2768812"
-  }, {
     "url": "index.html",
-    "revision": "0.28jsqb2dba8"
+    "revision": "0.f84is8etdac"
   }], {});
   workbox.cleanupOutdatedCaches();
   workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("index.html"), {
-    allowlist: [/^\/$/]
+    allowlist: [/^\/$/],
+    denylist: [/^\/r\//i]
   }));
+  workbox.registerRoute(/\/assets\/(?:AdminApp|PublicMap)-[^/]+\.(?:js|css)$/, new workbox.CacheFirst({
+    "cacheName": "ayudaec-panel",
+    plugins: [new workbox.ExpirationPlugin({
+      maxEntries: 8
+    }), new workbox.CacheableResponsePlugin({
+      statuses: [200]
+    })]
+  }), 'GET');
   workbox.registerRoute(/^https:\/\/fonts\.googleapis\.com\/.*/i, new workbox.CacheFirst({
     "cacheName": "google-fonts-cache",
     plugins: [new workbox.ExpirationPlugin({
