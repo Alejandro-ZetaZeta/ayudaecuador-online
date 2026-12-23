@@ -338,16 +338,18 @@ function alreadyOfficial(text: string, province: string): boolean {
 export function readReviewed(body: any): ReviewedData {
   if (!body || !Array.isArray(body.items)) throw new Error('Respuesta de registros inválida');
   const out: ReturnType<typeof readReviewed> = { centros: [], albergues: [], vias: [], alertas: [], necesidades: [] };
+  let valid = 0;
   for (const raw of body.items as any[]) {
-    if (!raw || typeof raw !== 'object' || typeof raw.curation_state !== 'string' || typeof raw.id !== 'string' || !raw.id || typeof raw.title !== 'string'
-      || typeof raw.category !== 'string' || typeof raw.operational_status !== 'string') throw new Error('Registro público inválido');
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw) || typeof raw.curation_state !== 'string' || typeof raw.id !== 'string' || !raw.id || typeof raw.title !== 'string'
+      || typeof raw.category !== 'string' || typeof raw.operational_status !== 'string') continue;
+    const at = raw.last_confirmed_at ?? raw.created_at ?? '';
+    if (at !== '' && (typeof at !== 'string' || !Number.isFinite(Date.parse(at)))) continue;
+    valid++;
     if (raw.curation_state !== 'aprobado') continue;
     const i = { ...raw };
     for (const field of ['city', 'province', 'address_or_ref', 'summary', 'items_or_capacity', 'operating_hours', 'alternate_route']) {
       if (typeof i[field] !== 'string') i[field] = '';
     }
-    const at = i.last_confirmed_at ?? i.created_at ?? '';
-    if (at !== '' && (typeof at !== 'string' || !Number.isFinite(Date.parse(at)))) throw new Error('Fecha de confirmación inválida');
     const city = /destino provincial|varios tramos/i.test(i.city ?? '') ? '' : i.city;
     const where = [...new Set([i.address_or_ref, city, i.province].filter(Boolean) as string[])]
       .filter((part, n, all) => !all.some((other, m) => m < n && other.includes(part)))
@@ -408,6 +410,7 @@ export function readReviewed(body: any): ReviewedData {
       else out.alertas.push({ ...base, sub: `${where}. ${formatWhen(at)}` });
     }
   }
+  if (body.items.length && !valid) throw new Error('Registro público inválido');
   return out;
 }
 
@@ -458,10 +461,12 @@ export function useSituation(): Record<Exclude<LayerId, 'centros'>, Layer> {
       items: reviewed.data && [...reviewed.data[key]].sort(byPlace), failed: reviewed.failed, retry: reviewed.retry,
       savedAt: reviewed.savedAt, fromCache: reviewed.fromCache, storageFailed: reviewed.storageFailed, refreshing: reviewed.refreshing,
     });
+    const ways = merge(roads, reviewed.data?.vias);
     const news = merge(alerts, reviewed.data?.alertas);
     return {
       albergues: only('albergues'),
-      vias: merge(roads, reviewed.data?.vias),
+      // Las cerradas siempre primero, tengan o no un punto en el mapa.
+      vias: { ...ways, items: ways.items && [...ways.items].sort((a, b) => Number(b.state === CLOSED) - Number(a.state === CLOSED)) },
       alertas: { ...news, items: news.items && [...(bulletins ?? []), ...news.items] },
       necesidades: only('necesidades'),
     };

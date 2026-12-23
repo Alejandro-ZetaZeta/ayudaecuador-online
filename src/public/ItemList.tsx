@@ -80,10 +80,11 @@ export function ItemList({
     <>
       <ul className="pub-list">
         {shown.map((i) => {
-          const open = !onSelect || i.id === selected;
+          const hasDetail = !!(i.text || i.facts.length || (actionsEnabled && (i.action || i.source)) || (!warnOld && i.at));
+          const open = hasDetail && (!onSelect || i.id === selected);
           return (
             <li className={`pub-item${i.id === selected ? ' pub-item--on' : ''}`} key={i.id} id={`item-${i.id}`}>
-              {onSelect ? (
+              {onSelect && hasDetail ? (
                 <h3 className="pub-item__h">
                   <button type="button" className="pub-item__head" aria-expanded={open} onClick={() => onSelect(open ? null : i.id)}>
                     <Summary item={i} from={from} warnOld={warnOld} chevron={<ChevronDown className="pub-item__chevron" size={24} aria-hidden="true" />} />

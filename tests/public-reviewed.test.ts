@@ -58,6 +58,11 @@ const records = [
       { url: 'javascript:alert(1)', label: PRIVATE, added_at: AT },
       { url: 'file:///privado', label: PRIVATE, added_at: AT },
       { url: 'https://', label: PRIVATE, added_at: AT },
+      { url: 'https://wa.me/12025550110', label: PRIVATE, added_at: AT },
+      { url: 'https://wa.me/593990000000', label: PRIVATE, added_at: AT },
+      { url: 'https://example.org/?contacto=prueba%40example.invalid', label: PRIVATE, added_at: AT },
+      { url: 'https://example.org/?fono=%2B593+99+000+00+00', label: PRIVATE, added_at: AT },
+      { url: 'https://nombre:secreto@example.org/', label: PRIVATE, added_at: AT },
       { url: 'https://example.org/fuente', label: PRIVATE, added_at: AT },
       { url: 'https://example.org/segunda', label: PRIVATE, added_at: AT },
     ],
@@ -68,7 +73,7 @@ const records = [
   fixture('via_cerrada', { category: 'via', flow: 'vias_alertas', operational_status: 'cerrada_total', alternate_route: 'Ruta municipal' }),
   fixture('via_parcial', { category: 'via', flow: 'vias_alertas', operational_status: 'paso_parcial' }),
   fixture('http', { title: 'Colegio, llamar al 099 000 00 00 o +593 99 000 00 00', address_or_ref: 'Coliseo, llamar al 0990000000 o escribir a prueba@example.invalid', sources: [{ url: 'http://example.org/fuente', label: PRIVATE, added_at: AT }] }),
-  fixture('sin_enlace_web', { sources: [{ url: 'data:text/plain,privado', label: PRIVATE, added_at: AT }] }),
+  fixture('sin_enlace_web', { address_or_ref: 'Coliseo. +593 (0) 99 000 0000, +1 202 555 0110, https://ejemplo.invalid/?correo=prueba%40example.invalid', sources: [{ url: 'data:text/plain,privado', label: PRIVATE, added_at: AT }] }),
   fixture('pendiente', { curation_state: 'en_cola' }),
   fixture('por_confirmar', { curation_state: 'por_confirmar' }),
   fixture('descartado', { curation_state: 'descartado' }),
@@ -133,6 +138,14 @@ describe('registros revisados para la lista pública', () => {
     assert.match(String(items.find((i) => i.id === PREFIX + 'http')?.address_or_ref), /^Coliseo/);
     assert.doesNotMatch(String(items.find((i) => i.id === PREFIX + 'http')?.title), /[0-9]/);
     assert.doesNotMatch(JSON.stringify(body), /0990000000|prueba@example\.invalid/);
+  });
+
+  it('omite enlaces de contacto y teléfonos internacionales en la dirección pública', async () => {
+    const { body } = await read();
+    const items = body.items as Record<string, unknown>[];
+    const row = items.find((i) => i.id === PREFIX + 'sin_enlace_web');
+    assert.match(String(row?.address_or_ref), /^Coliseo/);
+    assert.doesNotMatch(JSON.stringify(items), /wa\.me|99 000 0000|202 555 0110|prueba%40|prueba@example/);
   });
 
   it('ignora filtros y credenciales del equipo, incluso una sesión con cookie', async () => {

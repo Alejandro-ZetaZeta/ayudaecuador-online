@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { beforeEach, describe, it } from 'node:test';
 import { readReviewed, isOld, formatWhen } from '../src/public/data.ts';
-import { createReviewedSource, decodeReviewedSnapshot, encodeReviewedSnapshot, REVIEWED_CACHE_KEY } from '../src/public/reviewedCache.ts';
+import { createReviewedSource, decodeReviewedSnapshot, encodeReviewedSnapshot, REVIEWED_CACHE_KEY, REVIEWED_CACHE_MAX_AGE_MS } from '../src/public/reviewedCache.ts';
 
 const at = '2026-12-23T10:00:00.000Z';
 const row = (id = 'refugio', extra: Record<string, unknown> = {}) => ({
@@ -41,6 +41,11 @@ function setup(initial: string | null = null, online = true, full = false) {
 }
 
 describe('copia pública revisada', () => {
+  beforeEach((t) => {
+    assert.ok('mock' in t);
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.parse('2026-12-23T10:02:00Z') });
+  });
+
   it('guarda solo albergues y necesidades seleccionados, sin campos sensibles ni otras capas', () => {
     const data = readReviewed({ items: [
       row('refugio', { summary: 'RESUMEN_PRIVADO', private_key: 'CLAVE_PRIVADA', photos: ['FOTO_PRIVADA'], latitude: -1, longitude: -80, sources: [{ url: 'https://fuente.example/privada' }] }),
@@ -53,7 +58,7 @@ describe('copia pública revisada', () => {
     ] });
     const raw = encodeReviewedSnapshot(data, at);
     const snapshot = JSON.parse(raw);
-    assert.deepEqual(Object.keys(snapshot).sort(), ['albergues', 'necesidades', 'savedAt', 'version']);
+    assert.deepEqual(Object.keys(snapshot).sort(), ['albergues', 'generatedAt', 'necesidades', 'savedAt', 'version']);
     assert.deepEqual(snapshot.albergues.map((i: any) => i.id), ['refugio']);
     assert.deepEqual(snapshot.necesidades.map((i: any) => i.id), ['pedido', 'voluntarios']);
     assert.equal(snapshot.albergues[0].title, 'Escuela pública');
@@ -106,6 +111,116 @@ describe('copia pública revisada', () => {
     assert.equal(data.albergues[1].freshHours, 3);
     assert.equal(isOld({ ...data.necesidades[0], at: new Date(Date.now() - 13 * 3_600_000).toISOString() }), true);
     assert.equal(isOld({ ...data.albergues[0], at: new Date(Date.now() - 13 * 3_600_000).toISOString() }), false);
+  });
+
+  it('rechaza copias caducadas o futuras y permite un pequeño desfase del reloj', () => {
+    const data = readReviewed({ items: [row()] });
+    for (const savedAt of [
+      new Date(Date.now() - REVIEWED_CACHE_MAX_AGE_MS).toISOString(),
+      new Date(Date.now() - REVIEWED_CACHE_MAX_AGE_MS - 1).toISOString(),
+      new Date(Date.now() + 60_001).toISOString(),
+    ]) {
+      const raw = encodeReviewedSnapshot(data, savedAt);
+      assert.throws(() => decodeReviewedSnapshot(raw));
+      assert.equal(setup(raw, false).source.getSnapshot().data, null);
+    }
+    for (const savedAt of [
+      new Date(Date.now() - REVIEWED_CACHE_MAX_AGE_MS + 1).toISOString(),
+      new Date(Date.now() + 60_000).toISOString(),
+    ]) {
+      assert.equal(decodeReviewedSnapshot(encodeReviewedSnapshot(data, savedAt)).savedAt, savedAt);
+    }
+  });
+
+  it('retira la copia a las 72 horas sin cerrar la página y avisa a sus lectores', (t) => {
+    const savedAt = new Date(Date.now() - REVIEWED_CACHE_MAX_AGE_MS + 1_000).toISOString();
+    const test = setup(encodeReviewedSnapshot(readReviewed({ items: [row()] }), savedAt), false);
+    let observed = test.source.getSnapshot();
+    const stop = test.source.subscribe(() => { observed = test.source.getSnapshot(); });
+    try {
+      t.mock.timers.tick(999);
+      assert.equal(observed.data?.albergues[0].id, 'refugio');
+      t.mock.timers.tick(1);
+      assert.equal(observed.data, null);
+      assert.equal(observed.savedAt, null);
+      assert.equal(observed.fromCache, false);
+      assert.equal(observed.failed, true);
+    } finally { stop(); }
+  });
+
+  it('retira también la copia en memoria sin suscriptores y permite cargar datos nuevos', async (t) => {
+    const test = setup(encodeReviewedSnapshot(readReviewed({ items: [row()] }), at), false);
+    assert.equal(test.source.getSnapshot().data?.albergues[0].id, 'refugio');
+    t.mock.timers.tick(REVIEWED_CACHE_MAX_AGE_MS);
+    assert.equal(test.source.getSnapshot().data, null);
+    test.connection(true);
+    const stop = test.source.subscribe(() => {});
+    try {
+      await settle();
+      const generatedAt = new Date().toISOString();
+      test.requests[0].resolve(response([row('nuevo')], generatedAt));
+      await settle();
+      assert.equal(test.source.getSnapshot().data?.albergues[0].id, 'nuevo');
+      assert.equal(test.source.getSnapshot().fromCache, false);
+      assert.equal(test.source.getSnapshot().savedAt, generatedAt);
+    } finally { stop(); }
+  });
+
+  it('la caducidad no cancela una descarga nueva en curso', async (t) => {
+    const savedAt = new Date(Date.now() - REVIEWED_CACHE_MAX_AGE_MS + 1_000).toISOString();
+    const test = setup(encodeReviewedSnapshot(readReviewed({ items: [row()] }), savedAt));
+    const stop = test.source.subscribe(() => {});
+    try {
+      await settle();
+      t.mock.timers.tick(1_000);
+      assert.equal(test.source.getSnapshot().data, null);
+      assert.equal(test.requests[0].options?.signal?.aborted, false);
+      test.requests[0].resolve(response([row('nuevo')], new Date().toISOString()));
+      await settle();
+      assert.equal(test.source.getSnapshot().data?.albergues[0].id, 'nuevo');
+      assert.equal(test.source.getSnapshot().failed, false);
+    } finally { stop(); }
+  });
+
+  it('muestra descargas correctas aunque el reloj del dispositivo difiera del servidor', async () => {
+    for (const generatedAt of [
+      new Date(Date.now() + 2 * 3_600_000).toISOString(),
+      new Date(Date.now() - REVIEWED_CACHE_MAX_AGE_MS).toISOString(),
+    ]) {
+      const test = setup();
+      const stop = test.source.subscribe(() => {});
+      try {
+        await settle();
+        test.requests[0].resolve(response([row('nuevo')], generatedAt));
+        await settle();
+        assert.equal(test.source.getSnapshot().data?.albergues[0].id, 'nuevo');
+        assert.equal(test.source.getSnapshot().savedAt, new Date().toISOString());
+        assert.equal(test.source.getSnapshot().fromCache, false);
+        assert.equal(decodeReviewedSnapshot(test.stored()!).data.albergues[0].id, 'nuevo');
+      } finally { stop(); }
+    }
+  });
+
+  it('conserva las filas válidas de una respuesta mixta y rechaza una lista enteramente dañada', () => {
+    const malformed = [null, [], { id: 'roto' }, row('fecha', { last_confirmed_at: 'fecha inválida' })];
+    const data = readReviewed({ items: [...malformed, row(), row('borrador', { curation_state: 'borrador' })] });
+    assert.deepEqual(data.albergues.map((item) => item.id), ['refugio']);
+    assert.throws(() => readReviewed({ items: malformed }));
+    assert.deepEqual(readReviewed({ items: [row('retirado', { operational_status: 'cerrado' })] }).albergues, []);
+    assert.deepEqual(readReviewed({ items: [row('borrador', { curation_state: 'borrador' })] }).albergues, []);
+  });
+
+  it('actualiza la copia con las filas válidas de una descarga mixta', async () => {
+    const test = setup(encodeReviewedSnapshot(readReviewed({ items: [row('retirado')] }), at));
+    const stop = test.source.subscribe(() => {});
+    try {
+      await settle();
+      test.requests[0].resolve(response([null, row('roto', { last_confirmed_at: 'inválida' }), row('nuevo')]));
+      await settle();
+      assert.deepEqual(test.source.getSnapshot().data?.albergues.map((item) => item.id), ['nuevo']);
+      assert.deepEqual(decodeReviewedSnapshot(test.stored()!).data.albergues.map((item) => item.id), ['nuevo']);
+      assert.equal(test.source.getSnapshot().fromCache, false);
+    } finally { stop(); }
   });
 
   it('muestra inmediatamente la copia sin conexión y refresca al reconectar', async () => {
@@ -179,6 +294,34 @@ describe('copia pública revisada', () => {
     } finally { stop(); }
   });
 
+  it('una respuesta más antigua no sustituye la copia reciente en memoria cuando falla la cuota', async () => {
+    const test = setup(encodeReviewedSnapshot(readReviewed({ items: [row('retirado')] }), at), true, true);
+    const stop = test.source.subscribe(() => {});
+    try {
+      await settle();
+      test.requests[0].resolve(response([], '2026-12-23T10:01:00Z'));
+      await settle();
+      test.source.retry();
+      await settle();
+      test.requests[1].resolve(response([
+        row('retirado'),
+        row('centro', { category: 'acopio', province: 'Provincia de prueba', city: 'Ciudad de prueba', address_or_ref: 'Parque único' }),
+        row('via', { category: 'via', operational_status: 'cerrada_total' }),
+        row('aviso', { category: 'necesidad', operational_status: 'abierta', title: 'Viviendas inundadas' }),
+      ]));
+      await settle();
+      const state = test.source.getSnapshot();
+      assert.deepEqual(state.data?.albergues, []);
+      assert.deepEqual(state.data?.centros.map((item) => item.id), ['centro']);
+      assert.deepEqual(state.data?.vias.map((item) => item.id), ['via']);
+      assert.deepEqual(state.data?.alertas.map((item) => item.id), ['aviso']);
+      assert.equal(state.savedAt, '2026-12-23T10:01:00Z');
+      assert.equal(state.storageFailed, true);
+      assert.equal(state.refreshing, false);
+      assert.equal(test.stored(), null);
+    } finally { stop(); }
+  });
+
   it('al volver a la vista respeta que otra pestaña haya eliminado la copia', () => {
     const test = setup(encodeReviewedSnapshot(readReviewed({ items: [row('retirado')] }), at), false);
     const leave = test.source.subscribe(() => {});
@@ -208,7 +351,7 @@ describe('copia pública revisada', () => {
     } finally { stop(); }
   });
 
-  it('una respuesta atrasada de otra pestaña no vuelve a publicar un albergue retirado', async () => {
+  it('una respuesta atrasada de otra pestaña no vuelve a publicar un albergue retirado con el reloj desfasado', async (t) => {
     let stored: string | null = null;
     const env = {
       storage: () => ({
@@ -223,13 +366,14 @@ describe('copia pública revisada', () => {
       ...env, fetch: () => new Promise<Response>((resolve) => { finish = resolve; }),
     });
     const current = createReviewedSource(readReviewed, {
-      ...env, fetch: async () => response([], '2026-12-23T10:01:00Z'),
+      ...env, fetch: async () => response([], '2026-12-23T10:04:01Z'),
     });
     const stopA = delayed.subscribe(() => {});
     const stopB = current.subscribe(() => {});
     try {
       await settle();
-      finish!(response([row('retirado')], at));
+      t.mock.timers.tick(10);
+      finish!(response([row('retirado')], '2026-12-23T10:04:00Z'));
       await settle();
       assert.deepEqual(decodeReviewedSnapshot(stored!).data.albergues, []);
       assert.deepEqual(delayed.getSnapshot().data?.albergues, []);
@@ -250,6 +394,29 @@ describe('copia pública revisada', () => {
       test.externalChange(null);
       assert.equal(test.source.getSnapshot().data, null);
       assert.equal(test.source.getSnapshot().failed, true);
+    } finally { stop(); }
+  });
+
+  it('ignora copias dañadas, caducadas y futuras de otra pestaña sin bloquear la red', async () => {
+    const data = readReviewed({ items: [row('retirado')] });
+    const test = setup(encodeReviewedSnapshot(data, at));
+    const stop = test.source.subscribe(() => {});
+    try {
+      await settle();
+      for (const raw of [
+        '{',
+        encodeReviewedSnapshot(data, new Date(Date.now() - REVIEWED_CACHE_MAX_AGE_MS).toISOString()),
+        encodeReviewedSnapshot(data, new Date(Date.now() + 2 * 3_600_000).toISOString()),
+      ]) {
+        test.externalChange(raw);
+        assert.equal(test.source.getSnapshot().data?.albergues[0].id, 'retirado');
+        assert.equal(test.source.getSnapshot().savedAt, at);
+      }
+      test.requests[0].resolve(response([], new Date().toISOString()));
+      await settle();
+      assert.deepEqual(test.source.getSnapshot().data?.albergues, []);
+      assert.equal(test.source.getSnapshot().fromCache, false);
+      assert.deepEqual(decodeReviewedSnapshot(test.stored()!).data.albergues, []);
     } finally { stop(); }
   });
 

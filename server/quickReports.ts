@@ -11,7 +11,8 @@ import {
 } from '../src/types/quickReports.ts';
 import { UnreadableFileError } from './atRest.ts';
 import { readConsent } from './consent.ts';
-import { requireOntologyAdmin } from './auth/actor.ts';
+import { actorLabel, requireOntologyAdmin, type ResolvedActor } from './auth/actor.ts';
+import { appendAuditLog } from './governanceStore.ts';
 import { createIntakeReport } from './intakeStore.ts';
 import { decodePhoto, EXTENSION, privateFiles as storage, readRecord } from './privateFiles.ts';
 
@@ -52,7 +53,26 @@ async function save(report: QuickReport): Promise<void> {
   reports.set(report.id, report);
 }
 
-type Draft = Omit<QuickReport, 'id' | 'photos' | 'status' | 'published_code' | 'created_at' | 'updated_at'>;
+/** Un cambio a la vez: dos personas en el mismo pedido no se pisan. */
+let turn: Promise<unknown> = Promise.resolve();
+function inTurn<T>(task: () => Promise<T>): Promise<T> {
+  const run = turn.then(task);
+  turn = run.catch(() => undefined);
+  return run;
+}
+function change(id: string, by: string, edit: (r: QuickReport) => { set: Partial<QuickReport>; action: NonNullable<QuickReport['history']>[number]['action'] } | null): Promise<QuickReport | null> {
+  return inTurn(async () => {
+    const current = reports.get(id);
+    const next = current && edit(current);
+    if (!current || !next) return current ?? null;
+    const at = new Date().toISOString();
+    const report = { ...current, ...next.set, updated_at: at, history: [...(current.history ?? []), { at, by, action: next.action }].slice(-200) };
+    await save(report);
+    return report;
+  });
+}
+
+type Draft = Omit<QuickReport, 'archived_at' | 'history' | 'id' | 'photos' | 'status' | 'published_code' | 'created_at' | 'updated_at'>;
 
 function parseBody(raw: unknown): { error: string } | { draft: Draft; photos: { body: Buffer; type: string }[] } {
   const body = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
@@ -104,11 +124,17 @@ function parseBody(raw: unknown): { error: string } | { draft: Draft; photos: { 
     return { error: 'Agrega una foto o cuenta brevemente qué pasa.' };
   }
 
+  // Hora del teléfono: solo orienta. Se ignora si no es creíble o si llegó enseguida.
+  const written = Date.parse(text('written_at', 40));
+  const age = Date.now() - written;
+  const late = age > 5 * 60_000 && age < 60 * 86_400_000;
+
   return {
     draft: {
       idempotency_key: text('idempotency_key', 80) || null,
       kind, topic, details, phone, province, place, latitude, longitude,
       consent: readConsent(body),
+      ...(late && { written_at: new Date(written).toISOString() }),
     },
     photos,
   };
@@ -192,7 +218,10 @@ export function createQuickReportsRouter(submitLimiter: RequestHandler): Router 
   // Todo lo que sigue exige credencial verificada en el servidor.
   router.use((req, res, next) => {
     res.setHeader('Cache-Control', 'no-store, private');
-    if (requireOntologyAdmin(req, res)) next();
+    const actor = requireOntologyAdmin(req, res);
+    if (!actor) return;
+    res.locals.actor = actor;
+    next();
   });
 
   router.get('/', async (_req, res) => {
@@ -200,6 +229,18 @@ export function createQuickReportsRouter(submitLimiter: RequestHandler): Router 
       await ensureLoaded();
       const items = [...reports.values()].sort((a, b) => b.created_at.localeCompare(a.created_at));
       res.json({ count: items.length, unreadable, reports: items });
+    } catch (err) {
+      storageError(res, err);
+    }
+  });
+
+  /** Para la campana del panel: solo cantidades, sin datos de nadie. */
+  router.get('/summary', async (_req, res) => {
+    try {
+      await ensureLoaded();
+      const waiting = [...reports.values()].filter((r) => r.kind === 'ayuda' && r.status === 'nuevo' && !r.archived_at);
+      const latest = waiting.reduce((max, r) => (r.created_at > max ? r.created_at : max), '');
+      res.json({ waiting: waiting.length, latest });
     } catch (err) {
       storageError(res, err);
     }
@@ -230,15 +271,21 @@ export function createQuickReportsRouter(submitLimiter: RequestHandler): Router 
   });
 
   router.patch('/:id', async (req, res) => {
-    const status = req.body?.status as QuickReportStatus;
-    if (!STATUSES.has(status)) {
+    const { status, archived } = (req.body ?? {}) as { status?: QuickReportStatus; archived?: unknown };
+    if (status !== undefined ? !STATUSES.has(status) : typeof archived !== 'boolean') {
       res.status(422).json({ error: 'Estado inválido.' });
       return;
     }
     try {
-      const report = { ...reports.get(req.params.id)!, status, updated_at: new Date().toISOString() };
-      await save(report);
-      res.json({ report });
+      const report = await change(req.params.id, actorLabel(res.locals.actor as ResolvedActor), (r) => {
+        if (status !== undefined) return r.status === status ? null : { set: { status }, action: status };
+        if (Boolean(r.archived_at) === archived) return null;
+        return archived
+          ? { set: { archived_at: new Date().toISOString() }, action: 'archivado' }
+          : { set: { archived_at: null }, action: 'recuperado' };
+      });
+      if (!report) res.status(404).json({ error: 'Reporte no encontrado.' });
+      else res.json({ report });
     } catch (err) {
       storageError(res, err);
     }
@@ -263,20 +310,37 @@ export function createQuickReportsRouter(submitLimiter: RequestHandler): Router 
         address_or_ref: current.place || null,
         idempotency_key: `quick_${current.id}`,
       });
-      const report = { ...current, published_code: item.code, updated_at: new Date().toISOString() };
-      await save(report);
+      const report = await change(current.id, actorLabel(res.locals.actor as ResolvedActor), (r) =>
+        r.published_code ? null : { set: { published_code: item.code }, action: 'a_revision' });
       res.json({ report });
     } catch (err) {
       storageError(res, err);
     }
   });
 
+  // Lo normal es archivar. Borrar existe solo para cumplir cuando la persona pide que eliminen sus datos.
   router.delete('/:id', async (req, res) => {
-    const report = reports.get(req.params.id)!;
+    const actor = res.locals.actor as ResolvedActor;
+    if (actor.role !== 'super_admin') {
+      res.status(403).json({ error: 'Solo administración puede borrar un pedido. Puedes archivarlo.' });
+      return;
+    }
     try {
-      await Promise.all(report.photos.map((p) => storage.remove(p.key)));
-      await storage.remove(recordKey(report.id));
-      reports.delete(report.id);
+      const erased = await inTurn(async () => {
+        const report = reports.get(req.params.id);
+        if (!report?.archived_at) return false;
+        await Promise.all(report.photos.map((p) => storage.remove(p.key)));
+        await storage.remove(recordKey(report.id));
+        return reports.delete(report.id);
+      });
+      if (!erased) {
+        res.status(409).json({ error: 'Archívalo primero.' });
+        return;
+      }
+      appendAuditLog({
+        actor_role: actor.role, actor_label: actorLabel(actor), ip: req.ip, user_agent: req.get('user-agent'),
+        action: 'quick_report.erased', target_type: 'quick_report', target_id: req.params.id, note: 'Borrado definitivo a pedido de la persona.',
+      });
       res.status(204).end();
     } catch (err) {
       storageError(res, err);

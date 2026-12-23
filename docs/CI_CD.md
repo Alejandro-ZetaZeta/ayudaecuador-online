@@ -4,7 +4,7 @@
 
 | Cuándo | Qué pasa |
 |---|---|
-| En cada pull request | Revisa tipos, pruebas y compilación. Construye Docker, lo arranca y comprueba que responde. |
+| En cada pull request | Revisa tipos, pruebas y compilación. Ejecuta los [guiones de QA](qa/README.md) en un navegador. Construye Docker, lo arranca y comprueba que responde. |
 | Al fusionar a `main` | Repite lo anterior. Si `DEPLOY_MODE` está definida, publica la imagen en GHCR y la despliega. |
 
 **Sin `DEPLOY_MODE` no se publica ni se despliega nada.** Los pull requests nunca ven los secretos.
@@ -83,9 +83,28 @@ gh variable set VITE_GOOGLE_MAPS_API_KEY --repo vikingux/ayudaecuador-online --b
 
 Sin ella, el mapa usa OpenStreetMap.
 
-## Recomendado: proteger `main`
+Si una prueba de navegador falla, no se publica ni se despliega. En la página de esa ejecución, abajo, queda durante 7 días el archivo `pruebas-navegador` con las capturas y trazas. Todos sus datos son inventados.
 
-Quien pueda subir a `main` puede publicar en el sitio y usar los secretos. En *Settings → Branches*, exige un pull request y estas dos revisiones: `Tipos, pruebas y compilación` y `Docker compila y arranca`.
+## Proteger `main` (lo hace el dueño, una vez)
+
+Sin esto, las revisiones avisan pero no impiden fusionar. Además, quien pueda subir a `main` puede publicar en el sitio y usar los secretos.
+
+Las revisiones salen en la lista de GitHub después de ejecutarse una vez, así que primero abre un pull request con este archivo `ci.yml`.
+
+1. Abre <https://github.com/vikingux/ayudaecuador-online/settings/branches> y pulsa **Add classic branch protection rule**. Si ya hay una regla para `main`, edítala.
+2. En **Branch name pattern** escribe `main`.
+3. Marca **Require a pull request before merging**.
+4. Marca **Require status checks to pass before merging** y, dentro, **Require branches to be up to date before merging**.
+5. En el buscador de revisiones agrega estas tres, con el nombre exacto:
+   - `Tipos, pruebas y compilación`
+   - `Pruebas en navegador`
+   - `Docker compila y arranca`
+6. Marca **Do not allow bypassing the above settings**, para que valga también para administradores.
+7. No marques **Allow force pushes** ni **Allow deletions**. Pulsa **Create**.
+
+Para comprobarlo, abre un pull request con una prueba rota: el botón de fusionar debe quedar bloqueado.
+
+Si cambias el `name` de uno de esos trabajos en `ci.yml`, cámbialo también en la regla. Si no, GitHub espera una revisión que nunca llega.
 
 ## Apagarlo
 

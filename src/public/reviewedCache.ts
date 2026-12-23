@@ -5,15 +5,24 @@ export interface ReviewedState {
   data: ReviewedData | null;
   failed: boolean;
   savedAt: string | null;
+  generatedAt: string | null;
   fromCache: boolean;
   storageFailed: boolean;
   refreshing: boolean;
 }
 
 export const REVIEWED_CACHE_KEY = 'ayudaecuador:public-reviewed:v1';
+// Una lista sin actualizar no debe seguir publicando lugares retirados después de tres días.
+export const REVIEWED_CACHE_MAX_AGE_MS = 72 * 3_600_000;
+const CLOCK_SKEW_MS = 60_000;
 const empty = (): ReviewedData => ({ centros: [], albergues: [], vias: [], alertas: [], necesidades: [] });
 const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 const date = (value: unknown): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value));
+const recent = (value: unknown): value is string => {
+  if (!date(value)) return false;
+  const age = Date.now() - Date.parse(value);
+  return age >= -CLOCK_SKEW_MS && age < REVIEWED_CACHE_MAX_AGE_MS;
+};
 
 type SavedItem = Pick<Item, 'id' | 'title' | 'sub' | 'provinces' | 'at' | 'freshHours' | 'donatable' | 'state'>;
 
@@ -38,19 +47,19 @@ function project(items: unknown[]): SavedItem[] {
   return rows;
 }
 
-export function encodeReviewedSnapshot(data: ReviewedData, savedAt: string): string {
-  return JSON.stringify({ version: 1, savedAt, albergues: project(data.albergues), necesidades: project(data.necesidades) });
+export function encodeReviewedSnapshot(data: ReviewedData, savedAt: string, generatedAt = savedAt): string {
+  return JSON.stringify({ version: 1, savedAt, generatedAt, albergues: project(data.albergues), necesidades: project(data.necesidades) });
 }
 
-export function decodeReviewedSnapshot(raw: string): { data: ReviewedData; savedAt: string } {
+export function decodeReviewedSnapshot(raw: string): { data: ReviewedData; savedAt: string; generatedAt: string } {
   const value: unknown = JSON.parse(raw);
-  if (!object(value) || value.version !== 1 || !date(value.savedAt)
+  if (!object(value) || value.version !== 1 || !recent(value.savedAt) || (value.generatedAt !== undefined && !date(value.generatedAt))
     || !Array.isArray(value.albergues) || !Array.isArray(value.necesidades)) throw new Error('Copia inválida');
   const restore = (rows: unknown[]): Item[] => project(rows).map(row => ({ ...row, point: null, facts: [], source: null }));
   const data = empty();
   data.albergues = restore(value.albergues);
   data.necesidades = restore(value.necesidades);
-  return { data, savedAt: value.savedAt };
+  return { data, savedAt: value.savedAt, generatedAt: value.generatedAt ?? value.savedAt };
 }
 
 interface Environment {
@@ -65,19 +74,28 @@ export function createReviewedSource(read: (body: unknown) => ReviewedData, env:
   let request = 0;
   let abort: AbortController | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let expiryTimer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
   const getSnapshot = (): ReviewedState => {
     if (!state) {
-      state = { data: null, failed: false, savedAt: null, fromCache: false, storageFailed: false, refreshing: false };
+      state = { data: null, failed: false, savedAt: null, generatedAt: null, fromCache: false, storageFailed: false, refreshing: false };
       try {
         const raw = env.storage()?.getItem(REVIEWED_CACHE_KEY);
         if (raw) state = { ...state, ...decodeReviewedSnapshot(raw), fromCache: true };
       } catch { state.storageFailed = true; }
     }
+    if (state.data && !recent(state.savedAt)) {
+      state = { ...state, data: null, savedAt: null, generatedAt: null, fromCache: false, failed: true };
+    }
     return state;
   };
   const update = (next: Partial<ReviewedState>) => {
     state = { ...getSnapshot(), ...next };
+    clearTimeout(expiryTimer);
+    if (listeners.size && state.data && state.savedAt) {
+      expiryTimer = setTimeout(() => update({}), Math.max(0, Date.parse(state.savedAt) + REVIEWED_CACHE_MAX_AGE_MS - Date.now()));
+      if (typeof expiryTimer === 'object') expiryTimer.unref?.();
+    }
     listeners.forEach((listener) => listener());
   };
   const cancel = () => {
@@ -91,7 +109,7 @@ export function createReviewedSource(read: (body: unknown) => ReviewedData, env:
       // Una clave borrada (null) invalida la copia en memoria. Un fallo de lectura no.
       if (value == null) return value;
       const copy = decodeReviewedSnapshot(value);
-      if (!since || Date.parse(copy.savedAt) > Date.parse(since)) return copy;
+      if (!since || Date.parse(copy.generatedAt) > Date.parse(since)) return copy;
     } catch {
       return;
     }
@@ -100,15 +118,15 @@ export function createReviewedSource(read: (body: unknown) => ReviewedData, env:
     const key = (event as StorageEvent | undefined)?.key;
     if (key != null && key !== REVIEWED_CACHE_KEY) return;
     const current = getSnapshot();
-    const copy = newerCopy(current.savedAt);
+    const copy = newerCopy(current.generatedAt);
     if (copy === null && current.data && !current.storageFailed) {
       cancel();
-      update({ data: null, savedAt: null, fromCache: false, failed: true, refreshing: false });
+      update({ data: null, savedAt: null, generatedAt: null, fromCache: false, failed: true, refreshing: false });
     }
     if (!copy) return;
     const { albergues, necesidades } = copy.data;
     update({ data: { ...(current.data ?? empty()), albergues, necesidades },
-      savedAt: copy.savedAt, fromCache: true, failed: false, storageFailed: false });
+      savedAt: copy.savedAt, generatedAt: copy.generatedAt, fromCache: true, failed: false, storageFailed: false });
   };
   const retry = () => {
     cancel();
@@ -132,26 +150,31 @@ export function createReviewedSource(read: (body: unknown) => ReviewedData, env:
         if (generation !== request) return;
         const data = read(body);
         if (!date(body.generated_at)) throw new Error('Fecha de descarga inválida');
-        const savedAt = body.generated_at;
-        // Otra pestaña puede haber recibido una lista más reciente mientras esta petición viajaba.
-        const newer = newerCopy(savedAt);
-        if (newer) {
-          const { albergues, necesidades } = newer.data;
-          update({ data: { ...data, albergues, necesidades }, savedAt: newer.savedAt,
-            failed: false, fromCache: true, storageFailed: false, refreshing: false });
+        // El servidor ordena las respuestas entre pestañas. El reloj local determina cuándo vence la copia.
+        const generatedAt = body.generated_at;
+        const savedAt = recent(generatedAt) ? generatedAt : new Date().toISOString();
+        const current = getSnapshot();
+        const newer = newerCopy(generatedAt);
+        const retained = current.data && current.generatedAt && Date.parse(current.generatedAt) > Date.parse(newer?.generatedAt ?? generatedAt)
+          ? { ...current, data: current.data }
+          : newer && { ...newer, storageFailed: false };
+        if (retained) {
+          const { albergues, necesidades } = retained.data;
+          update({ data: { ...data, albergues, necesidades }, savedAt: retained.savedAt, generatedAt: retained.generatedAt,
+            failed: false, fromCache: true, storageFailed: retained.storageFailed, refreshing: false });
           return;
         }
         let storageFailed = false;
         try {
           const storage = env.storage();
-          if (storage) storage.setItem(REVIEWED_CACHE_KEY, encodeReviewedSnapshot(data, savedAt));
+          if (storage) storage.setItem(REVIEWED_CACHE_KEY, encodeReviewedSnapshot(data, savedAt, generatedAt));
           else storageFailed = true;
         } catch {
           storageFailed = true;
           // Una copia anterior podría volver a mostrar albergues que ya se retiraron.
           try { env.storage()?.removeItem(REVIEWED_CACHE_KEY); } catch {}
         }
-        update({ data, savedAt, failed: false, fromCache: false, storageFailed, refreshing: false });
+        update({ data, savedAt, generatedAt, failed: false, fromCache: false, storageFailed, refreshing: false });
       })
       .catch(() => {
         if (generation !== request) return;
@@ -177,6 +200,7 @@ export function createReviewedSource(read: (body: unknown) => ReviewedData, env:
       listeners.delete(listener);
       if (!listeners.size) {
         cancel();
+        clearTimeout(expiryTimer);
         env.events?.removeEventListener('storage', syncTabs);
         env.events?.removeEventListener('online', retry);
         env.events?.removeEventListener('offline', offline);

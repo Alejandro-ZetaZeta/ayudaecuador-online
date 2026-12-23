@@ -19,7 +19,7 @@ function save(records: Records) {
   window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-function Overview({ records }: { records: Records }) {
+function Overview({ records, fromCache }: { records: Records; fromCache: boolean }) {
   const all = KINDS.flatMap((k) => records[k.id]);
   // Los centros traen la fecha de su lista oficial: no dicen qué tan reciente es la situación.
   const newest = newestOf(KINDS.filter((k) => k.id !== 'centros').flatMap((k) => records[k.id]));
@@ -57,8 +57,8 @@ function Overview({ records }: { records: Records }) {
       <section aria-labelledby="datos-descargar">
         <h2 className="pub-h2" id="datos-descargar">Descargar</h2>
         <div className="pub-stack">
-          <p className="pub-prose">Una hoja con todos los registros, cada uno con su fecha y su fuente. Abre en Excel y en Google Sheets.</p>
-          <div><Button icon={Download} onClick={() => save(records)}>Descargar todo (CSV)</Button></div>
+          <p className="pub-prose">{fromCache ? 'La descarga requiere datos en vivo. La copia guardada no incluye todos los campos. Conéctate y espera a que se actualice la lista.' : 'Una hoja con todos los registros, cada uno con su fecha y su fuente. Abre en Excel y en Google Sheets.'}</p>
+          <div><Button icon={Download} disabled={fromCache} onClick={() => { if (!fromCache) save(records); }}>Descargar todo (CSV)</Button></div>
         </div>
       </section>
 
@@ -102,7 +102,7 @@ export default function Datos() {
       {broken.length > 0
         ? <LoadError what="los datos" onRetry={() => broken.forEach((k) => layers[k.id].retry())} />
         : ready
-          ? <Overview records={Object.fromEntries(KINDS.map((k) => [k.id, layers[k.id].items!])) as Records} />
+          ? <Overview records={Object.fromEntries(KINDS.map((k) => [k.id, layers[k.id].items!])) as Records} fromCache={KINDS.some((k) => layers[k.id].fromCache)} />
           : !reviewedUnavailable && <Skeleton rows={5} />}
 
       <section aria-labelledby="datos-citar">

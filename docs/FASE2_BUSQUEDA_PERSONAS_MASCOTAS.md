@@ -4,6 +4,8 @@ Este documento define la arquitectura, salvaguardas **LOPDP del Ecuador**, aisla
 
 ## 1. Regla de Aislamiento Estricto (Fase 1 vs. Fase 2)
 
+> La app en línea usa Node y archivos, no MariaDB. Las filas de base de datos de esta tabla y las secciones 4 y 5 son de la versión PHP de `cpanel_deploy/`. Las rutas y las reglas de privacidad valen para las dos.
+
 | Dimensión | Fase 1 (Centros de Acopio) | Fase 2 (Reunificación) |
 | :--- | :--- | :--- |
 | Base de datos MariaDB | `ayudaec_prod` | `ayudaec_phase2_reunification` (conexión `reunification`) |
@@ -24,7 +26,7 @@ Este documento define la arquitectura, salvaguardas **LOPDP del Ecuador**, aisla
 3. **Eliminación de metadatos EXIF:**
    - Las imágenes cargadas desde navegador se re-codifican en `<canvas>` antes de enviarse (eliminando EXIF/GPS/modelo de cámara) y el servidor valida MIME real y tamaño máximo. En Laravel se re-codifican con `GD`/`Imagick` antes de guardar en almacenamiento privado (`storage/app/phase2_private`).
 4. **Retención máxima y auto-anonimización:**
-   - Node conserva esta fase en memoria. Al reiniciar el proceso se pierden sus cambios. El servidor descarta los expedientes vencidos en cada petición y cada hora (por defecto, `PHASE2_RETENTION_DAYS=60`). Rechazar, archivar o marcar como reunido a un menor retira su expediente, reclamos, coincidencias y entradas vinculadas. Queda un evento de cierre sin identificación.
+   - Node guarda esta fase en `PERSISTENCE_DIR` y la conserva al reiniciar. El servidor descarta los expedientes vencidos en cada petición y cada hora (por defecto, `PHASE2_RETENTION_DAYS=60`; máximo, 180). Rechazar, archivar o marcar como reunido a un menor retira su expediente, reclamos, coincidencias y entradas vinculadas. Queda un evento de cierre sin identificación.
 5. **Compuerta humana obligatoria (Human-in-the-Loop):**
    - Los reportes nuevos siempre ingresan en `status = 'pending_review'`.
    - En Node, las personas pasan por revisión manual. Para mascotas, el motor multimodal IA (`POST /api/v2/reunification/ai-match`) **solo sugiere candidatos** (`affinity_band: alta | media | baja`, señales coincidentes, divergencias y lista de verificación). **Nunca** publica un caso ni confirma un reencuentro automáticamente.

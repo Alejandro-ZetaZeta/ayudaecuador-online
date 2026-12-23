@@ -13,6 +13,7 @@ function NewsRow({
 }: { to: string; name: string; layer: Layer; empty: string; say: (items: Item[]) => string }) {
   const { items } = layer;
   const saved = to === 'albergues' && layer.fromCache;
+  if (!items) return <li>{layer.failed ? <LoadError what={name.toLowerCase()} onRetry={layer.retry} /> : <Skeleton rows={1} />}</li>;
   return (
     <li>
       <a className="pub-news__row" href={`#${to}`}>
@@ -30,10 +31,6 @@ function NewsRow({
 
 function News() {
   const { vias, albergues, alertas } = useSituation();
-  const layers = [alertas, vias, albergues];
-  const broken = layers.filter((l) => l.failed);
-  if (broken.length) return <LoadError what="la situación" onRetry={() => broken.forEach((l) => l.retry())} />;
-  if (layers.some((l) => !l.items)) return <Skeleton rows={3} />;
   return (
     <ul className="pub-news">
       <NewsRow

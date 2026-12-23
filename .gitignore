@@ -13,3 +13,6 @@ portable-data/
 # Copias que deja scripts/desplegar.sh en el servidor (datos personales y claves)
 datos-antes-del-primer-despliegue/
 *.anterior
+
+# Pruebas de navegador (compilación temporal, trazas y capturas)
+/.e2e/
