@@ -855,6 +855,7 @@ export function upsertAiMatchCandidate(input: {
     (m) => m.source_case_id === input.source.id && m.candidate_case_id === input.candidate.id
   );
   if (existing) {
+    if (existing.human_status !== 'pending_human_review') return existing;
     existing.affinity_band = input.affinity_band;
     existing.matching_signals = input.matching_signals;
     existing.divergences = input.divergences;
@@ -889,7 +890,7 @@ export function upsertAiMatchCandidate(input: {
 
   matches.unshift(created);
   addAudit(
-    input.source.case_code,
+    null,
     'ai_copilot',
     'ai_candidate_match_suggested',
     'Se solicitó la revisión humana de una sugerencia.'
@@ -933,7 +934,7 @@ export function reviewMatchCandidate(
   }
 
   addAudit(
-    match.source_case_code,
+    null,
     actorRole,
     decision === 'confirm_reunion' ? 'match_confirmed_for_reunion' : 'match_dismissed',
     `Revisión humana de coincidencia: ${match.human_status}.`

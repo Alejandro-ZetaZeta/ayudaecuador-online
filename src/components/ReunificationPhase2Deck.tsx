@@ -246,7 +246,29 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
   const [claimIdAgreed, setClaimIdAgreed] = useState(false);
   const [claimConsent, setClaimConsent] = useState(false);
 
+  // La inteligencia artificial solo compara mascotas, y cada envío necesita su propio permiso.
   const [aiEnabled, setAiEnabled] = useState(false);
+  const [photoConsent, setPhotoConsent] = useState(false);
+  const [matchConsent, setMatchConsent] = useState(false);
+  const photoRequest = useRef<AbortController | null>(null);
+  const matchRequest = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    setPhotoConsent(false);
+    setPhotoTip(null);
+    setPhotoAnalyzing(false);
+    return () => photoRequest.current?.abort();
+  }, [formPhotoUrl, formKind, view, isReviewer]);
+
+  useEffect(() => {
+    setQueryPhotoUrl(null);
+    setQueryPhotoName(null);
+    setMatchConsent(false);
+    setMatchSummaryText(null);
+    setMatchError(null);
+    setMatchLoading(false);
+    return () => matchRequest.current?.abort();
+  }, [selectedCaseId, view, canModerate]);
 
   const loadData = useCallback(async () => {
     const version = ++requestVersion.current;
@@ -307,6 +329,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
         setFormError(null);
         setPhotoTip(null);
       } else {
+        setMatchConsent(false);
         setQueryPhotoUrl(cleanDataUrl);
         setQueryPhotoName(file.name);
         setMatchError(null);
@@ -319,17 +342,22 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
   };
 
   const handleAnalyzeFormPhoto = async () => {
-    if (!formPhotoUrl) return;
+    if (!formPhotoUrl || formKind !== 'pet' || !photoConsent) return;
+    const controller = new AbortController();
+    photoRequest.current = controller;
+    setPhotoConsent(false);
     setPhotoAnalyzing(true);
     setFormError(null);
     setPhotoTip(null);
     try {
       const res = await fetch('/api/v2/reunification/analyze-photo', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ subject_kind: formKind, photo_data_url: formPhotoUrl }),
+        signal: controller.signal,
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ subject_kind: 'pet', photo_data_url: formPhotoUrl, external_analysis_approved: true }),
       });
       const data = await res.json();
+      if (controller.signal.aborted) return;
       if (!res.ok) {
         setFormError(data.error || 'No se pudo analizar la foto.');
         return;
@@ -342,9 +370,9 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
       if (t.distinctive_marks) setFormMarks(String(t.distinctive_marks));
       if (t.verification_tip) setPhotoTip(String(t.verification_tip));
     } catch {
-      setFormError('No se pudo conectar para analizar la foto.');
+      if (!controller.signal.aborted) setFormError('No se pudo conectar para analizar la foto.');
     } finally {
-      setPhotoAnalyzing(false);
+      if (!controller.signal.aborted) setPhotoAnalyzing(false);
     }
   };
 
@@ -420,20 +448,27 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
   };
 
   const handleRunAiMatch = async () => {
-    if (!selectedCase) return;
+    if (selectedCase?.subject_kind !== 'pet' || !matchConsent) return;
+    const controller = new AbortController();
+    matchRequest.current = controller;
+    setMatchConsent(false);
     setMatchLoading(true);
     setMatchError(null);
     setMatchSummaryText(null);
     try {
       const res = await fetch('/api/v2/reunification/ai-match', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
+          subject_kind: 'pet',
+          external_analysis_approved: true,
           source_case_id: selectedCase.id,
           query_photo_data_url: queryPhotoUrl || undefined,
         }),
       });
       const data = await res.json();
+      if (controller.signal.aborted) return;
       if (!res.ok) {
         setMatchError(data.error || 'No se pudo buscar coincidencias.');
         return;
@@ -443,9 +478,9 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
       );
       await loadData();
     } catch {
-      setMatchError('No se pudo conectar para comparar coincidencias.');
+      if (!controller.signal.aborted) setMatchError('No se pudo conectar para comparar coincidencias.');
     } finally {
-      setMatchLoading(false);
+      if (!controller.signal.aborted) setMatchLoading(false);
     }
   };
 
@@ -916,22 +951,36 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                   </div>
                 )}
 
-                {aiEnabled && canModerate && !selectedCase.is_minor && (
+                {aiEnabled && canModerate && selectedCase.subject_kind === 'pet' &&
+                  (selectedCase.status === 'active' || selectedCase.status === 'potential_match') && (
                 <More summary="Buscar otros reportes que se parezcan">
                   <div className="pub-stack" style={{ paddingTop: 'var(--pub-s3)' }}>
                     <p className="pub-prose">
-                      Un programa de inteligencia artificial de Google compara las descripciones. Si agregas una foto,
-                      también se envía a Google. No uses fotos de menores de edad.
+                      Un programa de inteligencia artificial de Google compara rasgos generales de las mascotas, como el
+                      tipo, el color y el tamaño. No se envían nombres, lugares ni contactos.
                     </p>
-                    {!selectedCase.is_minor && (
+                    {queryPhotoUrl && (
+                      <img src={queryPhotoUrl} alt="Foto para comparar" style={{ width: '10rem', aspectRatio: 1, objectFit: 'contain', borderRadius: 'var(--pub-r-control)' }} />
+                    )}
+                    <div className="pub-row">
                       <FileButton
                         label={queryPhotoName ? 'Cambiar foto' : 'Agregar una foto (opcional)'}
                         onChange={(e) => handlePhotoUpload(e, 'query')}
                       />
-                    )}
-                    {queryPhotoName && <p className="pub-hint">Foto elegida: {queryPhotoName}</p>}
+                      {queryPhotoUrl && (
+                        <button type="button" className="pub-link" onClick={() => { setMatchConsent(false); setQueryPhotoUrl(null); setQueryPhotoName(null); }}>Quitar foto</button>
+                      )}
+                    </div>
+                    <Check
+                      checked={matchConsent}
+                      disabled={matchLoading}
+                      onChange={(e) => setMatchConsent(e.target.checked)}
+                      label={queryPhotoUrl
+                        ? 'Revisé que en la foto solo sale la mascota, sin personas ni datos, y autorizo enviarla a Google con los rasgos.'
+                        : 'Autorizo enviar a Google los rasgos de las mascotas para esta comparación.'}
+                    />
                     <div>
-                      <Button variant="quiet" busy={matchLoading} onClick={() => !matchLoading && handleRunAiMatch()}>
+                      <Button variant="quiet" busy={matchLoading} disabled={!matchConsent && !matchLoading} onClick={() => !matchLoading && handleRunAiMatch()}>
                         {matchLoading ? 'Comparando…' : 'Comparar reportes'}
                       </Button>
                     </div>
@@ -1049,12 +1098,18 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                           <button type="button" className="pub-link" onClick={clearPhoto}>Quitar foto</button>
                         )}
                       </div>
-                      {aiEnabled && formPhotoUrl && (
+                      {aiEnabled && isReviewer && formKind === 'pet' && formPhotoUrl && (
                         <More summary="Describirla con inteligencia artificial">
                           <div className="pub-stack">
                             <p className="pub-prose">Envía la foto a Google para que sugiera la descripción. Reemplaza lo que ya escribiste; revísalo después.</p>
+                            <Check
+                              checked={photoConsent}
+                              disabled={photoAnalyzing}
+                              onChange={(e) => setPhotoConsent(e.target.checked)}
+                              label="Revisé que en la foto solo sale la mascota, sin personas ni datos, y autorizo enviarla a Google."
+                            />
                             <div>
-                              <Button variant="quiet" busy={photoAnalyzing} onClick={() => !photoAnalyzing && handleAnalyzeFormPhoto()}>
+                              <Button variant="quiet" busy={photoAnalyzing} disabled={!photoConsent && !photoAnalyzing} onClick={() => !photoAnalyzing && handleAnalyzeFormPhoto()}>
                                 {photoAnalyzing ? 'Analizando…' : 'Enviar foto y describir'}
                               </Button>
                             </div>

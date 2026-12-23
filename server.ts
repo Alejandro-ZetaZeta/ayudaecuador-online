@@ -288,6 +288,9 @@ import {
   upsertAiMatchCandidate,
   validateSafeImageDataUrl,
 } from './server/reunificationStore.ts';
+import {
+  availablePet, petAiEnabled, petSignals, reviewedPetImage, signalList,
+} from './server/reunificationPetAi.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -4787,13 +4790,11 @@ app.get('/portable/cpanel-python/:filename', (req, res) => {
 //    Strictly isolated from Phase 1 centers/needs tables and public open feeds
 // ---------------------------------------------------------------------------
 const PHASE2_MODERATOR_ROLES = new Set(['super_admin', 'official_media']);
-/** Estas funciones envían fotos y descripciones a Google Gemini: apagadas salvo decisión expresa. */
-const PHASE2_AI_ENABLED = process.env.PHASE2_AI_ENABLED?.trim() === 'true';
-app.use(['/api/v2/reunification/ai-match', '/api/v2/reunification/analyze-photo'], (_req, res, next) => {
-  if (PHASE2_AI_ENABLED) next();
-  else res.status(503).json({ error: 'Esta función está apagada para no enviar datos de personas a otra empresa.' });
-});
 const PHASE2_DECISIONS = new Set(['approve', 'reject', 'mark_reunited', 'archive']);
+
+function reunificationReviewer(req: Request, res: Response) {
+  return requireRole(req, res, PHASE2_MODERATOR_ROLES, 'Se requiere una credencial de revisión de reunificación.')?.role;
+}
 
 app.get('/api/v2/reunification/cases', (req, res) => {
   // Una sesión abierta no basta para incluir a menores. El equipo debe abrir la revisión.
@@ -4816,7 +4817,7 @@ app.get('/api/v2/reunification/cases', (req, res) => {
 
   res.json({
     lopdp_policy: LOPDP_CONSENT_VERSION,
-    ai_enabled: PHASE2_AI_ENABLED,
+    ai_enabled: petAiEnabled() && PHASE2_MODERATOR_ROLES.has(resolveActor(req).role),
     summary: getReunificationSummary(),
     review_summary: role === 'public' ? undefined : getReviewSummary(role),
     cases: role === 'public'
@@ -4946,29 +4947,43 @@ app.post('/api/v2/reunification/cases', (req, res) => {
   });
 });
 
-app.post('/api/v2/reunification/analyze-photo', async (req, res) => {
+app.get('/api/v2/reunification/matches', (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const role = reunificationReviewer(req, res);
+  if (role) res.json({ enabled: petAiEnabled(), matches: listReunificationMatches(role) });
+});
+
+function requirePetAnalysis(req: Request, res: Response, next: NextFunction) {
+  res.set('Cache-Control', 'private, no-store');
+  if (!petAiEnabled()) {
+    res.status(503).json({ error: 'Análisis de mascotas desactivado. Requiere PHASE2_AI_ENABLED y GEMINI_API_KEY.' });
+    return;
+  }
+  if (!reunificationReviewer(req, res)) return;
+  if (req.body?.subject_kind !== 'pet' || req.body.external_analysis_approved !== true) {
+    res.status(422).json({ error: 'Solo se admite el envío autorizado de rasgos de mascotas.' });
+    return;
+  }
+  next();
+}
+
+app.post('/api/v2/reunification/analyze-photo', requirePetAnalysis, async (req, res) => {
   try {
-    const subjectKind = req.body?.subject_kind === 'person' ? 'person' : 'pet';
-    const rawPhoto = typeof req.body?.photo_data_url === 'string' ? req.body.photo_data_url.trim() : '';
-    const check = validateSafeImageDataUrl(rawPhoto);
-    if (!check.valid || !check.mime_type || !check.base64) {
-      res.status(422).json({ error: check.reason || 'Adjunta una foto válida (JPEG, PNG o WebP).' });
+    const image = reviewedPetImage(req.body.photo_data_url);
+    if (!image) {
+      res.status(422).json({ error: 'Usa una foto de mascota sin metadatos, recodificada por el formulario.' });
       return;
     }
-
     const ai = getGeminiClient();
     const startedAt = Date.now();
-    const guidance =
-      subjectKind === 'person'
-        ? 'Analiza una foto de una persona (extraviada o encontrada en emergencia) para ayudar a encontrar coincidencias. Describe SOLO características observables útiles: ropa y colores, accesorios, edad aproximada, cabello y señas visibles (como tatuajes o cicatrices claramente visibles). NO intentes adivinar nombres, identidad, documento ni etnia sensible. Advierte guardar al menos una seña privada oculta para validar al familiar.'
-        : 'Analiza una foto de una mascota (extraviada o encontrada) para ayudar a encontrar coincidencias. Describe raza/tipo probable, tamaño aproximado, colores y patrones del pelaje, orejas/cola, señas visibles (manchas, cicatrices, muesca en oreja) y collar/arnés si tiene. Advierte guardar un detalle privado (microchip, veterinaria o seña oculta) para confirmar al dueño.';
+    const guidance = 'Describe solo características de la mascota, como tipo, tamaño, pelaje y collar. No transcribas placas, documentos, ubicaciones ni datos personales. Si hay personas o no hay una mascota, devuelve los campos vacíos.';
 
     const interaction = await ai.interactions.create({
       model: 'gemini-helium',
       store: false,
       system_instruction: `${guidance} Responde únicamente JSON válido en español neutro.`,
       input: [
-        { type: 'image', mime_type: check.mime_type, data: check.base64 },
+        image,
         {
           type: 'text',
           text: 'Extrae los rasgos visibles para llenar la ficha de búsqueda y recuerda al usuario reservar un detalle secreto para verificación de entrega.',
@@ -5169,6 +5184,11 @@ app.post('/api/v2/reunification/cases/:id/moderate', (req, res) => {
   });
 });
 
+app.use('/api/v2/reunification/matches', (_req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  next();
+});
+
 app.post('/api/v2/reunification/matches/:id/review', (req, res) => {
   const actor = requireRole(
     req,
@@ -5186,6 +5206,10 @@ app.post('/api/v2/reunification/matches/:id/review', (req, res) => {
     return;
   }
 
+  if (!listReunificationMatches(actorRole).some(match => match.id === req.params.id)) {
+    res.status(404).json({ error: 'Coincidencia candidata no encontrada.' });
+    return;
+  }
   const updated = reviewMatchCandidate(req.params.id, decision, actorRole, note);
   if (!updated) {
     res.status(404).json({ error: 'Coincidencia candidata no encontrada.' });
@@ -5198,7 +5222,7 @@ app.post('/api/v2/reunification/matches/:id/review', (req, res) => {
   });
 });
 
-app.post('/api/v2/reunification/ai-match', async (req, res) => {
+app.post('/api/v2/reunification/ai-match', requirePetAnalysis, async (req, res) => {
   try {
     const sourceCaseId = typeof req.body?.source_case_id === 'string' ? req.body.source_case_id.trim() : '';
     const sourceRecord = getInternalRecordById(sourceCaseId);
@@ -5208,11 +5232,23 @@ app.post('/api/v2/reunification/ai-match', async (req, res) => {
       return;
     }
 
-    const candidates = listOppositeActiveCandidates(
-      sourceRecord.subject_kind,
-      sourceRecord.direction,
-      sourceRecord.id
-    ).slice(0, 12);
+    if (!availablePet(sourceRecord)) {
+      res.status(404).json({ error: 'Selecciona un caso válido de Fase 2 para buscar coincidencias.' });
+      return;
+    }
+    const queryImageBlock = req.body.query_photo_data_url == null
+      ? null : reviewedPetImage(req.body.query_photo_data_url);
+    if (req.body.query_photo_data_url != null && !queryImageBlock) {
+      res.status(422).json({ error: 'Usa una foto de mascota sin metadatos, recodificada por el formulario.' });
+      return;
+    }
+    const signals = petSignals(sourceRecord);
+    if (!queryImageBlock && signals.length === 0) {
+      res.status(422).json({ error: 'No hay rasgos comparables. Revisa la ficha manualmente.' });
+      return;
+    }
+    const candidates = listOppositeActiveCandidates('pet', sourceRecord.direction, sourceRecord.id)
+      .filter(c => availablePet(c) && petSignals(c).length > 0).slice(0, 12);
 
     if (candidates.length === 0) {
       res.json({
@@ -5226,58 +5262,13 @@ app.post('/api/v2/reunification/ai-match', async (req, res) => {
       return;
     }
 
-    // Optional extra uploaded photo (stripped of EXIF) for multimodal comparison
-    let queryImageBlock: { type: 'image'; mime_type: string; data: string } | null = null;
-    if (typeof req.body?.query_photo_data_url === 'string' && req.body.query_photo_data_url.trim()) {
-      const check = validateSafeImageDataUrl(req.body.query_photo_data_url.trim());
-      if (check.valid && check.mime_type && check.base64) {
-        queryImageBlock = { type: 'image', mime_type: check.mime_type, data: check.base64 };
-      }
-    } else if (sourceRecord.photo_mime_type && sourceRecord.photo_base64 && !sourceRecord.is_minor) {
-      queryImageBlock = {
-        type: 'image',
-        mime_type: sourceRecord.photo_mime_type,
-        data: sourceRecord.photo_base64,
-      };
-    }
-
-    const sourceSummary = {
-      case_code: sourceRecord.case_code,
-      subject_kind: sourceRecord.subject_kind,
-      direction: sourceRecord.direction,
-      is_minor: sourceRecord.is_minor,
-      display_name: sourceRecord.public_display_name,
-      approximate_age: sourceRecord.approximate_age,
-      species_or_profile: sourceRecord.species_or_profile,
-      physical_description: sourceRecord.physical_description,
-      distinctive_marks: sourceRecord.distinctive_marks,
-      clothing_or_collar: sourceRecord.clothing_or_collar,
-      province: sourceRecord.province,
-      canton: sourceRecord.canton,
-      last_seen_zone: sourceRecord.last_seen_zone,
-    };
-
-    const candidateCatalog = candidates.map((c) => ({
-      case_id: c.id,
-      case_code: c.case_code,
-      display_name: c.public_display_name,
-      approximate_age: c.approximate_age,
-      species_or_profile: c.species_or_profile,
-      physical_description: c.physical_description,
-      distinctive_marks: c.distinctive_marks,
-      clothing_or_collar: c.clothing_or_collar,
-      province: c.province,
-      canton: c.canton,
-      last_seen_zone: c.last_seen_zone,
-    }));
-
+    // Las referencias solo tienen sentido dentro de esta consulta.
+    const allowedIds = new Map(candidates.map((c, index) => [`m${index}`, c]));
     const ai = getGeminiClient();
     const startedAt = Date.now();
     const textPrompt = JSON.stringify({
-      caso_origen: sourceSummary,
-      candidatos_activos_opuestos: candidateCatalog,
-      instruccion:
-        'Compara únicamente con los candidatos adjuntos. Identifica coincidencias plausibles (rasgos físicos, señas, vestimenta/collar, edad aproximada y cercanía geográfica en Ecuador). Nunca confirmes identidad con certeza absoluta: genera candidatos para verificación humana.',
+      caso_origen: { rasgos: signals },
+      candidatos_activos_opuestos: Array.from(allowedIds, ([case_id, c]) => ({ case_id, rasgos: petSignals(c) })),
     });
 
     const inputPayload = queryImageBlock
@@ -5288,7 +5279,7 @@ app.post('/api/v2/reunification/ai-match', async (req, res) => {
       model: 'gemini-helium',
       store: false,
       system_instruction:
-        'Eres un copiloto humanitario de reunificación (personas y mascotas) en Ecuador. Tu trabajo es sugerir posibles coincidencias entre un caso origen y casos activos en sentido opuesto para que un revisor humano (familiares, refugio, DINAPEN o official_media) verifique manualmente. NUNCA declares una coincidencia como confirmada ni inventes IDs que no estén en la lista. Responde exclusivamente JSON válido en español neutro.',
+        'Compara solo las mascotas del catálogo por rasgos. No transcribas placas ni datos personales. No proceses imágenes con personas. Sugiere coincidencias para revisión humana usando solo las referencias recibidas. No confirmes identidad. Responde en JSON en español.',
       input: inputPayload,
       response_format: {
         type: 'text',
@@ -5337,26 +5328,31 @@ app.post('/api/v2/reunification/ai-match', async (req, res) => {
       }>;
     };
 
-    const allowedIds = new Map(candidates.map((c) => [c.id, c]));
+    if (!availablePet(sourceRecord) || getInternalRecordById(sourceRecord.id) !== sourceRecord) {
+      res.status(409).json({ error: 'El caso ya no está disponible para comparar.' });
+      return;
+    }
     const savedMatches = [];
-    for (const item of parsed.candidates ?? []) {
-      const candidateRec = allowedIds.get(item.case_id);
-      if (!candidateRec) continue;
+    for (const item of Array.isArray(parsed.candidates) ? parsed.candidates : []) {
+      const candidateRec = allowedIds.get(item?.case_id);
+      if (!candidateRec || !availablePet(candidateRec) || getInternalRecordById(candidateRec.id) !== candidateRec
+        || !['alta', 'media', 'baja'].includes(item.affinity_band)) continue;
+      allowedIds.delete(item.case_id);
       savedMatches.push(
         upsertAiMatchCandidate({
           source: sourceRecord,
           candidate: candidateRec,
           affinity_band: item.affinity_band,
-          matching_signals: Array.isArray(item.matching_signals) ? item.matching_signals : [],
-          divergences: Array.isArray(item.divergences) ? item.divergences : [],
-          verification_checklist: Array.isArray(item.verification_checklist) ? item.verification_checklist : [],
-          ai_rationale: item.rationale || '',
+          matching_signals: signalList(item.matching_signals),
+          divergences: signalList(item.divergences),
+          verification_checklist: signalList(item.verification_checklist),
+          ai_rationale: typeof item.rationale === 'string' ? item.rationale.slice(0, 600) : '',
         })
       );
     }
 
     addAudit(
-      sourceRecord.case_code,
+      null,
       'ai_copilot',
       'multimodal_match_scan',
       `Análisis IA (${queryImageBlock ? 'imagen+texto' : 'texto'}) evaluó ${candidates.length} candidatos opuestos.`
@@ -5368,7 +5364,7 @@ app.post('/api/v2/reunification/ai-match', async (req, res) => {
       latency_ms: Date.now() - startedAt,
       source_case_code: sourceRecord.case_code,
       candidates_evaluated: candidates.length,
-      analysis_summary: parsed.analysis_summary || '',
+      analysis_summary: typeof parsed.analysis_summary === 'string' ? parsed.analysis_summary.slice(0, 600) : '',
       matches: savedMatches,
       summary: getReunificationSummary(),
     });
