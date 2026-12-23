@@ -5,7 +5,7 @@ import { ECUADOR_PROVINCES } from '../../types/sitedeck';
 import type { HelpType } from '../../types/centerHelp';
 import { askPosition, inEcuador, type Coords } from '../data';
 import {
-  Button, ButtonLink, Call911, ChoiceGroup, Field, FieldError, Notice, PhotoPicker, Skeleton,
+  Button, ButtonLink, Call911, ChoiceGroup, ConsentCheck, Field, FieldError, Notice, PhotoPicker, Skeleton,
 } from '../design/ui';
 import { pickHelp, useHelp } from '../help';
 import { ItemList } from '../ItemList';
@@ -73,7 +73,9 @@ function check(kind: QuickReportKind, d: Draft, photos: number): Errors {
     if (d.place.trim().length < 3) errors.place = 'Escribe el barrio, la calle o un lugar conocido.';
   }
   if (kind === 'reporte' && !d.details.trim() && !photos) errors.details = 'Escribe qué pasa o sube una foto.';
-  if (kind === 'reporte' && !d.consent) errors.consent = 'Marca que aceptas el uso de tus datos para enviar el reporte.';
+  if (!d.consent) errors.consent = kind === 'reporte'
+    ? 'Marca que aceptas el uso de tus datos para enviar el reporte.'
+    : 'Marca que aceptas el uso de tus datos para pedir ayuda.';
   const digits = d.phone.replace(/\D/g, '').length;
   if (kind === 'ayuda' && !d.phone.trim()) errors.phone = 'Escribe un teléfono para poder comunicarnos.';
   else if (d.phone.trim() && (digits < 7 || digits > 13)) errors.phone = 'Revisa el número: le faltan o le sobran dígitos.';
@@ -260,7 +262,7 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
     // Reintentar lo mismo usa la misma clave (no se duplica); si la persona corrigió algo, es un envío nuevo.
     const body = JSON.stringify(report);
     if (attempt.current.body !== body) attempt.current = { body, key: newKey() };
-    const payload = { ...report, lopdp_consent_accepted: kind === 'reporte' ? consent : true, idempotency_key: attempt.current.key };
+    const payload = { ...report, lopdp_consent_accepted: consent, idempotency_key: attempt.current.key };
     setProgress(0);
     try {
       const sent = await sendReport(payload, setProgress);
@@ -394,28 +396,13 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
 
         <div className="pub-stack">
           <p className="pub-hint">{copy.privacy}</p>
-          {kind === 'reporte' && (
-            <div className="pub-field">
-              <label className="pub-choice">
-                <input
-                  type="checkbox"
-                  required
-                  checked={draft.consent}
-                  onChange={(e) => set({ consent: e.target.checked })}
-                  aria-invalid={errors.consent ? true : undefined}
-                  aria-describedby={errors.consent ? 'report-consent-error' : undefined}
-                />
-                <span>
-                  Acepto que usen mis datos para confirmar el daño y avisar a la gente, según la{' '}
-                  <a href="#privacidad" target="_blank" rel="noreferrer">
-                    Política de privacidad<span className="pub-sr"> (se abre en otra pestaña)</span>
-                  </a>.
-                </span>
-              </label>
-              <FieldError id="report-consent-error">{errors.consent}</FieldError>
-            </div>
-          )}
-          <LegalLine sending={kind === 'ayuda' ? 'Al enviar, aceptas que el equipo use estos datos para atenderte y contactarte.' : undefined} />
+          <ConsentCheck
+            use={kind === 'reporte' ? 'confirmar el daño y avisar a la gente' : 'coordinar la ayuda y contactarte'}
+            checked={draft.consent}
+            onChange={(consent) => set({ consent })}
+            error={errors.consent}
+          />
+          <LegalLine />
           {failure && (
             <Notice tone="danger" icon={TriangleAlert} title={failure} live="alert">
               <p>No perdiste nada: tus datos siguen aquí.</p>

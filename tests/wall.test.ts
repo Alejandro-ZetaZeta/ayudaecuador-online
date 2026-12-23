@@ -18,8 +18,8 @@ describe('muro de ayuda', { timeout: 60000 }, () => {
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
   const photo = async (id: string, headers = {}) => (await fetch(`${server.baseUrl}/api/v1/muro/${id}/fotos/0`, { headers })).status;
-  const post = { kind: 'gente', text: '20 fundas de comida', province: 'Manabí', photos: [PNG], consent: true, may_publish: true };
-  const start = async () => { server = await startTestServer({ UPLOADS_DIR: dir }); };
+  const post = { kind: 'gente', text: '20 fundas de comida', province: 'Manabí', photos: [PNG], consent: true, may_publish: true, lopdp_consent_accepted: true };
+  const start = async () => { server = await startTestServer({ UPLOADS_DIR: dir, LOPDP_HMAC_KEY: '' }); };
 
   before(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'ayudaec-muro-'));
@@ -47,6 +47,8 @@ describe('muro de ayuda', { timeout: 60000 }, () => {
     const [seen] = (await call('GET')).body.posts as Record<string, unknown>[];
     assert.equal(seen.name, '');
     assert.deepEqual(Object.keys(seen).sort(), ['created_at', 'id', 'kind', 'name', 'photos', 'place', 'province', 'text']);
+    const stored = JSON.parse(await fs.readFile(path.join(dir, 'wall', `${id}.json`), 'utf8'));
+    assert.ok(stored.lopdp_consent?.accepted_at, 'guarda la constancia de consentimiento');
     assert.equal(await photo(id), 200);
 
     const twin = await call('POST', '', post);
