@@ -22,6 +22,7 @@ RUN ./node_modules/.bin/esbuild server.ts --bundle --platform=node --format=esm 
 
 FROM node:22-alpine AS runner
 WORKDIR /app
+RUN mkdir -p .data && chown node:node .data
 ENV NODE_ENV=production
 ENV PORT=3000
 

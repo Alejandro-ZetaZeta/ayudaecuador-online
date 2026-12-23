@@ -8,11 +8,12 @@ trap 'docker rm -fv "$container" >/dev/null' EXIT
 
 docker exec -i "$container" node --input-type=module <<'JS'
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { accessSync, constants, existsSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 
 assert.notEqual(process.getuid(), 0);
 assert.equal(existsSync('dist/server.mjs'), false);
+accessSync(process.env.PERSISTENCE_DIR || '.data', constants.W_OK);
 const origin = 'http://127.0.0.1:' + process.env.PORT;
 async function get(path, type) {
   const response = await fetch(origin + path, { signal: AbortSignal.timeout(5000) });

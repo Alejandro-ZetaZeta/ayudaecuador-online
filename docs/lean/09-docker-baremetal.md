@@ -11,6 +11,7 @@ Si no usas Easypanel, puedes desplegar la misma pila con los archivos de la raí
 - La imagen usa `bun.lock` al instalar dependencias y ejecuta Node en producción. Copia el servidor a `/app/server.mjs`, junto al directorio público `/app/dist`.
 - Ejecuta `sh tests/docker-smoke.sh` desde la raíz para construir y probar un contenedor sin publicar puertos. Comprueba la portada, el JavaScript, el manifiesto, la API y los documentos. El contenedor se elimina al terminar.
 - Docker y Compose comprueban tanto la portada como la API.
+- Para conservar las instantáneas al reemplazar el contenedor, monta un volumen en `PERSISTENCE_DIR` o, si la variable está vacía, en `/app/.data`. El usuario `node` debe tener permiso de escritura. La construcción excluye las instantáneas locales.
 
 ## Arranque mínimo
 
