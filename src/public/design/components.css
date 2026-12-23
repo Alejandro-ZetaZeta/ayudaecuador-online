@@ -182,6 +182,7 @@ textarea.pub-input { min-height: 8rem; resize: vertical; }
 .pub-choice:hover { border-color: var(--pub-ink); background: var(--pub-sunken); }
 .pub-choice input { width: 1.5rem; height: 1.5rem; flex: none; accent-color: var(--pub-blue); }
 .pub-choice:has(:checked) { border-color: var(--pub-blue); background: var(--pub-blue-tint); }
+.pub-choice:has(input[aria-invalid='true']) { border-color: var(--pub-danger); }
 .pub-choice:has(:focus-visible) { outline: 3px solid var(--pub-blue); outline-offset: 2px; }
 .pub-choice input:focus-visible { outline: none; }
 
