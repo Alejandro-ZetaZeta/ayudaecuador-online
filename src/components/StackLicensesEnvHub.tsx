@@ -1,19 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  BookOpen,
-  Check,
-  Copy,
-  Download,
-  ExternalLink,
-  FileText,
-  Layers,
-  Network,
-  Search,
-  Server,
-  SlidersHorizontal,
-} from 'lucide-react';
+import { Copy, Download } from 'lucide-react';
 import { ArchitectureGraph } from './ArchitectureGraph';
-import { ActionMenu, DetailModal, InfoTooltip } from './ui/CompositePrimitives';
+import {
+  Actions, Button, ButtonLink, Choices, DataTable, Empty, Facts, List, More, OutLink, Page, Row, Section, SelectField, Skeleton, Status, TextField, Toolbar,
+} from './ui/admin';
 
 interface StackRow {
   layer: string;
@@ -90,6 +80,25 @@ services:
 volumes:
   emdash_data:`;
 
+const PRE = 'bg-[var(--pub-sunken)] p-4 rounded-lg overflow-auto text-sm';
+
+const PHASE: Record<string, string> = {
+  'Bloqueado (solo Fase 1)': 'No las toca',
+  'Solo Fase 2 aislada': 'Solo para ese módulo',
+  Transversal: 'Vale para todo',
+};
+
+const DOCKER_COMMANDS = `cp .env.example .env
+docker compose up -d --build
+# Con HTTPS automático (Caddy):
+docker compose --profile proxy up -d --build
+curl http://127.0.0.1:3000/api/v1/health`;
+
+const FEEDS = [
+  '/api/public/centers', '/api/v1/intake', '/api/v1/timeline', '/api/v1/ontology/reports/summary',
+  '/api/v1/emergencies?only_active=true', '/api/v1/public/offline-pack.lnd',
+];
+
 interface StackLicensesEnvHubProps {
   onNavigateView?: (view: string) => void;
 }
@@ -101,7 +110,7 @@ export function StackLicensesEnvHub({ onNavigateView }: StackLicensesEnvHubProps
   const [envSearch, setEnvSearch] = useState('');
   const [envGroupFilter, setEnvGroupFilter] = useState('ALL');
   const [envPhaseFilter, setEnvPhaseFilter] = useState('ALL');
-  const [selectedEnv, setSelectedEnv] = useState<EnvRow | null>(null);
+  const [loading, setLoading] = useState(true);
 
   const [leanDocs, setLeanDocs] = useState<DocMeta[]>([]);
   const [activeLeanName, setActiveLeanName] = useState('');
@@ -132,7 +141,7 @@ export function StackLicensesEnvHub({ onNavigateView }: StackLicensesEnvHubProps
       if (fList.length > 0 && !activeFullName) {
         setActiveFullName(fList[0].filename);
       }
-    });
+    }).catch(() => undefined).finally(() => setLoading(false));
   }, []);
 
   useEffect(() => {
@@ -195,629 +204,156 @@ export function StackLicensesEnvHub({ onNavigateView }: StackLicensesEnvHubProps
     copy('all-env', lines.join('\n\n'));
   };
 
+  const doc = tab === 'full'
+    ? { list: fullDocs, name: activeFullName, pick: setActiveFullName, text: activeFullText, key: 'full-doc' }
+    : { list: leanDocs, name: activeLeanName, pick: setActiveLeanName, text: activeLeanText, key: 'lean-doc' };
+
   return (
-    <section className="space-y-6">
-      <div className="border-b border-[var(--border-hairline)] pb-4 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div className="space-y-1 max-w-3xl">
-          <div className="flex items-center gap-1.5">
-            <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--ink-primary)]">
-              Stack, variables ENV, Arquitectura y Docs
-            </h2>
-            <InfoTooltip
-              title="Dos niveles de documentación"
-              text="Docs LEAN (docs/lean/) mantiene notas cortas para editar sin perder contexto con IA. Docs completas (docs/full/) reúne manuales extensos con ejemplos reales listos para EmDash CMS en Easypanel."
-            />
-          </div>
-          <p className="text-sm text-[var(--ink-secondary)]">
-            Catálogo limpio y agnóstico ({stack.length} componentes, {envVars.length} variables ENV reales con manual paso a paso, diagrama interactivo y blueprints Docker/Easypanel).
-          </p>
-        </div>
+    <Page>
+      <Choices
+        label="Qué quieres ver"
+        value={tab}
+        onChange={setTab}
+        options={[
+          { id: 'stack', label: 'Herramientas' },
+          { id: 'env', label: 'Configuración' },
+          { id: 'architecture', label: 'Cómo se conecta' },
+          { id: 'easypanel', label: 'Instalar' },
+          { id: 'full', label: 'Manuales' },
+          { id: 'lean', label: 'Notas cortas' },
+        ]}
+      />
 
-        <ActionMenu
-          label="Exportaciones rápidas"
-          trigger={<span>Exportar</span>}
-          items={[
-            {
-              id: 'csv-stack',
-              label: 'Descargar stack (.csv)',
-              description: 'Tabla de licencias y capas',
-              icon: <Download className="w-3.5 h-3.5" />,
-              onSelect: () => {
-                window.location.href = '/api/v1/meta/stack?format=csv';
-              },
-            },
-            {
-              id: 'md-stack',
-              label: 'Ver stack en Markdown',
-              description: 'Formato portable para repositorios',
-              icon: <ExternalLink className="w-3.5 h-3.5" />,
-              onSelect: () => {
-                window.location.href = '/api/v1/meta/stack?format=md';
-              },
-            },
-            {
-              id: 'copy-env',
-              label: 'Copiar plantilla .env completa',
-              description: `${envVars.length} variables reales sin secretos`,
-              icon: <Copy className="w-3.5 h-3.5" />,
-              onSelect: copyAllEnvTemplate,
-            },
-          ]}
-        />
-      </div>
-
-      {/* Primary tab strip */}
-      <div className="flex flex-wrap gap-2 border-b border-[var(--border-hairline)] pb-3">
-        {(
-          [
-            { id: 'stack', label: 'Stack y licencias', icon: Layers },
-            { id: 'env', label: envVars.length > 0 ? `Variables ENV (${envVars.length})` : 'Variables ENV', icon: SlidersHorizontal },
-            { id: 'architecture', label: 'Arquitectura', icon: Network },
-            { id: 'easypanel', label: 'Docker / Easypanel', icon: Server },
-            { id: 'lean', label: 'Docs LEAN (.md)', icon: BookOpen },
-            { id: 'full', label: 'Docs completas / EmDash', icon: FileText },
-          ] as const
-        ).map((item) => {
-          const Icon = item.icon;
-          const active = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setTab(item.id)}
-              className={`min-h-[42px] px-3.5 rounded-lg border text-xs sm:text-sm font-medium inline-flex items-center gap-2 cursor-pointer whitespace-nowrap transition-colors ${
-                active
-                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)]'
-                  : 'border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)]'
-              }`}
-            >
-              <Icon className="w-4 h-4 shrink-0" />
-              {item.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* TAB: STACK */}
       {tab === 'stack' && (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-[var(--ink-secondary)] tabular-nums">
-              {stack.length} componentes activos y auditables · Sin librerías descartadas ni PII.
-            </p>
-            <div className="flex gap-2">
-              <a
-                href="/api/v1/meta/stack?format=csv"
-                className="min-h-[38px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-xs font-medium text-[var(--ink-primary)] inline-flex items-center gap-1.5 hover:bg-[var(--surface-subtle)]"
-              >
-                <Download className="w-3.5 h-3.5" /> CSV
-              </a>
-              <a
-                href="/api/v1/meta/stack?format=md"
-                target="_blank"
-                rel="noreferrer"
-                className="min-h-[38px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-xs font-medium text-[var(--ink-primary)] inline-flex items-center gap-1.5 hover:bg-[var(--surface-subtle)]"
-              >
-                <ExternalLink className="w-3.5 h-3.5" /> Markdown
-              </a>
-            </div>
-          </div>
-
-          <div className="overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)]">
-            <table className="w-full text-left border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-xs font-semibold text-[var(--ink-secondary)]">
-                  <th className="py-2.5 px-3">Capa</th>
-                  <th className="py-2.5 px-3">Herramienta</th>
-                  <th className="py-2.5 px-3">Versión</th>
-                  <th className="py-2.5 px-3">Licencia</th>
-                  <th className="py-2.5 px-3">Propósito</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-hairline)]">
-                {stack.map((row) => (
-                  <tr key={`${row.layer}-${row.name}`} className="hover:bg-[var(--surface-subtle)]/50">
-                    <td className="py-2.5 px-3 text-xs text-[var(--ink-muted)] whitespace-nowrap">{row.layer}</td>
-                    <td className="py-2.5 px-3 font-medium whitespace-nowrap">
-                      <a
-                        href={row.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-[var(--accent)] hover:underline inline-flex items-center gap-1"
-                      >
-                        {row.name}
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    </td>
-                    <td className="py-2.5 px-3 font-mono text-xs text-[var(--ink-secondary)] tabular-nums whitespace-nowrap">
-                      {row.version}
-                    </td>
-                    <td className="py-2.5 px-3 text-xs font-mono text-[var(--ink-primary)] whitespace-nowrap">
-                      {row.license}
-                    </td>
-                    <td className="py-2.5 px-3 text-xs text-[var(--ink-secondary)] min-w-[220px]">
-                      {row.purpose}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <Section
+          title="Programas que usa el sistema"
+          hint="Con su versión y su licencia."
+          actions={
+            <>
+              <ButtonLink variant="quiet" icon={Download} href="/api/v1/meta/stack?format=csv">Descargar CSV</ButtonLink>
+              <OutLink href="/api/v1/meta/stack?format=md">Ver en Markdown</OutLink>
+            </>
+          }
+        >
+          {loading ? <Skeleton rows={4} /> : stack.length === 0 ? <Empty title="No se pudo cargar la lista">Recarga la página para intentarlo otra vez.</Empty> : (
+            <DataTable
+              label="Programas"
+              rows={stack}
+              rowKey={(r) => `${r.layer}-${r.name}`}
+              columns={[
+                { head: 'Programa', cell: (r) => <OutLink href={r.url}>{r.name}</OutLink> },
+                { head: 'Para qué', cell: (r) => r.purpose },
+                { head: 'Versión', cell: (r) => r.version },
+                { head: 'Licencia', cell: (r) => r.license },
+                { head: 'Capa', cell: (r) => r.layer },
+              ]}
+            />
+          )}
+        </Section>
       )}
 
-      {/* TAB: ENV (all 42 real variables + manuals) */}
       {tab === 'env' && (
-        <div className="space-y-5">
-          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                <h3 className="text-sm font-semibold text-[var(--ink-primary)]">
-                  Catálogo completo de variables ENV ({filteredEnv.length} / {envVars.length})
-                </h3>
-                <InfoTooltip
-                  title="Sin exposición de secretos"
-                  text="Esta pantalla nunca lee ni muestra los valores reales del servidor. Solo documenta nombres, valores por defecto, ejemplos seguros y el manual paso a paso de cada servicio."
-                />
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={copyAllEnvTemplate}
-                  className="min-h-[38px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs font-medium text-[var(--ink-primary)] inline-flex items-center gap-1.5 cursor-pointer hover:bg-[var(--surface-subtle)]"
-                >
-                  {copied === 'all-env' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  {copied === 'all-env' ? 'Plantilla copiada' : 'Copiar plantilla .env'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTab('full')}
-                  className="min-h-[38px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs font-medium text-[var(--accent)] cursor-pointer hover:bg-[var(--surface-subtle)]"
-                >
-                  Abrir manual extenso
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
-              <label className="md:col-span-6 relative block">
-                <span className="sr-only">Buscar variable de entorno</span>
-                <Search className="w-4 h-4 text-[var(--ink-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="search"
-                  value={envSearch}
-                  onChange={(e) => setEnvSearch(e.target.value)}
-                  placeholder="Buscar por nombre, servicio o descripción (ej. GEMINI, REDIR, ATLAS)..."
-                  className="w-full min-h-[42px] pl-9 pr-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs text-[var(--ink-primary)]"
-                />
-              </label>
-
-              <label className="md:col-span-3 block">
-                <span className="sr-only">Filtrar por grupo</span>
-                <select
-                  value={envGroupFilter}
-                  onChange={(e) => setEnvGroupFilter(e.target.value)}
-                  className="w-full min-h-[42px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs text-[var(--ink-primary)]"
-                >
-                  <option value="ALL">Todos los grupos ({envGroups.length})</option>
-                  {envGroups.map((g) => (
-                    <option key={g} value={g}>
-                      {g}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="md:col-span-3 block">
-                <span className="sr-only">Filtrar por política Fase 2</span>
-                <select
-                  value={envPhaseFilter}
-                  onChange={(e) => setEnvPhaseFilter(e.target.value)}
-                  className="w-full min-h-[42px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs text-[var(--ink-primary)]"
-                >
-                  <option value="ALL">Todas las políticas Fase 2</option>
-                  <option value="Bloqueado (solo Fase 1)">Bloqueado (solo Fase 1)</option>
-                  <option value="Solo Fase 2 aislada">Solo Fase 2 aislada</option>
-                  <option value="Transversal">Transversal</option>
-                </select>
-              </label>
-            </div>
-          </div>
-
-          {Object.keys(groupedFilteredEnv).length === 0 ? (
-            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-6 text-center text-sm text-[var(--ink-secondary)]">
-              No hay variables que coincidan con los filtros actuales.
-            </div>
-          ) : (
+        <Section
+          title="Variables de configuración"
+          hint="Qué hace cada una y cómo llenarla. Aquí nunca se muestran los valores reales del servidor."
+          actions={<Button variant="quiet" icon={Copy} onClick={copyAllEnvTemplate}><span aria-live="polite">{copied === 'all-env' ? 'Copiado' : 'Copiar plantilla .env'}</span></Button>}
+        >
+          <Toolbar>
+            <TextField label="Buscar" type="search" value={envSearch} onChange={(e) => setEnvSearch(e.target.value)} />
+            <SelectField label="Grupo" value={envGroupFilter} onChange={(e) => setEnvGroupFilter(e.target.value)}>
+              <option value="ALL">Todos</option>
+              {envGroups.map((g) => <option key={g} value={g}>{g}</option>)}
+            </SelectField>
+            <SelectField label="Personas y mascotas" value={envPhaseFilter} onChange={(e) => setEnvPhaseFilter(e.target.value)}>
+              <option value="ALL">Todas</option>
+              {Object.entries(PHASE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </SelectField>
+          </Toolbar>
+          {loading ? <Skeleton rows={4} /> : filteredEnv.length === 0 ? <Empty title="Ninguna variable coincide" /> : (
             Object.entries(groupedFilteredEnv).map(([group, rows]) => (
-              <div key={group} className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-[var(--ink-primary)]">{group}</h3>
-                  <span className="text-xs text-[var(--ink-muted)] tabular-nums">
-                    {rows.length} {rows.length === 1 ? 'variable' : 'variables'}
-                  </span>
-                </div>
-                <div className="overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)]">
-                  <table className="w-full text-left border-collapse text-sm">
-                    <thead>
-                      <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-xs font-semibold text-[var(--ink-secondary)]">
-                        <th className="py-2 px-3">Variable / Servicio</th>
-                        <th className="py-2 px-3">Ámbito</th>
-                        <th className="py-2 px-3">Estado</th>
-                        <th className="py-2 px-3">
-                          <span className="inline-flex items-center gap-1">
-                            Por defecto
-                            <InfoTooltip text="Valor usado por el código si omites la variable en .env." />
-                          </span>
-                        </th>
-                        <th className="py-2 px-3">Política Fase 2</th>
-                        <th className="py-2 px-3 text-right">Manual</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--border-hairline)]">
-                      {rows.map((v) => {
-                        const policyTone =
-                          v.phase2Policy === 'Solo Fase 2 aislada'
-                            ? 'text-rose-700 dark:text-rose-300 font-medium'
-                            : v.phase2Policy === 'Bloqueado (solo Fase 1)'
-                              ? 'text-amber-700 dark:text-amber-300'
-                              : 'text-[var(--ink-muted)]';
-                        return (
-                          <tr key={v.name} className="hover:bg-[var(--surface-subtle)]/40 align-top">
-                            <td className="py-2.5 px-3 min-w-[230px]">
-                              <div className="font-mono text-xs font-semibold text-[var(--ink-primary)] break-all">
-                                {v.name}
-                              </div>
-                              <div className="text-[11px] text-[var(--ink-muted)] mt-0.5">
-                                {v.service}
-                              </div>
-                              <div className="text-[11px] text-[var(--ink-secondary)] mt-1 leading-snug">
-                                {v.description}
-                              </div>
-                            </td>
-                            <td className="py-2.5 px-3 text-xs text-[var(--ink-secondary)] whitespace-nowrap">
-                              {v.scope}
-                            </td>
-                            <td className="py-2.5 px-3 text-xs text-[var(--ink-secondary)] whitespace-nowrap">
-                              {v.required}
-                            </td>
-                            <td className="py-2.5 px-3 font-mono text-[11px] text-[var(--ink-muted)] whitespace-nowrap">
-                              {v.defaultValue}
-                            </td>
-                            <td className={`py-2.5 px-3 text-xs whitespace-nowrap ${policyTone}`}>
-                              {v.phase2Policy}
-                            </td>
-                            <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                              <button
-                                type="button"
-                                onClick={() => setSelectedEnv(v)}
-                                className="min-h-[36px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs font-medium text-[var(--accent)] hover:bg-[var(--surface-subtle)] cursor-pointer"
-                              >
-                                Ver manual
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+              <div key={group} className="adm-section">
+                <h3 className="pub-h3">{group}</h3>
+                <List label={group}>
+                  {rows.map((v) => (
+                    <Row
+                      key={v.name}
+                      title={<code style={{ overflowWrap: 'anywhere' }}>{v.name}</code>}
+                      meta={v.description}
+                      aside={v.required !== 'Opcional' && <Status tone={v.required === 'Obligatoria' ? 'warn' : 'info'}>{v.required}</Status>}
+                    >
+                      <p>{v.manual}</p>
+                      <Facts
+                        items={[
+                          ['Servicio', v.service],
+                          ['Dónde se usa', v.scope],
+                          ['Si la dejas vacía', <code key="d">{v.defaultValue}</code>],
+                          ['Personas y mascotas', PHASE[v.phase2Policy] ?? v.phase2Policy],
+                        ]}
+                      />
+                      <pre className={PRE}>{`${v.name}=${v.example}`}</pre>
+                      <p>Para comprobar que funciona:</p>
+                      <pre className={PRE}>{v.testHint}</pre>
+                      <div><Button variant="quiet" compact onClick={() => copy(`env-${v.name}`, `${v.name}=${v.example}`)}><span aria-live="polite">{copied === `env-${v.name}` ? 'Copiada' : 'Copiar línea'}</span></Button></div>
+                    </Row>
+                  ))}
+                </List>
               </div>
             ))
           )}
-        </div>
+        </Section>
       )}
 
-      {/* TAB: ARCHITECTURE */}
-      {tab === 'architecture' && (
-        <div className="space-y-4">
-          <ArchitectureGraph onNavigateView={onNavigateView} />
-        </div>
-      )}
+      {tab === 'architecture' && <ArchitectureGraph onNavigateView={onNavigateView} />}
 
-      {/* TAB: DOCKER / EASYPANEL */}
       {tab === 'easypanel' && (
-        <div className="space-y-4">
-          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-5 space-y-3">
-            <h3 className="text-base font-semibold text-[var(--ink-primary)]">
-              Opción A — Servidor baremetal / VPS con solo Docker Compose
-            </h3>
-            <p className="text-sm text-[var(--ink-secondary)]">
-              La raíz incluye <code className="font-mono text-xs">Dockerfile</code>, <code className="font-mono text-xs">docker-compose.yml</code> y <code className="font-mono text-xs">Caddyfile.example</code> para levantar lo mismo que en Easypanel (backend :3000, Instatic :3001 y proxy HTTPS opcional).
-            </p>
-            <pre className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3 text-xs font-mono overflow-x-auto text-[var(--ink-primary)]">
-{`cp .env.example .env
-docker compose up -d --build
-# Con HTTPS automático (Caddy):
-docker compose --profile proxy up -d --build
-curl http://127.0.0.1:3000/api/v1/health`}
-            </pre>
-          </div>
-
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-5 space-y-3 flex flex-col">
-              <div className="space-y-1">
-                <h3 className="text-base font-semibold text-[var(--ink-primary)]">
-                  Opción B — Home público en Easypanel (Instatic :3001)
-                </h3>
-                <p className="text-xs text-[var(--ink-secondary)]">
-                  Archivo en <code className="font-mono">/portable/easypanel-instatic/compose.yml</code>. Monta <code className="font-mono">/app/storage</code> y apunta tu dominio raíz al puerto <code className="font-mono">3001</code>.
-                </p>
-              </div>
-              <pre className="flex-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3.5 text-xs font-mono overflow-x-auto text-[var(--ink-primary)]">
-                {INSTATIC_COMPOSE_SNIPPET}
-              </pre>
-              <div>
-                <button
-                  type="button"
-                  onClick={() => copy('instatic-compose', INSTATIC_COMPOSE_SNIPPET)}
-                  className="min-h-[40px] px-3.5 rounded-lg bg-[var(--accent)] text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  {copied === 'instatic-compose' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  {copied === 'instatic-compose' ? 'Compose copiado' : 'Copiar Instatic compose.yml'}
-                </button>
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-5 space-y-3 flex flex-col">
-              <div className="space-y-1">
-                <h3 className="text-base font-semibold text-[var(--ink-primary)]">
-                  Opción C — Docs completas + MCP (EmDash CMS :4321)
-                </h3>
-                <p className="text-xs text-[var(--ink-secondary)]">
-                  Blueprint en <code className="font-mono">/portable/easypanel-emdash/compose.yml</code>. Diseñado sobre Astro + TypeScript (optimizado para Cloudflare Dynamic Workers o Node/workerd en contenedor). Verifica el Dockerfile oficial de <a href="https://github.com/emdash-cms/emdash" target="_blank" rel="noreferrer" className="text-[var(--accent)] hover:underline">emdash-cms/emdash</a> antes de producción.
-                </p>
-              </div>
-              <pre className="flex-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3.5 text-xs font-mono overflow-x-auto text-[var(--ink-primary)]">
-                {EMDASH_COMPOSE_SNIPPET}
-              </pre>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => copy('emdash-compose', EMDASH_COMPOSE_SNIPPET)}
-                  className="min-h-[40px] px-3.5 rounded-lg bg-[var(--accent)] text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  {copied === 'emdash-compose' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  {copied === 'emdash-compose' ? 'Compose copiado' : 'Copiar EmDash compose.yml'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTab('full')}
-                  className="min-h-[40px] px-3.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs font-medium text-[var(--ink-primary)] cursor-pointer hover:bg-[var(--surface-subtle)]"
-                >
-                  Ver manuales EmDash
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 space-y-2 text-xs text-[var(--ink-secondary)]">
-            <p className="font-semibold text-[var(--ink-primary)]">
-              Feeds públicos Fase 1 que consumen Instatic y EmDash (nunca Fase 2):
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 font-mono">
-              <a href="/api/public/centers" target="_blank" rel="noreferrer" className="text-[var(--accent)] hover:underline">/api/public/centers</a>
-              <a href="/api/v1/intake" target="_blank" rel="noreferrer" className="text-[var(--accent)] hover:underline">/api/v1/intake</a>
-              <a href="/api/v1/timeline" target="_blank" rel="noreferrer" className="text-[var(--accent)] hover:underline">/api/v1/timeline</a>
-              <a href="/api/v1/ontology/reports/summary" target="_blank" rel="noreferrer" className="text-[var(--accent)] hover:underline">/api/v1/ontology/reports/summary</a>
-              <a href="/api/v1/emergencies?only_active=true" target="_blank" rel="noreferrer" className="text-[var(--accent)] hover:underline">/api/v1/emergencies?only_active=true</a>
-              <a href="/api/v1/public/offline-pack.lnd" target="_blank" rel="noreferrer" className="text-[var(--accent)] hover:underline">/api/v1/public/offline-pack.lnd</a>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* TAB: LEAN DOCS */}
-      {tab === 'lean' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <div className="lg:col-span-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3 space-y-1.5 h-fit">
-            <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
-              docs/lean/ (estilo nanote)
-            </p>
-            {leanDocs.map((doc) => {
-              const active = doc.filename === activeLeanName;
-              return (
-                <button
-                  key={doc.filename}
-                  type="button"
-                  onClick={() => setActiveLeanName(doc.filename)}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-[var(--accent-soft)] text-[var(--accent-ink)] font-semibold'
-                      : 'text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)]'
-                  }`}
-                >
-                  <div className="truncate">{doc.title}</div>
-                  <div className="text-[10px] font-mono text-[var(--ink-muted)] tabular-nums">
-                    {doc.filename} · {doc.lines} líneas
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-          <div className="lg:col-span-8 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-2">
-              <span className="text-xs font-mono text-[var(--ink-muted)]">{activeLeanName}</span>
-              <button
-                type="button"
-                onClick={() => copy('lean-doc', activeLeanText)}
-                className="text-xs font-medium text-[var(--accent)] inline-flex items-center gap-1 cursor-pointer"
-              >
-                {copied === 'lean-doc' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                {copied === 'lean-doc' ? 'Copiado' : 'Copiar .md'}
-              </button>
-            </div>
-            <pre className="whitespace-pre-wrap text-xs sm:text-sm leading-relaxed text-[var(--ink-primary)] font-mono">
-              {activeLeanText || 'Selecciona un documento LEAN.'}
-            </pre>
-          </div>
-        </div>
-      )}
-
-      {/* TAB: FULL DOCS / EMDASH */}
-      {tab === 'full' && (
-        <div className="space-y-4">
-          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="space-y-1">
-              <h3 className="text-sm font-semibold text-[var(--ink-primary)]">
-                Manuales completos con ejemplos reales (listos para EmDash CMS)
-              </h3>
-              <p className="text-xs text-[var(--ink-secondary)]">
-                Fuente en <code className="font-mono">/docs/full/</code>. Complementan a los resúmenes cortos de <code className="font-mono">/docs/lean/</code> con ejemplos <code className="font-mono">curl</code>, JSON y Docker listos para importar en EmDash (<code className="font-mono">emdash-cms/emdash</code>).
+        <>
+          <Section title="Instalar con Docker" hint="Sirve en cualquier servidor con Docker Compose.">
+            <pre className={PRE}>{DOCKER_COMMANDS}</pre>
+            <div><Button variant="quiet" icon={Copy} onClick={() => copy('docker', DOCKER_COMMANDS)}><span aria-live="polite">{copied === 'docker' ? 'Copiado' : 'Copiar comandos'}</span></Button></div>
+          </Section>
+          <Section title="Servicios opcionales">
+            <More summary="Página de inicio pública (Instatic, puerto 3001)">
+              <p>Guarda datos en <code>/app/storage</code>. Apunta tu dominio principal al puerto 3001. Archivo: <code>/portable/easypanel-instatic/compose.yml</code>.</p>
+              <pre className={PRE}>{INSTATIC_COMPOSE_SNIPPET}</pre>
+              <div><Button variant="quiet" onClick={() => copy('instatic-compose', INSTATIC_COMPOSE_SNIPPET)}>{copied === 'instatic-compose' ? 'Copiado' : 'Copiar'}</Button></div>
+            </More>
+            <More summary="Sitio de manuales (EmDash, puerto 4321)">
+              <p>
+                Revisa el Dockerfile oficial de <OutLink href="https://github.com/emdash-cms/emdash">emdash-cms/emdash</OutLink> antes de usarlo en producción.
+                Archivo: <code>/portable/easypanel-emdash/compose.yml</code>.
               </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setTab('easypanel')}
-              className="min-h-[38px] px-3.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs font-medium text-[var(--accent)] whitespace-nowrap cursor-pointer hover:bg-[var(--surface-subtle)]"
-            >
-              Ver Compose EmDash
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <div className="lg:col-span-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3 space-y-1.5 h-fit">
-              <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
-                docs/full/ ({fullDocs.length} manuales)
-              </p>
-              {fullDocs.map((doc) => {
-                const active = doc.filename === activeFullName;
-                return (
-                  <button
-                    key={doc.filename}
-                    type="button"
-                    onClick={() => setActiveFullName(doc.filename)}
-                    className={`w-full text-left px-3 py-2.5 rounded-lg text-xs transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[var(--accent-soft)] text-[var(--accent-ink)] font-semibold'
-                        : 'text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)]'
-                    }`}
-                  >
-                    <div className="truncate">{doc.title}</div>
-                    <div className="text-[10px] font-mono text-[var(--ink-muted)] tabular-nums">
-                      {doc.filename} · {doc.lines} líneas · {(doc.bytes / 1024).toFixed(1)} KB
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="lg:col-span-8 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 sm:p-5 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-2">
-                <span className="text-xs font-mono text-[var(--ink-muted)]">{activeFullName}</span>
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => copy('full-doc', activeFullText)}
-                    className="text-xs font-medium text-[var(--accent)] inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    {copied === 'full-doc' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                    {copied === 'full-doc' ? 'Copiado' : 'Copiar .md'}
-                  </button>
-                  {activeFullName && (
-                    <a
-                      href={`/api/v1/docs/full/${encodeURIComponent(activeFullName)}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-xs text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] inline-flex items-center gap-1"
-                    >
-                      Raw <ExternalLink className="w-3 h-3" />
-                    </a>
-                  )}
-                </div>
-              </div>
-              <pre className="whitespace-pre-wrap text-xs leading-relaxed text-[var(--ink-primary)] font-mono max-h-[68vh] overflow-y-auto">
-                {activeFullText || 'Selecciona un manual completo.'}
-              </pre>
-            </div>
-          </div>
-        </div>
+              <pre className={PRE}>{EMDASH_COMPOSE_SNIPPET}</pre>
+              <Actions>
+                <Button variant="quiet" onClick={() => copy('emdash-compose', EMDASH_COMPOSE_SNIPPET)}>{copied === 'emdash-compose' ? 'Copiado' : 'Copiar'}</Button>
+                <Button variant="quiet" onClick={() => setTab('full')}>Ver manuales</Button>
+              </Actions>
+            </More>
+            <More summary="Datos públicos que leen esos servicios">
+              <p>Nunca incluyen personas ni mascotas perdidas.</p>
+              <ul className="adm-list" aria-label="Datos públicos">
+                {FEEDS.map((f) => <li key={f} className="adm-row" style={{ paddingBlock: 'var(--pub-s2)', overflowWrap: 'anywhere' }}><OutLink href={f}>{f}</OutLink></li>)}
+              </ul>
+            </More>
+          </Section>
+        </>
       )}
 
-      {/* Modal: Manual individual de variable ENV */}
-      <DetailModal
-        open={Boolean(selectedEnv)}
-        onClose={() => setSelectedEnv(null)}
-        title={selectedEnv?.name || ''}
-        subtitle={
-          selectedEnv
-            ? `${selectedEnv.group} · ${selectedEnv.service} · ${selectedEnv.scope}`
-            : ''
-        }
-        footer={
-          selectedEnv && (
+      {(tab === 'lean' || tab === 'full') && (
+        <Section title={tab === 'full' ? 'Manuales completos' : 'Notas cortas'} hint={tab === 'full' ? 'Con ejemplos para copiar.' : 'Resúmenes para editar con ayuda de una IA.'}>
+          {loading ? <Skeleton rows={3} /> : doc.list.length === 0 ? <Empty title="No hay documentos" /> : (
             <>
-              <button
-                type="button"
-                onClick={() => setSelectedEnv(null)}
-                className="min-h-[38px] px-3.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-xs font-medium text-[var(--ink-secondary)] cursor-pointer"
-              >
-                Cerrar
-              </button>
-              <button
-                type="button"
-                onClick={() => copy(`env-${selectedEnv.name}`, `${selectedEnv.name}=${selectedEnv.example}`)}
-                className="min-h-[38px] px-4 rounded-lg bg-[var(--accent)] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                {copied === `env-${selectedEnv.name}` ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                {copied === `env-${selectedEnv.name}` ? 'Línea copiada' : 'Copiar línea .env'}
-              </button>
+              <Toolbar>
+                <SelectField label="Documento" value={doc.name} onChange={(e) => doc.pick(e.target.value)}>
+                  {doc.list.map((d) => <option key={d.filename} value={d.filename}>{d.title}</option>)}
+                </SelectField>
+                <Button variant="quiet" icon={Copy} onClick={() => copy(doc.key, doc.text)}><span aria-live="polite">{copied === doc.key ? 'Copiado' : 'Copiar'}</span></Button>
+                {doc.name && <ButtonLink variant="quiet" href={`/api/v1/docs/${tab}/${encodeURIComponent(doc.name)}`} target="_blank" rel="noreferrer">Abrir archivo</ButtonLink>}
+              </Toolbar>
+              <pre className={PRE} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{doc.text || 'Cargando…'}</pre>
             </>
-          )
-        }
-      >
-        {selectedEnv && (
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-              <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-2.5">
-                <span className="block text-[var(--ink-muted)]">Requisito</span>
-                <span className="font-semibold text-[var(--ink-primary)]">{selectedEnv.required}</span>
-              </div>
-              <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-2.5">
-                <span className="block text-[var(--ink-muted)]">Por defecto</span>
-                <span className="font-mono text-[var(--ink-primary)]">{selectedEnv.defaultValue}</span>
-              </div>
-              <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-2.5">
-                <span className="block text-[var(--ink-muted)]">Política Fase 2</span>
-                <span className="font-semibold text-[var(--ink-primary)]">{selectedEnv.phase2Policy}</span>
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <h4 className="text-xs font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
-                Qué controla
-              </h4>
-              <p className="text-sm text-[var(--ink-primary)] leading-relaxed">{selectedEnv.description}</p>
-            </div>
-
-            <div className="space-y-1">
-              <h4 className="text-xs font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
-                Manual paso a paso
-              </h4>
-              <p className="text-xs sm:text-sm text-[var(--ink-secondary)] leading-relaxed">
-                {selectedEnv.manual}
-              </p>
-            </div>
-
-            <div className="space-y-1.5">
-              <h4 className="text-xs font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
-                Ejemplo en .env
-              </h4>
-              <pre className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3 text-xs font-mono text-[var(--ink-primary)] overflow-x-auto">
-                {`${selectedEnv.name}=${selectedEnv.example}`}
-              </pre>
-            </div>
-
-            <div className="space-y-1.5">
-              <h4 className="text-xs font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
-                Cómo verificar que funciona
-              </h4>
-              <pre className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3 text-xs font-mono text-[var(--ink-secondary)] overflow-x-auto">
-                {selectedEnv.testHint}
-              </pre>
-            </div>
-          </div>
-        )}
-      </DetailModal>
-    </section>
+          )}
+        </Section>
+      )}
+    </Page>
   );
 }

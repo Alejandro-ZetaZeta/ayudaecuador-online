@@ -12,15 +12,15 @@ export function centerPinPalette(
 ): CenterPinPalette {
   const hasCritical = (center.needs ?? []).some((need) => need.urgency === 'critica');
   if (center.operational_status === 'saturado') {
-    return { background: '#b45309', borderColor: '#78350f', glyphColor: '#ffffff', glyph: 'S' };
+    return { background: '#7a4b00', borderColor: '#ffffff', glyphColor: '#ffffff', glyph: 'S' };
   }
   if (center.operational_status === 'cerrado_temporal') {
-    return { background: '#57534e', borderColor: '#292524', glyphColor: '#ffffff', glyph: 'C' };
+    return { background: '#5f6b7d', borderColor: '#ffffff', glyphColor: '#ffffff', glyph: 'C' };
   }
   if (hasCritical) {
-    return { background: '#b91c1c', borderColor: '#7f1d1d', glyphColor: '#ffffff', glyph: '!' };
+    return { background: '#b91c1c', borderColor: '#ffffff', glyphColor: '#ffffff', glyph: '!' };
   }
-  return { background: '#047857', borderColor: '#064e3b', glyphColor: '#ffffff', glyph: '+' };
+  return { background: '#0a4a9e', borderColor: '#ffffff', glyphColor: '#ffffff', glyph: '+' };
 }
 
 export function haversineKm(aLat: number, aLng: number, bLat: number, bLng: number): number {

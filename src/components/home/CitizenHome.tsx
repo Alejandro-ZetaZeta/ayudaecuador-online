@@ -6,6 +6,7 @@ import { filterByProvince, normalizeText } from '../../lib/situation';
 import { ECUADOR_PROVINCES, type EmergencyAlertLevel, type PreviewCenter } from '../../types/sitedeck';
 import { SkeletonLine } from '../shell/ListSkeleton';
 import EcuadorMap from './EcuadorMap';
+import ProvinceSheetBar from './ProvinceSheetBar';
 import { AlertList, PointList, RoadList, type ListedPoint } from './SituationLists';
 
 interface CitizenHomeProps {
@@ -280,6 +281,16 @@ export default function CitizenHome({
           )}
         </div>
       </section>
+
+      {province && (
+        <ProvinceSheetBar
+          province={province}
+          centers={filterByProvince(openCenters, province)}
+          roads={roads.status === 'error' && roads.items.length === 0 ? null : visibleRoads}
+          alerts={alerts.status === 'error' && alerts.items.length === 0 ? null : visibleAlerts}
+          loading={[roads, alerts].some((feed) => feed.status === 'loading' && feed.items.length === 0)}
+        />
+      )}
 
       <div className="grid gap-x-12 gap-y-12 xl:grid-cols-2">
         <AlertList

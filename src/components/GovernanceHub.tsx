@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
-import {
-  CheckCircle2,
-  FileCheck2,
-  History,
-  ShieldCheck,
-  UserCheck,
-} from 'lucide-react';
+import { Paperclip, Plus } from 'lucide-react';
 import type { TacticalRoleId } from '../data/tacticalCatalog';
 import { ECUADOR_PROVINCES } from '../types/sitedeck';
+import { place } from './centerWords';
+import {
+  Actions, Button, Dialog, Empty, Facts, Fields, List, LoadError, More, Notice, Page, Row, Section, SelectField, Skeleton, Status, TextField,
+  type Tone,
+} from './ui/admin';
+import { curatorAuthHeaders } from '../lib/curatorSession';
 
-type GovTab = 'apply' | 'review' | 'audit';
 type EntityStatus = 'pendiente' | 'en_revision' | 'verificado' | 'rechazado' | 'suspendido';
 type GovSector = 'publico' | 'privado' | 'ong' | 'ciudadano';
 
@@ -63,11 +62,24 @@ const STATUS_LABELS: Record<EntityStatus, string> = {
   suspendido: 'Suspendido',
 };
 
+const STATUS_TONE: Record<EntityStatus, Tone> = {
+  pendiente: 'warn', en_revision: 'info', verificado: 'success', rechazado: 'neutral', suspendido: 'danger',
+};
+
+const DOC_LABELS: Record<EntityDoc['doc_type'], string> = {
+  ruc: 'RUC',
+  acta_constitucion: 'Acta de constitución',
+  nombramiento: 'Nombramiento',
+  carta_aval: 'Carta aval del municipio o la parroquia',
+  cedula_gestor: 'Identidad de quien gestiona',
+  otro: 'Otro',
+};
+
 const SECTOR_LABELS: Record<GovSector, string> = {
-  publico: 'Público / GAD',
-  privado: 'Privado / Empresa',
-  ong: 'Fundación / ONG',
-  ciudadano: 'Voluntarios / Parroquia',
+  publico: 'Pública (municipio, prefectura)',
+  privado: 'Empresa',
+  ong: 'Fundación u ONG',
+  ciudadano: 'Voluntarios o parroquia',
 };
 
 const ADMIN_ROLES = new Set<TacticalRoleId>(['super_admin', 'coordinator', 'official_media']);
@@ -81,7 +93,9 @@ async function hashFileSha256(file: File): Promise<string> {
 }
 
 export default function GovernanceHub({ activeRole }: { activeRole: TacticalRoleId }) {
-  const [tab, setTab] = useState<GovTab>('apply');
+  const [formOpen, setFormOpen] = useState(false);
+  const [load, setLoad] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [formNotice, setFormNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [entities, setEntities] = useState<EntityApp[]>([]);
   const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([]);
   const [chainValid, setChainValid] = useState<{ valid: boolean; total: number; head_hash: string } | null>(null);
@@ -92,7 +106,7 @@ export default function GovernanceHub({ activeRole }: { activeRole: TacticalRole
   const [name, setName] = useState('');
   const [sector, setSector] = useState<GovSector>('ong');
   const [rucOrId, setRucOrId] = useState('');
-  const [province, setProvince] = useState('Pichincha');
+  const [province, setProvince] = useState('');
   const [canton, setCanton] = useState('');
   const [address, setAddress] = useState('');
   const [repName, setRepName] = useState('');
@@ -121,8 +135,9 @@ export default function GovernanceHub({ activeRole }: { activeRole: TacticalRole
         if (d.chain) setChainValid(d.chain);
         setAuditEntries(d.entries || []);
       }
+      setLoad(entRes.ok ? 'ready' : 'error');
     } catch {
-      // Offline gracefully
+      setLoad((prev) => (prev === 'ready' ? prev : 'error'));
     }
   }, []);
 
@@ -145,9 +160,9 @@ export default function GovernanceHub({ activeRole }: { activeRole: TacticalRole
           sha256,
         },
       ]);
-      setNotice({ ok: true, text: `Respaldo "${file.name}" sellado con huella SHA-256 (sin subir datos sensibles en abierto).` });
+      setFormNotice(null);
     } catch {
-      setNotice({ ok: false, text: 'No se pudo calcular la huella del archivo.' });
+      setFormNotice({ ok: false, text: 'No pudimos leer el archivo. Prueba con otro.' });
     }
     e.target.value = '';
   };
@@ -155,7 +170,7 @@ export default function GovernanceHub({ activeRole }: { activeRole: TacticalRole
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
-    setNotice(null);
+    setFormNotice(null);
     try {
       const key = `ent-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const res = await fetch('/api/v1/governance/entities', {
@@ -175,9 +190,10 @@ export default function GovernanceHub({ activeRole }: { activeRole: TacticalRole
       });
       const d = (await res.json()) as { message?: string; error?: string };
       if (!res.ok) {
-        setNotice({ ok: false, text: d.error || 'No se pudo registrar la entidad.' });
+        setFormNotice({ ok: false, text: d.error || 'No se pudo registrar la entidad.' });
       } else {
-        setNotice({ ok: true, text: d.message || 'Solicitud enviada en estado Pendiente.' });
+        setFormOpen(false);
+        setNotice({ ok: true, text: d.message || 'Solicitud enviada. Queda pendiente de revisión.' });
         setName('');
         setRucOrId('');
         setCanton('');
@@ -188,7 +204,7 @@ export default function GovernanceHub({ activeRole }: { activeRole: TacticalRole
         void loadAll();
       }
     } catch {
-      setNotice({ ok: false, text: 'Sin conexión para enviar la solicitud en este momento.' });
+      setFormNotice({ ok: false, text: 'Sin conexión para enviar la solicitud en este momento.' });
     } finally {
       setSubmitting(false);
     }
@@ -197,10 +213,8 @@ export default function GovernanceHub({ activeRole }: { activeRole: TacticalRole
   const handleStatusChange = async (id: string, nextStatus: EntityStatus) => {
     const res = await fetch(`/api/v1/governance/entities/${encodeURIComponent(id)}/status`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
-        actor_role: activeRole,
-        actor_label: `Rol ${activeRole}`,
         status: nextStatus,
         note: `Revisión operativa -> ${STATUS_LABELS[nextStatus]}.`,
       }),
@@ -210,292 +224,141 @@ export default function GovernanceHub({ activeRole }: { activeRole: TacticalRole
       setNotice({ ok: false, text: d.error || 'No autorizado para cambiar este estado.' });
       return;
     }
-    setNotice({ ok: true, text: `Estado actualizado a ${STATUS_LABELS[nextStatus]} y registrado en auditoría.` });
+    setNotice({ ok: true, text: `Estado: ${STATUS_LABELS[nextStatus].toLowerCase()}.` });
     void loadAll();
   };
 
   const handleAssignManager = async (id: string) => {
     const label = (managerDrafts[id] || '').trim();
     if (label.length < 3) {
-      setNotice({ ok: false, text: 'Escribe el nombre o alias del Gestor de Centro.' });
+      setNotice({ ok: false, text: 'Escribe el nombre de quien va a gestionar el centro.' });
       return;
     }
     const res = await fetch(`/api/v1/governance/entities/${encodeURIComponent(id)}/assign-manager`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ actor_role: activeRole, actor_label: `Rol ${activeRole}`, manager_label: label }),
+      headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ manager_label: label }),
     });
     const d = (await res.json()) as { error?: string };
     if (!res.ok) {
-      setNotice({ ok: false, text: d.error || 'Solo entidades verificadas admiten Gestor de Centro.' });
+      setNotice({ ok: false, text: d.error || 'Solo las entidades verificadas pueden tener gestor.' });
       return;
     }
     setManagerDrafts((prev) => ({ ...prev, [id]: '' }));
-    setNotice({ ok: true, text: 'Gestor de Centro asignado y auditado correctamente.' });
+    setNotice({ ok: true, text: 'Gestor asignado.' });
     void loadAll();
   };
 
   return (
-    <section aria-labelledby="governance-heading" className="space-y-6">
-      <div className="border-b border-[var(--border-hairline)] pb-5 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div className="max-w-2xl space-y-1.5">
-          <p className="text-xs font-medium text-[var(--accent-ink)]">
-            Gobernanza y control antifraude
-          </p>
-          <h2 id="governance-heading" className="text-2xl font-bold tracking-tight text-[var(--ink-primary)]">
-            Registro y verificación de entidades y gestores
-          </h2>
-          <p className="text-sm text-[var(--ink-muted)] leading-relaxed">
-            Ninguna organización puede operar como centro o recibir lotes sin respaldo documental y aprobación previa. Todos los contactos institucionales permanecen cifrados.
-          </p>
-        </div>
-
-        <div role="tablist" aria-label="Flujos de gobernanza" className="seg-bar flex flex-wrap gap-1 w-fit shrink-0">
-          {([
-            { id: 'apply', label: 'Registrar entidad', icon: FileCheck2 },
-            { id: 'review', label: `Aprobación (${entities.length})`, icon: UserCheck },
-            { id: 'audit', label: `Auditoría (${auditEntries.length})`, icon: History },
-          ] as const).map((t) => {
-            const Icon = t.icon;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                aria-selected={tab === t.id}
-                onClick={() => setTab(t.id)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                  tab === t.id ? 'seg-btn-active' : 'seg-btn-idle'
-                }`}
+    <Page>
+      {notice && <Notice tone={notice.ok ? 'success' : 'danger'} title={notice.text} live="status" />}
+      <Section
+        hint="Una entidad necesita documentos y aprobación antes de operar un centro o recibir donaciones."
+        actions={<Button icon={Plus} onClick={() => { setFormNotice(null); setFormOpen(true); }}>Registrar entidad</Button>}
+      >
+        {load === 'loading' && <Skeleton rows={3} />}
+        {load === 'error' && <LoadError what="las entidades" onRetry={() => { setLoad('loading'); void loadAll(); }} />}
+        {load === 'ready' && entities.length === 0 && <Empty title="No hay solicitudes de entidades">Las nuevas solicitudes aparecerán aquí para revisarlas.</Empty>}
+        {entities.length > 0 && !isAdmin && <p className="pub-soft">Solo puedes leer. Aprueban los coordinadores, los medios acreditados y el súper administrador.</p>}
+        {entities.length > 0 && (
+          <List label="Entidades">
+            {entities.map((ent) => (
+              <Row
+                key={ent.id}
+                title={ent.name}
+                meta={`${SECTOR_LABELS[ent.sector]}. ${place(ent.canton, ent.province)}`}
+                aside={<Status tone={STATUS_TONE[ent.status]}>{STATUS_LABELS[ent.status]}</Status>}
               >
-                <Icon className="w-3.5 h-3.5" aria-hidden="true" />
-                {t.label}
-              </button>
-            );
-          })}
-        </div>
+                <Facts items={[
+                  ['Responsable', ent.representative_display],
+                  ['Dirección', ent.address_line],
+                  ['RUC o cédula', ent.ruc_masked],
+                  ['Documentos', ent.documents.map((d) => `${DOC_LABELS[d.doc_type]}: ${d.file_name}`).join('. ') || 'No adjuntó ninguno'],
+                  ['Gestor', ent.assigned_manager_code && `${ent.assigned_manager_label} (${ent.assigned_manager_code})`],
+                  ['Nota de revisión', ent.review_note],
+                  ['Código', ent.code],
+                ]} />
+                {isAdmin && (
+                  <Actions>
+                    {(ent.status === 'pendiente' || ent.status === 'en_revision' || ent.status === 'suspendido') && <Button compact onClick={() => void handleStatusChange(ent.id, 'verificado')}>Aprobar</Button>}
+                    {ent.status === 'pendiente' && <Button variant="quiet" compact onClick={() => void handleStatusChange(ent.id, 'en_revision')}>Pasar a revisión</Button>}
+                    {ent.status !== 'rechazado' && ent.status !== 'verificado' && <Button variant="quiet" compact onClick={() => void handleStatusChange(ent.id, 'rechazado')}>Rechazar</Button>}
+                    {ent.status === 'verificado' && <Button variant="quiet" compact onClick={() => void handleStatusChange(ent.id, 'suspendido')}>Suspender</Button>}
+                  </Actions>
+                )}
+                {isAdmin && ent.status === 'verificado' && (
+                  <div className="adm-bar">
+                    <TextField label="Asignar gestor del centro" value={managerDrafts[ent.id] || ''} onChange={(e) => setManagerDrafts((prev) => ({ ...prev, [ent.id]: e.target.value }))} />
+                    <Button variant="quiet" onClick={() => void handleAssignManager(ent.id)}>Asignar</Button>
+                  </div>
+                )}
+              </Row>
+            ))}
+          </List>
+        )}
+      </Section>
+
+      <div>
+        <More summary={`Registro de cambios${chainValid ? ` (${chainValid.total})` : ''}`}>
+          {chainValid && (chainValid.valid
+            ? <p><Status tone="success">Nadie ha alterado el registro</Status></p>
+            : <Notice tone="danger" title="El registro no cuadra: alguna entrada fue alterada" />)}
+          {auditEntries.length === 0 ? <p>{chainValid ? 'Todavía no hay cambios registrados.' : 'Entra con tu credencial para ver los cambios.'}</p> : (
+            <List label="Cambios">
+              {auditEntries.map((entry) => (
+                <Row
+                  key={entry.id}
+                  title={entry.note}
+                  meta={`${entry.actor_label}. ${new Date(entry.timestamp).toLocaleString('es-EC', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Guayaquil' })}`}
+                >
+                  <Facts items={[
+                    ['Acción', entry.action], ['Sobre', entry.target_id], ['Rol', entry.actor_role], ['IP (oculta en parte)', entry.ip_masked],
+                    ['Entrada', entry.id], ['Huella', <span className="break-all">{entry.entry_hash}</span>],
+                  ]} />
+                </Row>
+              ))}
+            </List>
+          )}
+        </More>
       </div>
 
-      {notice && (
-        <div
-          role="status"
-          aria-live="polite"
-          className={`rounded-lg border px-4 py-3 text-sm ${
-            notice.ok
-              ? 'surface-tinted'
-              : 'border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/30 text-red-800 dark:text-red-200'
-          }`}
-        >
-          {notice.text}
-        </div>
-      )}
-
-      {tab === 'apply' && (
-        <form onSubmit={handleSubmit} className="surface-panel p-6 space-y-5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            <label className="block space-y-1.5 text-xs font-medium text-[var(--ink-secondary)]">
-              <span>Nombre de la entidad o punto *</span>
-              <input required value={name} onChange={(e) => setName(e.target.value)} className="nb-input w-full px-3 py-2 text-sm font-normal" placeholder="Fundación, municipio, parroquia..." />
-            </label>
-            <label className="block space-y-1.5 text-xs font-medium text-[var(--ink-secondary)]">
-              <span>Sector</span>
-              <select value={sector} onChange={(e) => setSector(e.target.value as GovSector)} className="nb-input w-full px-3 py-2 text-sm font-normal">
-                {(Object.keys(SECTOR_LABELS) as GovSector[]).map((s) => (
-                  <option key={s} value={s}>{SECTOR_LABELS[s]}</option>
-                ))}
-              </select>
-            </label>
-            <label className="block space-y-1.5 text-xs font-medium text-[var(--ink-secondary)]">
-              <span>RUC o cédula (se guarda enmascarado/hash) *</span>
-              <input required value={rucOrId} onChange={(e) => setRucOrId(e.target.value)} className="nb-input w-full px-3 py-2 text-sm font-normal font-mono" placeholder="1790000000001" />
-            </label>
-            <label className="block space-y-1.5 text-xs font-medium text-[var(--ink-secondary)]">
-              <span>Provincia *</span>
-              <select value={province} onChange={(e) => setProvince(e.target.value)} className="nb-input w-full px-3 py-2 text-sm font-normal">
-                {ECUADOR_PROVINCES.map((p) => <option key={p} value={p}>{p}</option>)}
-              </select>
-            </label>
-            <label className="block space-y-1.5 text-xs font-medium text-[var(--ink-secondary)]">
-              <span>Cantón / sector</span>
-              <input value={canton} onChange={(e) => setCanton(e.target.value)} className="nb-input w-full px-3 py-2 text-sm font-normal" placeholder="Ej. Manta, Quito" />
-            </label>
-            <label className="block space-y-1.5 text-xs font-medium text-[var(--ink-secondary)]">
-              <span>Representante responsable *</span>
-              <input required value={repName} onChange={(e) => setRepName(e.target.value)} className="nb-input w-full px-3 py-2 text-sm font-normal" placeholder="Nombre y apellido" />
-            </label>
-            <label className="sm:col-span-2 block space-y-1.5 text-xs font-medium text-[var(--ink-secondary)]">
-              <span>Ubicación del centro de acopio *</span>
-              <input required value={address} onChange={(e) => setAddress(e.target.value)} className="nb-input w-full px-3 py-2 text-sm font-normal" placeholder="Avenida, referencia, horario de atención" />
-            </label>
-            <label className="block space-y-1.5 text-xs font-medium text-[var(--ink-secondary)]">
-              <span>Contacto institucional privado (cifrado) *</span>
-              <input required value={privateContact} onChange={(e) => setPrivateContact(e.target.value)} className="nb-input w-full px-3 py-2 text-sm font-normal" placeholder="No se expone públicamente" />
+      <Dialog open={formOpen} onClose={() => setFormOpen(false)} title="Registrar una entidad" width="44rem">
+        <form onSubmit={handleSubmit} className="adm-section">
+          <Fields two>
+            <div className="adm-wide"><TextField label="Nombre de la entidad" required value={name} onChange={(e) => setName(e.target.value)} /></div>
+            <SelectField label="Tipo" value={sector} onChange={(e) => setSector(e.target.value as GovSector)}>
+              {(Object.keys(SECTOR_LABELS) as GovSector[]).map((k) => <option key={k} value={k}>{SECTOR_LABELS[k]}</option>)}
+            </SelectField>
+            <TextField label="RUC o cédula" hint="Se guarda oculto en parte." required inputMode="numeric" value={rucOrId} onChange={(e) => setRucOrId(e.target.value)} />
+            <SelectField label="Provincia" required value={province} onChange={(e) => setProvince(e.target.value)}>
+              <option value="">Elige una</option>
+              {ECUADOR_PROVINCES.map((p) => <option key={p} value={p}>{p}</option>)}
+            </SelectField>
+            <TextField label="Cantón (opcional)" value={canton} onChange={(e) => setCanton(e.target.value)} />
+            <div className="adm-wide"><TextField label="Dirección del centro" hint="Con una referencia y el horario." required value={address} onChange={(e) => setAddress(e.target.value)} /></div>
+            <TextField label="Persona responsable" required value={repName} onChange={(e) => setRepName(e.target.value)} />
+            <TextField label="Contacto" hint="Privado: se guarda cifrado y no se publica." required value={privateContact} onChange={(e) => setPrivateContact(e.target.value)} />
+          </Fields>
+          <h3 className="pub-h3">Documentos</h3>
+          <p className="pub-soft">El archivo no se sube: se queda en tu equipo. Aquí solo se guarda su nombre y su huella digital, para comprobarlo después.</p>
+          <div className="adm-bar">
+            <SelectField label="Tipo de documento" value={docType} onChange={(e) => setDocType(e.target.value as EntityDoc['doc_type'])}>
+              {(['ruc', 'acta_constitucion', 'nombramiento', 'carta_aval', 'cedula_gestor'] as const).map((d) => <option key={d} value={d}>{DOC_LABELS[d]}</option>)}
+            </SelectField>
+            <label className="pub-btn pub-btn--quiet">
+              <Paperclip size={22} aria-hidden="true" /> Elegir archivo
+              <input type="file" accept=".pdf,image/*" onChange={handleFilePick} className="pub-sr" />
             </label>
           </div>
-
-          <fieldset className="space-y-3 border-t border-[var(--border-hairline)] pt-4">
-            <legend className="text-xs font-semibold text-[var(--ink-primary)]">
-              Respaldo documental (se genera huella SHA-256 local en tu equipo)
-            </legend>
-            <div className="flex flex-wrap items-center gap-3">
-              <select value={docType} onChange={(e) => setDocType(e.target.value as EntityDoc['doc_type'])} className="nb-input px-3 py-2 text-xs">
-                <option value="ruc">RUC institucional</option>
-                <option value="acta_constitucion">Acta de constitución / MIES</option>
-                <option value="nombramiento">Nombramiento</option>
-                <option value="carta_aval">Carta aval GAD / parroquia</option>
-                <option value="cedula_gestor">Identidad del gestor</option>
-              </select>
-              <label className="nb-btn nb-btn-soft px-3.5 py-2 text-xs cursor-pointer">
-                <span>Adjuntar documento (PDF / imagen)</span>
-                <input type="file" accept=".pdf,image/*" onChange={handleFilePick} className="sr-only" />
-              </label>
-            </div>
-            {docs.length > 0 && (
-              <ul className="space-y-1.5 text-xs">
-                {docs.map((d, i) => (
-                  <li key={`${d.sha256}-${i}`} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[var(--surface-subtle)]">
-                    <span className="font-medium text-[var(--ink-primary)]">{d.file_name} ({d.doc_type})</span>
-                    <span className="font-mono text-[var(--ink-muted)]">sha256: {d.sha256.slice(0, 14)}…</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </fieldset>
-
-          <div className="flex justify-end">
-            <button type="submit" disabled={submitting} className="nb-btn nb-btn-primary px-5 py-2.5 text-xs cursor-pointer disabled:opacity-50">
-              {submitting ? 'Enviando...' : 'Enviar solicitud para verificación'}
-            </button>
-          </div>
+          {docs.length > 0 && (
+            <List label="Documentos elegidos">
+              {docs.map((d, i) => <Row key={`${d.sha256}-${i}`} title={DOC_LABELS[d.doc_type]} meta={d.file_name} />)}
+            </List>
+          )}
+          {formNotice && <Notice tone={formNotice.ok ? 'success' : 'danger'} title={formNotice.text} live="alert" />}
+          <Actions><Button type="submit" busy={submitting}>{submitting ? 'Enviando…' : 'Enviar solicitud'}</Button></Actions>
         </form>
-      )}
-
-      {tab === 'review' && (
-        <div className="space-y-4">
-          {!isAdmin && (
-            <div className="surface-tinted p-4 text-xs">
-              Vista de solo lectura. Cambia a rol <strong>Coordinador</strong>, <strong>Super admin</strong> o <strong>Medio acreditado</strong> para aprobar entidades o asignar un Gestor de Centro.
-            </div>
-          )}
-
-          {entities.length === 0 ? (
-            <div className="surface-panel p-8 text-center text-sm text-[var(--ink-muted)]">
-              Aún no hay nuevas solicitudes de entidades registradas.
-            </div>
-          ) : (
-            entities.map((ent) => (
-              <article key={ent.id} className="surface-panel p-5 space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
-                  <div>
-                    <p className="font-mono text-xs text-[var(--ink-muted)]">
-                      {ent.code} · {SECTOR_LABELS[ent.sector]} · ID {ent.ruc_masked}
-                    </p>
-                    <h3 className="text-base font-semibold text-[var(--ink-primary)]">{ent.name}</h3>
-                    <p className="text-xs text-[var(--ink-muted)]">
-                      {ent.address_line} · {ent.canton}, {ent.province} · Rep: {ent.representative_display}
-                    </p>
-                  </div>
-                  <span className="text-xs font-semibold px-2.5 py-1 rounded-md bg-[var(--accent-soft)] text-[var(--accent-ink)] shrink-0">
-                    {STATUS_LABELS[ent.status]}
-                  </span>
-                </div>
-
-                {ent.documents.length > 0 && (
-                  <p className="text-xs text-[var(--ink-muted)]">
-                    Documentos sellados: {ent.documents.map((d) => `${d.file_name} (${d.sha256.slice(0, 8)})`).join(' · ')}
-                  </p>
-                )}
-
-                {ent.assigned_manager_code && (
-                  <p className="text-xs font-medium text-[var(--accent-ink)]">
-                    Gestor asignado: {ent.assigned_manager_label} ({ent.assigned_manager_code})
-                  </p>
-                )}
-
-                {isAdmin && (
-                  <div className="pt-3 border-t border-[var(--border-hairline)] flex flex-wrap items-center gap-2">
-                    {ent.status === 'pendiente' && (
-                      <button type="button" onClick={() => void handleStatusChange(ent.id, 'en_revision')} className="nb-btn px-3 py-1.5 text-xs cursor-pointer">
-                        Pasar a revisión
-                      </button>
-                    )}
-                    {(ent.status === 'pendiente' || ent.status === 'en_revision' || ent.status === 'suspendido') && (
-                      <button type="button" onClick={() => void handleStatusChange(ent.id, 'verificado')} className="nb-btn nb-btn-primary px-3 py-1.5 text-xs cursor-pointer">
-                        Aprobar (Verificado)
-                      </button>
-                    )}
-                    {ent.status !== 'rechazado' && ent.status !== 'verificado' && (
-                      <button type="button" onClick={() => void handleStatusChange(ent.id, 'rechazado')} className="nb-btn px-3 py-1.5 text-xs text-red-700 dark:text-red-400 cursor-pointer">
-                        Rechazar
-                      </button>
-                    )}
-                    {ent.status === 'verificado' && (
-                      <>
-                        <button type="button" onClick={() => void handleStatusChange(ent.id, 'suspendido')} className="nb-btn px-3 py-1.5 text-xs text-amber-800 dark:text-amber-300 cursor-pointer">
-                          Suspender
-                        </button>
-                        <div className="flex items-center gap-1.5 ml-auto">
-                          <input
-                            value={managerDrafts[ent.id] || ''}
-                            onChange={(e) => setManagerDrafts((prev) => ({ ...prev, [ent.id]: e.target.value }))}
-                            placeholder="Nombre del gestor"
-                            className="nb-input px-2.5 py-1.5 text-xs"
-                          />
-                          <button type="button" onClick={() => void handleAssignManager(ent.id)} className="nb-btn nb-btn-soft px-3 py-1.5 text-xs cursor-pointer whitespace-nowrap">
-                            Asignar gestor
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                )}
-              </article>
-            ))
-          )}
-        </div>
-      )}
-
-      {tab === 'audit' && (
-        <div className="space-y-4">
-          {chainValid && (
-            <div className="surface-tinted p-4 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="inline-flex items-center gap-2 font-medium">
-                {chainValid.valid ? <CheckCircle2 className="w-4 h-4" aria-hidden="true" /> : <ShieldCheck className="w-4 h-4" aria-hidden="true" />}
-                {chainValid.valid
-                  ? `Cadena de auditoría íntegra (${chainValid.total} registros encadenados con SHA-256)`
-                  : 'Alerta: se detectó inconsistencia en la cadena de hashes.'}
-              </span>
-              <span className="font-mono opacity-80">head: {chainValid.head_hash.slice(0, 14)}</span>
-            </div>
-          )}
-
-          {auditEntries.length === 0 ? (
-            <div className="surface-panel p-8 text-center text-sm text-[var(--ink-muted)]">
-              El registro de auditoría está limpio. Cada alta, aprobación, mensaje, reporte o escaneo QR aparecerá aquí con marca de tiempo, rol e IP enmascarada.
-            </div>
-          ) : (
-            <div className="surface-panel divide-y divide-[var(--border-hairline)] overflow-x-auto">
-              {auditEntries.map((entry) => (
-                <div key={entry.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                  <div className="space-y-0.5 min-w-0">
-                    <p className="font-mono text-[var(--ink-muted)]">
-                      {entry.id} · {entry.action} · {entry.target_id}
-                    </p>
-                    <p className="text-[var(--ink-primary)] font-medium">{entry.note}</p>
-                    <p className="text-[var(--ink-muted)]">
-                      {entry.actor_label} ({entry.actor_role}) · IP {entry.ip_masked}
-                    </p>
-                  </div>
-                  <div className="text-left sm:text-right shrink-0 font-mono text-[var(--ink-muted)] space-y-0.5">
-                    <div>{new Date(entry.timestamp).toLocaleString('es-EC', { dateStyle: 'short', timeStyle: 'short' })}</div>
-                    <div>h:{entry.entry_hash.slice(0, 10)}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-    </section>
+      </Dialog>
+    </Page>
   );
 }

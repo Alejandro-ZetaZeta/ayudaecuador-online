@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { HelpCircle, MoreVertical, X } from 'lucide-react';
+import { HelpCircle, MoreVertical } from 'lucide-react';
+import { Dialog } from './admin';
 
 /**
  * Accessible popover tooltip (works on hover, focus, and mobile tap).
@@ -61,9 +62,9 @@ export function InfoTooltip({
         }}
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
-        className="inline-flex items-center justify-center w-5 h-5 rounded-md text-[var(--ink-muted)] hover:text-[var(--accent)] hover:bg-[var(--surface-subtle)] cursor-pointer transition-colors"
+        className="inline-flex items-center justify-center relative min-h-0 w-7 h-7 rounded-full text-[var(--ink-muted)] after:absolute after:-inset-2 hover:text-[var(--accent)] hover:bg-[var(--surface-subtle)] cursor-pointer transition-colors"
       >
-        <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
+        <HelpCircle className="w-5 h-5" aria-hidden="true" />
       </button>
 
       {open && (
@@ -141,9 +142,9 @@ export function ActionMenu({
           e.stopPropagation();
           setOpen((v) => !v);
         }}
-        className="min-h-[34px] min-w-[34px] px-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)] inline-flex items-center justify-center gap-1.5 text-xs font-medium cursor-pointer transition-colors"
+        className="min-h-[44px] min-w-[44px] px-3 rounded-lg border-2 border-[var(--border-strong)] bg-[var(--surface-canvas)] text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)] inline-flex items-center justify-center gap-1.5 text-xs font-medium cursor-pointer transition-colors"
       >
-        {trigger || <MoreVertical className="w-3.5 h-3.5" aria-hidden="true" />}
+        {trigger || <MoreVertical className="w-5 h-5" aria-hidden="true" />}
       </button>
 
       {open && (
@@ -207,61 +208,12 @@ export function DetailModal({
   footer?: ReactNode;
   children: ReactNode;
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
-
-  if (!open) return null;
-
+  const size = /max-w-(\d?)xl/.exec(maxWidth)?.[1];
+  const width = size !== undefined ? `${28 + Number(size || 1) * 7}rem` : undefined;
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6"
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-    >
-      <div
-        className="fixed inset-0 bg-black/45 backdrop-blur-[1px]"
-        aria-hidden="true"
-        onClick={onClose}
-      />
-      <div
-        className={`relative z-10 w-full ${maxWidth} max-h-[88dvh] flex flex-col rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-2xl overflow-hidden`}
-      >
-        <div className="px-5 py-4 border-b border-[var(--border-hairline)] flex items-start justify-between gap-4 shrink-0">
-          <div className="min-w-0 space-y-0.5">
-            <h3 className="text-base font-semibold tracking-tight text-[var(--ink-primary)]">
-              {title}
-            </h3>
-            {subtitle && (
-              <p className="text-xs text-[var(--ink-secondary)]">{subtitle}</p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar ventana"
-            className="min-h-[36px] min-w-[36px] rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] inline-flex items-center justify-center cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="p-5 overflow-y-auto space-y-4 text-sm text-[var(--ink-primary)]">
-          {children}
-        </div>
-
-        {footer && (
-          <div className="px-5 py-3.5 border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)] flex flex-wrap items-center justify-end gap-2 shrink-0">
-            {footer}
-          </div>
-        )}
-      </div>
-    </div>
+    <Dialog open={open} onClose={onClose} title={title} footer={footer} width={width}>
+      {subtitle && <p className="pub-soft">{subtitle}</p>}
+      {children}
+    </Dialog>
   );
 }

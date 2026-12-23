@@ -1,0 +1,400 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { OFFICIAL_ASAMBLEA_CENTERS } from '../data/officialAsambleaCenters';
+import { OFFICIAL_MTDH_CENTERS } from '../data/officialMtdhCenters';
+import type { PreviewCenter } from '../types/sitedeck';
+
+export interface Coords { lat: number; lng: number; accuracy: number }
+
+/* ---------- Carga ---------- */
+
+const cache = new Map<string, unknown>();
+
+export interface Loaded<T> { data: T | null; failed: boolean; retry: () => void }
+
+export function useApi<T>(url: string, read: (body: any) => T): Loaded<T> {
+  const [data, setData] = useState<T | null>(() => (cache.get(url) as T) ?? null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    const abort = new AbortController();
+    const timer = window.setTimeout(() => abort.abort(), 15_000);
+    setFailed(false);
+    fetch(url, { signal: abort.signal })
+      .then((res) => {
+        if (!res.ok) throw new Error(String(res.status));
+        return res.json();
+      })
+      .then((body) => {
+        const value = read(body);
+        cache.set(url, value);
+        if (alive) setData(value);
+      })
+      .catch(() => alive && setFailed(true))
+      .finally(() => window.clearTimeout(timer));
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+      abort.abort();
+    };
+    // `read` es siempre una función de este módulo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [url, attempt]);
+
+  // Al volver la conexión se intenta de nuevo sin que la persona haga nada.
+  useEffect(() => {
+    if (!failed) return;
+    const again = () => setAttempt((n) => n + 1);
+    window.addEventListener('online', again);
+    return () => window.removeEventListener('online', again);
+  }, [failed]);
+
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  return { data, failed: failed && data === null, retry };
+}
+
+const httpsOnly = (url: unknown): string | null =>
+  typeof url === 'string' && /^https?:\/\//i.test(url) ? url : null;
+
+/* ---------- Un solo modelo para todo lo que se lista ---------- */
+
+export type LayerId = 'centros' | 'albergues' | 'vias' | 'alertas' | 'necesidades';
+export interface Point { lat: number; lng: number }
+
+export interface Item {
+  id: string;
+  title: string;
+  /** Segunda línea de la fila cerrada. */
+  sub: string;
+  provinces: string[];
+  /** Solo existe si la fuente trae coordenadas. Nunca se adivina a partir de una dirección. */
+  point: Point | null;
+  /** Folio de una vía con tramo dibujado (src/data/roadStretches.ts). */
+  stretch?: string;
+  state?: { tone: 'danger' | 'warn'; label: string };
+  text?: string;
+  facts: [label: string, value: string][];
+  at: string;
+  /** Horas tras las que el dato ya pudo cambiar (la misma regla que usa el servidor). */
+  freshHours: number;
+  source: string | null;
+  action?: { label: string; href: string };
+  /** Qué recibe un centro oficial. */
+  accepts?: string[];
+  /** Un pedido de cosas que se pueden llevar a un centro. */
+  donatable?: boolean;
+}
+
+const FRESH = { via: 6, necesidad: 12, lugar: 48 };
+const UNCONFIRMED = { tone: 'warn', label: 'Por confirmar' } as const;
+const byPlace = (a: Item, b: Item) => (a.provinces[0] ?? '').localeCompare(b.provinces[0] ?? '', 'es') || a.title.localeCompare(b.title, 'es');
+
+/* ---------- Utilidades ---------- */
+
+export function distanceKm(a: Point, b: Point): number {
+  const rad = Math.PI / 180;
+  const h = Math.sin(((b.lat - a.lat) * rad) / 2) ** 2
+    + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(((b.lng - a.lng) * rad) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+}
+
+export const formatKm = (km: number) => (km < 1 ? 'Menos de 1 km' : `${Math.round(km)} km`);
+
+const TZ = 'America/Guayaquil';
+const dayFmt = new Intl.DateTimeFormat('es-EC', { timeZone: TZ, day: 'numeric', month: 'long' });
+const hourFmt = new Intl.DateTimeFormat('es-EC', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+export function formatWhen(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const day = dayFmt.format(d);
+  return `${day === dayFmt.format(new Date()) ? 'Hoy' : day}, ${hourFmt.format(d)}`;
+}
+
+export function formatAge(iso: string): string {
+  const hours = Math.floor((Date.now() - new Date(iso).getTime()) / 3_600_000);
+  if (hours < 1) return 'hace menos de 1 hora';
+  if (hours < 48) return `hace ${hours} ${hours === 1 ? 'hora' : 'horas'}`;
+  return `hace ${Math.floor(hours / 24)} días`;
+}
+export const isOld = (i: Item) => Date.now() - new Date(i.at).getTime() > i.freshHours * 3_600_000;
+
+/** Los que no tienen punto exacto quedan al final, en su orden. */
+export const byDistance = (items: Item[], from: Point): Item[] =>
+  [...items].sort((a, b) => (a.point ? distanceKm(from, a.point) : Infinity) - (b.point ? distanceKm(from, b.point) : Infinity) || 0);
+
+/** `to`: coordenadas verificadas o, si no las hay, la dirección escrita. */
+export const directionsUrl = (to: string) =>
+  `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(to)}`;
+export const searchUrl = (text: string) =>
+  `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(text)}`;
+
+/** Rechaza con un mensaje que ya se puede mostrar. */
+export function askPosition(fallback: string): Promise<Coords> {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error(`Este teléfono no permite leer tu ubicación. ${fallback}`));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => resolve({ lat: coords.latitude, lng: coords.longitude, accuracy: coords.accuracy }),
+      (err) => reject(new Error(
+        err.code === err.PERMISSION_DENIED
+          ? `No tenemos permiso para ver tu ubicación. ${fallback}`
+          : `No pudimos encontrar tu ubicación. ${fallback}`
+      )),
+      { enableHighAccuracy: true, timeout: 20_000, maximumAge: 60_000 }
+    );
+  });
+}
+
+/** Mismos límites que valida el servidor. */
+export const inEcuador = (p: Coords) => p.lat > -5.2 && p.lat < 1.8 && p.lng > -92.3 && p.lng < -75;
+
+/* ---------- Centros oficiales ---------- */
+
+function toCenter(c: PreviewCenter): Item {
+  const org = c.slug.startsWith('mtdh-')
+    ? 'Ministerio de Trabajo y Desarrollo Humano'
+    : c.slug.startsWith('asamblea-') ? 'Asamblea Nacional' : c.name;
+  const point = { lat: c.latitude, lng: c.longitude };
+  const address = c.address_line.replace(/\s*\(ref\.[^)]*\)/i, '');
+  // Google suele llevar a otra calle si se le da la dirección escrita: solo se usa cuando no hay punto verificado.
+  const verified = c.location_precision === 'verificada';
+  const written = [...new Set([address.split(/, parroquia /i)[0], c.canton, c.province, 'Ecuador'])].join(', ');
+  return {
+    id: c.slug,
+    title: c.canton === c.province ? c.canton : `${c.canton}, ${c.province}`,
+    sub: address,
+    provinces: [c.province],
+    point,
+    state: c.operational_status === 'saturado' ? { tone: 'warn', label: 'Lleno por ahora' } : undefined,
+    text: org,
+    facts: [['Horario', /consultar/i.test(c.operating_hours)
+      ? 'no publicado, averigua antes de ir'
+      : c.operating_hours.replace(/lunes a domingo/i, 'todos los días,').replace(/(\d{1,2})h(\d{2})/g, '$1:$2')],
+      ...(verified ? [] : [['Ubicación', 'el punto del mapa es aproximado. Guíate por la dirección.'] as [string, string]])],
+    at: c.last_confirmed_at ?? '',
+    freshHours: c.ttl_hours ?? FRESH.lugar,
+    source: httpsOnly(c.official_source_url),
+    action: { label: 'Cómo llegar', href: directionsUrl(verified ? `${point.lat},${point.lng}` : written) },
+    accepts: c.accepted_types,
+  };
+}
+
+const readCenters = (body: any): Item[] =>
+  (body.centers as PreviewCenter[]).filter((c) => c.operational_status !== 'cerrado_temporal').map(toCenter).sort(byPlace);
+
+const BUNDLED = readCenters({ centers: [...OFFICIAL_MTDH_CENTERS, ...OFFICIAL_ASAMBLEA_CENTERS] });
+
+const ACCEPT_LABEL: Record<string, string> = {
+  agua: 'Agua embotellada',
+  alimentos: 'Alimentos que no se dañen',
+  saneamiento: 'Artículos de aseo y pañales',
+  ropa: 'Ropa y calzado',
+  albergue: 'Cobijas y colchonetas',
+  medicina: 'Medicinas y primeros auxilios',
+};
+
+/** Lo mismo, sin descargar nada. */
+export const acceptedOfficially = () => acceptedEverywhere(BUNDLED);
+
+/** Solo lo que reciben todos los centros oficiales; así se dice una vez y es cierto en cada fila. */
+export function acceptedEverywhere(centers: Item[]): string[] {
+  const official = centers.filter((c) => c.accepts);
+  return Object.keys(ACCEPT_LABEL).filter((id) => official.every((c) => c.accepts!.includes(id))).map((id) => ACCEPT_LABEL[id]);
+}
+
+/* ---------- Vías ---------- */
+
+const URGENCY = ['critica', 'alta', 'media', 'baja'];
+const CLOSED = { tone: 'danger', label: 'Cerrada' } as const;
+const TROUBLE = { tone: 'warn', label: 'Con problemas' } as const;
+
+/**
+ * Cualquiera puede escribir en esta ruta, así que solo se muestran los registros con fuente
+ * enlazada (el formulario abierto no puede ponerla) y que sigan sin resolverse.
+ */
+const readRoads = (body: any): Item[] =>
+  (body.reports as any[])
+    .filter((r) => httpsOnly(r.source_uri) && (r.status === 'reportado' || r.status === 'en_evaluacion'))
+    .map((r) => {
+      const text = String(r.description).replace(/\s*Coordenadas referenciales.*$/i, '');
+      const detour = /\s*Ruta alterna:\s*([^.]+)\.?/i.exec(text);
+      const closed = /\b(cerrad[oa]|cierre)\b/i.test(`${r.title} ${text}`);
+      const item: Item = {
+        id: r.id,
+        title: String(r.title).replace(/^(vía cerrada|cierre temporal|desbordamiento de quebrada):\s*/i, '').replace(/ – /g, '\u00a0– '),
+        sub: `${r.province}. ${formatWhen(r.updated_at ?? r.created_at)}`,
+        provinces: [r.province],
+        point: { lat: r.latitude, lng: r.longitude },
+        state: closed ? CLOSED : TROUBLE,
+        text: detour ? text.replace(detour[0], '') : text,
+        facts: [
+          ...(detour ? [['Ruta alterna', detour[1]] as [string, string]] : []),
+          ...(r.location_note ? [['Ubicación', r.location_note] as [string, string]] : []),
+        ],
+        stretch: r.location_note ? r.folio : undefined,
+        at: r.updated_at ?? r.created_at,
+        freshHours: FRESH.via,
+        source: r.source_uri,
+      };
+      return { item, rank: (closed ? 0 : 10) + URGENCY.indexOf(r.urgency) };
+    })
+    .sort((a, b) => a.rank - b.rank || b.item.at.localeCompare(a.item.at))
+    .map((r) => r.item);
+
+/* ---------- Alertas ---------- */
+
+const readAlerts = (body: any): Item[] =>
+  (body.emergencies as any[])
+    .filter((e) => e.status === 'activa_verificada' || e.status === 'en_monitoreo')
+    .sort((a, b) => Number(b.alert_level === 'roja') - Number(a.alert_level === 'roja') || b.created_at.localeCompare(a.created_at))
+    .map((e) => ({
+      id: e.id,
+      title: e.title,
+      sub: `${e.issuing_org}. ${formatWhen(e.updated_at ?? e.created_at)}`,
+      provinces: e.provinces ?? [],
+      point: null,
+      text: e.summary,
+      facts: e.provinces?.length ? [['Provincias', e.provinces.join(', ')]] : [],
+      at: e.updated_at ?? e.created_at,
+      freshHours: FRESH.via,
+      source: httpsOnly(e.sources?.[0]?.url),
+    }));
+
+/* ---------- Registros revisados por el equipo ---------- */
+
+const GOODS = /^(agua|alimento|comida|v[ií]veres|cobija|s[áa]bana|colch|bota|ropa|zapato|calzado|higiene|aseo|pa[ñn]al|medic|carpa|linterna|repelente|mosquitero|leche|kit)/i;
+
+const wordsOf = (text: string) =>
+  text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/[a-z0-9]{3,}/g)?.filter((w) => !/^(calle|entre|los|las|del|av|via|acopio)$/.test(w)) ?? [];
+
+/** ¿Esta dirección (o este nombre) ya está en la lista oficial de la misma provincia? */
+function alreadyOfficial(text: string, province: string): boolean {
+  const words = wordsOf(text);
+  if (!words.length) return false;
+  return BUNDLED.some((c) => {
+    if (c.provinces[0] !== province) return false;
+    const known = new Set(wordsOf(c.sub));
+    return words.filter((w) => known.has(w)).length / words.length >= 0.7;
+  });
+}
+
+function readReviewed(body: any): { centros: Item[]; albergues: Item[]; vias: Item[]; alertas: Item[]; necesidades: Item[] } {
+  const out: ReturnType<typeof readReviewed> = { centros: [], albergues: [], vias: [], alertas: [], necesidades: [] };
+  for (const i of body.items as any[]) {
+    const at: string = i.last_confirmed_at ?? i.created_at;
+    const city = /destino provincial|varios tramos/i.test(i.city ?? '') ? '' : i.city;
+    const where = [...new Set([i.address_or_ref, city, i.province].filter(Boolean) as string[])]
+      .filter((part, n, all) => !all.some((other, m) => m < n && other.includes(part)))
+      .join(', ');
+    const base: Item = {
+      id: i.id,
+      title: i.title,
+      sub: where,
+      provinces: i.province ? [i.province] : [],
+      point: Number.isFinite(i.latitude) && Number.isFinite(i.longitude) && i.latitude !== null ? { lat: i.latitude, lng: i.longitude } : null,
+      state: i.verification_tier === 'por_confirmar' ? UNCONFIRMED : undefined,
+      text: i.summary ?? '',
+      facts: [],
+      at,
+      freshHours: i.ttl_hours ?? FRESH.lugar,
+      source: httpsOnly(i.sources?.[0]?.url),
+    };
+    const have = String(i.items_or_capacity ?? '');
+
+    if (i.category === 'albergue' && i.operational_status === 'activo') {
+      out.albergues.push({
+        ...base,
+        title: String(i.title).replace(/\s*\([^)]*\)$/, ''),
+        action: { label: 'Buscar en Google Maps', href: searchUrl(`${where}, Ecuador`) },
+      });
+    } else if (i.category === 'acopio' && i.operational_status === 'activo') {
+      // Un registro puede juntar varias sedes; se conservan solo las que no son ya oficiales.
+      const places = String(i.address_or_ref ?? '').split(/;\s*/).filter((p) => p && !alreadyOfficial(p, i.province));
+      if (!places.length || alreadyOfficial(i.title, i.province)) continue;
+      const address = places.join('; ');
+      out.centros.push({
+        ...base,
+        title: i.city === i.province ? i.city : `${i.city}, ${i.province}`,
+        sub: address,
+        text: i.title,
+        facts: [
+          ['Horario', i.operating_hours ? String(i.operating_hours).replace(/ · /g, '; ').replace(/^Todos/, 'todos').replace(/(\d)–(\d)/g, '$1 a $2') : 'no publicado, averigua antes de ir'],
+          ...(have ? [['Reciben', have.charAt(0).toLowerCase() + have.slice(1)] as [string, string]] : []),
+        ],
+        action: places.length === 1 && !address.includes(', Quitumbe')
+          ? { label: 'Buscar en Google Maps', href: searchUrl(`${address}, ${i.city}, Ecuador`) }
+          : undefined,
+      });
+    } else if (i.category === 'via' && /paso_parcial|cerrada/.test(i.operational_status)) {
+      out.vias.push({
+        ...base,
+        sub: `${i.province}. ${formatWhen(at)}`,
+        state: /cerrada/.test(i.operational_status) ? CLOSED : TROUBLE,
+        facts: i.alternate_route ? [['Ruta alterna', i.alternate_route]] : [],
+      });
+    } else if (i.category === 'necesidad' && i.operational_status === 'abierta') {
+      const donatable = have.split(',').some((part) => GOODS.test(part.trim()));
+      if (donatable) out.necesidades.push({ ...base, title: have, donatable, text: '' });
+      else if (/voluntari/i.test(`${i.title} ${have}`)) out.necesidades.push(base);
+      // El resto de «necesidades» cuenta una emergencia, no pide algo.
+      else out.alertas.push({ ...base, sub: `${where}. ${formatWhen(at)}` });
+    }
+  }
+  return out;
+}
+
+/* ---------- Capas ---------- */
+
+export interface Layer { items: Item[] | null; failed: boolean; retry: () => void }
+
+const seed = (id: string) => /seed_.+$/.exec(id)?.[0];
+function merge(main: Loaded<Item[]>, extra: Item[] | undefined): Layer {
+  const known = new Set(main.data?.map((i) => seed(i.id)).filter(Boolean));
+  return {
+    items: main.data && [...main.data, ...(extra ?? []).filter((i) => !known.has(seed(i.id)))],
+    failed: main.failed,
+    retry: main.retry,
+  };
+}
+
+export const useReviewed = () => useApi('/api/v1/intake?curation_state=aprobado', readReviewed);
+
+/** Los centros oficiales vienen dentro de la app: siempre hay lista, incluso sin red. */
+export function useCenters(): Item[] {
+  const { data } = useApi('/api/public/centers', readCenters);
+  const extra = useReviewed().data?.centros;
+  return useMemo(() => [...(data?.length ? data : BUNDLED), ...(extra ?? [])].sort(byPlace), [data, extra]);
+}
+
+/** Todo menos los centros, que pesan mucho más: alcanza para el resumen de la portada. */
+export function useSituation(): Record<Exclude<LayerId, 'centros'>, Layer> {
+  const roads = useApi('/api/v1/infrastructure', readRoads);
+  const alerts = useApi('/api/v1/emergencies', readAlerts);
+  const reviewed = useReviewed();
+  return useMemo(() => {
+    const only = (key: 'albergues' | 'necesidades'): Layer => ({
+      items: reviewed.data && [...reviewed.data[key]].sort(byPlace), failed: reviewed.failed, retry: reviewed.retry,
+    });
+    return {
+      albergues: only('albergues'),
+      vias: merge(roads, reviewed.data?.vias),
+      alertas: merge(alerts, reviewed.data?.alertas),
+      necesidades: only('necesidades'),
+    };
+    // Cada carga cambia estos valores y solo estos.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roads.data, roads.failed, alerts.data, alerts.failed, reviewed.data, reviewed.failed]);
+}
+
+export function useLayers(): Record<LayerId, Layer> {
+  const centers = useCenters();
+  const situation = useSituation();
+  return useMemo(
+    () => ({ centros: { items: centers, failed: false, retry: () => {} }, ...situation }),
+    [centers, situation]
+  );
+}

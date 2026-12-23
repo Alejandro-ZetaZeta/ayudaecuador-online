@@ -9,6 +9,8 @@ import {
   formatUpdatedAt,
   isOpenNow,
   latestUpdate,
+  STALE_AFTER_HOURS,
+  staleNotice,
   type SituationAlert,
   type SituationRoad,
 } from '../../lib/situation';
@@ -53,9 +55,12 @@ function SourceLine({
   linkText?: string | null;
   updatedAt: string;
 }) {
+  const stale = staleNotice(updatedAt);
   return (
     <p className="flex min-h-11 flex-wrap items-center gap-x-3 text-[0.8125rem] text-[var(--ink-muted)] md:min-h-8">
-      <time dateTime={updatedAt}>{formatUpdatedAt(updatedAt)}</time>
+      <time dateTime={updatedAt} className={stale ? 'font-semibold text-[var(--alert-orange)]' : undefined}>
+        {stale ?? formatUpdatedAt(updatedAt)}
+      </time>
       {label && <span>{label}</span>}
       {url && (
         <a
@@ -104,6 +109,7 @@ function FeedSection<T extends { id: string; updatedAt: string }>({
   items,
   province,
   emptyText,
+  staleAdvice,
   onRetry,
   action,
   renderItem,
@@ -119,6 +125,8 @@ function FeedSection<T extends { id: string; updatedAt: string }>({
   items: T[];
   province: string;
   emptyText: string;
+  /** Qué hacer cuando hay datos sin confirmar. */
+  staleAdvice: string;
   onRetry: () => void;
   action?: ReactNode;
   renderItem: (item: T) => ReactNode;
@@ -176,6 +184,12 @@ function FeedSection<T extends { id: string; updatedAt: string }>({
             Reintentar
           </Button>
         </div>
+      )}
+
+      {visible.some((item) => staleNotice(item.updatedAt)) && (
+        <p className="border-b border-[var(--border-hairline)] py-3 text-sm leading-relaxed text-[var(--ink-primary)]">
+          Hay datos con más de {STALE_AFTER_HOURS} horas sin confirmar. {staleAdvice}
+        </p>
       )}
 
       {waiting && (
@@ -246,6 +260,7 @@ export function AlertList({ items, status, savedAt, province, onRetry, action }:
       province={province}
       onRetry={onRetry}
       action={action}
+      staleAdvice="Una alerta sin confirmar puede seguir vigente: sigue las indicaciones de las autoridades."
       emptyText={`No hay alertas registradas aquí para ${province || 'Ecuador'}. Eso no descarta un riesgo: sigue las indicaciones de las autoridades.`}
       renderItem={(alert) => (
         <>
@@ -281,6 +296,7 @@ export function RoadList({ items, status, savedAt, province, onRetry, action }: 
       province={province}
       onRetry={onRetry}
       action={action}
+      staleAdvice="No significa que la vía esté abierta: confirma su estado antes de viajar."
       emptyText={`No hay cierres registrados aquí para ${province || 'Ecuador'}. Confirma el estado de la vía antes de viajar.`}
       renderItem={(road) => (
         <>

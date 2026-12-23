@@ -46,9 +46,23 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          // El servidor resuelve estos enlaces y puede devolver 302, 404 o 410.
+          navigateFallbackDenylist: [/^\/r\//i],
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,txt}'],
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+          // El panel y el mapa pesan más que toda la app pública: no se descargan por adelantado,
+          // se guardan la primera vez que alguien los abre.
+          globIgnores: ['**/AdminApp-*', '**/PublicMap-*'],
           runtimeCaching: [
+            {
+              urlPattern: /\/assets\/(?:AdminApp|PublicMap)-[^/]+\.(?:js|css)$/,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'ayudaec-panel',
+                expiration: { maxEntries: 8 },
+                cacheableResponse: { statuses: [200] },
+              },
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
@@ -115,6 +129,8 @@ export default defineConfig(() => {
       },
     },
     server: {
+      // Vite sirve la raíz del proyecto en desarrollo: nunca exponer reportes privados ni secretos.
+      fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/data/uploads/**'] },
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',

@@ -1,15 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { CircleCheck, Copy, TriangleAlert } from 'lucide-react';
 import {
-  Ban,
-  Bot,
-  Check,
-  Copy,
-  KeyRound,
-  Plus,
-  RefreshCw,
-  ShieldCheck,
-  Terminal,
-} from 'lucide-react';
+  Actions, Button, Check, Empty, Facts, Fields, List, More, Notice, OutLink,
+  Page, Row, Section, SelectField, Skeleton, Status, TextAreaField, TextField,
+} from './ui/admin';
+import { curatorAuthHeaders } from '../lib/curatorSession';
 
 type PaquidermusRole = 'reader' | 'contributor' | 'verifier' | 'admin';
 
@@ -56,11 +51,23 @@ interface A2AReport {
 }
 
 const ROLE_LABELS: Record<PaquidermusRole, string> = {
-  reader: 'Lector (solo lectura)',
-  contributor: 'Colaborador (leer + reportar + A2A)',
-  verifier: 'Verificador (leer + revisar fuentes)',
-  admin: 'Administrador de espacio',
+  reader: 'Solo leer',
+  contributor: 'Leer y enviar reportes',
+  verifier: 'Leer y revisar fuentes',
+  admin: 'Administrar el espacio',
 };
+
+const SCOPE_LABELS: Record<string, string> = {
+  'read:centers': 'Leer centros',
+  'read:lnd': 'Leer informes .lnd',
+  'read:timeline': 'Leer la cronología',
+  'write:reports': 'Enviar reportes',
+  'write:extract': 'Extraer texto',
+  'a2a:research': 'Investigar con otros asistentes',
+  'verify:sources': 'Revisar fuentes',
+};
+
+const PRE = 'bg-[var(--pub-sunken)] p-4 rounded-lg overflow-x-auto text-sm';
 
 const ALL_SCOPES = [
   'read:centers',
@@ -89,6 +96,7 @@ export function PaquidermusAppManager({ actorRole }: { actorRole: string }) {
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
 
   // Registration form
   const [name, setName] = useState('');
@@ -164,9 +172,8 @@ export function PaquidermusAppManager({ actorRole }: { actorRole: string }) {
     setFeedback(null);
     const res = await fetch('/api/v1/paquidermus/apps', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
-        actor_role: actorRole,
         name,
         organization,
         namespace,
@@ -182,10 +189,11 @@ export function PaquidermusAppManager({ actorRole }: { actorRole: string }) {
       return;
     }
     setRevealedToken({ appName: d.app.name, token: d.plaintext_token });
+    setAdding(false);
     setName('');
     setOrganization('');
     setNotes('');
-    setFeedback('App registrada. Guarda el token mostrado abajo: no se volverá a exhibir.');
+    setFeedback('Aplicación registrada. Copia su clave ahora.');
     await loadAll();
   }
 
@@ -193,8 +201,8 @@ export function PaquidermusAppManager({ actorRole }: { actorRole: string }) {
     setError(null);
     const res = await fetch(`/api/v1/paquidermus/apps/${id}/rotate`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ actor_role: actorRole }),
+      headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({}),
     });
     const d = await res.json();
     if (!res.ok) {
@@ -202,7 +210,7 @@ export function PaquidermusAppManager({ actorRole }: { actorRole: string }) {
       return;
     }
     setRevealedToken({ appName: d.app.name, token: d.plaintext_token });
-    setFeedback('Token rotado; el anterior quedó invalidado inmediatamente.');
+    setFeedback('Clave nueva creada. La anterior ya no funciona.');
     await loadAll();
   }
 
@@ -210,15 +218,15 @@ export function PaquidermusAppManager({ actorRole }: { actorRole: string }) {
     setError(null);
     const res = await fetch(`/api/v1/paquidermus/apps/${id}/revoke`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ actor_role: actorRole }),
+      headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({}),
     });
     const d = await res.json();
     if (!res.ok) {
       setError(d.error || 'No se pudo revocar la app.');
       return;
     }
-    setFeedback(`App "${d.app.name}" revocada.`);
+    setFeedback(`${d.app.name} ya no tiene acceso.`);
     await loadAll();
   }
 
@@ -253,7 +261,7 @@ export function PaquidermusAppManager({ actorRole }: { actorRole: string }) {
     setTestSummary('');
     setTestSourceUri('');
     setTestCity('');
-    setFeedback(`Reporte ${d.report.folio} recibido en cuarentena A2A con SHA-256.`);
+    setFeedback(`Reporte ${d.report.folio} recibido. Queda por comprobar.`);
     await loadAll();
   }
 
@@ -273,384 +281,161 @@ export function PaquidermusAppManager({ actorRole }: { actorRole: string }) {
     : '';
 
   return (
-    <section className="space-y-6">
-      <div className="border-b border-[var(--border-hairline)] pb-4 space-y-1">
-        <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--ink-primary)]">
-          Gestor de Apps Paquidermus y Protocolo A2A
-        </h2>
-        <p className="text-sm text-[var(--ink-secondary)] max-w-3xl">
-          Registra aplicaciones, clientes de trabajo o agentes de investigación desde aquí sin usar consola. Los tokens se muestran una sola vez y en servidor solo se guarda su hash SHA-256.
-        </p>
-      </div>
-
-      {!canManage && (
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-sm text-amber-800 dark:text-amber-200">
-          Estás en modo <strong>{actorRole}</strong>. Para crear, rotar o revocar apps y tokens cambia tu rol superior a <strong>Coordinador</strong> o <strong>Super Admin</strong>.
-        </div>
-      )}
-
-      {error && (
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-sm text-rose-700 dark:text-rose-300">
-          {error}
-        </div>
-      )}
-
-      {feedback && (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-sm text-emerald-800 dark:text-emerald-200">
-          {feedback}
-        </div>
-      )}
+    <Page>
+      {error && <Notice tone="danger" icon={TriangleAlert} title={error} live="alert" />}
+      {!error && feedback && <Notice tone="success" icon={CircleCheck} title={feedback} live="status" />}
 
       {revealedToken && (
-        <div className="rounded-xl border border-[var(--accent)]/50 bg-[var(--accent-soft)] p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-[var(--accent-ink)] inline-flex items-center gap-2">
-              <KeyRound className="w-4 h-4" />
-              Token emitido una sola vez para {revealedToken.appName}
-            </h3>
-            <button
-              type="button"
-              onClick={() => setRevealedToken(null)}
-              className="text-xs font-medium text-[var(--accent-ink)] underline cursor-pointer"
-            >
-              Ya lo guardé, ocultar
-            </button>
+        <Section
+          title={`Clave de ${revealedToken.appName}`}
+          hint="Cópiala ahora. No se vuelve a mostrar: aquí solo queda su huella."
+          actions={<Button variant="quiet" onClick={() => setRevealedToken(null)}>Ya la guardé</Button>}
+        >
+          <pre className={PRE} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{revealedToken.token}</pre>
+          <div>
+            <Button icon={Copy} onClick={() => copyText('tok', revealedToken.token)}>{copiedId === 'tok' ? 'Copiada' : 'Copiar clave'}</Button>
           </div>
-          <div className="flex flex-col sm:flex-row gap-2">
-            <code className="flex-1 rounded-lg bg-[var(--surface-canvas)] border border-[var(--border-hairline)] px-3 py-2 text-xs font-mono break-all text-[var(--ink-primary)]">
-              {revealedToken.token}
-            </code>
-            <button
-              type="button"
-              onClick={() => copyText('tok', revealedToken.token)}
-              className="min-h-[40px] px-4 rounded-lg bg-[var(--accent)] text-white text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              {copiedId === 'tok' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              {copiedId === 'tok' ? 'Copiado' : 'Copiar token'}
-            </button>
-          </div>
-          <details className="text-xs">
-            <summary className="cursor-pointer font-medium text-[var(--accent-ink)] inline-flex items-center gap-1">
-              <Terminal className="w-3.5 h-3.5" /> Ver configuración JSON MCP lista para pegar
-            </summary>
-            <div className="mt-2 relative">
-              <pre className="rounded-lg bg-[var(--surface-canvas)] border border-[var(--border-hairline)] p-3 overflow-x-auto text-[11px] font-mono text-[var(--ink-primary)]">
-                {mcpSnippet}
-              </pre>
-              <button
-                type="button"
-                onClick={() => copyText('mcp', mcpSnippet)}
-                className="mt-2 px-3 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-xs font-medium text-[var(--ink-primary)] inline-flex items-center gap-1 cursor-pointer"
-              >
-                {copiedId === 'mcp' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                Copiar JSON
-              </button>
-            </div>
-          </details>
-        </div>
+          <More summary="Configuración para conectar un asistente de IA (MCP)">
+            <pre className={PRE}>{mcpSnippet}</pre>
+            <div><Button variant="quiet" onClick={() => copyText('mcp', mcpSnippet)}>{copiedId === 'mcp' ? 'Copiado' : 'Copiar JSON'}</Button></div>
+          </More>
+        </Section>
       )}
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-        {/* Register Form */}
-        <form
-          onSubmit={handleRegister}
-          className="xl:col-span-5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 sm:p-5 space-y-3.5 h-fit"
-        >
-          <h3 className="text-base font-semibold text-[var(--ink-primary)] inline-flex items-center gap-2">
-            <Plus className="w-4 h-4 text-[var(--accent)]" />
-            Registrar nueva App / Agente
-          </h3>
+      <Section
+        title="Aplicaciones con acceso"
+        hint="Cada programa o asistente que lee o envía datos usa su propia clave. Si una se pierde, la cambias sin afectar a las demás."
+        actions={canManage && !adding && <Button onClick={() => setAdding(true)}>Registrar aplicación</Button>}
+      >
+        {!canManage && <p>Para crear, cambiar o quitar claves necesitas el rol de coordinación o administración.</p>}
 
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-[var(--ink-secondary)]">Nombre de la App o Bot</label>
-            <input
-              required
-              minLength={3}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Ej. Instatic Home Reader, Monitor Vial Manta..."
-              className="w-full min-h-[42px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
-            />
-          </div>
+        {adding && canManage && (
+          <form onSubmit={handleRegister}>
+            <Fields two>
+              <TextField label="Nombre" required minLength={3} value={name} onChange={(e) => setName(e.target.value)} />
+              <TextField label="Organización (opcional)" value={organization} onChange={(e) => setOrganization(e.target.value)} />
+              <SelectField label="Qué puede hacer" value={role} onChange={(e) => handleRoleChange(e.target.value as PaquidermusRole)}>
+                {Object.entries(ROLE_LABELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+              </SelectField>
+              <TextField label="Días que dura la clave" type="number" min={7} max={365} value={expiryDays} onChange={(e) => setExpiryDays(Number(e.target.value))} />
+              <div className="adm-wide">
+                <More summary="Permisos exactos y notas">
+                  <TextField label="Espacio (namespace)" value={namespace} onChange={(e) => setNamespace(e.target.value)} />
+                  <fieldset>
+                    <legend className="pub-label">Permisos</legend>
+                    {ALL_SCOPES.map((s) => (
+                      <Check key={s} checked={scopes.includes(s)} onChange={() => toggleScope(s)} label={<>{SCOPE_LABELS[s]} <code>{s}</code></>} />
+                    ))}
+                  </fieldset>
+                  <TextField label="Notas (opcional)" value={notes} onChange={(e) => setNotes(e.target.value)} />
+                </More>
+              </div>
+              <div className="adm-wide">
+                <Actions>
+                  <Button type="submit">Registrar y crear clave</Button>
+                  <Button variant="quiet" onClick={() => setAdding(false)}>Cancelar</Button>
+                </Actions>
+              </div>
+            </Fields>
+          </form>
+        )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-[var(--ink-secondary)]">Organización</label>
-              <input
-                value={organization}
-                onChange={(e) => setOrganization(e.target.value)}
-                placeholder="Ej. GAD / ONG / Medio"
-                className="w-full min-h-[42px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-[var(--ink-secondary)]">Espacio (namespace)</label>
-              <input
-                value={namespace}
-                onChange={(e) => setNamespace(e.target.value)}
-                placeholder="ayudaecuador"
-                className="w-full min-h-[42px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm font-mono text-[var(--ink-primary)]"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-[var(--ink-secondary)]">Rol</label>
-              <select
-                value={role}
-                onChange={(e) => handleRoleChange(e.target.value as PaquidermusRole)}
-                className="w-full min-h-[42px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
+        {loading && apps.length === 0 ? (
+          <Skeleton />
+        ) : apps.length === 0 ? (
+          <Empty title="Aún no hay aplicaciones">Registra la primera para darle una clave propia.</Empty>
+        ) : (
+          <List label="Aplicaciones">
+            {apps.map((app) => (
+              <Row
+                key={app.id}
+                title={app.name}
+                meta={`${app.organization}. ${ROLE_LABELS[app.role]}. ${app.status === 'active' ? `Vence el ${app.expires_at.slice(0, 10)}` : 'Ya no tiene acceso'}`}
+                aside={<Status tone={app.status === 'active' ? 'success' : 'danger'}>{app.status === 'active' ? 'Activa' : 'Revocada'}</Status>}
               >
-                {Object.entries(ROLE_LABELS).map(([k, label]) => (
-                  <option key={k} value={k}>{label}</option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-[var(--ink-secondary)]">Vigencia (días)</label>
-              <input
-                type="number"
-                min={7}
-                max={365}
-                value={expiryDays}
-                onChange={(e) => setExpiryDays(Number(e.target.value))}
-                className="w-full min-h-[42px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm tabular-nums text-[var(--ink-primary)]"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <span className="text-xs font-medium text-[var(--ink-secondary)]">Permisos (scopes)</span>
-            <div className="grid grid-cols-2 gap-1.5">
-              {ALL_SCOPES.map((s) => (
-                <label
-                  key={s}
-                  className="flex items-center gap-2 text-xs font-mono text-[var(--ink-primary)] cursor-pointer py-1"
-                >
-                  <input
-                    type="checkbox"
-                    checked={scopes.includes(s)}
-                    onChange={() => toggleScope(s)}
-                    className="accent-[var(--accent)]"
-                  />
-                  {s}
-                </label>
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-[var(--ink-secondary)]">Notas (opcional)</label>
-            <input
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Propósito del espacio o servidor donde corre"
-              className="w-full min-h-[42px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={!canManage}
-            className="w-full min-h-[44px] rounded-lg bg-[var(--accent)] text-white text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-          >
-            Registrar app y generar token
-          </button>
-        </form>
-
-        {/* Apps List */}
-        <div className="xl:col-span-7 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 sm:p-5 space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-base font-semibold text-[var(--ink-primary)]">
-              Apps registradas ({apps.length})
-            </h3>
-            <button
-              type="button"
-              onClick={loadAll}
-              className="text-xs font-medium text-[var(--accent)] inline-flex items-center gap-1 cursor-pointer"
-            >
-              <RefreshCw className="w-3.5 h-3.5" /> Actualizar
-            </button>
-          </div>
-
-          {loading ? (
-            <p className="text-sm text-[var(--ink-secondary)] py-6 text-center">Cargando apps...</p>
-          ) : apps.length === 0 ? (
-            <p className="text-sm text-[var(--ink-secondary)] py-8 text-center border border-dashed border-[var(--border-hairline)] rounded-lg">
-              Aún no hay apps registradas. Crea la primera para emitir un token `pq_aec_live_...` con rol y espacio propio.
-            </p>
-          ) : (
-            <div className="space-y-3">
-              {apps.map((app) => (
-                <div
-                  key={app.id}
-                  className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3.5 space-y-2"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-semibold text-[var(--ink-primary)]">{app.name}</p>
-                      <p className="text-xs text-[var(--ink-secondary)]">
-                        {app.organization} · espacio <code className="font-mono">{app.namespace}</code> · rol <strong>{app.role}</strong>
-                      </p>
-                    </div>
-                    <span
-                      className={`text-xs font-semibold ${
-                        app.status === 'active'
-                          ? 'text-emerald-700 dark:text-emerald-300'
-                          : 'text-rose-700 dark:text-rose-300'
-                      }`}
-                    >
-                      {app.status === 'active' ? 'Activa' : 'Revocada'}
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-mono text-[var(--ink-muted)] tabular-nums">
-                    <span>Prefijo: {app.token_prefix}</span>
-                    <span>Peticiones: {app.request_count}</span>
-                    <span>Expira: {app.expires_at.slice(0, 10)}</span>
-                    <span>Último uso: {app.last_used_at ? app.last_used_at.slice(0, 16).replace('T', ' ') : 'Sin uso'}</span>
-                  </div>
-
-                  <p className="text-[11px] font-mono text-[var(--ink-secondary)]">
-                    Scopes: {app.scopes.join(', ')}
-                  </p>
-
-                  {canManage && app.status === 'active' && (
-                    <div className="flex flex-wrap gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => handleRotate(app.id)}
-                        className="min-h-[36px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-xs font-medium text-[var(--ink-primary)] inline-flex items-center gap-1.5 cursor-pointer hover:bg-[var(--surface-subtle)]"
-                      >
-                        <RefreshCw className="w-3.5 h-3.5" /> Rotar token
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleRevoke(app.id)}
-                        className="min-h-[36px] px-3 rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs font-medium text-rose-700 dark:text-rose-300 inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Ban className="w-3.5 h-3.5" /> Revocar
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* A2A Rules & Verifiable Quarantine Console */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 pt-2">
-        <div className="xl:col-span-6 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 sm:p-5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-base font-semibold text-[var(--ink-primary)] inline-flex items-center gap-2">
-              <Bot className="w-4 h-4 text-[var(--accent)]" />
-              Reglas para agentes A2A en tiempo real
-            </h3>
-            <div className="flex gap-3 text-xs">
-              <a href="/.well-known/agent.json" target="_blank" rel="noreferrer" className="text-[var(--accent)] hover:underline">
-                agent.json
-              </a>
-              <a href="/api/v1/a2a/rules.json" target="_blank" rel="noreferrer" className="text-[var(--accent)] hover:underline">
-                rules.json
-              </a>
-            </div>
-          </div>
-
-          <ul className="space-y-2 text-sm text-[var(--ink-secondary)]">
-            {(rules?.mandatory_invariants || []).map((inv, idx) => (
-              <li key={idx} className="flex items-start gap-2">
-                <ShieldCheck className="w-4 h-4 text-[var(--accent)] shrink-0 mt-0.5" />
-                <span>{inv}</span>
-              </li>
+                <Facts
+                  items={[
+                    ['Último uso', app.last_used_at ? app.last_used_at.slice(0, 16).replace('T', ' ') : 'Sin uso'],
+                    ['Peticiones', app.request_count],
+                    ['Permisos', app.scopes.map((s) => SCOPE_LABELS[s] ?? s).join(', ')],
+                    ['Espacio', app.namespace],
+                    ['La clave empieza con', <code key="t">{app.token_prefix}</code>],
+                    ['Notas', app.notes],
+                  ]}
+                />
+                {canManage && app.status === 'active' && (
+                  <Actions>
+                    <Button variant="quiet" onClick={() => { if (window.confirm(`La clave actual de ${app.name} dejará de funcionar. ¿Crear una nueva?`)) void handleRotate(app.id); }}>Cambiar clave</Button>
+                    <Button variant="quiet" onClick={() => { if (window.confirm(`${app.name} perderá el acceso. ¿Quitarlo?`)) void handleRevoke(app.id); }}>Quitar acceso</Button>
+                  </Actions>
+                )}
+              </Row>
             ))}
-          </ul>
-        </div>
+          </List>
+        )}
+      </Section>
 
-        <div className="xl:col-span-6 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 sm:p-5 space-y-4">
-          <h3 className="text-base font-semibold text-[var(--ink-primary)]">
-            Probar envío verificable A2A (cuarentena humana)
-          </h3>
-          <form onSubmit={handleSubmitA2A} className="space-y-2.5">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <select
-                value={testCategory}
-                onChange={(e) => setTestCategory(e.target.value)}
-                className="min-h-[40px] px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
+      <Section title="Reportes enviados por asistentes" hint="Llegan sin publicar. Una persona del equipo los comprueba antes.">
+        {reports.length === 0 ? (
+          <Empty title="Aún no ha llegado ninguno" />
+        ) : (
+          <List label="Reportes de asistentes">
+            {reports.slice(0, 5).map((r) => (
+              <Row
+                key={r.id}
+                title={r.title}
+                meta={`${r.city}, ${r.province}. ${r.received_at.slice(0, 10)}`}
+                aside={<Status tone={r.needs_verification ? 'warn' : 'neutral'}>{r.needs_verification ? 'Por comprobar' : r.status}</Status>}
               >
+                <Facts
+                  items={[
+                    ['Folio', r.folio],
+                    ['Enviado por', r.app_name],
+                    ['Clave', r.authenticated_by_token ? 'Firmado con clave' : 'Sin clave'],
+                    ['Huella (SHA-256)', <code key="h">{r.content_sha256.slice(0, 16)}</code>],
+                  ]}
+                />
+                <div><OutLink href={r.source_uri}>Ver fuente</OutLink></div>
+              </Row>
+            ))}
+          </List>
+        )}
+        {reports.length > 5 && <p className="pub-hint">Se muestran los 5 más recientes de {reports.length}.</p>}
+
+        <More summary="Enviar un reporte de prueba">
+          <form onSubmit={handleSubmitA2A}>
+            <Fields two>
+              <SelectField label="Tipo" value={testCategory} onChange={(e) => setTestCategory(e.target.value)}>
                 <option value="acopio">Acopio</option>
                 <option value="albergue">Albergue</option>
                 <option value="necesidad">Necesidad</option>
                 <option value="alerta">Alerta</option>
                 <option value="via">Vía</option>
                 <option value="organizacion">Organización</option>
-              </select>
-              <input
-                value={testProvince}
-                onChange={(e) => setTestProvince(e.target.value)}
-                placeholder="Provincia"
-                className="min-h-[40px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
-              />
-              <input
-                value={testCity}
-                onChange={(e) => setTestCity(e.target.value)}
-                placeholder="Ciudad (vacío = verificar)"
-                className="min-h-[40px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
-              />
-            </div>
-            <input
-              required
-              value={testTitle}
-              onChange={(e) => setTestTitle(e.target.value)}
-              placeholder="Título del hallazgo verificable"
-              className="w-full min-h-[40px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
-            />
-            <textarea
-              required
-              rows={2}
-              value={testSummary}
-              onChange={(e) => setTestSummary(e.target.value)}
-              placeholder="Resumen fiel a la fuente (las cuentas bancarias o cédulas se omiten automáticamente)"
-              className="w-full p-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
-            />
-            <input
-              required
-              type="url"
-              value={testSourceUri}
-              onChange={(e) => setTestSourceUri(e.target.value)}
-              placeholder="https://fuente-oficial-o-publicacion.example/..."
-              className="w-full min-h-[40px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
-            />
-            <button
-              type="submit"
-              className="min-h-[42px] px-4 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border-hairline)] text-sm font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)] cursor-pointer"
-            >
-              Enviar a cuarentena A2A
-            </button>
+              </SelectField>
+              <TextField label="Título" required value={testTitle} onChange={(e) => setTestTitle(e.target.value)} />
+              <TextField label="Provincia" value={testProvince} onChange={(e) => setTestProvince(e.target.value)} />
+              <TextField label="Ciudad (opcional)" value={testCity} onChange={(e) => setTestCity(e.target.value)} />
+              <div className="adm-wide">
+                <TextAreaField label="Resumen" hint="Quitamos cuentas bancarias y cédulas." required rows={3} value={testSummary} onChange={(e) => setTestSummary(e.target.value)} />
+              </div>
+              <div className="adm-wide">
+                <TextField label="Enlace de la fuente" hint="Empieza con https://" required type="url" value={testSourceUri} onChange={(e) => setTestSourceUri(e.target.value)} />
+              </div>
+              <div className="adm-wide"><Button variant="quiet" type="submit">Enviar a revisión</Button></div>
+            </Fields>
           </form>
-
-          {reports.length > 0 && (
-            <div className="space-y-2 pt-2 border-t border-[var(--border-hairline)]">
-              <p className="text-xs font-medium text-[var(--ink-muted)]">
-                Últimos reportes recibidos ({reports.length})
-              </p>
-              {reports.slice(0, 5).map((r) => (
-                <div key={r.id} className="text-xs rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-2.5 space-y-0.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <strong className="text-[var(--ink-primary)]">{r.folio} · {r.title}</strong>
-                    <span className="font-mono text-[10px] text-[var(--ink-muted)]">{r.status}</span>
-                  </div>
-                  <p className="text-[var(--ink-secondary)]">
-                    {r.province} / {r.city} · SHA-256: <code className="font-mono">{r.content_sha256.slice(0, 16)}…</code> · {r.authenticated_by_token ? 'Firmado con token' : 'Sin token'}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    </section>
+        </More>
+        <More summary="Reglas para los asistentes (protocolo A2A)">
+          <ul style={{ listStyle: 'disc', paddingLeft: '1.25rem', display: 'grid', gap: 'var(--pub-s2)' }}>
+            {(rules?.mandatory_invariants || []).map((inv) => <li key={inv}>{inv}</li>)}
+          </ul>
+          <Actions>
+            <OutLink href="/.well-known/agent.json">agent.json</OutLink>
+            <OutLink href="/api/v1/a2a/rules.json">rules.json</OutLink>
+          </Actions>
+        </More>
+      </Section>
+    </Page>
   );
 }

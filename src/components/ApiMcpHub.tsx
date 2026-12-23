@@ -1,12 +1,8 @@
 import { useState } from 'react';
+import { CircleCheck, Copy, TriangleAlert } from 'lucide-react';
 import {
-  Check,
-  Copy,
-  ExternalLink,
-  RefreshCw,
-  Search,
-  Sparkles,
-} from 'lucide-react';
+  Actions, Button, ButtonLink, CopyButton, DataTable, Empty, Facts, Fields, More, Notice, Page, Section, SelectField, Tabs, TextAreaField, TextField, Toolbar,
+} from './ui/admin';
 import AgenticRolePlaybook from './AgenticRolePlaybook';
 import IntegrationHubSection from './IntegrationHubSection';
 import type {
@@ -73,6 +69,11 @@ const MCP_CONFIG_SNIPPET = `{
   }
 }`;
 
+const PRE = 'bg-[var(--pub-sunken)] p-4 rounded-lg overflow-auto text-sm';
+
+const EXAMPLE_NOTE =
+  'Urgente en Portoviejo Norte: nos quedan 4 botellones de agua, necesitamos 80 botellones 20L, insulina rápida y 2 camionetas 4x4. Ropa de adulto ya cubierta por hoy.';
+
 interface PqStatusResponse {
   connected: boolean;
   namespace?: string;
@@ -100,9 +101,7 @@ export default function ApiMcpHub({
   const [pqLoading, setPqLoading] = useState(false);
 
   // AI tools state
-  const [fieldNote, setFieldNote] = useState(
-    'Urgente en Portoviejo Norte: nos quedan 4 botellones de agua, necesitamos 80 botellones 20L, insulina rápida y 2 camionetas 4x4. Ropa de adulto ya cubierta por hoy.'
-  );
+  const [fieldNote, setFieldNote] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiResult, setAiResult] = useState<string | null>(null);
@@ -158,236 +157,83 @@ export default function ApiMcpHub({
   };
 
   return (
-    <div className="space-y-8">
-      {/* Header + Honest Stack Clarification */}
-      <div className="border-b border-slate-200 pb-6 space-y-5">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-          <div className="max-w-2xl">
-            <p className="text-xs font-medium text-emerald-700 mb-2">
-              OpenAPI 3.1 · MCP Streamable HTTP · MITNC-1.0
-            </p>
-            <h1 className="text-3xl font-bold tracking-tight text-slate-900">
-              API, MCP e integraciones
-            </h1>
-            <p className="mt-2 text-sm sm:text-base text-slate-600 leading-relaxed">
-              Conecta sistemas del COE, automatizaciones en n8n, mapas GIS o agentes IA con los datos verificados de ayudaecuador.online.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <a
-              href="/api/v1/openapi.json"
-              target="_blank"
-              rel="noreferrer"
-              className="nb-btn px-4 py-2 text-xs inline-flex items-center gap-1.5 whitespace-nowrap"
-            >
-              OpenAPI JSON
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
-            <button
-              type="button"
-              onClick={onJumpToReports}
-              className="nb-btn nb-btn-primary px-4 py-2 text-xs cursor-pointer whitespace-nowrap"
-            >
-              Abrir constructor de informes
-            </button>
-          </div>
-        </div>
+    <Page>
+      <Tabs
+        label="Secciones de API"
+        value={subTab}
+        onChange={setSubTab}
+        tabs={[
+          { id: 'endpoints', label: 'Direcciones' },
+          { id: 'mcp', label: 'Agentes de IA' },
+          { id: 'connectors', label: 'Conectores' },
+          { id: 'ai', label: 'Leer una nota' },
+        ]}
+      />
 
-        {/* Stack clarity (resolves PHP vs Node question cleanly) */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-          <div className="p-4 rounded-xl bg-white border border-slate-200">
-            <p className="text-xs font-medium text-emerald-700">En ejecución ahora (Easypanel y vista previa)</p>
-            <p className="mt-1 text-sm font-semibold text-slate-900">
-              Node.js 24 · Express · React 19 · MariaDB 11 · Redis 7
-            </p>
-            <p className="mt-1 text-xs text-slate-600 leading-relaxed">
-              Sirve el portal web, las rutas API, el módulo aislado de Fase 2 y la conexión directa con Paquidermus Index v0.5.1.
-            </p>
-          </div>
-          <div className="p-4 rounded-xl bg-white border border-slate-200">
-            <p className="text-xs font-medium text-slate-500">Alternativa open-source para hosting compartido</p>
-            <p className="mt-1 text-sm font-semibold text-slate-900">
-              Paquete PHP 8.4 · Laravel 11 en <span className="font-mono text-xs">/cpanel_deploy</span>
-            </p>
-            <p className="mt-1 text-xs text-slate-600 leading-relaxed">
-              Exportación paralela opcional para despliegues en cPanel con Apache. No se ejecuta en esta instancia Node.js.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Sub-navigation */}
-      <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg w-fit">
-        {([
-          { id: 'endpoints', label: 'Endpoints y OpenAPI' },
-          { id: 'mcp', label: 'MCP y Agentes' },
-          { id: 'connectors', label: 'Webhooks y Conectores' },
-          { id: 'ai', label: 'Herramientas IA' },
-        ] as const).map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setSubTab(t.id)}
-            className={`px-3.5 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-              subTab === t.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Tab 1: Endpoints */}
       {subTab === 'endpoints' && (
-        <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="relative flex-1 max-w-md">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={routeSearch}
-                onChange={(e) => setRouteSearch(e.target.value)}
-                placeholder="Buscar endpoint, método o uso..."
-                className="nb-input w-full pl-9 pr-3 py-2 text-sm"
-              />
-            </div>
-            <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg">
-              {([
-                { id: 'all', label: 'Todos' },
-                { id: 'publico', label: 'Público' },
-                { id: 'mcp', label: 'MCP / LND' },
-                { id: 'operacion', label: 'IA y Validación' },
-                { id: 'integraciones', label: 'QR / Webhooks' },
-              ] as const).map((g) => (
-                <button
-                  key={g.id}
-                  type="button"
-                  onClick={() => setRouteGroup(g.id)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer whitespace-nowrap ${
-                    routeGroup === g.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {g.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="surface-panel overflow-x-auto">
-            <table className="w-full text-sm border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/70 text-left text-xs font-medium text-slate-500">
-                  <th className="py-3 px-4">Método</th>
-                  <th className="py-3 px-4">Ruta</th>
-                  <th className="py-3 px-4">Ámbito</th>
-                  <th className="py-3 px-4">Descripción</th>
-                  <th className="py-3 px-4 text-right">Acción</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {visibleEndpoints.map((ep) => (
-                  <tr key={`${ep.method}:${ep.path}`} className="hover:bg-slate-50">
-                    <td className="py-3 px-4 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
-                      {ep.method}
-                    </td>
-                    <td className="py-3 px-4 font-mono text-xs text-emerald-800 whitespace-nowrap">
-                      {ep.path}
-                    </td>
-                    <td className="py-3 px-4 text-xs text-slate-600 whitespace-nowrap">{ep.scope}</td>
-                    <td className="py-3 px-4 text-xs text-slate-700 leading-relaxed">{ep.purpose}</td>
-                    <td className="py-3 px-4 text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleCopy(
-                            ep.path,
-                            `curl -X ${ep.method} "${window.location.origin}${ep.path}"`
-                          )
-                        }
-                        className="text-xs font-medium text-slate-600 hover:text-slate-900 inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        {copiedKey === ep.path ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                        {copiedKey === ep.path ? 'Copiado' : 'cURL'}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <Section
+          title="Direcciones de la API"
+          hint="Las públicas no piden clave."
+          actions={
+            <>
+              <ButtonLink variant="quiet" href="/api/v1/openapi.json" target="_blank" rel="noreferrer">Contrato OpenAPI</ButtonLink>
+              <Button variant="quiet" onClick={onJumpToReports}>Crear un informe</Button>
+            </>
+          }
+        >
+          <Toolbar>
+            <TextField label="Buscar" type="search" value={routeSearch} onChange={(e) => setRouteSearch(e.target.value)} />
+            <SelectField label="Tipo" value={routeGroup} onChange={(e) => setRouteGroup(e.target.value as typeof routeGroup)}>
+              <option value="all">Todas</option>
+              <option value="publico">Datos públicos</option>
+              <option value="mcp">Agentes y .lnd</option>
+              <option value="operacion">IA y validación</option>
+              <option value="integraciones">QR y webhooks</option>
+            </SelectField>
+          </Toolbar>
+          {visibleEndpoints.length === 0 ? <Empty title="Ninguna dirección coincide" /> : (
+            <DataTable
+              label="Direcciones de la API"
+              rows={visibleEndpoints}
+              rowKey={(ep) => `${ep.method}:${ep.path}`}
+              columns={[
+                { head: 'Dirección', cell: (ep) => <code style={{ overflowWrap: 'anywhere' }}>{ep.method} {ep.path}</code> },
+                { head: 'Para qué', cell: (ep) => ep.purpose },
+                { head: 'Uso', cell: (ep) => ep.scope.replace(' · ', ', ') },
+                { head: 'cURL', cell: (ep) => <CopyButton value={`curl -X ${ep.method} "${window.location.origin}${ep.path}"`}>Copiar</CopyButton> },
+              ]}
+            />
+          )}
+          <More summary="Con qué está hecho el servidor">
+            <Facts
+              items={[
+                ['En uso', 'Node.js 24, Express, React 19, MariaDB 11 y Redis 7'],
+                ['Alternativa', <>PHP 8.4 y Laravel 11 para hosting compartido, en <code>/cpanel_deploy</code>. No corre en este servidor.</>],
+              ]}
+            />
+          </More>
+        </Section>
       )}
 
-      {/* Tab 2: MCP & Agents */}
       {subTab === 'mcp' && (
-        <div className="space-y-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-5 surface-panel p-5 space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-base font-semibold text-slate-900">Servidor Paquidermus Index</h2>
-                <button
-                  type="button"
-                  onClick={handleCheckPqStatus}
-                  disabled={pqLoading}
-                  className="nb-btn px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${pqLoading ? 'animate-spin' : ''}`} />
-                  {pqLoading ? 'Consultando...' : 'Probar conexión'}
-                </button>
-              </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Instancia self-hosted dedicada para indexar únicamente centros verificados de Fase 1 en formato <span className="font-mono">.lnd 1.1</span>. Nunca incluye datos personales ni registros de Fase 2.
-              </p>
-              <div className="text-xs space-y-1.5 border-t border-slate-100 pt-3">
-                <p className="text-slate-600">
-                  Endpoint MCP: <span className="font-mono text-slate-900">https://index.ayudaecuador.online/mcp/ayudaecuador</span>
+        <>
+          <Section title="Conectar un agente (MCP)" hint="MCP deja que Claude, Cursor u otro agente consulte los centros verificados. Nunca incluye personas ni mascotas.">
+            <pre className={PRE}>{MCP_CONFIG_SNIPPET}</pre>
+            <p>Usa siempre una clave de solo lectura.</p>
+            <Actions>
+              <Button icon={Copy} onClick={() => handleCopy('mcp-cfg', MCP_CONFIG_SNIPPET)}><span aria-live="polite">{copiedKey === 'mcp-cfg' ? 'Copiado' : 'Copiar configuración'}</span></Button>
+              <Button variant="quiet" busy={pqLoading} onClick={() => !pqLoading && void handleCheckPqStatus()}>{pqLoading ? 'Probando' : 'Probar conexión'}</Button>
+            </Actions>
+            {pqStatus && (
+              <Notice tone={pqStatus.connected ? 'success' : 'warn'} icon={pqStatus.connected ? CircleCheck : TriangleAlert} title={pqStatus.connected ? 'Conectado' : 'Este servidor no está conectado al índice'} live="status">
+                <p>
+                  {pqStatus.connected
+                    ? `${pqStatus.status?.namespaces?.[0]?.blocks ?? 0} registros. Versión ${pqStatus.health?.version || 'sin dato'}. Búsqueda por significado ${pqStatus.health?.vectors ? 'activa' : 'inactiva'}.`
+                    : pqStatus.reason || 'Define PAQUIDERMUS_BASE_URL y PAQUIDERMUS_READ_TOKEN en el servidor.'}
                 </p>
-                <p className="text-slate-600">
-                  Namespace: <span className="font-mono text-slate-900">ayudaecuador</span>
-                </p>
-              </div>
-              {pqStatus && (
-                <div className="text-xs rounded-lg bg-slate-50 border border-slate-200 p-3 space-y-1">
-                  <p className={`font-semibold ${pqStatus.connected ? 'text-emerald-700' : 'text-amber-700'}`}>
-                    {pqStatus.connected ? 'Conectado' : 'Sin conexión directa en este entorno'}
-                  </p>
-                  {pqStatus.connected ? (
-                    <p className="text-slate-600 tabular-nums">
-                      Versión {pqStatus.health?.version || 'v0.5.1'} · Vectores: {pqStatus.health?.vectors ? 'activos' : 'inactivos'} · Bloques:{' '}
-                      {pqStatus.status?.namespaces?.[0]?.blocks ?? 0}
-                    </p>
-                  ) : (
-                    <p className="text-slate-600">
-                      {pqStatus.reason || 'Configura PAQUIDERMUS_BASE_URL y PAQUIDERMUS_READ_TOKEN en el entorno del servidor.'}
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <div className="lg:col-span-7 rounded-xl bg-slate-900 text-slate-100 p-5 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-slate-400">
-                  Configuración para clientes MCP (Claude Desktop, Cursor, agentes)
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleCopy('mcp-cfg', MCP_CONFIG_SNIPPET)}
-                  className="text-xs text-slate-300 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  {copiedKey === 'mcp-cfg' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  {copiedKey === 'mcp-cfg' ? 'Copiado' : 'Copiar JSON'}
-                </button>
-              </div>
-              <pre className="font-mono text-xs leading-relaxed text-emerald-300 overflow-x-auto">
-                {MCP_CONFIG_SNIPPET}
-              </pre>
-              <p className="text-[11px] text-slate-400">
-                Usa siempre el token de solo lectura (scope read) para agentes externos. Reserva el token de administración para la sincronización del servidor.
-              </p>
-            </div>
-          </div>
-
+              </Notice>
+            )}
+          </Section>
           <AgenticRolePlaybook
             activeRole={activeRole}
             onSelectRole={onSelectRole}
@@ -399,58 +245,24 @@ export default function ApiMcpHub({
               else setSubTab('mcp');
             }}
           />
-        </div>
+        </>
       )}
 
-      {/* Tab 3: Connectors & Webhooks */}
-      {subTab === 'connectors' && (
-        <IntegrationHubSection onInspectConnector={onInspectConnector} />
-      )}
+      {subTab === 'connectors' && <IntegrationHubSection onInspectConnector={onInspectConnector} />}
 
-      {/* Tab 4: AI Field Tools */}
       {subTab === 'ai' && (
-        <div className="surface-panel p-6 space-y-5 max-w-4xl">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">
-                Extractor de necesidades desde notas de campo
-              </h2>
-              <p className="text-xs text-slate-600 mt-1">
-                Pega un mensaje breve de WhatsApp o radio y conviértelo en datos estructurados listos para cargar al centro.
-              </p>
-            </div>
-          </div>
-
-          <textarea
-            value={fieldNote}
-            onChange={(e) => setFieldNote(e.target.value)}
-            rows={4}
-            className="nb-input w-full p-3 text-sm leading-relaxed"
-          />
-
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={handleExtractNeeds}
-              disabled={aiLoading}
-              className="nb-btn nb-btn-primary px-4 py-2 text-xs inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              {aiLoading ? 'Analizando...' : 'Analizar nota de campo'}
-            </button>
-            <span className="text-xs text-slate-500">
-              Requiere <span className="font-mono">GEMINI_API_KEY</span> configurada en el servidor.
-            </span>
-          </div>
-
-          {aiError && <p className="text-xs text-red-700">{aiError}</p>}
-          {aiResult && (
-            <pre className="p-4 rounded-lg bg-slate-900 text-emerald-300 font-mono text-xs overflow-x-auto leading-relaxed">
-              {aiResult}
-            </pre>
-          )}
-        </div>
+        <Section title="Convertir una nota en una lista" hint="Pega un mensaje de WhatsApp o radio y la IA saca lo que se necesita. Revisa el resultado antes de usarlo.">
+          <Fields>
+            <TextAreaField label="Mensaje" hint="Quita nombres y teléfonos: el texto se envía a Google Gemini." rows={5} value={fieldNote} onChange={(e) => setFieldNote(e.target.value)} />
+            <Actions>
+              <Button busy={aiLoading || !fieldNote.trim()} onClick={() => !aiLoading && fieldNote.trim() && void handleExtractNeeds()}>{aiLoading ? 'Leyendo' : 'Sacar la lista'}</Button>
+              {!fieldNote && <Button variant="quiet" onClick={() => setFieldNote(EXAMPLE_NOTE)}>Usar un ejemplo</Button>}
+            </Actions>
+          </Fields>
+          {aiError && <Notice tone="warn" icon={TriangleAlert} title="No se pudo leer la nota" live="alert"><p>{aiError}</p></Notice>}
+          {aiResult && <pre className={PRE} role="status">{aiResult}</pre>}
+        </Section>
       )}
-    </div>
+    </Page>
   );
 }

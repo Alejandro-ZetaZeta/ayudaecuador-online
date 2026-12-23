@@ -4,6 +4,7 @@ import 'leaflet/dist/leaflet.css';
 import { Navigation } from 'lucide-react';
 import type { DonorOriginOption, PreviewCenter } from '../types/sitedeck';
 import { INFRA_CATEGORY_LABELS, type InfrastructureReport } from './InfrastructureReportsPanel';
+import { roadStaleNotice } from '../lib/situation';
 import {
   buildOsmDirectionsUrl,
   centerPinPalette,
@@ -108,8 +109,8 @@ function buildCenterPopup(
   const actions = document.createElement('div');
   actions.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;';
   actions.append(
-    makeActionButton('Abrir ficha', '#1c1917', () => onOpenDrawer(center)),
-    makeActionButton('Trazar ruta', '#047857', () => onRequestRoute(center))
+    makeActionButton('Abrir ficha', '#0e1726', () => onOpenDrawer(center)),
+    makeActionButton('Trazar ruta', '#0a4a9e', () => onRequestRoute(center))
   );
   root.append(actions);
   return root;
@@ -138,12 +139,20 @@ function buildInfraPopup(
   description.textContent = report.description;
   description.style.cssText = 'margin:4px 0 0;font-size:11px;color:#44403c;';
 
-  root.append(meta, title, subtitle, description);
+  root.append(meta, title, subtitle);
+  const staleText = roadStaleNotice(report);
+  if (staleText) {
+    const stale = document.createElement('div');
+    stale.textContent = staleText;
+    stale.style.cssText = 'margin:2px 0 0;font-size:11px;font-weight:600;color:#92400e;';
+    root.append(stale);
+  }
+  root.append(description);
   if (onOpenInfraReport) {
     const actions = document.createElement('div');
     actions.style.cssText = 'display:flex;gap:6px;margin-top:8px;';
     actions.append(
-      makeActionButton('Abrir ficha completa', '#1c1917', () => onOpenInfraReport(report))
+      makeActionButton('Abrir ficha completa', '#0e1726', () => onOpenInfraReport(report))
     );
     root.append(actions);
   }
@@ -274,8 +283,11 @@ export default function OsmFallbackMap({
     }
 
     if (centers.length > 0 && !selectedSlugRef.current && !routeTargetSlug) {
+      // Galápagos está a 1.000 km: solo se encuadra si no hay nada en el continente.
+      const continental = centers.filter((center) => center.longitude > -85);
+      const mainland = continental.length ? continental : centers;
       const bounds = L.latLngBounds(
-        centers
+        mainland
           .filter((center) => Number.isFinite(center.latitude) && Number.isFinite(center.longitude))
           .map((center) => [center.latitude, center.longitude] as [number, number])
       );
@@ -381,7 +393,7 @@ export default function OsmFallbackMap({
         [donorOrigin.lat, donorOrigin.lng],
         [routeTargetCenter.latitude, routeTargetCenter.longitude],
       ],
-      { color: '#047857', weight: 4, opacity: 0.9, dashArray: '8 8' }
+      { color: '#0a4a9e', weight: 4, opacity: 0.9, dashArray: '8 8' }
     ).addTo(layer);
 
     const bounds = L.latLngBounds([
@@ -428,7 +440,7 @@ export default function OsmFallbackMap({
                 href={directionsUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 rounded bg-emerald-700 px-2.5 py-1 font-semibold text-white hover:bg-emerald-800"
+                className="inline-flex items-center gap-1 rounded bg-[#0a4a9e] px-2.5 py-1 font-semibold text-white hover:bg-[#083a7c]"
               >
                 Indicaciones en OpenStreetMap
               </a>
@@ -454,11 +466,11 @@ export default function OsmFallbackMap({
               <span>Crítico activo</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-700" aria-hidden="true" />
+              <span className="w-2.5 h-2.5 rounded-full bg-[#0a4a9e]" aria-hidden="true" />
               <span>Activo</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-700" aria-hidden="true" />
+              <span className="w-2.5 h-2.5 rounded-full bg-[#7a4b00]" aria-hidden="true" />
               <span>Saturado</span>
             </span>
             <span className="inline-flex items-center gap-1.5">

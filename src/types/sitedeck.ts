@@ -175,6 +175,8 @@ export interface PreviewCenter {
   capacity_level: 'alta' | 'media' | 'limitada';
   latitude: number;
   longitude: number;
+  /** 'verificada': enlace oficial del Ministerio, código de ubicación o cruce de calles en OpenStreetMap. */
+  location_precision?: 'verificada' | 'aproximada';
   public_phone?: string;
   official_source_url?: string;
   source_label?: string;
@@ -184,10 +186,20 @@ export interface PreviewCenter {
   relocation_history?: RelocationRecord[];
   emergency_types: EmergencyTypeId[];
   accepted_types: NeedCategory[];
+  /** Ejemplos del catálogo de recepción. Por sí solos no acreditan un pedido. */
+  accepted_items?: string[];
   needs: PreviewNeed[];
   updates: { type: string; time: string; message: string }[];
   media?: FederatedMediaRef[];
   photos?: FederatedMediaRef[];
+}
+
+export function matchesCenterNeeds(center: PreviewCenter, category: string, urgency: string): boolean {
+  if (!category && !urgency) return true;
+  if (!urgency && center.accepted_types.some(type => type === category)) return true;
+  return center.needs.some(n =>
+    (!category || n.category === category) && (urgency ? n.urgency === urgency : n.urgency !== 'cubierta')
+  );
 }
 
 export const SECTOR_PRIORITY_ORDER: Record<EntitySector, number> = {
@@ -382,7 +394,7 @@ export const DONATION_STATUS_LABELS: Record<DonationTrackingStatus, string> = {
   en_transito: 'En tránsito',
   recibido_en_destino: 'Recibido en destino',
   entregado: 'Entregado',
-  verificado: 'Verificado por QR',
+  verificado: 'Verificado',
 };
 
 export interface PriorityMatchItem {
@@ -408,6 +420,8 @@ export interface DonationLot {
   folio: string;
   actor_type: DonorActorType;
   donor_name: string;
+  /** La persona pidió que se vea su nombre. Sin esto, el público lee "Anónimo". */
+  donor_public?: boolean;
   intent: DonorIntentType;
   category: NeedCategory;
   item_description: string;
@@ -425,10 +439,10 @@ export interface DonationLot {
   history: { status: DonationTrackingStatus; timestamp: string; note: string }[];
   qr_confirmation?: {
     confirmed_at: string;
-    receiver_name: string;
-    receiver_note: string | null;
+    /** Solo para el equipo: la respuesta pública no los trae. */
+    receiver_name?: string;
+    receiver_note?: string | null;
     has_signature: boolean;
-    evidence_photo_sha256: string | null;
     source_mode: 'online' | 'offline_sync';
   };
 }

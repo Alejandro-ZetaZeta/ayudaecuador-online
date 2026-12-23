@@ -33,6 +33,8 @@ export interface InfrastructureReport {
   canton: string;
   latitude: number;
   longitude: number;
+  /** Qué tan exacta es la ubicación, en palabras de quien lee. */
+  location_note?: string;
   address_reference?: string | null;
   source_uri?: string | null;
   evidence_url: string | null;
@@ -80,15 +82,16 @@ function seedElNinoRoads(): InfrastructureReport[] {
     status: InfraStatus;
     lat: number;
     lng: number;
+    where: string;
     assigned: string | null;
   }> = [
-    { seedId: 'v-03', folio: 'INF-EC-2026-V03', category: 'via_colapsada', urgency: 'critica', status: 'en_evaluacion', lat: -0.415, lng: -78.891, assigned: 'ECU 911 Portoviejo / MIT' },
-    { seedId: 'v-05', folio: 'INF-EC-2026-V05', category: 'via_colapsada', urgency: 'critica', status: 'en_evaluacion', lat: -0.525, lng: -80.422, assigned: 'Ministerio de Infraestructura y Transporte' },
-    { seedId: 'v-06', folio: 'INF-EC-2026-V06', category: 'via_colapsada', urgency: 'alta', status: 'en_evaluacion', lat: -2.022, lng: -80.684, assigned: 'ECU 911 Zonal 5-8' },
-    { seedId: 'v-07', folio: 'INF-EC-2026-V07', category: 'via_colapsada', urgency: 'alta', status: 'en_evaluacion', lat: -1.735, lng: -79.138, assigned: 'Ministerio de Infraestructura y Transporte' },
-    { seedId: 'v-10', folio: 'INF-EC-2026-V10', category: 'puente_afectado', urgency: 'critica', status: 'reportado', lat: -1.816, lng: -79.535, assigned: 'ECU 911 / SNGR Los Ríos' },
-    { seedId: 'v-11', folio: 'INF-EC-2026-V11', category: 'via_colapsada', urgency: 'media', status: 'reportado', lat: -1.049, lng: -80.597, assigned: 'Oromar TV (reporte medio)' },
-    { seedId: 'v-12', folio: 'INF-EC-2026-V12', category: 'via_colapsada', urgency: 'alta', status: 'reportado', lat: -1.678, lng: -80.812, assigned: 'ECU 911 Portoviejo' },
+    { seedId: 'v-03', folio: 'INF-EC-2026-V03', category: 'via_colapsada', urgency: 'critica', status: 'en_evaluacion', lat: -0.29397, lng: -79.06069, where: 'La fuente dice km 83. Marcamos esa zona contando desde Alóag.', assigned: 'ECU 911 Portoviejo / MIT' },
+    { seedId: 'v-05', folio: 'INF-EC-2026-V05', category: 'via_colapsada', urgency: 'critica', status: 'en_evaluacion', lat: -0.52299, lng: -80.43987, where: 'La fuente nombra el tramo San Vicente – Canoa. Marcamos la zona de Briceño.', assigned: 'Ministerio de Infraestructura y Transporte' },
+    { seedId: 'v-06', folio: 'INF-EC-2026-V06', category: 'via_colapsada', urgency: 'alta', status: 'en_evaluacion', lat: -2.02458, lng: -80.72030, where: 'La fuente dice «a la altura de Colonche», sin punto exacto.', assigned: 'ECU 911 Zonal 5-8' },
+    { seedId: 'v-07', folio: 'INF-EC-2026-V07', category: 'via_colapsada', urgency: 'alta', status: 'en_evaluacion', lat: -1.81866, lng: -79.12828, where: 'La fuente nombra el tramo San Miguel – Balsapamba, sin punto exacto.', assigned: 'Ministerio de Infraestructura y Transporte' },
+    { seedId: 'v-10', folio: 'INF-EC-2026-V10', category: 'puente_afectado', urgency: 'critica', status: 'reportado', lat: -1.84484, lng: -79.54795, where: 'La fuente nombra la vía Babahoyo – Jujan, sin punto exacto.', assigned: 'ECU 911 / SNGR Los Ríos' },
+    { seedId: 'v-11', folio: 'INF-EC-2026-V11', category: 'via_colapsada', urgency: 'media', status: 'reportado', lat: -1.07084, lng: -80.55263, where: 'La fuente nombra la vía Montecristi – Portoviejo, sin punto exacto.', assigned: 'Oromar TV (reporte medio)' },
+    { seedId: 'v-12', folio: 'INF-EC-2026-V12', category: 'via_colapsada', urgency: 'alta', status: 'reportado', lat: -1.60995, lng: -80.83247, where: 'La fuente nombra la vía Ayampe – Puerto López, sin punto exacto.', assigned: 'ECU 911 Portoviejo' },
   ];
 
   const out: InfrastructureReport[] = [];
@@ -109,6 +112,7 @@ function seedElNinoRoads(): InfrastructureReport[] {
       canton: rec.city,
       latitude: def.lat,
       longitude: def.lng,
+      location_note: def.where,
       address_reference: rec.address_or_ref || rec.city,
       source_uri: rec.source_uri,
       evidence_url: rec.source_uri,
@@ -140,7 +144,13 @@ function persistInfrastructureState(): void {
 const savedInfrastructure = loadPersisted<InfrastructureReport[]>('infrastructure');
 if (Array.isArray(savedInfrastructure) && savedInfrastructure.length > 0) {
   const validSaved = savedInfrastructure.filter((item) => item && typeof item.id === 'string');
-  const merged = mergeSavedWithSeeds(infraStore, validSaved);
+  // La ubicación de los datos base sale del código: así una corrección llega aunque ya estén guardados.
+  const seeds = new Map(infraStore.map((item) => [item.id, item]));
+  const located = validSaved.map((item) => {
+    const seed = seeds.get(item.id);
+    return seed ? { ...item, latitude: seed.latitude, longitude: seed.longitude, location_note: seed.location_note } : item;
+  });
+  const merged = mergeSavedWithSeeds(infraStore, located);
   infraStore.splice(0, infraStore.length, ...merged);
 }
 

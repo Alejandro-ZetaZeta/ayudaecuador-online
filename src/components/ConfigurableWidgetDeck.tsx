@@ -1,21 +1,8 @@
 import { useEffect, useMemo, useState, type DragEvent } from 'react';
-import {
-  ArrowDown,
-  ArrowUp,
-  CloudOff,
-  ExternalLink,
-  Eye,
-  EyeOff,
-  GripVertical,
-  Maximize2,
-  Minimize2,
-  RotateCcw,
-  SlidersHorizontal,
-  Wifi,
-} from 'lucide-react';
+import { ArrowDown, ArrowUp, Eye, EyeOff, Maximize2, Minimize2 } from 'lucide-react';
 import type { PreviewCenter } from '../types/sitedeck';
 import { ArchitectureGraph } from './ArchitectureGraph';
-import { ActionMenu, InfoTooltip } from './ui/CompositePrimitives';
+import { Actions, Button, Facts, List, Row, Status } from './ui/admin';
 
 export type WidgetId =
   | 'metrics'
@@ -41,45 +28,13 @@ const ALL_WIDGET_IDS: WidgetId[] = [
   'architecture_preview',
 ];
 
-const WIDGET_META: Record<
-  WidgetId,
-  { title: string; subtitle: string; tooltip: string; targetView?: string }
-> = {
-  metrics: {
-    title: 'Resumen operativo',
-    subtitle: 'Entidades activas, urgencias críticas y cobertura provincial',
-    tooltip: 'Contadores agregados en vivo de los centros oficiales verificados cargados en este panel.',
-    targetView: 'centers',
-  },
-  quick_actions: {
-    title: 'Accesos rápidos',
-    subtitle: 'Atajos a donaciones, voluntarios, ontología, reportes IA y docs',
-    tooltip: 'Salta directamente al módulo operativo o a la documentación completa sin buscar en el menú.',
-  },
-  urgent_needs: {
-    title: 'Urgencias críticas hoy',
-    subtitle: 'Insumos prioritarios reportados por centros verificados',
-    tooltip: 'Haz clic en cualquier necesidad para enfocar ese centro directamente en el mapa y directorio.',
-    targetView: 'centers',
-  },
-  sync_status: {
-    title: 'Conexión y datos offline',
-    subtitle: 'Estado de red, cola local de voluntarios y copia .lnd guardada',
-    tooltip: 'Monitorea la cola guardada en el dispositivo para sincronizar al recuperar conectividad.',
-    targetView: 'mesh',
-  },
-  ontology_overview: {
-    title: 'Ontología y reportes IA',
-    subtitle: 'Tipos operativos registrados, relaciones y cobertura multi-entidad',
-    tooltip: 'Conecta con el estudio dinámico de reportes (autogestionado con Gemini) y las reglas de estado por tipo.',
-    targetView: 'ontology',
-  },
-  architecture_preview: {
-    title: 'Mapa rápido de arquitectura',
-    subtitle: 'Topología federada de 4 capas y firewall Fase 2',
-    tooltip: 'Vista compacta interactiva: haz clic en cualquier nodo para abrir sus variables ENV y reglas.',
-    targetView: 'stack',
-  },
+const WIDGET_META: Record<WidgetId, { title: string; targetView?: string }> = {
+  metrics: { title: 'Centros', targetView: 'centers' },
+  quick_actions: { title: 'Accesos directos' },
+  urgent_needs: { title: 'Lo que más falta', targetView: 'centers' },
+  sync_status: { title: 'Conexión', targetView: 'mesh' },
+  ontology_overview: { title: 'Registros por tipo', targetView: 'ontology' },
+  architecture_preview: { title: 'Mapa del sistema (técnico)', targetView: 'stack' },
 };
 
 const DEFAULT_LAYOUT: WidgetConfig[] = [
@@ -97,7 +52,7 @@ const PRESET_LAYOUTS: Record<'citizen' | 'field' | 'coord', { label: string; lay
     layout: DEFAULT_LAYOUT,
   },
   field: {
-    label: 'Campo / móvil',
+    label: 'Campo',
     layout: [
       { id: 'quick_actions', visible: true, wide: true },
       { id: 'sync_status', visible: true, wide: false },
@@ -351,315 +306,96 @@ export default function ConfigurableWidgetDeck({
   const displayedWidgets = editing ? layout : layout.filter((w) => w.visible);
 
   const renderWidgetBody = (id: WidgetId) => {
-    if (id === 'metrics') {
-      return (
-        <dl className="grid grid-cols-3 gap-4 pt-1">
-          <div>
-            <dt className="text-xs text-[var(--ink-muted)]">Entidades</dt>
-            <dd className="text-2xl font-bold tabular-nums text-[var(--ink-primary)]">
-              {stats.activeCenters}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs text-[var(--ink-muted)]">Críticas</dt>
-            <dd className="text-2xl font-bold tabular-nums text-[var(--ink-primary)]">
-              {stats.criticalNeeds}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs text-[var(--ink-muted)]">Provincias</dt>
-            <dd className="text-2xl font-bold tabular-nums text-[var(--ink-primary)]">
-              {stats.provincesCovered}
-            </dd>
-          </div>
-        </dl>
-      );
-    }
-
-    if (id === 'urgent_needs') {
-      if (topUrgentNeeds.length === 0) {
+    switch (id) {
+      case 'metrics':
         return (
-          <p className="text-xs text-[var(--ink-muted)]">
-            No hay necesidades críticas registradas en este momento.
-          </p>
+          <Facts items={[['Activos', stats.activeCenters], ['Necesidades críticas', stats.criticalNeeds], ['Provincias', stats.provincesCovered]]} />
         );
-      }
-      return (
-        <ul className="space-y-2">
-          {topUrgentNeeds.map((row, idx) => (
-            <li
-              key={`${row.centerSlug}-${row.itemName}-${idx}`}
-              className="flex items-center justify-between gap-3 text-xs border-b border-[var(--border-hairline)] last:border-b-0 pb-2 last:pb-0"
-            >
-              <button
-                type="button"
-                onClick={() => onFocusCenter(row.centerSlug)}
-                className="text-left hover:underline cursor-pointer min-w-0"
-              >
-                <span className="font-medium text-[var(--ink-primary)] block truncate">
-                  {row.itemName}
-                </span>
-                <span className="text-[var(--ink-muted)] block truncate">
-                  {row.centerName} · {row.province}
-                </span>
-              </button>
-              <span className="tabular-nums font-semibold text-rose-700 dark:text-rose-300 shrink-0">
-                {row.qty}
-              </span>
-            </li>
-          ))}
-        </ul>
-      );
+      case 'urgent_needs':
+        if (topUrgentNeeds.length === 0) return <p className="pub-soft">Ningún centro reporta algo crítico.</p>;
+        return (
+          <List label="Necesidades críticas">
+            {topUrgentNeeds.map((row, idx) => (
+              <Row
+                key={`${row.centerSlug}-${idx}`}
+                title={`${row.itemName}: ${row.qty}`}
+                meta={`${row.centerName}, ${row.province}`}
+                aside={<Button variant="quiet" compact onClick={() => onFocusCenter(row.centerSlug)}>Ver centro</Button>}
+              />
+            ))}
+          </List>
+        );
+      case 'quick_actions':
+        return (
+          <Actions>
+            {([
+              ['donate', 'Donaciones'],
+              ['volunteers', 'Voluntarios'],
+              ['verification', 'Verificar una noticia'],
+              ['reunification', 'Personas y mascotas'],
+              ['news', 'Noticias'],
+              ['reports', 'Informes'],
+              ['ontology', 'Tipos de datos'],
+              ['stack', 'Documentos técnicos'],
+            ] as const).map(([target, label]) => (
+              <button key={target} type="button" className="pub-link" onClick={() => onNavigateTab(target)}>{label}</button>
+            ))}
+          </Actions>
+        );
+      case 'ontology_overview':
+        if (!ontologySnap) return <p className="pub-soft" role="status">Cargando…</p>;
+        return (
+          <>
+            <Facts items={ontologySnap.by_type.slice(0, 6).map((t) => [t.label, t.total] as const)} />
+            <Actions>
+              <button type="button" className="pub-link" onClick={() => onNavigateTab('ontology')}>Configurar tipos ({ontologySnap.totals.entity_types})</button>
+              <button type="button" className="pub-link" onClick={() => onNavigateTab('reports')}>Crear un informe</button>
+            </Actions>
+          </>
+        );
+      case 'architecture_preview':
+        return <ArchitectureGraph compact onNavigateView={onNavigateView} />;
+      default:
+        return (
+          <>
+            <Status tone={isOnline ? 'success' : 'warn'}>{isOnline ? 'Con conexión' : 'Sin conexión'}</Status>
+            <Facts
+              items={[
+                ['Por enviar', `${offlineMeta.queueCount} registros de voluntarios`],
+                ['Copia en este equipo', offlineMeta.packBlocks !== null ? `${offlineMeta.packBlocks} bloques guardados` : 'Todavía no hay'],
+              ]}
+            />
+            <Actions>
+              <a className="pub-link" href="/api/v1/public/offline-pack.lnd" target="_blank" rel="noreferrer">Descargar copia</a>
+              <a className="pub-link" href="/api/v1/feeds/all.rss" target="_blank" rel="noreferrer">Noticias por RSS</a>
+            </Actions>
+          </>
+        );
     }
-
-    if (id === 'quick_actions') {
-      return (
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => onNavigateTab('donate')}
-            className="min-h-[40px] nb-btn px-3 py-2 text-xs text-left cursor-pointer"
-          >
-            Donar y QR
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigateTab('volunteers')}
-            className="min-h-[40px] nb-btn px-3 py-2 text-xs text-left cursor-pointer"
-          >
-            Voluntarios
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigateTab('ontology')}
-            className="min-h-[40px] nb-btn px-3 py-2 text-xs text-left cursor-pointer"
-          >
-            Ontología y Atlas
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigateTab('reports')}
-            className="min-h-[40px] nb-btn px-3 py-2 text-xs text-left cursor-pointer"
-          >
-            Reportes .lnd / IA
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigateTab('verification')}
-            className="min-h-[40px] nb-btn px-3 py-2 text-xs text-left cursor-pointer"
-          >
-            Verificar noticia
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigateTab('stack')}
-            className="min-h-[40px] nb-btn px-3 py-2 text-xs text-left cursor-pointer"
-          >
-            ENV y docs EmDash
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigateTab('reunification')}
-            className="min-h-[40px] nb-btn px-3 py-2 text-xs text-left cursor-pointer col-span-2"
-          >
-            Personas y mascotas (protegido Fase 2)
-          </button>
-        </div>
-      );
-    }
-
-    if (id === 'ontology_overview') {
-      return (
-        <div className="space-y-3">
-          {ontologySnap ? (
-            <>
-              <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-2.5">
-                  <dt className="text-[var(--ink-muted)]">Tipos activos</dt>
-                  <dd className="text-lg font-bold tabular-nums text-[var(--ink-primary)]">
-                    {ontologySnap.totals.entity_types}
-                  </dd>
-                </div>
-                <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-2.5">
-                  <dt className="text-[var(--ink-muted)]">Centros oficiales</dt>
-                  <dd className="text-lg font-bold tabular-nums text-[var(--ink-primary)]">
-                    {ontologySnap.totals.verified_centers}
-                  </dd>
-                </div>
-                <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-2.5">
-                  <dt className="text-[var(--ink-muted)]">Cola adaptativa</dt>
-                  <dd className="text-lg font-bold tabular-nums text-[var(--ink-primary)]">
-                    {ontologySnap.totals.intake_items}
-                  </dd>
-                </div>
-                <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-2.5">
-                  <dt className="text-[var(--ink-muted)]">Aristas grafo</dt>
-                  <dd className="text-lg font-bold tabular-nums text-[var(--ink-primary)]">
-                    {ontologySnap.totals.edges}
-                  </dd>
-                </div>
-              </dl>
-              <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-[var(--ink-secondary)]">
-                {ontologySnap.by_type.slice(0, 6).map((t) => (
-                  <span key={t.id} className="tabular-nums">
-                    <strong className="text-[var(--ink-primary)]">{t.total}</strong> {t.label}
-                  </span>
-                ))}
-              </div>
-            </>
-          ) : (
-            <p className="text-xs text-[var(--ink-muted)]">
-              Cargando resumen de ontología desde /api/v1/ontology/reports/summary...
-            </p>
-          )}
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <button
-              type="button"
-              onClick={() => onNavigateTab('ontology')}
-              className="text-xs font-medium text-[var(--accent)] hover:underline inline-flex items-center gap-1 cursor-pointer"
-            >
-              Gestionar tipos y Atlas <ExternalLink className="w-3 h-3" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('reports')}
-              className="text-xs font-medium text-[var(--accent)] hover:underline inline-flex items-center gap-1 cursor-pointer"
-            >
-              Abrir estudio dinámico IA <ExternalLink className="w-3 h-3" />
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    if (id === 'architecture_preview') {
-      return <ArchitectureGraph compact onNavigateView={onNavigateView} />;
-    }
-
-    return (
-      <div className="space-y-2.5 text-xs">
-        <div className="flex items-center gap-2 text-[var(--ink-primary)] font-medium">
-          {isOnline ? (
-            <Wifi className="w-4 h-4 text-[var(--accent)] shrink-0" aria-hidden="true" />
-          ) : (
-            <CloudOff className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" aria-hidden="true" />
-          )}
-          <span>{isOnline ? 'Conexión activa' : 'Modo sin conexión'}</span>
-        </div>
-        <p className="text-[var(--ink-secondary)] tabular-nums">
-          Cola local de voluntarios: <strong className="text-[var(--ink-primary)]">{offlineMeta.queueCount}</strong> pendientes
-        </p>
-        <p className="text-[var(--ink-secondary)]">
-          Copia offline <code className="font-mono">.lnd</code>:{' '}
-          {offlineMeta.packBlocks !== null ? (
-            <strong className="text-[var(--ink-primary)] tabular-nums">
-              {offlineMeta.packBlocks} bloques guardados
-            </strong>
-          ) : (
-            'aún no descargada'
-          )}
-        </p>
-        <div className="flex flex-wrap items-center gap-3 pt-1">
-          <a
-            href="/api/v1/feeds/all.rss"
-            target="_blank"
-            rel="noreferrer"
-            className="text-[var(--accent)] hover:underline font-medium"
-          >
-            RSS 2.0
-          </a>
-          <a
-            href="/api/v1/public/offline-pack.lnd"
-            target="_blank"
-            rel="noreferrer"
-            className="text-[var(--accent)] hover:underline font-medium"
-          >
-            Descargar .lnd
-          </a>
-        </div>
-      </div>
-    );
   };
 
   return (
-    <section aria-labelledby="widgets-deck-heading" className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-0.5">
-          <div className="flex items-center gap-1.5">
-            <h2
-              id="widgets-deck-heading"
-              className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]"
-            >
-              Paneles configurables
-            </h2>
-            <InfoTooltip
-              title="Tablero móvil y persistente"
-              text="Usa el menú de tres puntos en cada tarjeta para mover, ampliar u ocultar paneles en cualquier momento, o entra en Personalizar para arrastrarlos con el ratón."
-            />
-          </div>
-          {editing && (
-            <p className="text-xs text-[var(--ink-secondary)]">
-              Arrastra los paneles o usa Subir / Bajar. Los cambios se guardan automáticamente en este navegador.
-            </p>
-          )}
-        </div>
+    <section aria-label="Paneles" className="adm-section">
+      <Actions>
+        <Button variant="quiet" compact aria-pressed={editing} onClick={onToggleEditing}>{editing ? 'Listo' : 'Elegir paneles'}</Button>
+        {editing && (Object.keys(PRESET_LAYOUTS) as Array<keyof typeof PRESET_LAYOUTS>).map((key) => (
+          <button key={key} type="button" className="pub-link" onClick={() => setLayout(PRESET_LAYOUTS[key].layout)}>{PRESET_LAYOUTS[key].label}</button>
+        ))}
+        {editing && <button type="button" className="pub-link" onClick={() => setLayout(DEFAULT_LAYOUT)}>Restablecer</button>}
+      </Actions>
+      {editing && <p className="pub-hint">Arrastra los paneles o usa los botones. Se guarda en este navegador.</p>}
 
-        <div className="flex flex-wrap items-center gap-2">
-          {editing && (
-            <>
-              {(Object.keys(PRESET_LAYOUTS) as Array<keyof typeof PRESET_LAYOUTS>).map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setLayout(PRESET_LAYOUTS[key].layout)}
-                  className="min-h-[38px] nb-btn px-2.5 py-1.5 text-xs cursor-pointer"
-                >
-                  {PRESET_LAYOUTS[key].label}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => setLayout(DEFAULT_LAYOUT)}
-                className="min-h-[38px] nb-btn px-2.5 py-1.5 text-xs inline-flex items-center gap-1 cursor-pointer"
-              >
-                <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                Restablecer
-              </button>
-            </>
-          )}
-          <button
-            type="button"
-            onClick={onToggleEditing}
-            aria-pressed={editing}
-            className={`min-h-[38px] nb-btn px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer ${
-              editing ? 'nb-btn-primary' : ''
-            }`}
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-            {editing ? 'Listo' : 'Personalizar paneles'}
-          </button>
-        </div>
-      </div>
-
-      {displayedWidgets.length === 0 ? (
-        <div className="surface-panel p-5 text-xs text-[var(--ink-secondary)] flex items-center justify-between gap-3">
-          <span>Has ocultado todos los paneles rápidos.</span>
-          <button
-            type="button"
-            onClick={onToggleEditing}
-            className="min-h-[38px] nb-btn px-3 py-1.5 text-xs cursor-pointer"
-          >
-            Mostrar paneles
-          </button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {displayedWidgets.length === 0 ? <p className="pub-soft">Ocultaste todos los paneles.</p> : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-8">
           {displayedWidgets.map((cfg) => {
-            const fullIndex = layout.findIndex((w) => w.id === cfg.id);
+            const index = layout.findIndex((w) => w.id === cfg.id);
             const meta = WIDGET_META[cfg.id];
-            const isOver = overId === cfg.id && dragId !== cfg.id;
-            const isHighlighted = highlightedWidgetId === cfg.id;
-
+            const marked = highlightedWidgetId === cfg.id || (overId === cfg.id && dragId !== cfg.id);
+            const control = (label: string, Icon: typeof Eye, onClick: () => void, disabled = false) => (
+              <button type="button" className="adm-icon" aria-label={`${label}: ${meta.title}`} disabled={disabled} onClick={onClick}>
+                <Icon size={20} aria-hidden="true" />
+              </button>
+            );
             return (
               <article
                 key={cfg.id}
@@ -672,127 +408,21 @@ export default function ConfigurableWidgetDeck({
                   setDragId(null);
                   setOverId(null);
                 }}
-                className={`surface-panel p-5 space-y-3 scroll-mt-24 transition-shadow ${
-                  cfg.wide ? 'md:col-span-2' : ''
-                } ${!cfg.visible ? 'opacity-55 border-dashed' : ''} ${
-                  isOver || isHighlighted ? 'ring-2 ring-[var(--accent)] border-[var(--accent)]' : ''
-                } ${editing ? 'cursor-grab active:cursor-grabbing' : ''}`}
+                className={`adm-section scroll-mt-24 rounded-lg ${cfg.wide ? 'md:col-span-2' : ''} ${cfg.visible ? '' : 'opacity-60'} ${marked ? 'bg-[var(--pub-blue-tint)]' : ''} ${editing ? 'cursor-grab' : ''}`}
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-start gap-2 min-w-0">
-                    {editing && (
-                      <GripVertical
-                        className="w-4 h-4 text-[var(--ink-muted)] shrink-0 mt-0.5"
-                        aria-hidden="true"
-                      />
-                    )}
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <h3 className="text-sm font-semibold text-[var(--ink-primary)] truncate">
-                          {meta.title}
-                        </h3>
-                        <InfoTooltip text={meta.tooltip} />
-                      </div>
-                      {editing && (
-                        <p className="text-[11px] text-[var(--ink-muted)]">
-                          {meta.subtitle}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1 shrink-0">
-                    {editing && (
-                      <>
-                        <button
-                          type="button"
-                          disabled={fullIndex <= 0}
-                          onClick={() => moveWidget(fullIndex, -1)}
-                          aria-label={`Subir ${meta.title}`}
-                          className="nb-btn p-1.5 cursor-pointer disabled:opacity-35"
-                        >
-                          <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={fullIndex >= layout.length - 1}
-                          onClick={() => moveWidget(fullIndex, 1)}
-                          aria-label={`Bajar ${meta.title}`}
-                          className="nb-btn p-1.5 cursor-pointer disabled:opacity-35"
-                        >
-                          <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => toggleWide(cfg.id)}
-                          aria-label={cfg.wide ? `Reducir ancho de ${meta.title}` : `Ampliar ancho de ${meta.title}`}
-                          className="nb-btn p-1.5 cursor-pointer"
-                        >
-                          {cfg.wide ? (
-                            <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
-                          ) : (
-                            <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => toggleVisible(cfg.id)}
-                          aria-label={cfg.visible ? `Ocultar ${meta.title}` : `Mostrar ${meta.title}`}
-                          className="nb-btn p-1.5 cursor-pointer"
-                        >
-                          {cfg.visible ? (
-                            <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-                          ) : (
-                            <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
-                          )}
-                        </button>
-                      </>
-                    )}
-
-                    <ActionMenu
-                      label={`Opciones de ${meta.title}`}
-                      items={[
-                        {
-                          id: 'up',
-                          label: 'Mover arriba',
-                          icon: <ArrowUp className="w-3.5 h-3.5" />,
-                          disabled: fullIndex <= 0,
-                          onSelect: () => moveWidget(fullIndex, -1),
-                        },
-                        {
-                          id: 'down',
-                          label: 'Mover abajo',
-                          icon: <ArrowDown className="w-3.5 h-3.5" />,
-                          disabled: fullIndex >= layout.length - 1,
-                          onSelect: () => moveWidget(fullIndex, 1),
-                        },
-                        {
-                          id: 'wide',
-                          label: cfg.wide ? 'Reducir a 1 columna' : 'Ampliar a ancho completo',
-                          icon: cfg.wide ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />,
-                          onSelect: () => toggleWide(cfg.id),
-                        },
-                        {
-                          id: 'hide',
-                          label: cfg.visible ? 'Ocultar panel' : 'Mostrar panel',
-                          icon: cfg.visible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />,
-                          onSelect: () => toggleVisible(cfg.id),
-                        },
-                        ...(meta.targetView && onNavigateView
-                          ? [
-                              {
-                                id: 'open',
-                                label: 'Abrir módulo completo',
-                                icon: <ExternalLink className="w-3.5 h-3.5" />,
-                                onSelect: () => onNavigateView(meta.targetView!),
-                              },
-                            ]
-                          : []),
-                      ]}
-                    />
-                  </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-base font-bold">{meta.title}</h3>
+                  {editing ? (
+                    <span className="flex">
+                      {control('Subir', ArrowUp, () => moveWidget(index, -1), index <= 0)}
+                      {control('Bajar', ArrowDown, () => moveWidget(index, 1), index >= layout.length - 1)}
+                      {control(cfg.wide ? 'Reducir' : 'Ampliar', cfg.wide ? Minimize2 : Maximize2, () => toggleWide(cfg.id))}
+                      {control(cfg.visible ? 'Ocultar' : 'Mostrar', cfg.visible ? Eye : EyeOff, () => toggleVisible(cfg.id))}
+                    </span>
+                  ) : meta.targetView && onNavigateView && (
+                    <button type="button" className="pub-link" onClick={() => onNavigateView(meta.targetView!)}>Abrir<span className="pub-sr"> {meta.title}</span></button>
+                  )}
                 </div>
-
                 {renderWidgetBody(cfg.id)}
               </article>
             );

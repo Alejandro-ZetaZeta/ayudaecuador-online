@@ -515,7 +515,7 @@ export function latestUpdate(items: Array<{ updatedAt: string }>): string | null
   return bestIso;
 }
 
-function formatAbsoluteGuayaquil(date: Date): string {
+export function formatAbsoluteGuayaquil(date: Date): string {
   const parts = ABSOLUTE_DATE_FORMATTER.formatToParts(date);
   const byType: Record<string, string> = {};
   for (const part of parts) {
@@ -554,6 +554,33 @@ export function formatUpdatedAt(iso: string, now?: Date): string {
   }
   const diffHours = Math.floor(diffMinutes / 60);
   return `hace ${diffHours} h`;
+}
+
+/** Mismo plazo que usa la bandeja de reportes para vías y alertas. */
+export const STALE_AFTER_HOURS = 6;
+
+/**
+ * Texto de aviso si nadie confirmó el dato en las últimas horas; null si sigue vigente.
+ * Que esté sin confirmar no quiere decir que haya terminado: el registro se sigue mostrando.
+ */
+export function staleNotice(iso: string, now: Date = new Date()): string | null {
+  const ts = Date.parse(iso);
+  if (Number.isNaN(ts)) return 'Sin confirmar: no tiene fecha';
+  if (now.getTime() - ts <= STALE_AFTER_HOURS * 60 * 60 * 1000) return null;
+
+  const [day, clock] = formatAbsoluteGuayaquil(new Date(ts)).split(', ');
+  const [today] = formatAbsoluteGuayaquil(now).split(', ');
+  if (day !== today) return `Sin confirmar desde el ${day}, ${clock}`;
+  return `Sin confirmar desde ${clock.startsWith('01:') ? 'la' : 'las'} ${clock}`;
+}
+
+/** Aviso para un reporte de infraestructura: solo vías y puentes que siguen activos. */
+export function roadStaleNotice(
+  report: { category: string; status: string; created_at: string; updated_at?: string },
+  now: Date = new Date()
+): string | null {
+  if (!ROAD_CATEGORIES.has(report.category) || !ACTIVE_ROAD_STATUSES.has(report.status)) return null;
+  return staleNotice(report.updated_at ?? report.created_at, now);
 }
 
 const SAVED_AFTER_MS = 10 * 60 * 1000;

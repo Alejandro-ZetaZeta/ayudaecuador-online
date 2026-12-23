@@ -1,6 +1,11 @@
 import { useState } from 'react';
-import { Check, Copy, Play, ShieldCheck, X } from 'lucide-react';
+import { CircleAlert } from 'lucide-react';
 import type { IntegrationConnectorSpec } from '../data/tacticalCatalog';
+import {
+  Button, CopyButton, Dialog, Facts, Notice,
+} from './ui/admin';
+
+const PRE = 'bg-[var(--pub-sunken)] p-4 rounded-lg overflow-auto text-sm';
 
 interface ConnectorInspectorModalProps {
   connector: IntegrationConnectorSpec | null;
@@ -11,7 +16,6 @@ export default function ConnectorInspectorModal({
   connector,
   onClose,
 }: ConnectorInspectorModalProps) {
-  const [copied, setCopied] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<string | null>(null);
   const [testError, setTestError] = useState<string | null>(null);
@@ -25,12 +29,6 @@ export default function ConnectorInspectorModal({
     '/api/integrations/test-hmac',
     '/api/v1/agent-playbook.json',
   ].includes(connector.endpoint);
-
-  const handleCopyPayload = async () => {
-    await navigator.clipboard.writeText(connector.payloadExample);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1800);
-  };
 
   const handleRunLiveTest = async () => {
     setTesting(true);
@@ -67,110 +65,34 @@ export default function ConnectorInspectorModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-[2px] p-4 overflow-y-auto"
-      onClick={onClose}
+    <Dialog
+      open
+      onClose={onClose}
+      title={connector.name}
+      width="44rem"
+      footer={canLiveTest && <Button busy={testing} onClick={() => !testing && void handleRunLiveTest()}>{testing ? 'Probando' : 'Probar ahora'}</Button>}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Contrato de integración: ${connector.name}`}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl rounded-xl border border-slate-300 bg-white shadow-2xl overflow-hidden text-xs"
-      >
-        <div className="px-5 py-4 border-b border-slate-200 bg-slate-950 text-white flex items-start justify-between gap-3">
-          <div>
-            <div className="text-[11px] font-mono text-emerald-300">
-              {connector.direction} · {connector.protocol}
-            </div>
-            <h3 className="text-base font-bold mt-0.5">{connector.name}</h3>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar inspector de conector"
-            className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
-          >
-            <X className="w-4 h-4" aria-hidden="true" />
-          </button>
+      <p>{connector.summary}</p>
+      {testError && <Notice tone="danger" icon={CircleAlert} title="La prueba falló" live="alert"><p>{testError}</p></Notice>}
+      {testResult && (
+        <div className="adm-fields" role="status">
+          <h3 className="pub-h3">Respuesta del servidor</h3>
+          <pre className={PRE} style={{ maxHeight: '16rem' }}>{testResult}</pre>
         </div>
-
-        <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
-          <p className="text-slate-700 leading-relaxed">{connector.summary}</p>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1">
-              <div className="text-slate-500 font-medium">Endpoint / Canal</div>
-              <div className="font-mono text-slate-950 break-all">{connector.endpoint}</div>
-            </div>
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1">
-              <div className="text-slate-500 font-medium">Autenticación / Alcance</div>
-              <div className="text-slate-900 font-medium">{connector.authMode}</div>
-            </div>
-          </div>
-
-          <div className="rounded-lg border border-slate-200 p-3.5 space-y-2">
-            <div className="font-semibold text-slate-950 flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-700" aria-hidden="true" />
-              <span>Controles de Seguridad y Extensión Laravel</span>
-            </div>
-            <ul className="space-y-1 list-disc pl-4 text-slate-700">
-              {connector.securityControls.map((ctrl, idx) => (
-                <li key={idx}>{ctrl}</li>
-              ))}
-            </ul>
-            <div className="pt-1 font-mono text-[11px] text-slate-600">
-              Clase de extensión: <span className="text-slate-950">{connector.extensionHook}</span>
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-slate-900">Ejemplo de Contrato / Carga</span>
-              <button
-                type="button"
-                onClick={handleCopyPayload}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-800 font-medium cursor-pointer"
-              >
-                {copied ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copied ? 'Copiado' : 'Copiar'}</span>
-              </button>
-            </div>
-            <pre className="p-3.5 rounded-lg bg-slate-950 text-emerald-300 font-mono text-[11px] overflow-x-auto leading-relaxed">
-              {connector.payloadExample}
-            </pre>
-          </div>
-
-          {canLiveTest && (
-            <div className="pt-2 border-t border-slate-200 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-slate-900">
-                  Ejecutar prueba real contra el servidor activo
-                </span>
-                <button
-                  type="button"
-                  onClick={handleRunLiveTest}
-                  disabled={testing}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-700 text-white font-semibold hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
-                >
-                  <Play className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{testing ? 'Probando...' : 'Probar Endpoint Ahora'}</span>
-                </button>
-              </div>
-              {testError && (
-                <div className="p-3 rounded-lg border border-red-200 bg-red-50 text-red-800">
-                  {testError}
-                </div>
-              )}
-              {testResult && (
-                <pre className="p-3 rounded-lg bg-slate-50 border border-slate-200 font-mono text-[11px] text-slate-800 max-h-52 overflow-auto">
-                  {testResult}
-                </pre>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
+      )}
+      <Facts
+        items={[
+          ['Dirección', <code key="e" style={{ overflowWrap: 'anywhere' }}>{connector.endpoint}</code>],
+          ['Quién puede usarlo', connector.authMode],
+          ['Tipo', `${connector.direction}, ${connector.protocol}`],
+          ['Clase', <code key="x" style={{ overflowWrap: 'anywhere' }}>{connector.extensionHook}</code>],
+        ]}
+      />
+      <h3 className="pub-h3">Cómo se protege</h3>
+      <ul className="list-disc pl-5 space-y-1">{connector.securityControls.map((c) => <li key={c}>{c}</li>)}</ul>
+      <h3 className="pub-h3">Ejemplo</h3>
+      <pre className={PRE}>{connector.payloadExample}</pre>
+      <div><CopyButton value={connector.payloadExample}>Copiar ejemplo</CopyButton></div>
+    </Dialog>
   );
 }

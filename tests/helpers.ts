@@ -20,6 +20,12 @@ export function curatorTokenHeader(token = TEST_CURATOR_TOKEN): Record<string, s
   };
 }
 
+/** El rol lo da la credencial, no el cuerpo: si la petición dice actuar como equipo, entra con la de prueba. */
+export function teamHeaders(actorRole: unknown): Record<string, string> {
+  if (!actorRole || actorRole === 'public') return {};
+  return { Authorization: `Bearer ${actorRole === 'coordinator' ? TEST_CURATOR_TOKEN : TEST_ADMIN_TOKEN}` };
+}
+
 export async function getFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const server = net.createServer();
@@ -59,6 +65,7 @@ export async function startTestServer(extraEnv: Record<string, string> = {}): Pr
       CURATOR_TOKENS: `coordinator:${curatorHash},super_admin:${adminHash}`,
       AUTO_ONTOLOGY_MCP_URL: '',
       ATLAS_API_URL: '',
+      PERSISTENCE_DIR: '',
       ...extraEnv,
     },
     stdio: ['ignore', 'pipe', 'pipe'],

@@ -19,7 +19,7 @@ Ningún secreto va en Git ni en el código. Copia `.env.example` a `.env` local 
 - `LOPDP_HMAC_KEY` (recomendada, servidor): 64 hex chars (`openssl rand -hex 32`) para auditoría.
 - `RECEIPT_SIGNING_KEY` (recomendada, servidor): firma recibos encadenados de voluntarios.
 - `LOPDP_DPO_EMAIL` (opcional, servidor): contacto institucional para solicitudes ARCO+.
-- `CURATOR_TOKENS` (recomendada, servidor): hashes SHA-256 de tokens de curación (`rol:hash`). El cliente ya no autoriza con `actor_role`.
+- `CURATOR_TOKENS` (recomendada, servidor): hashes SHA-256 de tokens de curación (`rol:hash`). Roles: `super_admin`, `coordinator`, `official_media`, `field_reporter`, `center_admin`. Ninguna ruta autoriza con el `actor_role` del cliente; sin esta variable solo funcionan los envíos públicos.
 - `SESSION_SECRET` (opcional, servidor): firma la cookie HttpOnly de sesión de curador.
 
 ## Paquidermus, QR e Instatic
@@ -30,7 +30,7 @@ Ningún secreto va en Git ni en el código. Copia `.env.example` a `.env` local 
 
 ## Persistencia local
 
-- `PERSISTENCE_DIR` (opcional, servidor): directorio de instantáneas JSON atómicas para donaciones, reportes ciudadanos, emergencias, vías y enlaces cortos. Por defecto `.data` en el directorio de trabajo. Usa una ruta privada, fuera de `public_html`, escribible por el proceso Node.
+- `PERSISTENCE_DIR` (opcional, servidor): directorio de instantáneas JSON atómicas para donaciones, reportes ciudadanos, editorial, vías, enlaces cortos, fuentes, voluntarios, gobernanza, mensajería y Fase 2. Por defecto `.data` en el directorio de trabajo. Usa una ruta privada, fuera de `public_html`, escribible por el proceso Node.
 - `PERSISTENCE_DISABLED` (opcional, servidor): `1` desactiva la persistencia y deja los almacenes solo en memoria.
 
 Los archivos se escriben con permisos `0600` y se reemplazan con rename atómico (temporal + rename). Si una instantánea está dañada se renombra a `.corrupt-<timestamp>` y el servidor arranca con los datos base. Las pruebas solo activan la persistencia si pasan `PERSISTENCE_DIR`.

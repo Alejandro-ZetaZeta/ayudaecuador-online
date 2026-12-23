@@ -12,6 +12,7 @@ services:
       HOST: "0.0.0.0"
       APP_MODE: "portable-offline"
       PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:-http://localhost:3000}"
+      PERSISTENCE_DIR: "/data"
     volumes:
       - .:/app:ro
       - ayudaec_local_data:/data

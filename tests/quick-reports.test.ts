@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import { TEST_ADMIN_TOKEN, curatorTokenHeader, jsonFetch, startTestServer, type StartedServer } from './helpers.ts';
+
+const PNG =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+const admin = { headers: curatorTokenHeader(TEST_ADMIN_TOKEN) };
+
+describe('reportes rápidos privados', { timeout: 60000 }, () => {
+  let server: StartedServer;
+  let dir: string;
+  let url: string;
+  const post = (body: unknown) =>
+    jsonFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const start = async () => {
+    server = await startTestServer({ UPLOADS_DIR: dir });
+    url = `${server.baseUrl}/api/v1/quick-reports`;
+  };
+  const help = {
+    kind: 'ayuda', topic: 'agua_comida', phone: '0990000000', province: 'Manabí',
+    place: 'Junto a la iglesia', details: 'Dato privado XYZ', photos: [PNG], idempotency_key: 'k-1',
+  };
+
+  before(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'ayudaec-'));
+    await start();
+  });
+  after(async () => {
+    await server?.stop();
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it('guarda, no duplica, no filtra y sobrevive a un reinicio', async () => {
+    const [a, b] = await Promise.all([post(help), post(help)]);
+    assert.equal(a.body.id, b.body.id);
+    const id = a.body.id as string;
+
+    assert.equal((await jsonFetch(url)).res.status, 401);
+    assert.equal((await fetch(`${url}/${id}/photos/0`)).status, 401);
+    assert.equal((await jsonFetch(url, { headers: curatorTokenHeader('falso') })).res.status, 401);
+    const publicIntake = await (await fetch(`${server.baseUrl}/api/v1/intake?include_discarded=true`)).text();
+    assert.equal(publicIntake.includes('Dato privado XYZ'), false);
+    assert.equal((await fetch(`${url}/${id}/publish`, { method: 'POST', ...admin })).status, 422);
+
+    await server.stop();
+    await start();
+    const listed = await jsonFetch(url, admin);
+    assert.equal(listed.body.count, 1);
+    const photo = await fetch(`${url}/${id}/photos/0`, admin);
+    assert.equal(photo.headers.get('content-type'), 'image/png');
+  });
+
+  it('acepta fotos grandes, rechaza archivos falsos y borra todo', async () => {
+    const jpeg = Buffer.alloc(1_000_000, 1);
+    jpeg.set([0xff, 0xd8, 0xff]);
+    const report = { kind: 'reporte', topic: 'via_cerrada', latitude: -1, longitude: -80 };
+    const big = await post({ ...report, photos: Array(3).fill(`data:image/jpeg;base64,${jpeg.toString('base64')}`) });
+    assert.equal(big.res.status, 201);
+    const fake = await post({ ...report, photos: [`data:image/png;base64,${Buffer.from('<script>').toString('base64')}`] });
+    assert.equal(fake.res.status, 422);
+    assert.equal((await fetch(`${url}/${big.body.id}`, { method: 'DELETE', ...admin })).status, 204);
+    assert.equal((await fs.readdir(path.join(dir, 'photos'))).length, 1);
+  });
+
+  it('pide ubicación y teléfono con mensajes claros', async () => {
+    assert.equal((await post({ ...help, idempotency_key: 'k-2', phone: '' })).res.status, 422);
+    assert.equal((await post({ ...help, idempotency_key: 'k-3', province: '', place: '' })).res.status, 422);
+  });
+});

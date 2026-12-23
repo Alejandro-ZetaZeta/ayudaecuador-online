@@ -1,25 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import {
-  AlertTriangle,
-  ArrowRightLeft,
-  CheckCircle2,
-  Clock,
-  ExternalLink,
-  Image as ImageIcon,
-  Layers,
-  MapPin,
-  Merge,
-  Phone,
-  RefreshCw,
-  Send,
-  ShieldAlert,
-  Trash2,
-  WifiOff,
-} from 'lucide-react';
+import { Image as ImageIcon, WifiOff } from 'lucide-react';
 import { CuratorTokenBar } from './CuratorTokenBar';
-import ListSkeleton from './shell/ListSkeleton';
-import { curatorAuthHeaders } from '../lib/curatorSession';
+import QuickReportsInbox from './QuickReportsInbox';
+import WallReview from './WallReview';
+import { curatorAuthHeaders, readCuratorSession } from '../lib/curatorSession';
+import {
+  Actions, Button, Check, DataTable, Empty, Facts, Fields, List, More, Notice, OutLink, Page, Row, Section, SelectField,
+  Skeleton, Status, Tabs, TextAreaField, TextField, Toolbar, type Tone,
+} from './ui/admin';
 
+export type IntakeTab = 'privados' | 'muro' | 'revisar' | 'publicados' | 'nuevo';
 type IntakeFlow = 'centros' | 'necesidades' | 'vias_alertas';
 type VerificationTier = 'oficial' | 'centro' | 'medio' | 'ciudadano' | 'por_confirmar';
 type OntologyExtraField = 'none' | 'new_address' | 'alternate_route' | 'note';
@@ -175,12 +165,25 @@ const RELATION_LABELS: Record<string, string> = {
   ubicado_en: 'ubicado en',
 };
 
-const SEVERITY_SHORT: Record<string, string> = {
-  P1_vida_rescate: 'P1',
-  P2_puentes_vias: 'P2',
-  P3_agua_salud: 'P3',
-  P4_refugio: 'P4',
-  P5_insumos: 'P5',
+const SEVERITY_LABELS: Record<string, string> = {
+  P1_vida_rescate: 'Vida en riesgo',
+  P2_puentes_vias: 'Puentes y vías',
+  P3_agua_salud: 'Agua y salud',
+  P4_refugio: 'Refugio',
+  P5_insumos: 'Insumos',
+};
+
+const FLOW_LABELS: Record<IntakeFlow, string> = {
+  centros: 'Centros y albergues',
+  necesidades: 'Necesidades urgentes',
+  vias_alertas: 'Vías y alertas',
+};
+
+const STATE_TONES: Record<IntakeItem['curation_state'], [string, Tone]> = {
+  en_cola: ['Sin revisar', 'warn'],
+  por_confirmar: ['Por confirmar', 'warn'],
+  aprobado: ['Publicado', 'success'],
+  descartado: ['Descartado', 'neutral'],
 };
 
 function readOfflineQueue(): OfflineQueuedReport[] {
@@ -246,10 +249,12 @@ export function QuickIntakeHub({
   actorRole,
   onGoPhase2,
   onOpenOntology,
+  initialTab = 'privados',
 }: {
   actorRole: string;
   onGoPhase2?: () => void;
   onOpenOntology?: () => void;
+  initialTab?: IntakeTab;
 }) {
   const [sessionRole, setSessionRole] = useState('public');
   const canCurate = ['super_admin', 'coordinator', 'official_media', 'field_reporter'].includes(actorRole)
@@ -284,11 +289,15 @@ export function QuickIntakeHub({
     vias_alertas: 0,
   });
   const [flowFilter, setFlowFilter] = useState<'all' | IntakeFlow>('all');
-  const [stateFilter, setStateFilter] = useState<string>('all');
+  const [stateFilter, setStateFilter] = useState<string>(initialTab === 'publicados' ? 'aprobado' : 'all');
   const [loading, setLoading] = useState(true);
   const [pendingAction, setPendingAction] = useState<PendingActionModal | null>(null);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [queueQuery, setQueueQuery] = useState('');
+  const [tab, setTab] = useState<IntakeTab>(initialTab);
+
+  const onSession = useCallback((session: { role: string }) => setSessionRole(session.role), []);
+  useEffect(() => { void readCuratorSession().then(onSession); }, [onSession]);
 
   const typesById = useMemo(() => {
     const map = new Map<string, OntologyEntityTypeDef>();
@@ -342,7 +351,8 @@ export function QuickIntakeHub({
     } finally {
       setLoading(false);
     }
-  }, [flowFilter, stateFilter]);
+    // Al entrar o salir cambia lo que el servidor deja ver.
+  }, [flowFilter, stateFilter, sessionRole]);
 
   useEffect(() => {
     loadSchema();
@@ -376,7 +386,7 @@ export function QuickIntakeHub({
     saveOfflineQueue(remaining);
     setOfflineQueue(remaining);
     if (sent > 0) {
-      setFeedback(`Se sincronizaron ${sent} reporte(s) guardados offline.`);
+      setFeedback(`Enviamos ${sent} reporte(s) que estaban guardados aquí.`);
       await loadItems();
     }
   }, [loadItems]);
@@ -472,10 +482,10 @@ export function QuickIntakeHub({
       if (fileRef.current) fileRef.current.value = '';
       setFeedback(
         d.item?.noise_flag
-          ? `Filtrado automático como ruido (${d.item.noise_flag}).`
+          ? `No entró a la cola: parece no tener relación con la emergencia (${d.item.noise_flag}).`
           : d.item?.possible_duplicate_of
-            ? `Recibido (${d.item.code}). Posible duplicado de ${d.item.possible_duplicate_of} (no fusionado solo).`
-            : `Recibido (${d.item.code}) en la cola de curación humana.`
+            ? `Recibido (${d.item.code}). Se parece a ${d.item.possible_duplicate_of}.`
+            : `Recibido (${d.item.code}) y ya está por revisar.`
       );
       await loadItems();
     } catch {
@@ -635,7 +645,6 @@ export function QuickIntakeHub({
     }
   }
 
-  const visibleCount = useMemo(() => items.length, [items]);
   const queueItems = useMemo(() => {
     const q = queueQuery.trim().toLowerCase();
     return items.filter((item) => {
@@ -646,710 +655,339 @@ export function QuickIntakeHub({
       return `${item.title} ${item.code} ${item.province} ${item.city} ${item.summary}`.toLowerCase().includes(q);
     });
   }, [items, queueQuery, stateFilter]);
-  const selectedItem = queueItems.find((item) => item.id === selectedItemId) || queueItems[0] || null;
   const approvedDirectory = useMemo(
     () => items.filter((item) => item.curation_state === 'aprobado'),
     [items]
   );
 
-  function reviewNextItem() {
-    if (queueItems.length === 0) return;
-    const currentId = selectedItemId || selectedItem?.id || queueItems[0].id;
-    const idx = queueItems.findIndex((item) => item.id === currentId);
-    const next = queueItems[(idx >= 0 ? idx + 1 : 0) % queueItems.length];
-    setSelectedItemId(next.id);
+  function openItem(id: string | null) {
+    setSelectedItemId(id);
     setPendingAction(null);
   }
 
-  return (
-    <section className="space-y-6">
-      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between border-b border-[var(--border-hairline)] pb-4">
-        <div className="space-y-1 max-w-3xl">
-          <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--ink-primary)]">
-            Reportar en 1 minuto y cola de curación
-          </h2>
-          <p className="text-sm text-[var(--ink-secondary)]">
-            Pega un enlace (X, Facebook, WhatsApp), un texto suelto o la foto de un flyer. Sin cédula, sin RUC y sin coordenadas obligatorias.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-          {onOpenOntology && (
-            <button
-              type="button"
-              onClick={onOpenOntology}
-              className="min-h-[44px] inline-flex items-center font-medium text-[var(--ink-secondary)] hover:text-[var(--accent)] hover:underline whitespace-nowrap cursor-pointer"
-            >
-              Configurar tipos y acciones →
-            </button>
-          )}
-          {onGoPhase2 && (
-            <button
-              type="button"
-              onClick={onGoPhase2}
-              className="min-h-[44px] inline-flex items-center font-medium text-[var(--accent)] hover:underline whitespace-nowrap cursor-pointer"
-            >
-              ¿Personas desaparecidas? Fase 2 →
-            </button>
-          )}
-        </div>
-      </div>
+  function reviewNextItem() {
+    if (queueItems.length === 0) return;
+    const idx = queueItems.findIndex((item) => item.id === selectedItemId);
+    const next = queueItems[(idx + 1) % queueItems.length];
+    openItem(next.id);
+    window.setTimeout(() => document.getElementById(`cola-${next.id}`)?.scrollIntoView({ block: 'start' }), 60);
+  }
 
-      {/* Zero-friction single-field form */}
-      <form
-        onSubmit={handleSubmit}
-        className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 sm:p-5 space-y-3"
+  const renderItem = (item: IntakeItem) => {
+    const typeDef = getTypeDef(item.category);
+    const actions = typeDef
+      ? [...typeDef.actions].sort((a, b) => (a.priority_order ?? 99) - (b.priority_order ?? 99))
+      : [{ id: 'confirm_active', label: 'Sigue activo', to_state: 'activo' } as OntologyActionDef];
+    const panel = pendingAction?.item.id === item.id ? pendingAction : null;
+    const field = panel
+      ? panel.action.required_field && panel.action.required_field !== 'none'
+        ? panel.action.required_field
+        : panel.preview?.recommended_field ?? 'none'
+      : 'none';
+    const needsDouble = Boolean(panel?.action.requires_double_confirm || panel?.preview?.requires_double_confirm);
+    const [stateLabel, tone] = STATE_TONES[item.curation_state];
+    const affected = panel?.preview?.affected_items ?? [];
+
+    return (
+      <Row
+        key={item.id}
+        id={`cola-${item.id}`}
+        title={item.title}
+        meta={[typeDef?.label || item.category, [item.city, item.province].filter(Boolean).join(', '), item.freshness_label].filter(Boolean).join(' · ')}
+        aside={<Status tone={tone}>{stateLabel}</Status>}
+        open={selectedItemId === item.id}
+        onToggle={() => openItem(selectedItemId === item.id ? null : item.id)}
       >
-        <div className="flex items-center justify-between gap-2">
-          <label htmlFor="quick-intake-input" className="text-sm font-semibold text-[var(--ink-primary)]">
-            Enlace, texto o referencia barrial
-          </label>
-          {!isOnline && (
-            <span className="inline-flex items-center gap-1 text-sm font-medium text-amber-700 dark:text-amber-300">
-              <WifiOff className="w-3.5 h-3.5" /> Modo offline
-            </span>
-          )}
-        </div>
+        <p className="pub-prose">{item.summary}</p>
 
-        <textarea
-          id="quick-intake-input"
-          rows={3}
-          value={rawInput}
-          onChange={(e) => setRawInput(e.target.value)}
-          placeholder='Ej. "Acopio en Acacias MZ-C2 Villa 4, frente a Mi Comisariato, reciben agua y botas. WhatsApp 099..." o pega solo el enlace https://x.com/...'
-          className="w-full p-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30"
-        />
+        {item.text_incomplete && <Status tone="warn">El texto está cortado. Abre la publicación original antes de aprobar.</Status>}
+        {item.sources.length === 0 && <Status tone="warn">Falta un enlace de fuente. Sin él no se puede aprobar.</Status>}
 
-        {flyerPreview && (
-          <div className="flex items-start gap-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-2.5">
-            <img
-              src={flyerPreview}
-              alt="Vista previa del flyer comprimido"
-              className="w-20 h-20 object-cover rounded-md shrink-0"
-            />
-            <div className="flex-1 min-w-0 space-y-1">
-              <p className="text-sm font-medium text-[var(--ink-primary)]">Flyer adjunto (comprimido para mala señal)</p>
-              <p className="text-sm text-[var(--ink-secondary)]">
-                Opcionalmente transcribe abajo datos clave si el OCR automático aún no está activo en el servidor.
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setFlyerPreview(null);
-                  if (fileRef.current) fileRef.current.value = '';
-                }}
-                className="text-sm text-rose-700 dark:text-rose-300 underline cursor-pointer"
-              >
-                Quitar imagen
-              </button>
-            </div>
-          </div>
-        )}
-
-        {showExtras && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-            {entityTypes.length > 0 && (
-              <select
-                value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
-                aria-label="Tipo operativo opcional"
-                className="min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)] sm:col-span-2"
-              >
-                <option value="">Detectar tipo automáticamente</option>
-                {entityTypes.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.label} ({t.default_ttl_hours} h TTL)
-                  </option>
-                ))}
-              </select>
+        {item.possible_duplicate_of && (
+          <Notice tone="info" title={`Se parece a ${item.possible_duplicate_of}`}>
+            {canCurate && (
+              <div>
+                <Button
+                  variant="quiet"
+                  compact
+                  onClick={() => runAction(
+                    item.id,
+                    { action: 'merge_into', target_code: item.possible_duplicate_of },
+                    `Unimos las fuentes en ${item.possible_duplicate_of}.`
+                  )}
+                >
+                  Unir y conservar las fuentes
+                </Button>
+              </div>
             )}
-            <input
-              value={addressRef}
-              onChange={(e) => setAddressRef(e.target.value)}
-              placeholder='Referencia exacta (ej. "detrás de Latitud Cero")'
-              className="min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
-            />
-            <input
-              value={publicContact}
-              onChange={(e) => setPublicContact(e.target.value)}
-              placeholder="WhatsApp / teléfono público del centro (opcional)"
-              className="min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
-            />
-            <textarea
-              rows={2}
-              value={noteTweet}
-              onChange={(e) => setNoteTweet(e.target.value)}
-              placeholder="Texto completo si el post de X viene cortado (note_tweet)"
-              className="p-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
-            />
-            <textarea
-              rows={2}
-              value={ocrText}
-              onChange={(e) => setOcrText(e.target.value)}
-              placeholder="Texto leído del flyer (OCR / confirmación manual)"
-              className="p-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
-            />
-          </div>
+          </Notice>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              onChange={handleFileChange}
-              className="hidden"
-              id="flyer-upload-input"
-            />
-            <label
-              htmlFor="flyer-upload-input"
-              className="min-h-[44px] px-3.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm font-medium text-[var(--ink-primary)] inline-flex items-center gap-1.5 cursor-pointer hover:bg-[var(--surface-subtle)]"
+        {item.flyer_image_data_url && (
+          <img src={item.flyer_image_data_url} alt={`Afiche de ${item.title}`} className="max-h-72 w-auto rounded-lg border border-[var(--pub-line)]" />
+        )}
+
+        <Facts
+          items={[
+            ['Lugar', [item.address_or_ref, item.city, item.province].filter(Boolean).join(', ')],
+            ['Situación', getStateLabelFor(item.category, item.operational_status)],
+            ['Contacto público', item.public_contact && <a href={`tel:${item.public_contact.replace(/[^\d+]/g, '')}`}>{item.public_contact}</a>],
+            ['Ruta alterna', item.alternate_route],
+            ['Confirmado', `${formatUtc5(item.last_confirmed_at)}. ${TIER_LABELS[item.verification_tier]}`],
+            ['Prioridad', typeDef && SEVERITY_LABELS[typeDef.default_severity]],
+            ['Nota del equipo', item.curator_note],
+            ['Se movió', item.relocation_history.length > 0 && item.relocation_history
+              .map((rh) => `${formatUtc5(rh.changed_at)}: de «${rh.from_address}» a «${rh.to_address}»`).join('. ')],
+            ['Código', item.code],
+          ]}
+        />
+        {item.sources.length > 0 && (
+          <Actions>{item.sources.map((s, i) => <OutLink key={`${s.url}-${i}`} href={s.url}>{s.label}</OutLink>)}</Actions>
+        )}
+
+        <Actions>
+          {canCurate && item.curation_state !== 'aprobado' && (
+            <Button
+              onClick={() => runAction(
+                item.id,
+                { action: 'approve', verification_tier: item.sources.length > 0 ? 'ciudadano' : undefined },
+                `Publicamos ${item.code}.`
+              )}
             >
-              <ImageIcon className="w-4 h-4 text-[var(--accent)]" />
-              Subir flyer
-            </label>
-            <button
-              type="button"
-              onClick={() => setShowExtras((s) => !s)}
-              className="min-h-[44px] px-3 text-sm font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
-            >
-              {showExtras ? 'Ocultar campos opcionales' : '+ Detalles opcionales'}
-            </button>
+              Aprobar y publicar
+            </Button>
+          )}
+          {canCurate && (
+            <Button variant="quiet" onClick={() => runAction(item.id, { action: 'discard' }, `Descartamos ${item.code}.`)}>Descartar</Button>
+          )}
+        </Actions>
+
+        <div className="pub-field">
+          <p className="pub-label">Cambiar la situación</p>
+          <div className="adm-choices">
+            {actions.map((act) => (
+              <button
+                key={act.id}
+                type="button"
+                className="adm-choice"
+                aria-pressed={item.operational_status === act.to_state}
+                aria-expanded={panel?.action.id === act.id || undefined}
+                onClick={() => handleActionClick(item, act)}
+              >
+                {act.label}
+              </button>
+            ))}
           </div>
-          <button
-            type="submit"
-            disabled={submitting}
-            className="min-h-[44px] px-5 rounded-lg bg-[var(--accent)] text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
-          >
-            <Send className="w-4 h-4" />
-            {submitting ? 'Enviando...' : 'Enviar reporte'}
-          </button>
         </div>
 
-        <p className="text-sm text-[var(--ink-muted)]">
-          Si falta la ciudad o provincia se guarda como «Por confirmar». Los números bancarios personales y cédulas se omiten automáticamente.
-        </p>
-      </form>
+        {panel && (
+          <Notice tone={needsDouble || affected.length ? 'warn' : 'info'} title={`${panel.action.label}: pasará a «${getStateLabelFor(item.category, panel.action.to_state)}»`}>
+            {panel.loadingPreview ? (
+              <p role="status">Revisando a qué otros registros afecta…</p>
+            ) : affected.length > 0 ? (
+              <div>
+                <p>Afecta a {affected.length} {affected.length === 1 ? 'registro' : 'registros'}:</p>
+                <ul>
+                  {affected.slice(0, 6).map((af) => (
+                    <li key={af.code}><p>{af.title} ({RELATION_LABELS[af.relation] || af.relation}, {af.code})</p></li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <p>No afecta a otros registros.</p>
+            )}
+            {field !== 'none' && (
+              <TextField
+                label={field === 'new_address' ? 'Nueva dirección' : field === 'alternate_route' ? 'Ruta alterna o restricción' : 'Nota o evidencia del cambio'}
+                hint={panel.action.required_field_placeholder || panel.preview?.recommended_placeholder || undefined}
+                value={panel.fieldValue}
+                onChange={(e) => setPendingAction((prev) => prev && { ...prev, fieldValue: e.target.value, errorMsg: null })}
+              />
+            )}
+            {needsDouble && (
+              <Check
+                checked={panel.doubleConfirmed}
+                onChange={(e) => setPendingAction((prev) => prev && { ...prev, doubleConfirmed: e.target.checked, errorMsg: null })}
+                label={<span className="text-[var(--pub-ink)]">Una persona ya verificó este cambio. {panel.preview?.confirm_reason || 'Es un cambio crítico.'}</span>}
+              />
+            )}
+            {panel.errorMsg && <p role="alert" className="font-bold text-[var(--pub-danger)]">{panel.errorMsg}</p>}
+            <Actions>
+              <Button busy={panel.submitting} onClick={() => !panel.submitting && confirmPendingAction()}>
+                {panel.submitting ? 'Guardando…' : 'Confirmar cambio'}
+              </Button>
+              <Button variant="quiet" onClick={() => setPendingAction(null)}>Cancelar</Button>
+            </Actions>
+          </Notice>
+        )}
+      </Row>
+    );
+  };
+
+  const flowField = (
+    <SelectField label="Tipo" value={flowFilter} onChange={(e) => setFlowFilter(e.target.value as 'all' | IntakeFlow)}>
+      <option value="all">Todos</option>
+      {(Object.keys(FLOW_LABELS) as IntakeFlow[]).map((f) => <option key={f} value={f}>{FLOW_LABELS[f]} ({counts[f]})</option>)}
+    </SelectField>
+  );
+
+  return (
+    <Page>
+      <Tabs
+        label="Reportes"
+        value={tab}
+        onChange={(next) => {
+          setTab(next);
+          openItem(null);
+          setStateFilter(next === 'publicados' ? 'aprobado' : 'all');
+        }}
+        tabs={[
+          { id: 'privados', label: 'Pedidos de ayuda' },
+          { id: 'muro', label: 'Muro' },
+          { id: 'revisar', label: 'Por revisar', count: counts.en_cola + counts.por_confirmar },
+          { id: 'publicados', label: 'Publicados', count: counts.aprobado },
+          { id: 'nuevo', label: 'Agregar' },
+        ]}
+      />
 
       {offlineQueue.length > 0 && (
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 flex flex-wrap items-center justify-between gap-2 text-sm text-amber-800 dark:text-amber-200">
-          <span>Tienes {offlineQueue.length} reporte(s) guardados en el dispositivo pendientes de enviar.</span>
-          <button
-            type="button"
-            onClick={flushOfflineQueue}
-            className="px-3 py-1.5 rounded-lg bg-amber-600 text-white font-medium cursor-pointer"
-          >
-            Sincronizar ahora
-          </button>
-        </div>
+        <Notice tone="warn" icon={WifiOff} title={`Tienes ${offlineQueue.length} ${offlineQueue.length === 1 ? 'reporte guardado' : 'reportes guardados'} en este dispositivo`}>
+          <p>Se envían solos al volver la señal.</p>
+          <div><Button variant="quiet" compact onClick={flushOfflineQueue}>Enviar ahora</Button></div>
+        </Notice>
+      )}
+      {error && <Notice tone="danger" title={error} live="alert" />}
+      {feedback && <Notice tone="success" title={feedback} live="status" />}
+
+      {tab === 'privados' && (
+        <>
+          {!['coordinator', 'super_admin'].includes(sessionRole) && <CuratorTokenBar onSessionChange={onSession} />}
+          <QuickReportsInbox role={sessionRole} />
+        </>
       )}
 
-      {error && (
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-700 dark:text-rose-300">
-          {error}
-        </div>
-      )}
-      {feedback && (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-800 dark:text-emerald-200">
-          {feedback}
-        </div>
+      {tab === 'muro' && (
+        <>
+          {sessionRole === 'public' && <CuratorTokenBar onSessionChange={onSession} />}
+          <WallReview role={sessionRole} />
+        </>
       )}
 
-      <CuratorTokenBar onSessionChange={(session) => setSessionRole(session.authenticated ? session.role : 'public')} />
-
-      {/* 3 Public Flows Separation + Phase 2 Notice */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {(
-          [
-            { id: 'all', label: 'Todos los flujos públicos', count: counts.centros + counts.necesidades + counts.vias_alertas, sub: `${counts.stale} sin confirmar` },
-            { id: 'centros', label: '1. Centros operativos', count: counts.centros, sub: 'TTL 48 h · acopio/albergue' },
-            { id: 'necesidades', label: '2. Necesidades urgentes', count: counts.necesidades, sub: 'TTL 12 h · territorio' },
-            { id: 'vias_alertas', label: '3. Alertas y vías', count: counts.vias_alertas, sub: 'TTL 6 h · clima/cierres' },
-          ] as const
-        ).map((card) => {
-          const active = flowFilter === card.id;
-          return (
-            <button
-              key={card.id}
-              type="button"
-              onClick={() => setFlowFilter(card.id)}
-              className={`text-left rounded-xl border p-3.5 transition-colors cursor-pointer ${
-                active
-                  ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                  : 'border-[var(--border-hairline)] bg-[var(--surface-panel)] hover:bg-[var(--surface-subtle)]'
-              }`}
-            >
-              <p className="text-sm font-medium text-[var(--ink-secondary)]">{card.label}</p>
-              <p className="mt-1 text-2xl font-semibold text-[var(--ink-primary)] tabular-nums">{card.count}</p>
-              <p className="text-sm text-[var(--ink-muted)]">{card.sub}</p>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* State filter bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1.5">
-          {(
-            [
-              { id: 'all', label: `Activos (${visibleCount})` },
-              { id: 'en_cola', label: `En cola (${counts.en_cola})` },
-              { id: 'aprobado', label: `Aprobados (${counts.aprobado})` },
-              { id: 'por_confirmar', label: `Por confirmar (${counts.por_confirmar})` },
-            ] as const
-          ).map((st) => (
-            <button
-              key={st.id}
-              type="button"
-              onClick={() => setStateFilter(st.id)}
-              className={`min-h-[44px] px-3 rounded-lg border text-sm font-medium cursor-pointer whitespace-nowrap ${
-                stateFilter === st.id
-                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)]'
-                  : 'border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[var(--ink-secondary)]'
-              }`}
-            >
-              {st.label}
-            </button>
-          ))}
-        </div>
-        <button
-          type="button"
-          onClick={loadItems}
-          className="min-h-[44px] px-3 text-sm font-medium text-[var(--accent)] inline-flex items-center gap-1 cursor-pointer"
+      {tab === 'revisar' && (
+        <Section
+          hint="Abre cada una, comprueba la fuente y decide si se publica."
+          actions={queueItems.length > 0 && <Button onClick={reviewNextItem}>Revisar la siguiente</Button>}
         >
-          <RefreshCw className="w-4 h-4" /> Actualizar
-        </button>
-      </div>
-
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-        <label className="flex-1 space-y-1 text-sm text-[var(--ink-secondary)]">
-          <span>Buscar en la cola</span>
-          <input
-            value={queueQuery}
-            onChange={(e) => setQueueQuery(e.target.value)}
-            placeholder="Título, código, provincia o cantón"
-            className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-sm text-[var(--ink-primary)]"
-          />
-        </label>
-        <button
-          type="button"
-          onClick={reviewNextItem}
-          className="min-h-[44px] px-4 rounded-lg bg-[var(--accent)] text-white text-sm font-semibold cursor-pointer"
-        >
-          Revisar siguiente
-        </button>
-      </div>
-
-      {loading && items.length === 0 ? (
-        <ListSkeleton
-          label="Cargando cola de reportes"
-          rows={4}
-          className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] divide-y divide-[var(--border-hairline)]"
-          rowClassName="space-y-1.5 px-4 py-3"
-        />
-      ) : (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <div className="lg:col-span-5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] overflow-hidden">
-              <div className="px-4 py-3 border-b border-[var(--border-hairline)] flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-[var(--ink-primary)]">Cola de revisión</h3>
-                <span className="text-sm text-[var(--ink-muted)] tabular-nums">{queueItems.length} registros</span>
-              </div>
-              <ul className="divide-y divide-[var(--border-hairline)] max-h-[70vh] overflow-auto">
-                {queueItems.map((queueItem) => {
-                  const typeDef = getTypeDef(queueItem.category);
-                  const sev = typeDef ? SEVERITY_SHORT[typeDef.default_severity] : 'P?';
-                  const active = selectedItem?.id === queueItem.id;
-                  return (
-                    <li key={queueItem.id}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedItemId(queueItem.id);
-                          setPendingAction(null);
-                        }}
-                        className={`w-full text-left px-4 py-3 min-h-[44px] cursor-pointer ${
-                          active ? 'bg-[var(--accent-soft)]' : 'hover:bg-[var(--surface-subtle)]'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <p className="text-sm font-semibold text-[var(--ink-primary)]">{queueItem.title}</p>
-                          <span className="inline-flex items-center rounded-md border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-2 py-1 text-sm font-semibold text-[var(--ink-primary)] whitespace-nowrap">
-                            {sev} · {queueItem.curation_state === 'en_cola' ? 'En cola' : queueItem.curation_state === 'por_confirmar' ? 'Por confirmar' : 'Aprobado'}
-                          </span>
-                        </div>
-                        <p className="text-sm text-[var(--ink-secondary)] mt-1">
-                          {queueItem.province} • {queueItem.city}
-                        </p>
-                        <p className="text-sm text-[var(--ink-muted)] mt-1 line-clamp-1">{queueItem.summary}</p>
-                        <p className="text-sm text-[var(--ink-muted)] mt-1">{formatUtc5(queueItem.last_confirmed_at)} UTC-5</p>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-
-            <div className="lg:col-span-7 space-y-3">
-          {(selectedItem ? [selectedItem] : []).map((item) => {
-            const typeDef = getTypeDef(item.category);
-            const stateLabel = getStateLabelFor(item.category, item.operational_status);
-            const sevLabel = typeDef ? SEVERITY_SHORT[typeDef.default_severity] : null;
-            const actions = typeDef
-              ? [...typeDef.actions].sort((a, b) => (a.priority_order ?? 99) - (b.priority_order ?? 99))
-              : [
-                  { id: 'confirm_active', label: 'Sigue activo', to_state: 'activo' },
-                ];
-            const activePanel = pendingAction?.item.id === item.id ? pendingAction : null;
-            const panelReqField = activePanel
-              ? activePanel.action.required_field && activePanel.action.required_field !== 'none'
-                ? activePanel.action.required_field
-                : activePanel.preview?.recommended_field && activePanel.preview.recommended_field !== 'none'
-                  ? activePanel.preview.recommended_field
-                  : 'none'
-              : 'none';
-            const panelNeedsDouble = Boolean(
-              activePanel?.action.requires_double_confirm || activePanel?.preview?.requires_double_confirm
-            );
-
-            return (
-            <article
-              key={item.id}
-              className={`rounded-xl border bg-[var(--surface-panel)] p-4 space-y-2.5 ${
-                item.is_stale
-                  ? 'border-amber-500/40 opacity-90'
-                  : 'border-[var(--border-hairline)]'
-              }`}
-            >
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm">
-                  <span className="font-mono text-[var(--ink-muted)]">{item.code}</span>
-                  <span className="font-medium text-[var(--ink-primary)]">
-                    {typeDef?.label || item.category}
-                  </span>
-                  {sevLabel && (
-                    <span className={`font-semibold tabular-nums ${sevLabel === 'P1' ? 'text-rose-700 dark:text-rose-300' : 'text-[var(--ink-muted)]'}`}>
-                      {sevLabel}
-                    </span>
-                  )}
-                  <span className="font-semibold text-[var(--accent)]">{TIER_LABELS[item.verification_tier]}</span>
-                  <span className="text-[var(--ink-secondary)]">Estado: {stateLabel}</span>
-                </div>
-                <span
-                  className={`inline-flex items-center gap-1 text-sm tabular-nums ${
-                    item.is_stale
-                      ? 'font-medium text-amber-700 dark:text-amber-300'
-                      : 'text-[var(--ink-muted)]'
-                  }`}
-                >
-                  <Clock className="w-3.5 h-3.5" />
-                  {item.freshness_label}
-                </span>
-              </div>
-
-              <div className="flex flex-col sm:flex-row gap-3">
-                {item.flyer_image_data_url && (
-                  <img
-                    src={item.flyer_image_data_url}
-                    alt={`Flyer de ${item.title}`}
-                    className="w-full sm:w-28 h-28 object-cover rounded-lg border border-[var(--border-hairline)] shrink-0"
-                  />
-                )}
-                <div className="space-y-1.5 min-w-0 flex-1">
-                  <h3 className="text-base font-semibold text-[var(--ink-primary)]">{item.title}</h3>
-                  <p className="text-sm text-[var(--ink-secondary)] leading-relaxed">{item.summary}</p>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-[var(--ink-secondary)]">
-                    <span className="inline-flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5 text-[var(--ink-muted)]" />
-                      {item.province} · {item.city}
-                      {item.address_or_ref ? ` — ${item.address_or_ref}` : ''}
-                    </span>
-                    {item.public_contact && (
-                      <span className="inline-flex items-center gap-1 font-medium text-[var(--ink-primary)]">
-                        <Phone className="w-3.5 h-3.5 text-[var(--accent)]" />
-                        {item.public_contact}
-                      </span>
-                    )}
-                    <span className="inline-flex items-center gap-1 text-[var(--ink-muted)]">
-                      <Layers className="w-3.5 h-3.5" />
-                      Última conf.: {formatUtc5(item.last_confirmed_at)} UTC-5
-                    </span>
-                  </div>
-                  {item.alternate_route && (
-                    <p className="text-sm text-[var(--ink-primary)] bg-[var(--surface-subtle)] rounded-lg px-2.5 py-1.5">
-                      Ruta alterna / restricción: {item.alternate_route}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {item.text_incomplete && (
-                <p className="inline-flex items-center gap-1.5 text-sm text-amber-800 dark:text-amber-200 bg-amber-500/10 rounded-lg px-2.5 py-1">
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  Texto incompleto (posible recorte de 280 caracteres): abrir publicación original antes de aprobar.
-                </p>
-              )}
-
-              {item.possible_duplicate_of && (
-                <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-sky-800 dark:text-sky-200 bg-sky-500/10 rounded-lg px-2.5 py-1.5">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Merge className="w-3.5 h-3.5 shrink-0" />
-                    Posible duplicado de <strong>{item.possible_duplicate_of}</strong> (no fusionado automáticamente).
-                  </span>
-                  {canCurate && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        runAction(
-                          item.id,
-                          { action: 'merge_into', target_code: item.possible_duplicate_of },
-                          `Fuentes fusionadas en ${item.possible_duplicate_of}.`
-                        )
-                      }
-                      className="underline font-semibold cursor-pointer"
-                    >
-                      Fusionar conservando fuentes
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {item.relocation_history.length > 0 && (
-                <div className="text-sm text-[var(--ink-secondary)] bg-[var(--surface-subtle)] rounded-lg p-2.5 space-y-1">
-                  <p className="font-semibold inline-flex items-center gap-1 text-[var(--ink-primary)]">
-                    <ArrowRightLeft className="w-3.5 h-3.5" /> Historial de reubicaciones
-                  </p>
-                  {item.relocation_history.map((rh, i) => (
-                    <p key={i}>
-                      {formatUtc5(rh.changed_at)}: de «{rh.from_address}» → «{rh.to_address}»
-                    </p>
-                  ))}
-                </div>
-              )}
-
-              {item.curator_note && (
-                <p className="inline-flex items-start gap-1.5 text-sm text-[var(--ink-muted)]">
-                  <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                  {item.curator_note}
-                </p>
-              )}
-
-              {/* Sources & Quick Actions */}
-              <div className="pt-2 border-t border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-3 text-sm">
-                  {item.sources.length === 0 ? (
-                    <span className="text-amber-700 dark:text-amber-300">Sin enlace de fuente (requerido para aprobar)</span>
-                  ) : (
-                    item.sources.map((s, idx) => (
-                      <a
-                        key={`${s.url}-${idx}`}
-                        href={s.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-[var(--accent)] hover:underline"
-                      >
-                        {s.label} <ExternalLink className="w-3 h-3" />
-                      </a>
-                    ))
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {actions.map((act) => {
-                    const isOpen = activePanel?.action.id === act.id;
-                    const isCurrent = item.operational_status === act.to_state;
-                    return (
-                      <button
-                        key={act.id}
-                        type="button"
-                        onClick={() => handleActionClick(item, act)}
-                        className={`min-h-[44px] px-3 rounded-lg border text-sm cursor-pointer transition-colors ${
-                          isOpen
-                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)] font-semibold'
-                            : isCurrent
-                              ? 'border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-primary)] font-medium'
-                              : act.requires_double_confirm
-                                ? 'border-amber-500/40 bg-[var(--surface-canvas)] text-amber-800 dark:text-amber-200 hover:bg-amber-500/10'
-                                : 'border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)]'
-                        }`}
-                      >
-                        {act.label}
-                      </button>
-                    );
-                  })}
-                  {canCurate && item.curation_state !== 'aprobado' && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        runAction(
-                          item.id,
-                          { action: 'approve', verification_tier: item.sources.length > 0 ? 'ciudadano' : undefined },
-                          `${item.code} aprobado y publicado.`
-                        )
-                      }
-                      className="min-h-[44px] px-3 rounded-lg bg-emerald-700 text-white text-sm font-medium inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Aprobar
-                    </button>
-                  )}
-                  {canCurate && (
-                    <button
-                      type="button"
-                      onClick={() => runAction(item.id, { action: 'discard' }, `${item.code} descartado.`)}
-                      aria-label={`Descartar ${item.code}`}
-                      className="min-h-[44px] px-3 rounded-lg border border-rose-500/30 text-rose-700 dark:text-rose-300 text-sm inline-flex items-center cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {activePanel && (
-                <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3 space-y-2.5 text-sm">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="font-semibold text-[var(--ink-primary)]">
-                      Confirmar cambio: {activePanel.action.label} → {getStateLabelFor(item.category, activePanel.action.to_state)}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setPendingAction(null)}
-                      className="text-[var(--ink-muted)] hover:text-[var(--ink-primary)] underline cursor-pointer"
-                    >
-                      Cancelar
-                    </button>
-                  </div>
-
-                  {activePanel.loadingPreview ? (
-                    <p className="text-[var(--ink-muted)]">Verificando nodos ligados en el grafo...</p>
-                  ) : activePanel.preview && activePanel.preview.affected_items.length > 0 ? (
-                    <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-2.5 space-y-1 text-amber-900 dark:text-amber-200">
-                      <p className="font-semibold inline-flex items-center gap-1.5">
-                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                        Impacto detectado en {activePanel.preview.affected_items.length} registro(s) ligados:
-                      </p>
-                      <ul className="space-y-0.5 pl-5 list-disc">
-                        {activePanel.preview.affected_items.slice(0, 6).map((af) => (
-                          <li key={af.code}>
-                            <span className="font-mono">{af.code}</span> · {af.title} ({RELATION_LABELS[af.relation] || af.relation})
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : (
-                    <p className="text-[var(--ink-muted)]">Sin registros ligados afectados directamente en el grafo.</p>
-                  )}
-
-                  {panelReqField !== 'none' && (
-                    <input
-                      value={activePanel.fieldValue}
-                      onChange={(e) =>
-                        setPendingAction((prev) =>
-                          prev ? { ...prev, fieldValue: e.target.value, errorMsg: null } : prev
-                        )
-                      }
-                      placeholder={
-                        activePanel.action.required_field_placeholder ||
-                        activePanel.preview?.recommended_placeholder ||
-                        (panelReqField === 'new_address'
-                          ? 'Nueva dirección o referencia exacta'
-                          : panelReqField === 'alternate_route'
-                            ? 'Ruta alterna o restricción (obligatorio)'
-                            : 'Nota o evidencia que respalda el cambio')
-                      }
-                      className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
-                    />
-                  )}
-
-                  {panelNeedsDouble && (
-                    <label className="flex items-start gap-2 rounded-md border border-rose-500/30 bg-rose-500/10 p-2.5 text-rose-900 dark:text-rose-200 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        className="mt-0.5"
-                        checked={activePanel.doubleConfirmed}
-                        onChange={(e) =>
-                          setPendingAction((prev) =>
-                            prev ? { ...prev, doubleConfirmed: e.target.checked, errorMsg: null } : prev
-                          )
-                        }
-                      />
-                      <span>
-                        <strong>Doble confirmación requerida:</strong>{' '}
-                        {activePanel.preview?.confirm_reason || 'Cambio crítico de alto impacto.'} Confirmo verificación humana.
-                      </span>
-                    </label>
-                  )}
-
-                  {activePanel.errorMsg && (
-                    <p className="text-rose-700 dark:text-rose-300 font-medium">{activePanel.errorMsg}</p>
-                  )}
-
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      disabled={activePanel.submitting}
-                      onClick={confirmPendingAction}
-                      className="min-h-[44px] px-4 rounded-lg bg-[var(--accent)] text-white text-sm font-semibold cursor-pointer disabled:opacity-60"
-                    >
-                      {activePanel.submitting ? 'Guardando...' : `Confirmar «${activePanel.action.label}»`}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPendingAction(null)}
-                      className="min-h-[44px] px-3.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-secondary)] cursor-pointer"
-                    >
-                      Cancelar
-                    </button>
-                  </div>
-                </div>
-              )}
-            </article>
-            );
-          })}
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] overflow-hidden">
-            <div className="px-4 py-3 border-b border-[var(--border-hairline)]">
-              <h3 className="text-sm font-semibold text-[var(--ink-primary)]">Directorio de registros aprobados</h3>
-              <p className="text-sm text-[var(--ink-secondary)]">Tabla filtrable por el flujo y estado actuales. En pantallas pequeñas se apila como tarjetas.</p>
-            </div>
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-[var(--surface-subtle)] text-[var(--ink-secondary)]">
-                  <tr>
-                    <th className="text-left font-medium px-4 py-3">Código</th>
-                    <th className="text-left font-medium px-4 py-3">Título</th>
-                    <th className="text-left font-medium px-4 py-3">Territorio</th>
-                    <th className="text-left font-medium px-4 py-3">Estado</th>
-                    <th className="text-left font-medium px-4 py-3">Frescura</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {approvedDirectory.map((row) => (
-                    <tr key={row.id} className="border-t border-[var(--border-hairline)]">
-                      <td className="px-4 py-3 font-mono">{row.code}</td>
-                      <td className="px-4 py-3">{row.title}</td>
-                      <td className="px-4 py-3">{row.province} • {row.city}</td>
-                      <td className="px-4 py-3">{getStateLabelFor(row.category, row.operational_status)}</td>
-                      <td className="px-4 py-3">{row.freshness_label}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="md:hidden divide-y divide-[var(--border-hairline)]">
-              {approvedDirectory.map((row) => (
-                <article key={row.id} className="p-4 space-y-1">
-                  <p className="text-sm font-semibold text-[var(--ink-primary)]">{row.title}</p>
-                  <p className="text-sm text-[var(--ink-secondary)]">{row.code} · {row.province} • {row.city}</p>
-                  <p className="text-sm text-[var(--ink-muted)]">{getStateLabelFor(row.category, row.operational_status)} · {row.freshness_label}</p>
-                </article>
-              ))}
-            </div>
-          </div>
-        </div>
+          <Toolbar>
+            <TextField type="search" label="Buscar" value={queueQuery} onChange={(e) => setQueueQuery(e.target.value)} />
+            {flowField}
+            <SelectField label="Estado" value={stateFilter} onChange={(e) => setStateFilter(e.target.value)}>
+              <option value="all">Todo lo pendiente</option>
+              <option value="en_cola">Sin revisar ({counts.en_cola})</option>
+              <option value="por_confirmar">Por confirmar ({counts.por_confirmar})</option>
+              <option value="descartado">Descartado ({counts.descartado})</option>
+            </SelectField>
+          </Toolbar>
+          {sessionRole === 'public' ? (
+            <CuratorTokenBar onSessionChange={onSession} />
+          ) : loading ? <Skeleton /> : queueItems.length === 0 ? (
+            <Empty title="No hay nada por revisar con estos filtros" />
+          ) : (
+            <List label="Información por revisar">{queueItems.map(renderItem)}</List>
+          )}
+        </Section>
       )}
-    </section>
+
+      {tab === 'publicados' && (
+        <Section
+          hint={counts.stale > 0 ? `${counts.stale} llevan demasiado tiempo sin confirmarse. Confírmalos o ciérralos.` : 'Todo está confirmado dentro de su plazo.'}
+        >
+          <Toolbar>
+            <TextField type="search" label="Buscar" value={queueQuery} onChange={(e) => setQueueQuery(e.target.value)} />
+            {flowField}
+          </Toolbar>
+          {loading ? <Skeleton /> : approvedDirectory.length === 0 ? (
+            <Empty title="No hay registros publicados con estos filtros" />
+          ) : (
+            <List label="Publicados">{queueItems.map(renderItem)}</List>
+          )}
+          <More summary="Ver como tabla">
+            <DataTable
+              label="Registros publicados"
+              rows={approvedDirectory}
+              rowKey={(row) => row.id}
+              columns={[
+                { head: 'Título', cell: (row) => row.title },
+                { head: 'Lugar', cell: (row) => [row.city, row.province].filter(Boolean).join(', ') },
+                { head: 'Situación', cell: (row) => getStateLabelFor(row.category, row.operational_status) },
+                { head: 'Vigencia', cell: (row) => row.freshness_label },
+                { head: 'Código', cell: (row) => row.code },
+              ]}
+            />
+          </More>
+        </Section>
+      )}
+
+      {tab === 'nuevo' && (
+        <Section hint="Pega un enlace o un mensaje. Una persona lo revisa antes de publicarlo.">
+          <form onSubmit={handleSubmit}>
+            <Fields>
+              {!isOnline && <Status tone="warn" icon={WifiOff}>Sin conexión: se guardará aquí y se enviará después.</Status>}
+              <TextAreaField
+                label="Enlace, mensaje o lugar"
+                hint="Ejemplo: Acopio frente a Mi Comisariato, reciben agua y botas."
+                value={rawInput}
+                onChange={(e) => setRawInput(e.target.value)}
+              />
+
+              <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={handleFileChange} hidden />
+              {flyerPreview ? (
+                <div className="flex flex-wrap items-center gap-4">
+                  <img src={flyerPreview} alt="Vista previa del afiche" className="w-28 h-28 object-cover rounded-lg" />
+                  <Button
+                    variant="quiet"
+                    compact
+                    onClick={() => {
+                      setFlyerPreview(null);
+                      if (fileRef.current) fileRef.current.value = '';
+                    }}
+                  >
+                    Quitar imagen
+                  </Button>
+                </div>
+              ) : (
+                <div><Button variant="quiet" icon={ImageIcon} onClick={() => fileRef.current?.click()}>Agregar foto del afiche</Button></div>
+              )}
+
+              <details className="adm-more" open={showExtras} onToggle={(e) => setShowExtras(e.currentTarget.open)}>
+                <summary>Más datos (opcional)</summary>
+                <div className="adm-more__body">
+                  {entityTypes.length > 0 && (
+                    <SelectField label="Tipo" value={selectedCategory} onChange={(e) => setSelectedCategory(e.target.value)}>
+                      <option value="">Detectar solo</option>
+                      {entityTypes.map((t) => <option key={t.id} value={t.id}>{t.label} (vale {t.default_ttl_hours} horas)</option>)}
+                    </SelectField>
+                  )}
+                  <TextField label="Dirección o referencia" value={addressRef} onChange={(e) => setAddressRef(e.target.value)} />
+                  <TextField label="Teléfono público del centro" type="tel" value={publicContact} onChange={(e) => setPublicContact(e.target.value)} />
+                  <TextAreaField rows={2} label="Texto completo de la publicación" hint="Si en X sale cortada." value={noteTweet} onChange={(e) => setNoteTweet(e.target.value)} />
+                  <TextAreaField rows={2} label="Lo que dice el afiche" value={ocrText} onChange={(e) => setOcrText(e.target.value)} />
+                </div>
+              </details>
+
+              <p className="pub-hint">Si falta la ciudad o la provincia, queda «Por confirmar». Las cédulas y cuentas bancarias personales se borran solas.</p>
+              <div><Button type="submit" busy={submitting}>{submitting ? 'Enviando…' : 'Enviar a revisión'}</Button></div>
+            </Fields>
+          </form>
+        </Section>
+      )}
+
+      {(onGoPhase2 || onOpenOntology) && (
+        <Actions>
+          {onGoPhase2 && <button type="button" className="pub-link" onClick={onGoPhase2}>Buscar a una persona desaparecida</button>}
+          {onOpenOntology && <button type="button" className="pub-link" onClick={onOpenOntology}>Configurar tipos y acciones</button>}
+        </Actions>
+      )}
+    </Page>
   );
 }

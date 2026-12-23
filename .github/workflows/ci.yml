@@ -1,0 +1,138 @@
+name: CI/CD
+
+# Revisa cada pull request. En main, además publica y despliega, pero solo si el
+# dueño definió la variable DEPLOY_MODE. Guía: docs/CI_CD.md
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  calidad:
+    name: Tipos, pruebas y compilación
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  docker:
+    name: Docker compila y arranca
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sh tests/docker-smoke.sh
+
+  publicar:
+    name: Publicar imagen
+    needs: [calidad, docker]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.DEPLOY_MODE != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      imagen: ${{ steps.subir.outputs.imagen }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compilar, probar y subir
+        id: subir
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VITE_GOOGLE_MAPS_API_KEY: ${{ vars.VITE_GOOGLE_MAPS_API_KEY }}
+        run: |
+          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          sh tests/docker-smoke.sh "$repo:$GITHUB_SHA"
+          docker tag "$repo:$GITHUB_SHA" "$repo:produccion"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$repo:$GITHUB_SHA"
+          docker push "$repo:produccion"
+          echo "imagen=$repo:$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+  desplegar:
+    name: Desplegar
+    needs: publicar
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: produccion
+    concurrency:
+      group: produccion
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: read
+    env:
+      MODO: ${{ vars.DEPLOY_MODE }}
+    steps:
+      - name: Comprobar el modo
+        run: |
+          case "$MODO" in ssh|easypanel) ;; *) echo "::error::DEPLOY_MODE debe ser ssh o easypanel"; exit 1;; esac
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Desplegar por SSH
+        if: env.MODO == 'ssh'
+        env:
+          ENV_PRODUCCION: ${{ secrets.ENV_PRODUCCION }}
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          GH_TOKEN: ${{ github.token }}
+          IMAGEN: ${{ needs.publicar.outputs.imagen }}
+        run: |
+          for v in ENV_PRODUCCION SSH_KEY SSH_KNOWN_HOSTS SSH_HOST SSH_PORT SSH_USER DEPLOY_PATH; do
+            [ -n "${!v}" ] || { echo "::error::Falta el secreto $v"; exit 1; }
+          done
+          umask 077
+          trap 'rm -rf "$RUNNER_TEMP/ssh" "$RUNNER_TEMP/paquete"' EXIT
+          mkdir "$RUNNER_TEMP/ssh" "$RUNNER_TEMP/paquete"
+          printf '%s\n' "$SSH_KEY" > "$RUNNER_TEMP/ssh/key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$RUNNER_TEMP/ssh/known_hosts"
+          cp docker-compose.yml Caddyfile.example scripts/desplegar.sh "$RUNNER_TEMP/paquete/"
+          cd "$RUNNER_TEMP/paquete"
+          # Los secretos viajan en archivos por SSH, nunca como argumentos de un comando.
+          printf '%s\n' "$ENV_PRODUCCION" > env
+          printf '%s' "$GH_TOKEN" > token
+          printf '%s' "$GITHUB_ACTOR" > usuario
+          printf '%s' "$IMAGEN" > imagen
+          printf '%s' "$DEPLOY_PATH" > destino
+          # shellcheck disable=SC2016 # se expande en el servidor
+          tar -c . | ssh -i ../ssh/key -p "$SSH_PORT" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$RUNNER_TEMP/ssh/known_hosts" "$SSH_USER@$SSH_HOST" \
+            'umask 077; d=$(mktemp -d) && trap "rm -rf \"$d\"" EXIT && tar -x -C "$d" && bash "$d/desplegar.sh"'
+      - name: Avisar a Easypanel
+        if: env.MODO == 'easypanel'
+        env:
+          EASYPANEL_WEBHOOK: ${{ secrets.EASYPANEL_WEBHOOK }}
+        run: |
+          [ -n "$EASYPANEL_WEBHOOK" ] || { echo "::error::Falta el secreto EASYPANEL_WEBHOOK"; exit 1; }
+          curl -fsS --max-time 60 -o /dev/null -X POST "$EASYPANEL_WEBHOOK"
+          echo "Easypanel recibió el aviso. Confirma en su panel que la versión nueva arrancó."

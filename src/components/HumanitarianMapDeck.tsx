@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   APIProvider,
   AdvancedMarker,
@@ -10,10 +10,11 @@ import {
   useMap,
   useMapsLibrary,
 } from '@vis.gl/react-google-maps';
-import { Navigation, Route as RouteIcon } from 'lucide-react';
 import type { DonorOriginOption, PreviewCenter } from '../types/sitedeck';
-import { INFRA_CATEGORY_LABELS, type InfrastructureReport } from './InfrastructureReportsPanel';
 import { centerPinPalette } from '../lib/osmFallback';
+import { roadStaleNotice } from '../lib/situation';
+import { Button } from './ui/admin';
+import { INFRA_CATEGORY_LABELS, type InfrastructureReport } from './InfrastructureReportsPanel';
 
 const OsmFallbackMap = lazy(() => import('./OsmFallbackMap'));
 
@@ -88,8 +89,8 @@ function MapViewportSync({
       if (target) {
         map.panTo({ lat: target.latitude, lng: target.longitude });
         const currentZoom = map.getZoom() ?? 6;
-        if (currentZoom < 9) {
-          map.setZoom(10);
+        if (currentZoom < 16) {
+          map.setZoom(16);
         }
         return;
       }
@@ -97,12 +98,14 @@ function MapViewportSync({
 
     if (centers.length === 1) {
       map.panTo({ lat: centers[0].latitude, lng: centers[0].longitude });
-      map.setZoom(11);
+      map.setZoom(16);
       return;
     }
 
     const bounds = new google.maps.LatLngBounds();
-    centers.forEach((c) => bounds.extend({ lat: c.latitude, lng: c.longitude }));
+    // Galápagos está a 1.000 km: solo se encuadra si no hay nada en el continente.
+    const mainland = centers.filter((c) => c.longitude > -85);
+    (mainland.length ? mainland : centers).forEach((c) => bounds.extend({ lat: c.latitude, lng: c.longitude }));
     map.fitBounds(bounds, 48);
   }, [map, centers, selectedSlug, routeActive]);
 
@@ -190,7 +193,7 @@ function RouteRenderer({
         const newPolylines = route.createPolylines();
         newPolylines.forEach((polyline: google.maps.Polyline) => {
           polyline.setOptions({
-            strokeColor: '#047857',
+            strokeColor: '#0a4a9e',
             strokeOpacity: 0.92,
             strokeWeight: 5,
           });
@@ -269,7 +272,7 @@ export default function HumanitarianMapDeck({
   const [markerAnchor, setMarkerAnchor] = useState<AdvancedMarkerInstance | null>(null);
   const [infoSlug, setInfoSlug] = useState<string | null>(null);
   const [infoInfraId, setInfoInfraId] = useState<string | null>(null);
-  const [hoverPreview, setHoverPreview] = useState<{ title: string; subtitle: string; urgency: string } | null>(null);
+  const [hoverPreview, setHoverPreview] = useState<{ title: string; subtitle: string } | null>(null);
   const [routeError, setRouteError] = useState<string | null>(null);
   const [activeRouteMetrics, setActiveRouteMetrics] = useState<RouteMetrics | null>(null);
 
@@ -337,13 +340,7 @@ export default function HumanitarianMapDeck({
 
   if (!mapsApiKey) {
     return (
-      <Suspense
-        fallback={
-          <div className="h-[460px] lg:h-[580px] w-full rounded-xl border border-stone-200 bg-stone-100 flex items-center justify-center text-xs text-stone-600">
-            Cargando mapa de OpenStreetMap…
-          </div>
-        }
-      >
+      <Suspense fallback={<p role="status">Cargando el mapa…</p>}>
         <OsmFallbackMap
           centers={centers}
           infrastructureReports={infrastructureReports}
@@ -361,8 +358,8 @@ export default function HumanitarianMapDeck({
   }
 
   return (
-    <div className="space-y-2.5">
-      <div className="relative h-[460px] lg:h-[580px] w-full rounded-xl overflow-hidden border border-stone-200 bg-stone-100">
+    <div className="grid gap-3">
+      <div className="relative h-[60dvh] min-h-96 lg:h-[calc(100dvh-13rem)] w-full rounded-lg overflow-hidden bg-[var(--pub-sunken)]">
         <APIProvider
           apiKey={mapsApiKey}
           language="es"
@@ -389,11 +386,11 @@ export default function HumanitarianMapDeck({
               <>
                 <AdvancedMarker
                   position={{ lat: donorOrigin.lat, lng: donorOrigin.lng }}
-                  title={`Origen donante: ${donorOrigin.label}`}
+                  title={`Salida: ${donorOrigin.label}`}
                   zIndex={Z_INDEX_HOVER}
                 >
                   <Pin
-                    background="#0f172a"
+                    background="#0e1726"
                     borderColor="#ffffff"
                     glyphColor="#ffffff"
                     glyph="O"
@@ -430,16 +427,15 @@ export default function HumanitarianMapDeck({
                     onMouseEnter={() =>
                       setHoverPreview({
                         title: center.name,
-                        subtitle: `${center.canton}, ${center.province} · ${center.operational_status}`,
-                        urgency: center.needs[0] ? `${center.needs[0].urgency}: ${center.needs[0].item_name}` : 'Centro verificado',
+                        subtitle: `${center.canton}, ${center.province}`,
                       })
                     }
                     onMouseLeave={() => setHoverPreview(null)}
                   >
                     <Pin
-                      background={isSelected ? '#1f2933' : palette.background}
-                      borderColor={palette.borderColor}
-                      glyphColor={palette.glyphColor}
+                      background={isSelected ? '#ffc91f' : palette.background}
+                      borderColor={isSelected ? '#0e1726' : palette.borderColor}
+                      glyphColor={isSelected ? '#0e1726' : palette.glyphColor}
                       glyph={palette.glyph}
                       scale={isSelected ? 1.2 : 1.0}
                     />
@@ -462,17 +458,16 @@ export default function HumanitarianMapDeck({
                     onMouseEnter={() =>
                       setHoverPreview({
                         title: report.title,
-                        subtitle: `${report.folio} · ${INFRA_CATEGORY_LABELS[report.category]} · ${report.status}`,
-                        urgency: `Urgencia ${report.urgency} · ${report.canton}, ${report.province}`,
+                        subtitle: `${INFRA_CATEGORY_LABELS[report.category]} · ${report.canton}, ${report.province}`,
                       })
                     }
                     onMouseLeave={() => setHoverPreview(null)}
                   >
                     <Pin
-                      background={report.urgency === 'critica' ? '#7c2d12' : '#4338ca'}
-                      borderColor="#f4f1ea"
-                      glyphColor="#ffffff"
-                      glyph="I"
+                      background={report.urgency === 'critica' ? '#c4161c' : '#ffffff'}
+                      borderColor={report.urgency === 'critica' ? '#ffffff' : '#7a4b00'}
+                      glyphColor={report.urgency === 'critica' ? '#ffffff' : '#7a4b00'}
+                      glyph="×"
                       scale={isSelected ? 1.2 : 0.96}
                     />
                   </div>
@@ -486,41 +481,13 @@ export default function HumanitarianMapDeck({
                 pixelOffset={[0, -4]}
                 onCloseClick={handleCloseInfoWindow}
               >
-                <div className="max-w-[260px] p-1 space-y-2 text-stone-900">
-                  <div>
-                    <div className="text-[11px] font-medium text-stone-500">
-                      {activeInfoCenter.province} · {activeInfoCenter.canton} · {activeInfoCenter.operational_status}
-                    </div>
-                    <h4 className="text-sm font-bold text-stone-950 leading-snug mt-0.5">
-                      {activeInfoCenter.name}
-                    </h4>
-                    <p className="text-[11px] text-stone-600 mt-0.5">
-                      {activeInfoCenter.address_line}
-                    </p>
-                  </div>
-                  {activeInfoCenter.needs[0] && (
-                    <div className="rounded bg-stone-50 border border-stone-200 px-2 py-1.5 text-[11px]">
-                      <span className="font-semibold text-red-700">
-                        {activeInfoCenter.needs[0].urgency}:
-                      </span>{' '}
-                      {activeInfoCenter.needs[0].item_name} ({activeInfoCenter.needs[0].quantity_needed})
-                    </div>
-                  )}
-                  <div className="flex flex-wrap gap-1.5 pt-0.5">
-                    <button
-                      type="button"
-                      onClick={() => onOpenDrawer(activeInfoCenter)}
-                      className="px-2.5 py-1 rounded bg-stone-900 text-white text-[11px] font-semibold hover:bg-stone-800 cursor-pointer"
-                    >
-                      Abrir ficha
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onRequestRoute(activeInfoCenter)}
-                      className="px-2.5 py-1 rounded bg-emerald-700 text-white text-[11px] font-semibold hover:bg-emerald-800 cursor-pointer"
-                    >
-                      Trazar ruta
-                    </button>
+                <div className="grid gap-2 max-w-64 text-[#0e1726]">
+                  <h4 className="text-base font-bold">{activeInfoCenter.name}</h4>
+                  <p>{activeInfoCenter.address_line}. {activeInfoCenter.canton}, {activeInfoCenter.province}</p>
+                  {activeInfoCenter.needs[0] && <p>Necesita {activeInfoCenter.needs[0].item_name}</p>}
+                  <div className="flex flex-wrap gap-2">
+                    <Button compact onClick={() => onOpenDrawer(activeInfoCenter)}>Abrir ficha</Button>
+                    <button type="button" className="pub-link text-[#0a4a9e]" onClick={() => onRequestRoute(activeInfoCenter)}>Ver ruta</button>
                   </div>
                 </div>
               </InfoWindow>
@@ -531,117 +498,38 @@ export default function HumanitarianMapDeck({
                 pixelOffset={[0, -4]}
                 onCloseClick={handleCloseInfoWindow}
               >
-                <div className="max-w-[260px] p-1 space-y-2 text-stone-900">
-                  <div>
-                    <div className="text-[11px] font-medium text-amber-800">
-                      {activeInfoInfra.folio} · {INFRA_CATEGORY_LABELS[activeInfoInfra.category]}
-                    </div>
-                    <h4 className="text-sm font-bold text-stone-950 leading-snug mt-0.5">
-                      {activeInfoInfra.title}
-                    </h4>
-                    <p className="text-[11px] text-stone-600 mt-0.5">
-                      {activeInfoInfra.canton}, {activeInfoInfra.province} · {activeInfoInfra.status}
-                    </p>
-                  </div>
-                  <p className="text-[11px] text-stone-700 line-clamp-2">{activeInfoInfra.description}</p>
-                  <div className="flex flex-wrap gap-1.5 pt-0.5">
-                    {onOpenInfraReport && (
-                      <button
-                        type="button"
-                        onClick={() => onOpenInfraReport(activeInfoInfra)}
-                        className="px-2.5 py-1 rounded bg-stone-900 text-white text-[11px] font-semibold hover:bg-stone-800 cursor-pointer"
-                      >
-                        Abrir ficha completa
-                      </button>
-                    )}
-                  </div>
+                <div className="grid gap-2 max-w-64 text-[#0e1726]">
+                  <h4 className="text-base font-bold">{activeInfoInfra.title}</h4>
+                  <p>{INFRA_CATEGORY_LABELS[activeInfoInfra.category]}. {activeInfoInfra.canton}, {activeInfoInfra.province}</p>
+                  {roadStaleNotice(activeInfoInfra) && <p className="font-semibold text-amber-800">{roadStaleNotice(activeInfoInfra)}</p>}
+                  {onOpenInfraReport && <div><Button compact onClick={() => onOpenInfraReport(activeInfoInfra)}>Abrir ficha</Button></div>}
                 </div>
               </InfoWindow>
             )}
           </GoogleMap>
         </APIProvider>
 
-        {/* Hover preview tooltip */}
         {hoverPreview && (
-          <div className="pointer-events-none absolute top-3 left-3 max-w-xs rounded-lg border border-[var(--border-strong)] bg-[var(--surface-panel)]/95 backdrop-blur px-3 py-2 shadow-md text-xs space-y-0.5">
-            <p className="font-semibold text-[var(--ink-primary)] truncate">{hoverPreview.title}</p>
-            <p className="text-[11px] text-[var(--ink-muted)] truncate">{hoverPreview.subtitle}</p>
-            <p className="text-[11px] font-medium text-[var(--accent-ink)] truncate">{hoverPreview.urgency}</p>
+          <div className="pointer-events-none absolute top-3 left-3 max-w-xs rounded-lg border border-[var(--pub-line)] bg-[var(--pub-ground)] px-3 py-2">
+            <p className="font-bold">{hoverPreview.title}</p>
+            <p className="pub-hint">{hoverPreview.subtitle}</p>
           </div>
         )}
+      </div>
 
-        {/* Legend & Route Telemetry Overlay */}
-        <div className="pointer-events-none absolute bottom-3 left-3 right-3 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-          <div className="pointer-events-auto bg-[var(--surface-panel)]/95 backdrop-blur border border-[var(--border-hairline)] rounded-lg px-3 py-2 shadow-sm flex flex-wrap items-center gap-3 text-[11px] text-[var(--ink-secondary)]">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-red-700" aria-hidden="true" />
-              <span>Crítico activo</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-700" aria-hidden="true" />
-              <span>Activo</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-700" aria-hidden="true" />
-              <span>Saturado</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-indigo-700" aria-hidden="true" />
-              <span>Infraestructura ({infrastructureReports.length})</span>
-            </span>
-            <span className="text-[var(--ink-muted)]">·</span>
-            <span className="text-[var(--ink-muted)]">Complementaria al ECU 911</span>
-          </div>
-
-          {(activeRouteMetrics || routeError || quotaExceeded) && (
-            <div className="pointer-events-auto bg-white/95 backdrop-blur border border-stone-300 rounded-lg px-3.5 py-2.5 shadow-md text-xs space-y-1 max-w-sm">
-              {activeRouteMetrics && routeTargetCenter && (
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-1.5 font-semibold text-emerald-800">
-                      <RouteIcon className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Ruta logística de entrega</span>
-                    </div>
-                    <div className="text-stone-700 mt-0.5">
-                      {activeRouteMetrics.originLabel} → <strong>{routeTargetCenter.canton}</strong>
-                    </div>
-                    <div className="font-mono text-stone-950 font-semibold tabular-nums mt-0.5">
-                      {activeRouteMetrics.distanceKm} km · ~{activeRouteMetrics.durationMinutes} min en vehículo
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={onClearRoute}
-                    className="text-[11px] font-medium text-stone-500 hover:text-stone-900 underline cursor-pointer shrink-0"
-                  >
-                    Limpiar
-                  </button>
-                </div>
-              )}
-              {routeError && (
-                <div className="flex items-center justify-between gap-2 text-amber-800">
-                  <span>{routeError}</span>
-                  <button
-                    type="button"
-                    onClick={onClearRoute}
-                    className="underline font-medium cursor-pointer shrink-0"
-                  >
-                    Cerrar
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
+      {activeRouteMetrics && routeTargetCenter && (
+        <div className="adm-section__head" role="status">
+          <p><strong>{activeRouteMetrics.distanceKm} km, unos {activeRouteMetrics.durationMinutes} minutos</strong> en vehículo, de {activeRouteMetrics.originLabel} a {routeTargetCenter.name}</p>
+          <Button variant="quiet" compact onClick={onClearRoute}>Quitar ruta</Button>
         </div>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500 px-1">
-        <span className="inline-flex items-center gap-1.5">
-          <Navigation className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
-          <span>Origen logístico seleccionado: <strong className="text-stone-800">{donorOrigin.label}</strong></span>
-        </span>
-        <span>Haz clic en cualquier pin o tarjeta para ver déficit y trazar ruta de entrega.</span>
-      </div>
+      )}
+      {(routeError || quotaExceeded) && (
+        <div className="adm-section__head" role="status">
+          <p>{routeError || 'Google Maps llegó a su límite de hoy. Usa la lista.'}</p>
+          {routeError && <Button variant="quiet" compact onClick={onClearRoute}>Cerrar</Button>}
+        </div>
+      )}
+      <p className="pub-hint">Azul: centro. Rojo con «!»: centro donde falta algo muy urgente. Café con «S»: centro lleno. Con «×»: vía o daño. Amarillo: el que elegiste.</p>
     </div>
   );
 }

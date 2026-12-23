@@ -2,9 +2,19 @@ node_modules
 dist
 dev-dist
 .git
+.humanlayer
 .env
 .env.*
 !.env.example
 *.log
 .aistudio
+.data
+.data*
+*.corrupt-*
+portable-data
 cpanel_deploy
+/data
+
+# Copias que deja scripts/desplegar.sh en el servidor (datos personales y claves)
+datos-antes-del-primer-despliegue/
+*.anterior

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { loadPersisted, mergeSavedWithSeeds, savePersisted } from './persistence.ts';
 import type {
   AffinityBand,
   ClaimStatus,
@@ -385,6 +386,99 @@ let personSeq = 4;
 let petSeq = 4;
 let claimSeq = 1;
 
+interface ReunificationPersistedState {
+  records: InternalReunificationRecord[];
+  matches: ReunificationMatchCandidate[];
+  claims: InternalClaimRecord[];
+  audit_logs: ReunificationAuditEntry[];
+  counters: {
+    person_seq: number;
+    pet_seq: number;
+    claim_seq: number;
+  };
+}
+
+function persistReunificationState(): void {
+  savePersisted<ReunificationPersistedState>('reunification', {
+    records,
+    matches,
+    claims,
+    audit_logs: auditLogs,
+    counters: {
+      person_seq: personSeq,
+      pet_seq: petSeq,
+      claim_seq: claimSeq,
+    },
+  });
+}
+
+function maxNumericSuffix(values: string[], pattern: RegExp): number {
+  let max = 0;
+  for (const value of values) {
+    const match = pattern.exec(value);
+    if (!match) continue;
+    const parsed = Number.parseInt(match[1], 10);
+    if (Number.isFinite(parsed) && parsed > max) max = parsed;
+  }
+  return max;
+}
+
+function readSavedCounter(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+}
+
+function hydrateReunificationState(): void {
+  const saved = loadPersisted<ReunificationPersistedState>('reunification');
+  if (!saved) return;
+
+  if (Array.isArray(saved.records)) {
+    const validRecords = saved.records.filter(
+      (item) => item && typeof item.id === 'string' && typeof item.case_code === 'string'
+    );
+    if (validRecords.length > 0) {
+      const merged = mergeSavedWithSeeds(records, validRecords);
+      records.splice(0, records.length, ...merged);
+    }
+  }
+  if (Array.isArray(saved.matches)) {
+    const validMatches = saved.matches.filter((item) => item && typeof item.id === 'string');
+    matches.splice(0, matches.length, ...validMatches);
+  }
+  if (Array.isArray(saved.claims)) {
+    const validClaims = saved.claims.filter((item) => item && typeof item.id === 'string');
+    claims.splice(0, claims.length, ...validClaims);
+  }
+  if (Array.isArray(saved.audit_logs)) {
+    const validAuditLogs = saved.audit_logs.filter((item) => item && typeof item.id === 'string');
+    if (validAuditLogs.length > 0) {
+      const mergedAudit = mergeSavedWithSeeds(auditLogs, validAuditLogs).slice(0, 80);
+      auditLogs.splice(0, auditLogs.length, ...mergedAudit);
+    }
+  }
+
+  const derivedPersonSeq =
+    maxNumericSuffix(records.map((r) => r.case_code), /^REU-P-\d{4}-(\d+)$/) + 1;
+  const derivedPetSeq =
+    maxNumericSuffix(records.map((r) => r.case_code), /^REU-M-\d{4}-(\d+)$/) + 1;
+  const derivedClaimSeq =
+    maxNumericSuffix(claims.map((c) => c.claim_code), /^VER-\d{4}-(\d+)$/) + 1;
+
+  const nextPersonSeq = Math.max(personSeq, readSavedCounter(saved.counters?.person_seq), derivedPersonSeq);
+  const nextPetSeq = Math.max(petSeq, readSavedCounter(saved.counters?.pet_seq), derivedPetSeq);
+  const nextClaimSeq = Math.max(claimSeq, readSavedCounter(saved.counters?.claim_seq), derivedClaimSeq);
+
+  const countersChanged =
+    nextPersonSeq !== personSeq || nextPetSeq !== petSeq || nextClaimSeq !== claimSeq;
+  personSeq = nextPersonSeq;
+  petSeq = nextPetSeq;
+  claimSeq = nextClaimSeq;
+  if (countersChanged) {
+    persistReunificationState();
+  }
+}
+
+hydrateReunificationState();
+
 export function toPublicCase(rec: InternalReunificationRecord): PublicReunificationCase {
   // Never expose photo preview for hidden_minor unless authorized outside public feed
   const safePhotoUrl = rec.photo_public_mode === 'hidden_minor' ? null : rec.photo_data_url;
@@ -418,6 +512,50 @@ export function toPublicCase(rec: InternalReunificationRecord): PublicReunificat
     is_synthetic_demo: rec.is_synthetic_demo,
   };
 }
+
+const VISITOR_STATUSES = new Set<ReunificationStatus>(['active', 'potential_match']);
+export const isVisitorVisible = (rec: InternalReunificationRecord) => VISITOR_STATUSES.has(rec.status);
+
+/** «Ana María Pérez López» → «Ana P.»: basta para reconocer, no para suplantar. */
+function shortName(name: string): string {
+  const [first, ...rest] = name.replace(/\(.*?\)/g, '').trim().split(/\s+/).filter(Boolean);
+  const last = rest.length > 2 ? rest[rest.length - 2] : rest[rest.length - 1];
+  return last ? `${first} ${last[0].toUpperCase()}.` : first || 'Sin nombre';
+}
+
+/** Lo que ve cualquiera: casos ya revisados, sin notas internas ni fotos pendientes de proteger. */
+export function listVisitorCases(filters: Parameters<typeof listPublicCases>[0]): PublicReunificationCase[] {
+  const q = filters.q?.trim().toLowerCase();
+  return listPublicCases({ ...filters, q: undefined })
+    .filter((c) => VISITOR_STATUSES.has(c.status))
+    .map((c) => ({
+      ...c,
+      public_display_name:
+        c.subject_kind === 'person' && !c.is_minor && !c.is_synthetic_demo ? shortName(c.public_display_name) : c.public_display_name,
+      photo_preview_url: c.photo_public_mode === 'visible' ? c.photo_preview_url : null,
+      review_note: null,
+      reviewed_by_role: null,
+    }))
+    // Se busca sobre lo ya recortado: así no se puede adivinar un apellido probando
+    .filter((c) => !q || [
+      c.case_code, c.public_display_name, c.species_or_profile, c.physical_description, c.distinctive_marks,
+      c.clothing_or_collar, c.province, c.canton, c.last_seen_zone,
+    ].join(' ').toLowerCase().includes(q));
+}
+
+/** Borra los casos cuyo plazo de conservación terminó, con sus reclamos y coincidencias. */
+export function purgeExpiredCases(now = Date.now()): number {
+  const gone = new Set(records.filter((r) => Date.parse(r.expires_at) <= now).map((r) => r.id));
+  if (!gone.size) return 0;
+  const drop = <T>(list: T[], expired: (item: T) => boolean) => {
+    for (let i = list.length - 1; i >= 0; i -= 1) if (expired(list[i])) list.splice(i, 1);
+  };
+  drop(records, (r) => gone.has(r.id));
+  drop(claims, (c) => gone.has(c.case_id));
+  drop(matches, (m) => gone.has(m.source_case_id) || gone.has(m.candidate_case_id));
+  return gone.size;
+}
+setInterval(() => purgeExpiredCases(), 3_600_000).unref();
 
 export function getSummary(): ReunificationSummary {
   return {
@@ -514,6 +652,9 @@ export function addAudit(
   if (auditLogs.length > 80) {
     auditLogs.length = 80;
   }
+  // addAudit es el último paso de cada mutación del módulo; aquí se guarda la
+  // instantánea completa (registros, coincidencias, reclamos, auditoría y contadores).
+  persistReunificationState();
 }
 
 export function listAuditLogs(): ReunificationAuditEntry[] {
@@ -651,6 +792,7 @@ export function upsertAiMatchCandidate(input: {
     existing.divergences = input.divergences;
     existing.verification_checklist = input.verification_checklist;
     existing.ai_rationale = input.ai_rationale;
+    persistReunificationState();
     return existing;
   }
 

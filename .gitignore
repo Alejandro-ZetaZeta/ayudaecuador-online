@@ -3,7 +3,13 @@ build/
 dist/
 coverage/
 .data/
+portable-data/
 .DS_Store
 *.log
 .env*
 !.env.example
+/data/
+
+# Copias que deja scripts/desplegar.sh en el servidor (datos personales y claves)
+datos-antes-del-primer-despliegue/
+*.anterior

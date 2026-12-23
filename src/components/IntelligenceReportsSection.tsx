@@ -1,30 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  AlertTriangle,
-  ArrowDown,
-  ArrowUp,
-  Check,
-  Clock,
-  Copy,
-  Download,
-  ExternalLink,
-  Eye,
-  EyeOff,
-  Filter,
-  Network,
-  Plus,
-  Radio,
-  RefreshCw,
-  Send,
-  Sparkles,
-} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { ECUADOR_PROVINCES } from '../types/sitedeck';
 import type {
   IntelligenceReportItem,
   PreviewCenter,
   ReportPlatform,
   ReportStatus,
 } from '../types/sitedeck';
-import { ActionMenu, DetailModal, InfoTooltip } from './ui/CompositePrimitives';
+import {
+  Actions, Button, Check, Choices, CopyButton, DataTable, Dialog, Empty, Facts, Fields, List, More, Notice, OutLink, Page, Row, Section,
+  SelectField, Skeleton, Status, TextAreaField, TextField, Toolbar, type Tone,
+} from './ui/admin';
 
 interface IntelligenceReportsSectionProps {
   allCenters: PreviewCenter[];
@@ -107,15 +92,6 @@ const VALID_WIDGET_IDS: StudioWidgetId[] = [
   'social_feed',
 ];
 
-const WIDGET_LABELS: Record<StudioWidgetId, string> = {
-  kpi_strip: 'Indicadores clave',
-  status_matrix: 'Estados por ontología',
-  province_coverage: 'Cobertura territorial',
-  freshness_health: 'Salud y vigencia TTL',
-  dependency_risks: 'Grafo de dependencias',
-  social_feed: 'Flujo redes / RSS',
-};
-
 const RELATION_LABELS: Record<string, string> = {
   conecta_a: 'Conecta a',
   abastece_a: 'Abastece a',
@@ -131,21 +107,14 @@ const PLATFORM_LABELS: Record<ReportPlatform, string> = {
   instagram: 'Instagram',
   telegram: 'Telegram',
   youtube: 'YouTube',
-  rss_oficial: 'RSS Oficial',
+  rss_oficial: 'Fuente oficial (RSS)',
 };
 
-const STATUS_LABELS: Record<ReportStatus, { label: string; tone: string }> = {
-  pending_review: { label: 'En moderación', tone: 'text-amber-700 dark:text-amber-300 font-semibold' },
-  verified_published: { label: 'Verificado', tone: 'text-emerald-700 dark:text-emerald-300 font-semibold' },
-  linked_to_center: { label: 'Vinculado a centro', tone: 'text-sky-700 dark:text-sky-300 font-semibold' },
-  rejected: { label: 'Descartado', tone: 'text-[var(--ink-muted)] font-medium' },
-};
-
-const TONE_BAR_CLASS: Record<string, string> = {
-  critical: 'bg-rose-600',
-  warning: 'bg-amber-500',
-  normal: 'bg-[var(--accent)]',
-  terminal: 'bg-[var(--ink-muted)]',
+const STATUS_LABELS: Record<ReportStatus, [string, Tone]> = {
+  pending_review: ['Por revisar', 'warn'],
+  verified_published: ['Verificado', 'success'],
+  linked_to_center: ['Unido a un centro', 'info'],
+  rejected: ['Descartado', 'neutral'],
 };
 
 function detectClientPlatform(url: string): ReportPlatform {
@@ -160,7 +129,6 @@ function detectClientPlatform(url: string): ReportPlatform {
 }
 
 export default function IntelligenceReportsSection({
-  allCenters,
   selectedCategory,
   selectedProvince,
   reports,
@@ -174,16 +142,14 @@ export default function IntelligenceReportsSection({
   const [loadingSummary, setLoadingSummary] = useState(true);
   const [activeTypeId, setActiveTypeId] = useState<string>('all');
   const [widgetOrder, setWidgetOrder] = useState<StudioWidgetId[]>(VALID_WIDGET_IDS);
-  const [hiddenWidgets, setHiddenWidgets] = useState<StudioWidgetId[]>([]);
+  const [view, setView] = useState<'enlaces' | 'resumen'>('enlaces');
 
   // Self-managed AI planner state
   const [aiGoal, setAiGoal] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiPlan, setAiPlan] = useState<AiReportPlan | null>(null);
-  const [aiMeta, setAiMeta] = useState<{ model: string; latency_ms: number } | null>(null);
   const [lndModalOpen, setLndModalOpen] = useState(false);
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Citizen / social / RSS report feed & modal composer
   const [platformFilter, setPlatformFilter] = useState<'all' | ReportPlatform>('all');
@@ -217,11 +183,6 @@ export default function IntelligenceReportsSection({
     loadSummary();
   }, [loadSummary]);
 
-  const activeType = useMemo(() => {
-    if (!summary || activeTypeId === 'all') return null;
-    return summary.by_type.find((t) => t.id === activeTypeId) || null;
-  }, [summary, activeTypeId]);
-
   const filteredProvinces = useMemo(() => {
     if (!summary) return [];
     const rows = [...summary.provinces];
@@ -240,24 +201,6 @@ export default function IntelligenceReportsSection({
     });
   }, [reports, selectedProvince, platformFilter, statusFilter]);
 
-  const moveWidget = (id: StudioWidgetId, delta: -1 | 1) => {
-    setWidgetOrder((prev) => {
-      const idx = prev.indexOf(id);
-      const target = idx + delta;
-      if (idx === -1 || target < 0 || target >= prev.length) return prev;
-      const next = [...prev];
-      const [item] = next.splice(idx, 1);
-      next.splice(target, 0, item);
-      return next;
-    });
-  };
-
-  const toggleHideWidget = (id: StudioWidgetId) => {
-    setHiddenWidgets((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
-  };
-
   const runAiPlanner = async (goalOverride?: string) => {
     const goalText = (goalOverride ?? aiGoal).trim();
     setAiLoading(true);
@@ -270,12 +213,11 @@ export default function IntelligenceReportsSection({
       });
       const d = await res.json();
       if (!res.ok) {
-        setAiError(d.error || 'No se pudo generar el plan adaptativo con IA.');
+        setAiError(d.error || 'La IA no pudo preparar el resumen.');
         return;
       }
       const plan: AiReportPlan = d.plan;
       setAiPlan(plan);
-      setAiMeta({ model: d.model || 'gemini-helium', latency_ms: d.latency_ms || 0 });
 
       // Apply AI-selected focus & widget ordering live
       if (
@@ -295,23 +237,12 @@ export default function IntelligenceReportsSection({
         const remainder = VALID_WIDGET_IDS.filter((id) => !picked.includes(id));
         if (picked.length > 0) {
           setWidgetOrder([...picked, ...remainder]);
-          setHiddenWidgets([]);
         }
       }
     } catch {
-      setAiError('Error de red al consultar el planificador IA del servidor.');
+      setAiError('No hay conexión con la IA.');
     } finally {
       setAiLoading(false);
-    }
-  };
-
-  const copyText = async (key: string, text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedKey(key);
-      window.setTimeout(() => setCopiedKey(null), 1600);
-    } catch {
-      /* ignore */
     }
   };
 
@@ -344,7 +275,7 @@ export default function IntelligenceReportsSection({
       });
       const data = await res.json();
       if (!res.ok) {
-        setClassifyError(data.error || 'No se pudo clasificar el reporte con Gemini.');
+        setClassifyError(data.error || 'La IA no pudo revisar este enlace.');
         return;
       }
       onUpdateReport(report.id, {
@@ -361,7 +292,7 @@ export default function IntelligenceReportsSection({
         },
       });
     } catch {
-      setClassifyError('Error de red al consultar el clasificador IA.');
+      setClassifyError('No hay conexión con la IA.');
     } finally {
       setClassifyingId(null);
     }
@@ -370,14 +301,14 @@ export default function IntelligenceReportsSection({
   const handleCreateReport = (e: React.FormEvent) => {
     e.preventDefault();
     if (!reportConsent) {
-      setSubmitNote('Debes aceptar el consentimiento LOPDP antes de enviar.');
+      setSubmitNote('Falta aceptar el uso de datos personales.');
       return;
     }
     if (newTitle.trim().length < 5 || newSummary.trim().length < 10) {
-      setSubmitNote('Ingresa un titular (mín. 5) y detalle (mín. 10 caracteres).');
+      setSubmitNote('Escribe un título y un poco más de detalle.');
       return;
     }
-    const cleanUrl = newUrl.trim() || 'https://www.gestionderiesgos.gob.ec/feed/';
+    const cleanUrl = newUrl.trim();
     const platform = detectClientPlatform(cleanUrl);
     let hostLabel = 'reporte.ciudadano';
     try {
@@ -402,747 +333,208 @@ export default function IntelligenceReportsSection({
     setNewUrl('');
     setNewSummary('');
     setReportConsent(false);
-    setSubmitNote('Reporte enviado a moderación.');
+    setSubmitNote('Agregado. Ya está por revisar.');
     window.setTimeout(() => {
       setSubmitNote(null);
       setComposerOpen(false);
     }, 1200);
   };
 
-  const centerNeedsCount = useMemo(
-    () =>
-      allCenters.reduce(
-        (sum, c) => sum + c.needs.filter((n) => n.urgency !== 'cubierta').length,
-        0
-      ),
-    [allCenters]
-  );
+  const totals = summary?.totals;
+  const types = (summary?.by_type ?? []).filter((t) => activeTypeId === 'all' || t.id === activeTypeId);
+  const relations = Object.entries(summary?.edge_by_relation ?? {});
 
-  const visibleWidgetIds = widgetOrder.filter((id) => !hiddenWidgets.includes(id));
-
-  const renderWidgetHeader = (id: StudioWidgetId, title: string, tooltip: string) => {
-    const idx = widgetOrder.indexOf(id);
-    return (
-      <div className="flex items-start justify-between gap-2 pb-2 border-b border-[var(--border-hairline)]">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <h4 className="text-sm font-semibold text-[var(--ink-primary)] truncate">{title}</h4>
-          <InfoTooltip text={tooltip} align="left" />
-        </div>
-        <ActionMenu
-          label={`Opciones de ${title}`}
-          items={[
-            {
-              id: 'up',
-              label: 'Mover arriba',
-              icon: <ArrowUp className="w-3.5 h-3.5" />,
-              disabled: idx <= 0,
-              onSelect: () => moveWidget(id, -1),
-            },
-            {
-              id: 'down',
-              label: 'Mover abajo',
-              icon: <ArrowDown className="w-3.5 h-3.5" />,
-              disabled: idx >= widgetOrder.length - 1,
-              onSelect: () => moveWidget(id, 1),
-            },
-            {
-              id: 'hide',
-              label: 'Ocultar panel',
-              icon: <EyeOff className="w-3.5 h-3.5" />,
-              onSelect: () => toggleHideWidget(id),
-            },
+  // El orden de las tablas lo puede proponer la IA (recommended_widgets).
+  const blocks: Partial<Record<StudioWidgetId, ReactNode>> = summary ? {
+    status_matrix: (
+      <Section key="status" title="Por tipo">
+        <DataTable
+          label="Registros por tipo"
+          rows={types}
+          rowKey={(t) => t.id}
+          columns={[
+            { head: 'Tipo', cell: (t) => t.label },
+            { head: 'Total', cell: (t) => t.total },
+            { head: 'Situación', cell: (t) => t.states.filter((x) => x.count > 0).map((x) => `${x.label}: ${x.count}`).join(', ') || 'Sin registros' },
+            { head: 'Vencidos', cell: (t) => (t.stale_count > 0 ? <Status tone="warn">{t.stale_count} (valen {t.default_ttl_hours} h)</Status> : 'Ninguno') },
           ]}
         />
-      </div>
-    );
-  };
-
-  const renderWidget = (id: StudioWidgetId) => {
-    if (id === 'kpi_strip') {
-      const totals = summary?.totals;
-      return (
-        <div
-          key={id}
-          className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 space-y-3"
-        >
-          {renderWidgetHeader(
-            id,
-            'Panorama multi-ontología en tiempo real',
-            'Combina automáticamente todos los tipos operativos registrados (base y personalizados), centros oficiales verificados, relaciones del grafo y alertas de frescura.'
-          )}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-            <div>
-              <p className="text-[11px] text-[var(--ink-muted)]">Tipos activos</p>
-              <p className="text-2xl font-semibold text-[var(--ink-primary)] tabular-nums">
-                {totals?.entity_types ?? '—'}
-              </p>
-              <p className="text-[10px] text-[var(--ink-secondary)]">
-                {totals?.custom_types ?? 0} personalizados
-              </p>
-            </div>
-            <div>
-              <p className="text-[11px] text-[var(--ink-muted)]">Centros oficiales</p>
-              <p className="text-2xl font-semibold text-[var(--ink-primary)] tabular-nums">
-                {totals?.verified_centers ?? allCenters.length}
-              </p>
-              <p className="text-[10px] text-[var(--ink-secondary)]">{centerNeedsCount} insumos activos</p>
-            </div>
-            <div>
-              <p className="text-[11px] text-[var(--ink-muted)]">Registros en cola</p>
-              <p className="text-2xl font-semibold text-[var(--ink-primary)] tabular-nums">
-                {totals?.intake_items ?? '—'}
-              </p>
-              <p className="text-[10px] text-[var(--ink-secondary)]">Sin PII / Fase 2</p>
-            </div>
-            <div>
-              <p className="text-[11px] text-[var(--ink-muted)]">En estado crítico</p>
-              <p className="text-2xl font-semibold text-rose-700 dark:text-rose-300 tabular-nums">
-                {totals?.critical_items ?? '—'}
-              </p>
-              <p className="text-[10px] text-[var(--ink-secondary)]">Requieren atención</p>
-            </div>
-            <div>
-              <p className="text-[11px] text-[var(--ink-muted)]">Datos por vencer</p>
-              <p className="text-2xl font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
-                {totals?.stale_items ?? '—'}
-              </p>
-              <p className="text-[10px] text-[var(--ink-secondary)]">Fuera de TTL</p>
-            </div>
-            <div>
-              <p className="text-[11px] text-[var(--ink-muted)]">Vínculos grafo</p>
-              <p className="text-2xl font-semibold text-[var(--ink-primary)] tabular-nums">
-                {totals?.edges ?? '—'}
-              </p>
-              <p className="text-[10px] text-[var(--ink-secondary)]">Dependencias Fase 1</p>
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    if (id === 'status_matrix') {
-      const typesToShow = activeType ? [activeType] : summary?.by_type || [];
-      return (
-        <div
-          key={id}
-          className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 space-y-3"
-        >
-          {renderWidgetHeader(
-            id,
-            activeType ? `Estados reales · ${activeType.label}` : 'Distribución por tipo ontológico y estado',
-            'Cada tipo operativo muestra exclusivamente sus estados reales (ej. Habilitada/Cerrada en vías, Con cupos/Sin cupo en albergues). Cualquier tipo nuevo aparece aquí automáticamente.'
-          )}
-          {loadingSummary && !summary ? (
-            <p className="text-xs text-[var(--ink-muted)] py-4">Cargando datos de ontología...</p>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {typesToShow.map((t) => {
-                const maxBar = Math.max(1, ...t.states.map((s) => s.count));
-                return (
-                  <div
-                    key={t.id}
-                    className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3 space-y-2"
-                  >
-                    <div className="flex items-baseline justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setActiveTypeId(activeTypeId === t.id ? 'all' : t.id)}
-                        className="text-xs font-semibold text-[var(--ink-primary)] hover:text-[var(--accent)] hover:underline cursor-pointer text-left"
-                      >
-                        {t.label}
-                      </button>
-                      <span className="text-[11px] font-mono text-[var(--ink-muted)] tabular-nums">
-                        {t.total} reg. · TTL {t.default_ttl_hours}h
-                      </span>
-                    </div>
-                    <div className="space-y-1.5">
-                      {t.states.map((st) => {
-                        const pct = st.count === 0 ? 0 : Math.max(8, Math.round((st.count / maxBar) * 100));
-                        return (
-                          <div key={st.id} className="space-y-0.5 text-[11px]">
-                            <div className="flex justify-between gap-2">
-                              <span className="text-[var(--ink-secondary)]">{st.label}</span>
-                              <span className="font-mono tabular-nums text-[var(--ink-primary)]">{st.count}</span>
-                            </div>
-                            <div className="h-1.5 rounded-full bg-[var(--surface-subtle)] overflow-hidden">
-                              <div
-                                style={{ width: `${pct}%` }}
-                                className={`h-full rounded-full ${TONE_BAR_CLASS[st.tone] || 'bg-[var(--accent)]'}`}
-                              />
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      );
-    }
-
-    if (id === 'province_coverage') {
-      const maxProv = Math.max(
-        1,
-        ...filteredProvinces.map((p) => p.verified_centers + p.intake_total)
-      );
-      return (
-        <div
-          key={id}
-          className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 space-y-3"
-        >
-          {renderWidgetHeader(
-            id,
-            'Cobertura territorial unificada (clic para filtrar mapa)',
-            'Cruza centros oficiales verificados, reportes ciudadanos/curados, ítems críticos, vencidos y relaciones del grafo por provincia.'
-          )}
-          <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
-            {filteredProvinces.slice(0, 12).map((p) => {
-              const active = selectedProvince === p.province;
-              const pct = Math.max(8, Math.round(((p.verified_centers + p.intake_total) / maxProv) * 100));
-              return (
-                <button
-                  key={p.province}
-                  type="button"
-                  onClick={() => onToggleProvince(active ? '' : p.province)}
-                  className={`w-full text-left rounded-lg border p-2.5 transition-colors cursor-pointer space-y-1.5 ${
-                    active
-                      ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                      : 'border-[var(--border-hairline)] bg-[var(--surface-canvas)] hover:bg-[var(--surface-subtle)]'
-                  }`}
-                >
-                  <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-                    <span className="font-semibold text-[var(--ink-primary)]">{p.province}</span>
-                    <span className="font-mono text-[11px] tabular-nums text-[var(--ink-secondary)]">
-                      {p.verified_centers} of. · {p.intake_total} cola
-                      {p.critical_items > 0 && (
-                        <span className="text-rose-700 dark:text-rose-300 font-semibold ml-1.5">
-                          {p.critical_items} crít.
-                        </span>
-                      )}
-                      {p.linked_edges > 0 && (
-                        <span className="text-[var(--ink-muted)] ml-1.5">{p.linked_edges} vínc.</span>
-                      )}
-                    </span>
-                  </div>
-                  <div className="h-1.5 rounded-full bg-[var(--surface-subtle)] overflow-hidden">
-                    <div
-                      style={{ width: `${pct}%` }}
-                      className={`h-full rounded-full ${p.critical_items > 0 ? 'bg-rose-600' : 'bg-[var(--accent)]'}`}
-                    />
-                  </div>
+      </Section>
+    ),
+    province_coverage: (
+      <Section key="prov" title="Por provincia">
+        <DataTable
+          label="Registros por provincia"
+          rows={filteredProvinces.slice(0, 24)}
+          rowKey={(p) => p.province}
+          columns={[
+            {
+              head: 'Provincia',
+              cell: (p) => (
+                <button type="button" className="pub-link" aria-pressed={selectedProvince === p.province} onClick={() => onToggleProvince(selectedProvince === p.province ? '' : p.province)}>
+                  {p.province}{selectedProvince === p.province && ' (filtrada)'}
                 </button>
-              );
-            })}
-          </div>
-        </div>
-      );
-    }
-
-    if (id === 'freshness_health') {
-      const types = summary?.by_type || [];
-      return (
-        <div
-          key={id}
-          className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 space-y-3"
-        >
-          {renderWidgetHeader(
-            id,
-            'Vigencia y frescura por TTL',
-            'Mide qué proporción de registros por tipo sigue confirmada dentro de su tiempo de vida operativo (TTL 6h vías/alertas, 12h necesidades, 48h centros).'
-          )}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            {types.map((t) => {
-              const fresh = Math.max(0, t.total - t.stale_count);
-              const pct = t.total === 0 ? 100 : Math.round((fresh / t.total) * 100);
-              return (
-                <div
-                  key={t.id}
-                  className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3 space-y-1.5"
-                >
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-medium text-[var(--ink-primary)] truncate">{t.label}</span>
-                    <Clock className="w-3.5 h-3.5 text-[var(--ink-muted)] shrink-0" />
-                  </div>
-                  <p className="text-lg font-semibold tabular-nums text-[var(--ink-primary)]">
-                    {pct}% al día
-                  </p>
-                  <p className="text-[11px] text-[var(--ink-muted)] tabular-nums">
-                    {t.stale_count} por reconfirmar de {t.total} (TTL {t.default_ttl_hours}h)
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      );
-    }
-
-    if (id === 'dependency_risks') {
-      const entries = Object.entries(summary?.edge_by_relation || {});
-      return (
-        <div
-          key={id}
-          className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 space-y-3"
-        >
-          {renderWidgetHeader(
-            id,
-            'Exposición en el grafo de dependencias',
-            'Resumen de vínculos dirigidos que disparan alertas de impacto y doble confirmación P1 en la cola de curación.'
-          )}
-          {entries.length === 0 ? (
-            <p className="text-xs text-[var(--ink-muted)]">Aún no hay relaciones registradas en el grafo.</p>
-          ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-              {entries.map(([rel, count]) => (
-                <div
-                  key={rel}
-                  className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3"
-                >
-                  <div className="flex items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
-                    <Network className="w-3.5 h-3.5 text-[var(--accent)]" />
-                    <span className="truncate">{RELATION_LABELS[rel] || rel}</span>
-                  </div>
-                  <p className="mt-1 text-xl font-semibold tabular-nums text-[var(--ink-primary)]">
-                    {count}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      );
-    }
-
-    // social_feed
-    return (
-      <div
-        key={id}
-        className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] overflow-hidden"
-      >
-        <div className="p-4 border-b border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-0.5">
-            <div className="flex items-center gap-1.5">
-              <Radio className="w-3.5 h-3.5 text-[var(--accent)]" aria-hidden="true" />
-              <h4 className="text-sm font-semibold text-[var(--ink-primary)]">
-                Flujo de reportes sociales y RSS
-              </h4>
-              <InfoTooltip text="Permite aportar enlaces de redes o RSS y ejecutar triaje asistido con Gemini antes de que una persona apruebe." />
-            </div>
-            <p className="text-xs text-[var(--ink-muted)]">
-              {filteredReports.length} reporte(s) con el filtro actual
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <select
-              aria-label="Filtrar por plataforma"
-              value={platformFilter}
-              onChange={(e) => setPlatformFilter(e.target.value as 'all' | ReportPlatform)}
-              className="min-h-[34px] rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2.5 text-xs text-[var(--ink-primary)]"
-            >
-              <option value="all">Todas las fuentes</option>
-              <option value="x_twitter">X / Twitter</option>
-              <option value="facebook">Facebook</option>
-              <option value="telegram">Telegram</option>
-              <option value="rss_oficial">RSS Oficial</option>
-            </select>
-            <select
-              aria-label="Filtrar por estado de moderación"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as 'all' | ReportStatus)}
-              className="min-h-[34px] rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2.5 text-xs text-[var(--ink-primary)]"
-            >
-              <option value="all">Todos los estados</option>
-              <option value="pending_review">En moderación</option>
-              <option value="verified_published">Verificados</option>
-              <option value="linked_to_center">Vinculados</option>
-            </select>
-            <button
-              type="button"
-              onClick={() => setComposerOpen(true)}
-              className="min-h-[34px] px-3 rounded-lg bg-[var(--accent)] text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" /> Aportar enlace
-            </button>
-          </div>
-        </div>
-
-        {classifyError && (
-          <div className="m-4 p-3 rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs text-rose-700 dark:text-rose-300">
-            {classifyError}
-          </div>
-        )}
-
-        <div className="divide-y divide-[var(--border-hairline)]">
-          {filteredReports.length === 0 ? (
-            <p className="p-5 text-xs text-[var(--ink-muted)]">
-              No hay enlaces sociales o RSS bajo estos filtros.
-            </p>
-          ) : (
-            filteredReports.slice(0, 6).map((rep) => {
-              const st = STATUS_LABELS[rep.status];
-              return (
-                <div key={rep.id} className="p-4 space-y-2 hover:bg-[var(--surface-subtle)]/40">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="text-[var(--ink-muted)]">
-                      <strong className="text-[var(--ink-primary)]">{PLATFORM_LABELS[rep.platform]}</strong> · {rep.handle} · {rep.province}
-                    </span>
-                    <span className={st.tone}>{st.label}</span>
-                  </div>
-                  <p className="text-sm font-medium text-[var(--ink-primary)]">{rep.title}</p>
-                  <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">{rep.summary}</p>
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <a
-                      href={rep.source_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-xs font-mono text-[var(--accent)] hover:underline truncate max-w-xs"
-                    >
-                      <ExternalLink className="w-3 h-3 shrink-0" />
-                      <span className="truncate">{rep.source_url}</span>
-                    </a>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => handleClassifyReport(rep)}
-                        disabled={classifyingId === rep.id}
-                        className="min-h-[32px] px-2.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs font-medium text-[var(--ink-primary)] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                      >
-                        <Sparkles className="w-3 h-3 text-[var(--accent)]" />
-                        {classifyingId === rep.id ? 'Analizando...' : 'Triaje IA'}
-                      </button>
-                      {rep.status === 'pending_review' && (
-                        <button
-                          type="button"
-                          onClick={() => onUpdateReport(rep.id, { status: 'verified_published' })}
-                          className="min-h-[32px] px-2.5 rounded-md bg-emerald-700 text-white text-xs font-medium cursor-pointer"
-                        >
-                          Publicar
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
-      </div>
-    );
-  };
+              ),
+            },
+            { head: 'Centros', cell: (p) => p.verified_centers },
+            { head: 'Registros', cell: (p) => p.intake_total },
+            { head: 'Críticos', cell: (p) => (p.critical_items > 0 ? <Status tone="danger">{p.critical_items}</Status> : 0) },
+            { head: 'Vencidos', cell: (p) => p.stale_items },
+          ]}
+        />
+      </Section>
+    ),
+    dependency_risks: relations.length > 0 && (
+      <More key="rel" summary="Relaciones entre registros">
+        <Facts items={relations.map(([rel, n]) => [RELATION_LABELS[rel] || rel, n] as const)} />
+      </More>
+    ),
+  } : {};
 
   return (
-    <section className="space-y-5 pt-2">
-      {/* Studio header */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
-        <div className="space-y-1 max-w-3xl">
-          <div className="flex items-center gap-1.5 text-xs text-[var(--accent)] font-medium">
-            <span>Estudio de datos con apoyo de IA</span>
-            <InfoTooltip
-              title="Adaptable a cualquier tipo de dato"
-              text="Sustituye los reportes fijos de una sola categoría. Lee en vivo los 6 tipos base, cualquier tipo personalizado creado en Ontología y Atlas, centros oficiales y relaciones del grafo."
-            />
-          </div>
-          <h3 className="text-lg sm:text-xl font-semibold tracking-tight text-[var(--ink-primary)]">
-            Gestor dinámico de reportes e inteligencia operativa
-          </h3>
-        </div>
+    <Page>
+      <Choices
+        label="Qué quieres ver"
+        options={[{ id: 'enlaces', label: `Publicaciones (${reports.length})` }, { id: 'resumen', label: 'Resumen por tipo y provincia' }]}
+        value={view}
+        onChange={setView}
+      />
 
-        <div className="flex flex-wrap items-center gap-2">
-          {(selectedCategory || selectedProvince || activeTypeId !== 'all') && (
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTypeId('all');
-                if (selectedCategory) onToggleCategory('');
-                if (selectedProvince) onToggleProvince('');
-              }}
-              className="min-h-[36px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-xs font-medium text-[var(--ink-primary)] inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Filter className="w-3.5 h-3.5" /> Limpiar filtros
-            </button>
+      {view === 'enlaces' && (
+        <Section
+          hint="Enlaces de redes y noticias que alguien trajo. Una persona los revisa antes de publicarlos."
+          actions={<Button onClick={() => setComposerOpen(true)}>Agregar enlace</Button>}
+        >
+          {reports.length > 0 && (
+            <Toolbar>
+              <SelectField label="De dónde viene" value={platformFilter} onChange={(e) => setPlatformFilter(e.target.value as 'all' | ReportPlatform)}>
+                <option value="all">Todas</option>
+                {(Object.keys(PLATFORM_LABELS) as ReportPlatform[]).map((k) => <option key={k} value={k}>{PLATFORM_LABELS[k]}</option>)}
+              </SelectField>
+              <SelectField label="Estado" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as 'all' | ReportStatus)}>
+                <option value="all">Todos</option>
+                {(Object.keys(STATUS_LABELS) as ReportStatus[]).map((k) => <option key={k} value={k}>{STATUS_LABELS[k][0]}</option>)}
+              </SelectField>
+            </Toolbar>
           )}
-          <button
-            type="button"
-            onClick={loadSummary}
-            className="min-h-[36px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-xs font-medium text-[var(--ink-primary)] inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <RefreshCw className="w-3.5 h-3.5" /> Actualizar
-          </button>
-          <ActionMenu
-            label="Exportar o configurar estudio"
-            trigger={
-              <span className="inline-flex items-center gap-1">
-                <Download className="w-3.5 h-3.5" /> Exportar
-              </span>
-            }
-            items={[
-              {
-                id: 'json',
-                label: 'Descargar snapshot JSON',
-                description: 'Todos los tipos, provincias y plan IA',
-                icon: <Download className="w-3.5 h-3.5" />,
-                onSelect: exportJsonSnapshot,
-              },
-              {
-                id: 'lnd',
-                label: 'Ver resumen .lnd',
-                description: 'Bloque verificable generado por IA',
-                icon: <Copy className="w-3.5 h-3.5" />,
-                disabled: !aiPlan?.lnd_summary_block,
-                onSelect: () => setLndModalOpen(true),
-              },
-              {
-                id: 'reset',
-                label: 'Restablecer paneles',
-                description: 'Mostrar todos en orden base',
-                icon: <Eye className="w-3.5 h-3.5" />,
-                onSelect: () => {
-                  setWidgetOrder(VALID_WIDGET_IDS);
-                  setHiddenWidgets([]);
-                },
-              },
-            ]}
-          />
-        </div>
-      </div>
-
-      {/* Dynamic Ontology Type Selector + AI Self-Management Bar */}
-      <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 space-y-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setActiveTypeId('all')}
-            className={`min-h-[34px] px-3 rounded-lg border text-xs font-medium cursor-pointer transition-colors ${
-              activeTypeId === 'all'
-                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)]'
-                : 'border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-[var(--ink-secondary)]'
-            }`}
-          >
-            Todos los tipos ({summary?.totals.intake_items ?? 0})
-          </button>
-          {(summary?.by_type || []).map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setActiveTypeId(t.id)}
-              className={`min-h-[34px] px-3 rounded-lg border text-xs font-medium cursor-pointer transition-colors tabular-nums ${
-                activeTypeId === t.id
-                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)]'
-                  : 'border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-[var(--ink-secondary)]'
-              }`}
-            >
-              {t.label} ({t.total})
-            </button>
-          ))}
-        </div>
-
-        <div className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-[var(--border-hairline)]">
-          <input
-            value={aiGoal}
-            onChange={(e) => setAiGoal(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') runAiPlanner();
-            }}
-            placeholder='Autogestión IA: ej. "Prioriza vías cerradas y albergues saturados en Manabí"'
-            className="flex-1 min-h-[42px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs sm:text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
-          />
-          <button
-            type="button"
-            disabled={aiLoading}
-            onClick={() => runAiPlanner()}
-            className="min-h-[42px] px-4 rounded-lg bg-[var(--accent)] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-60"
-          >
-            <Sparkles className="w-4 h-4" />
-            {aiLoading ? 'Organizando...' : 'Autogestionar con IA'}
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 text-[11px]">
-          <span className="text-[var(--ink-muted)]">Metas rápidas:</span>
-          {[
-            'Priorizar riesgos críticos P1 y P2',
-            'Detectar brechas de cobertura por provincia',
-            'Revisar registros vencidos fuera de TTL',
-          ].map((preset) => (
-            <button
-              key={preset}
-              type="button"
-              disabled={aiLoading}
-              onClick={() => {
-                setAiGoal(preset);
-                runAiPlanner(preset);
-              }}
-              className="px-2.5 py-1 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-[var(--ink-secondary)] hover:text-[var(--accent)] hover:border-[var(--accent)]/50 cursor-pointer"
-            >
-              {preset}
-            </button>
-          ))}
-        </div>
-
-        {aiError && (
-          <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-2.5 text-xs text-rose-700 dark:text-rose-300">
-            {aiError}
-          </p>
-        )}
-      </div>
-
-      {/* AI-Generated Executive Brief */}
-      {aiPlan && (
-        <div className="rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-soft)]/35 p-4 space-y-3">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <p className="text-[11px] font-medium text-[var(--accent)]">
-                Plan adaptativo generado · {aiMeta?.model} · {aiMeta?.latency_ms} ms
-              </p>
-              <h4 className="text-base font-semibold text-[var(--ink-primary)]">
-                {aiPlan.report_title}
-              </h4>
-            </div>
-            <button
-              type="button"
-              onClick={() => setLndModalOpen(true)}
-              className="min-h-[34px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-xs font-medium text-[var(--ink-primary)] cursor-pointer"
-            >
-              Ver bloque .lnd
-            </button>
-          </div>
-          <p className="text-xs sm:text-sm text-[var(--ink-secondary)] leading-relaxed">
-            {aiPlan.executive_summary}
-          </p>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-            <div className="rounded-lg bg-[var(--surface-panel)] border border-[var(--border-hairline)] p-3 space-y-1.5">
-              <p className="font-semibold text-[var(--ink-primary)] inline-flex items-center gap-1.5">
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-600" /> Alertas clave
-              </p>
-              <ul className="list-disc pl-4 space-y-1 text-[var(--ink-secondary)]">
-                {aiPlan.key_alerts.map((al, i) => <li key={i}>{al}</li>)}
-              </ul>
-            </div>
-            <div className="rounded-lg bg-[var(--surface-panel)] border border-[var(--border-hairline)] p-3 space-y-1.5">
-              <p className="font-semibold text-[var(--ink-primary)]">Acciones humanas sugeridas</p>
-              <ul className="list-disc pl-4 space-y-1 text-[var(--ink-secondary)]">
-                {aiPlan.next_actions.map((act, i) => <li key={i}>{act}</li>)}
-              </ul>
-            </div>
-          </div>
-        </div>
+          {classifyError && <Notice tone="danger" title={classifyError} live="alert" />}
+          {filteredReports.length === 0 ? (
+            <Empty title={reports.length ? 'Ninguna publicación coincide con los filtros' : 'Todavía no hay publicaciones'} />
+          ) : (
+            <List label="Publicaciones">
+              {filteredReports.map((rep) => {
+                const [label, tone] = STATUS_LABELS[rep.status];
+                return (
+                  <Row key={rep.id} title={rep.title} meta={`${PLATFORM_LABELS[rep.platform]} · ${rep.province} · ${rep.reported_at}`} aside={<Status tone={tone}>{label}</Status>}>
+                    <p className="pub-prose">{rep.summary}</p>
+                    {rep.ai_result && (
+                      <Facts
+                        items={[
+                          ['Opinión de la IA', `${rep.ai_result.topic_category}, urgencia ${rep.ai_result.urgency}. ${rep.ai_result.rss_source_assessment}`],
+                          ['Enlace', rep.ai_result.url_valid ? 'Parece seguro' : rep.ai_result.url_reason],
+                          ['Antes de publicar', rep.ai_result.moderation_checklist.join('. ')],
+                        ]}
+                      />
+                    )}
+                    <Actions>
+                      {rep.status === 'pending_review' && <Button onClick={() => onUpdateReport(rep.id, { status: 'verified_published' })}>Ya lo verifiqué</Button>}
+                      <Button variant="quiet" busy={classifyingId === rep.id} onClick={() => classifyingId !== rep.id && handleClassifyReport(rep)}>{classifyingId === rep.id ? 'Revisando…' : 'Pedir opinión a la IA'}</Button>
+                      <OutLink href={rep.source_url}>Abrir {rep.handle}</OutLink>
+                    </Actions>
+                  </Row>
+                );
+              })}
+            </List>
+          )}
+        </Section>
       )}
 
-      {/* Restore hidden widgets bar */}
-      {hiddenWidgets.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ink-muted)]">
-          <span>Paneles ocultos:</span>
-          {hiddenWidgets.map((id) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => toggleHideWidget(id)}
-              className="px-2.5 py-1 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[var(--ink-primary)] inline-flex items-center gap-1 cursor-pointer"
-            >
-              <Eye className="w-3 h-3" /> {WIDGET_LABELS[id]}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Dynamic Modular Widget Stack */}
-      <div className="space-y-4">
-        {visibleWidgetIds.map((wid) => renderWidget(wid))}
-      </div>
-
-      {/* Citizen Report Composer Modal */}
-      <DetailModal
-        open={composerOpen}
-        onClose={() => setComposerOpen(false)}
-        title="Aportar enlace social o feed RSS"
-        subtitle="Entra en cola de moderación humana antes de publicarse."
-        maxWidth="max-w-lg"
-      >
-        <form onSubmit={handleCreateReport} className="space-y-3">
-          <input
-            value={newTitle}
-            onChange={(e) => setNewTitle(e.target.value)}
-            placeholder="Titular / necesidad (ej. Faltan kits en Jipijapa)"
-            className="w-full min-h-[40px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
-          />
-          <select
-            value={newProvince}
-            onChange={(e) => setNewProvince(e.target.value)}
-            className="w-full min-h-[40px] px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
-          >
-            {['Manabí', 'Guayas', 'Pichincha', 'Cotopaxi', 'Esmeraldas', 'Azuay', 'Los Ríos', 'El Oro'].map((p) => (
-              <option key={p} value={p}>{p}</option>
-            ))}
-          </select>
-          <input
-            type="url"
-            value={newUrl}
-            onChange={(e) => setNewUrl(e.target.value)}
-            placeholder="https://x.com/... o https://.../feed.xml"
-            className="w-full min-h-[40px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs font-mono text-[var(--ink-primary)]"
-          />
-          <textarea
-            rows={3}
-            value={newSummary}
-            onChange={(e) => setNewSummary(e.target.value)}
-            placeholder="Describe insumos requeridos, sector y referencia."
-            className="w-full p-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-sm text-[var(--ink-primary)]"
-          />
-          <label className="flex items-start gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-2.5 text-xs text-[var(--ink-secondary)] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={reportConsent}
-              onChange={(e) => setReportConsent(e.target.checked)}
-              className="mt-0.5"
-            />
-            <span>
-              Acepto el tratamiento para verificación humanitaria bajo la{' '}
-              <button
-                type="button"
-                onClick={onOpenPrivacy}
-                className="font-semibold text-[var(--accent)] underline cursor-pointer"
+      {view === 'resumen' && (
+        <>
+          {!summary ? (loadingSummary ? <Skeleton /> : <Empty title="No pudimos cargar el resumen" action={<Button variant="quiet" onClick={loadSummary}>Volver a intentar</Button>} />) : (
+            <>
+              <Section
+                hint={`${totals!.intake_items} registros y ${totals!.verified_centers} centros. ${totals!.critical_items} en estado crítico, ${totals!.stale_items} vencidos.`}
+                actions={<Button variant="quiet" compact busy={loadingSummary} onClick={() => !loadingSummary && loadSummary()}>Actualizar</Button>}
               >
-                LOPDP del Ecuador
-              </button>
-              .
-            </span>
-          </label>
-          <button
-            type="submit"
-            className="w-full min-h-[44px] rounded-lg bg-[var(--accent)] text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <Send className="w-4 h-4" /> Enviar a moderación
-          </button>
-          {submitNote && <p className="text-xs font-medium text-emerald-700 dark:text-emerald-300">{submitNote}</p>}
-        </form>
-      </DetailModal>
+                <Toolbar>
+                  <SelectField label="Tipo" value={activeTypeId} onChange={(e) => setActiveTypeId(e.target.value)}>
+                    <option value="all">Todos</option>
+                    {summary.by_type.map((t) => <option key={t.id} value={t.id}>{t.label} ({t.total})</option>)}
+                  </SelectField>
+                  {(selectedCategory || selectedProvince || activeTypeId !== 'all') && (
+                    <Button
+                      variant="quiet"
+                      onClick={() => {
+                        setActiveTypeId('all');
+                        if (selectedCategory) onToggleCategory('');
+                        if (selectedProvince) onToggleProvince('');
+                      }}
+                    >
+                      Quitar filtros
+                    </Button>
+                  )}
+                </Toolbar>
+              </Section>
 
-      {/* AI-generated .lnd Modal */}
-      <DetailModal
-        open={lndModalOpen}
-        onClose={() => setLndModalOpen(false)}
-        title="Bloque LANDDY .lnd del plan IA"
-        subtitle="Sin datos personales ni registros Fase 2"
-        footer={
-          aiPlan && (
-            <button
-              type="button"
-              onClick={() => copyText('lnd', aiPlan.lnd_summary_block)}
-              className="min-h-[38px] px-4 rounded-lg bg-[var(--accent)] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              {copiedKey === 'lnd' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              {copiedKey === 'lnd' ? 'Copiado' : 'Copiar bloque .lnd'}
-            </button>
-          )
-        }
-      >
-        <pre className="whitespace-pre-wrap rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3.5 text-xs font-mono text-[var(--ink-primary)]">
-          {aiPlan?.lnd_summary_block || ''}
-        </pre>
-      </DetailModal>
-    </section>
+              {widgetOrder.map((id) => blocks[id])}
+
+              <Section title="Pedir un resumen a la IA">
+                <form onSubmit={(e) => { e.preventDefault(); if (!aiLoading && aiGoal.trim()) void runAiPlanner(); }}>
+                  <Toolbar>
+                    <TextField label="Qué quieres saber" hint="Ejemplo: qué provincias tienen vías cerradas y albergues llenos" value={aiGoal} onChange={(e) => setAiGoal(e.target.value)} error={aiError ?? undefined} />
+                    <Button type="submit" busy={aiLoading}>{aiLoading ? 'Preparando…' : 'Preguntar'}</Button>
+                  </Toolbar>
+                </form>
+                <Actions>
+                  {[['Lo más crítico', 'Priorizar riesgos críticos P1 y P2'], ['Provincias sin cobertura', 'Detectar brechas de cobertura por provincia'], ['Datos vencidos', 'Revisar registros vencidos fuera de TTL']].map(([label, goal]) => (
+                    <button key={goal} type="button" className="pub-link" disabled={aiLoading} onClick={() => { setAiGoal(goal); void runAiPlanner(goal); }}>{label}</button>
+                  ))}
+                </Actions>
+                {aiPlan && (
+                  <Notice tone="info" title={aiPlan.report_title} live="status">
+                    <p>{aiPlan.executive_summary}</p>
+                    {aiPlan.key_alerts.length > 0 && <p><strong>Atención:</strong> {aiPlan.key_alerts.join('. ')}</p>}
+                    {aiPlan.next_actions.length > 0 && <p><strong>Qué hacer:</strong> {aiPlan.next_actions.join('. ')}</p>}
+                    <p className="pub-hint">Lo escribió una IA. Compruébalo antes de usarlo.</p>
+                  </Notice>
+                )}
+              </Section>
+
+              <More summary="Exportar">
+                <Actions>
+                  <button type="button" className="pub-link" onClick={exportJsonSnapshot}>Descargar JSON</button>
+                  {aiPlan?.lnd_summary_block && <button type="button" className="pub-link" onClick={() => setLndModalOpen(true)}>Ver bloque .lnd</button>}
+                </Actions>
+              </More>
+            </>
+          )}
+        </>
+      )}
+
+      <Dialog open={composerOpen} onClose={() => setComposerOpen(false)} title="Agregar enlace" width="36rem">
+        <form onSubmit={handleCreateReport}>
+          <Fields>
+            <TextField label="Enlace" type="url" required placeholder="https://" value={newUrl} onChange={(e) => setNewUrl(e.target.value)} />
+            <TextField label="Título" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} />
+            <TextAreaField label="Qué dice y dónde" rows={3} value={newSummary} onChange={(e) => setNewSummary(e.target.value)} />
+            <SelectField label="Provincia" value={newProvince} onChange={(e) => setNewProvince(e.target.value)}>
+              {ECUADOR_PROVINCES.map((p) => <option key={p} value={p}>{p}</option>)}
+            </SelectField>
+            <div>
+              <Check checked={reportConsent} onChange={(e) => setReportConsent(e.target.checked)} label="Acepto el tratamiento de estos datos para verificación humanitaria, según la LOPDP del Ecuador." />
+              <button type="button" className="pub-link" onClick={onOpenPrivacy}>Leer la política de privacidad</button>
+            </div>
+            {submitNote && <p role="status" className="font-bold">{submitNote}</p>}
+            <div><Button type="submit">Agregar</Button></div>
+          </Fields>
+        </form>
+      </Dialog>
+
+      <Dialog open={lndModalOpen} onClose={() => setLndModalOpen(false)} title="Bloque .lnd">
+        <pre className="whitespace-pre-wrap">{aiPlan?.lnd_summary_block || ''}</pre>
+        <div><CopyButton value={aiPlan?.lnd_summary_block || ''}>Copiar</CopyButton></div>
+      </Dialog>
+    </Page>
   );
 }

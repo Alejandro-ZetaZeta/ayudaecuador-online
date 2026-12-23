@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import { ArrowRight, ChevronDown, ChevronUp, Compass, Lock } from 'lucide-react';
+import { Button, List, Row, SelectField } from './ui/admin';
 import { TACTICAL_ROLES, type TacticalRoleId } from '../data/tacticalCatalog';
 
 type WorkflowTarget =
@@ -348,101 +347,26 @@ export default function RoleWorkflowGuide({
   onSelectRole: (role: TacticalRoleId) => void;
   onNavigate: (target: WorkflowTarget) => void;
 }) {
-  const [expanded, setExpanded] = useState(true);
   const spec = ROLE_WORKFLOWS[activeRole] || ROLE_WORKFLOWS.public;
 
   return (
-    <section
-      aria-labelledby="role-workflow-heading"
-      className="surface-panel p-4 sm:p-5 space-y-4"
-    >
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="space-y-0.5 min-w-0">
-          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[var(--accent-ink)]">
-            <Compass className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>Guía paso a paso según tu rol</span>
-          </div>
-          <h2 id="role-workflow-heading" className="text-base font-bold text-[var(--ink-primary)]">
-            {spec.headline}
-          </h2>
-          <p className="text-xs text-[var(--ink-muted)] leading-relaxed max-w-3xl">
-            {spec.summary}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <select
-            aria-label="Cambiar rol para ver su flujo de trabajo"
-            value={activeRole}
-            onChange={(e) => onSelectRole(e.target.value as TacticalRoleId)}
-            className="nb-input px-2.5 py-1.5 text-xs font-medium"
-          >
-            {TACTICAL_ROLES.map((r) => (
-              <option key={r.id} value={r.id}>
-                Rol: {r.title}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={() => setExpanded((v) => !v)}
-            className="nb-btn px-2.5 py-1.5 text-xs inline-flex items-center gap-1 cursor-pointer"
-          >
-            {expanded ? <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" /> : <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />}
-            {expanded ? 'Ocultar pasos' : 'Ver pasos'}
-          </button>
-        </div>
+    <>
+      <div className="adm-fields">
+        <SelectField label="Tu rol" value={activeRole} onChange={(e) => onSelectRole(e.target.value as TacticalRoleId)}>
+          {TACTICAL_ROLES.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
+        </SelectField>
+        <p className="pub-soft">{spec.summary}</p>
       </div>
-
-      {expanded && (
-        <ol className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
-          {spec.steps.map((step) => (
-            <li
-              key={step.number}
-              className={`rounded-xl p-3.5 border flex flex-col justify-between gap-3 ${
-                step.allowed
-                  ? 'border-[var(--border-hairline)] bg-[var(--accent-soft)]/55'
-                  : 'border-dashed border-[var(--border-strong)] bg-[var(--surface-subtle)] opacity-85'
-              }`}
-            >
-              <div className="space-y-1">
-                <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
-                  <span className="font-bold text-[var(--accent-ink)]">Paso {step.number}</span>
-                  {step.allowed ? (
-                    <span className="text-[var(--accent-ink)] font-sans font-medium">Disponible</span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-[var(--ink-muted)] font-sans">
-                      <Lock className="w-3 h-3" aria-hidden="true" />
-                      Otro rol
-                    </span>
-                  )}
-                </div>
-                <h3 className="text-sm font-semibold text-[var(--ink-primary)] leading-snug">
-                  {step.title}
-                </h3>
-                <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
-                  {step.detail}
-                </p>
-              </div>
-
-              <div className="pt-1">
-                {step.allowed ? (
-                  <button
-                    type="button"
-                    onClick={() => onNavigate(step.target)}
-                    className="text-xs font-semibold text-[var(--accent-ink)] hover:underline inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <span>{step.cta}</span>
-                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                ) : (
-                  <p className="text-[11px] text-[var(--ink-muted)]">{step.lockedHint}</p>
-                )}
-              </div>
-            </li>
-          ))}
-        </ol>
-      )}
-    </section>
+      <List label={spec.headline}>
+        {spec.steps.map((step) => (
+          <Row
+            key={step.number}
+            title={`${step.number}. ${step.title}`}
+            meta={step.allowed ? step.detail : `${step.detail} ${step.lockedHint ?? ''}.`.replace('..', '.')}
+            aside={step.allowed && <Button variant="quiet" compact onClick={() => onNavigate(step.target)}>{step.cta}</Button>}
+          />
+        ))}
+      </List>
+    </>
   );
 }

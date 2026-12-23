@@ -1,19 +1,15 @@
 import { useState } from 'react';
-import {
-  CheckCircle2,
-  ExternalLink,
-  FileCheck2,
-  Megaphone,
-  ShieldCheck,
-  Sparkles,
-  Truck,
-} from 'lucide-react';
 import type {
   OfficialBulletinItem,
   PendingCenterRequest,
   PreviewCenter,
   PreviewNeed,
 } from '../types/sitedeck';
+import { CENTER_STATUS } from './centerWords';
+import {
+  Actions, Button, Check, Choices, Empty, Facts, Fields, List, More, Notice, OutLink, Page, Row, Section, SelectField, Status,
+  TextAreaField, TextField,
+} from './ui/admin';
 
 interface OperationalWorkflowsDeckProps {
   centers: PreviewCenter[];
@@ -51,16 +47,13 @@ export default function OperationalWorkflowsDeck({
   onAddCenterNeeds,
   onOpenPrivacy,
 }: OperationalWorkflowsDeckProps) {
-  const [activeTab, setActiveTab] = useState<'rbac' | 'apply' | 'bulletins'>('rbac');
-  const [activeRole, setActiveRole] = useState<'super_admin' | 'official_media' | 'center_admin'>(
-    'super_admin'
-  );
+  const [view, setView] = useState<'cola' | 'registrar' | 'centro' | 'avisos'>('cola');
 
   // 3-Step Registration State
   const [applyStep, setApplyStep] = useState<1 | 2 | 3>(1);
   const [regName, setRegName] = useState('');
   const [regType, setRegType] = useState('ong');
-  const [regRuc, setRegRuc] = useState('1792468310001');
+  const [regRuc, setRegRuc] = useState('');
   const [regRepName, setRegRepName] = useState('');
   const [regIdCheck, setRegIdCheck] = useState<{
     valid: boolean;
@@ -74,12 +67,10 @@ export default function OperationalWorkflowsDeck({
   const [regProvince, setRegProvince] = useState('Manabí');
   const [regCanton, setRegCanton] = useState('Manta');
   const [regAddress, setRegAddress] = useState('');
-  const [regHours, setRegHours] = useState('L-D 08h00 a 18h00');
+  const [regHours, setRegHours] = useState('');
   const [regLat, setRegLat] = useState('-0.9621');
   const [regLng, setRegLng] = useState('-80.7127');
-  const [regEvidence, setRegEvidence] = useState(
-    'Carta institucional firmada, registro RUC activo y foto de espacio de bodega.'
-  );
+  const [regEvidence, setRegEvidence] = useState('');
   const [regConsent, setRegConsent] = useState(false);
   const [regNotice, setRegNotice] = useState<string | null>(null);
 
@@ -90,16 +81,14 @@ export default function OperationalWorkflowsDeck({
   // official_media bulletin state
   const [mediaTier, setMediaTier] = useState<'nacional' | 'provincial' | 'cantonal'>('provincial');
   const [mediaScope, setMediaScope] = useState('Manabí');
-  const [mediaOrg, setMediaOrg] = useState('Radio Oficial Manabí 94.5 FM');
+  const [mediaOrg, setMediaOrg] = useState('');
   const [bulSeverity, setBulSeverity] = useState<'informativo' | 'alerta' | 'urgente'>('alerta');
   const [bulTitle, setBulTitle] = useState('');
   const [bulBody, setBulBody] = useState('');
 
   // center_admin / coordinator state
   const [managedSlug, setManagedSlug] = useState(centers[0]?.slug || '');
-  const [coordNote, setCoordNote] = useState(
-    'Turno tarde: necesitamos 60 bidones de agua 20L urgente y 25 kits de primeros auxilios. Ropa ya está cubierta.'
-  );
+  const [coordNote, setCoordNote] = useState('');
   const [coordLoading, setCoordLoading] = useState(false);
   const [coordResultMsg, setCoordResultMsg] = useState<string | null>(null);
 
@@ -141,18 +130,18 @@ export default function OperationalWorkflowsDeck({
   const handleSubmitRegistration = (e: React.FormEvent) => {
     e.preventDefault();
     if (!regConsent) {
-      setRegNotice('Debes aceptar el consentimiento informado LOPDP del Ecuador en el Paso 3.');
+      setRegNotice('Falta aceptar el uso de datos personales.');
       setApplyStep(3);
       return;
     }
     const lat = Number(regLat);
     const lng = Number(regLng);
-    if (!regName.trim() || !regAddress.trim() || Number.isNaN(lat) || Number.isNaN(lng)) {
-      setRegNotice('Completa nombre, dirección y coordenadas válidas dentro de Ecuador.');
+    if (!regName.trim() || !regRuc.trim() || !regAddress.trim() || Number.isNaN(lat) || Number.isNaN(lng)) {
+      setRegNotice('Completa el nombre, el RUC o la cédula, la dirección y el punto en el mapa.');
       return;
     }
     if (lat < -5.2 || lat > 1.6 || lng < -92 || lng > -75) {
-      setRegNotice('Las coordenadas deben estar dentro de Ecuador continental o Galápagos.');
+      setRegNotice('El punto tiene que estar dentro de Ecuador.');
       return;
     }
 
@@ -160,16 +149,16 @@ export default function OperationalWorkflowsDeck({
       id: `req-${Date.now()}`,
       name: regName.trim(),
       entity_type: regType,
-      ruc_or_id: regRuc.replace(/\D+/g, '') || '1792468310001',
+      ruc_or_id: regRuc.replace(/\D+/g, ''),
       province: regProvince,
       canton: regCanton.trim() || regProvince,
       address_line: regAddress.trim(),
-      operating_hours: regHours.trim() || 'L-D 08h00 a 18h00',
+      operating_hours: regHours.trim() || 'Por confirmar',
       latitude: lat,
       longitude: lng,
-      representative_name: regRepName.trim() || 'Representante institucional',
+      representative_name: regRepName.trim() || 'Sin indicar',
       evidence_note: regEvidence.trim(),
-      submitted_at: 'Recién enviado (LOPDP OK)',
+      submitted_at: 'Recién enviada',
     };
 
     onSubmitPendingRequest(newReq);
@@ -178,9 +167,12 @@ export default function OperationalWorkflowsDeck({
     setRegRepName('');
     setRegConsent(false);
     setApplyStep(1);
-    setRegNotice('Postulación cifrada ingresada en cola de super_admin (status: pending). Cámbiala o apruébala en la Consola Operativa.');
-    setActiveTab('rbac');
-    setActiveRole('super_admin');
+    setRegNotice(null);
+    setRegRuc('');
+    setRegEvidence('');
+    setRegIdCheck(null);
+    setRbacMessage('La solicitud ya está en la lista por aprobar.');
+    setView('cola');
   };
 
   const handleAdminSriCheck = async (req: PendingCenterRequest) => {
@@ -229,7 +221,7 @@ export default function OperationalWorkflowsDeck({
       });
       const data = await res.json();
       if (!res.ok) {
-        setRbacMessage(data.error || 'No se pudo ejecutar el triaje IA.');
+        setRbacMessage(data.error || 'La IA no pudo revisar la solicitud.');
         return;
       }
       onUpdatePendingRequest(req.id, {
@@ -242,7 +234,7 @@ export default function OperationalWorkflowsDeck({
         },
       });
     } catch {
-      setRbacMessage('Error de conexión con Gemini API.');
+      setRbacMessage('No hay conexión con la IA.');
     } finally {
       setBusyId(null);
     }
@@ -263,7 +255,7 @@ export default function OperationalWorkflowsDeck({
       id: `bul-${Date.now()}`,
       media_tier: mediaTier,
       scope_label: scopeLabel,
-      organization: mediaOrg.trim() || 'Medio Oficial Verificado',
+      organization: mediaOrg.trim() || 'Sin indicar',
       severity: bulSeverity,
       title: bulTitle.trim(),
       body: bulBody.trim(),
@@ -271,7 +263,7 @@ export default function OperationalWorkflowsDeck({
     });
     setBulTitle('');
     setBulBody('');
-    setRbacMessage(`Boletín publicado dentro de capa ${mediaTier} (${scopeLabel}).`);
+    setRbacMessage(`Agregamos el aviso para ${scopeLabel}.`);
   };
 
   const handleCoordinatorExtractAndApply = async () => {
@@ -286,7 +278,7 @@ export default function OperationalWorkflowsDeck({
       });
       const data = await res.json();
       if (!res.ok) {
-        setCoordResultMsg(data.error || 'No se pudo analizar la nota de campo.');
+        setCoordResultMsg(data.error || 'La IA no pudo leer la nota.');
         return;
       }
       const needs: PreviewNeed[] = (data.result?.needs || []).map(
@@ -330,769 +322,219 @@ export default function OperationalWorkflowsDeck({
         onUpdateCenterStatus(managedCenter.slug, data.result.suggested_operational_status);
       }
       setCoordResultMsg(
-        `Aplicados ${needs.length} ítems extraídos por Gemini a ${managedCenter.name}. Mapa y gráficos actualizados.`
+        `Agregamos ${needs.length} necesidades a ${managedCenter.name}. Revísalas en su ficha.`
       );
     } catch {
-      setCoordResultMsg('Error de conexión con el extractor IA.');
+      setCoordResultMsg('No hay conexión con la IA.');
     } finally {
       setCoordLoading(false);
     }
   };
 
+  const goView = (next: typeof view) => {
+    setView(next);
+    setRbacMessage(null);
+    setRegNotice(null);
+  };
+
   return (
-    <section className="space-y-5">
-      <div className="bg-white border border-stone-200 rounded-xl overflow-hidden">
-        {/* Deck Header & Mode Switcher */}
-        <div className="px-5 py-4 border-b border-stone-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div>
-            <div className="text-xs text-stone-500">
-              Flujo completo Laravel + MariaDB · Validación Ecuador + Medios por Capas + Backoffice
-            </div>
-            <h3 className="text-base font-bold text-stone-950 mt-0.5">
-              Consola Operativa RBAC, Postulación 3 Pasos y Boletines Oficiales
-            </h3>
-          </div>
+    <Page>
+      <Section hint="Estos cambios se ven solo en esta pantalla. Todavía no se guardan en el servidor.">
+        <Choices
+          label="Qué quieres hacer"
+          options={[
+            { id: 'cola', label: `Por aprobar (${pendingRequests.length})` },
+            { id: 'registrar', label: 'Registrar un centro' },
+            { id: 'centro', label: 'Actualizar un centro' },
+            { id: 'avisos', label: `Avisos (${bulletins.length})` },
+          ]}
+          value={view}
+          onChange={goView}
+        />
+        {rbacMessage && <Notice tone="info" title={rbacMessage} live="status" />}
+      </Section>
 
-          <div className="flex flex-wrap items-center gap-1 p-1 bg-stone-100 rounded-lg text-xs">
-            <button
-              type="button"
-              onClick={() => setActiveTab('rbac')}
-              className={`px-3 py-1.5 rounded-md font-medium cursor-pointer whitespace-nowrap ${
-                activeTab === 'rbac' ? 'bg-white text-stone-950 shadow-sm' : 'text-stone-600'
-              }`}
-            >
-              Consola RBAC ({pendingRequests.length} pend.)
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('apply')}
-              className={`px-3 py-1.5 rounded-md font-medium cursor-pointer whitespace-nowrap ${
-                activeTab === 'apply' ? 'bg-white text-stone-950 shadow-sm' : 'text-stone-600'
-              }`}
-            >
-              Postular Centro (3 Pasos)
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('bulletins')}
-              className={`px-3 py-1.5 rounded-md font-medium cursor-pointer whitespace-nowrap ${
-                activeTab === 'bulletins' ? 'bg-white text-stone-950 shadow-sm' : 'text-stone-600'
-              }`}
-            >
-              Boletines Oficiales ({bulletins.length})
-            </button>
-          </div>
-        </div>
-
-        {/* TAB 1: Interactive RBAC Console */}
-        {activeTab === 'rbac' && (
-          <div className="p-5 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-stone-100">
-              <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                <span className="text-stone-500 mr-1">Simular rol activo:</span>
-                {(
-                  [
-                    { id: 'super_admin', label: 'super_admin (Auditar y Verificar)' },
-                    { id: 'official_media', label: 'official_media (Capas)' },
-                    { id: 'center_admin', label: 'center_admin / coordinator' },
-                  ] as const
-                ).map((r) => (
-                  <button
-                    key={r.id}
-                    type="button"
-                    onClick={() => setActiveRole(r.id)}
-                    className={`px-3 py-1.5 rounded-lg border font-semibold cursor-pointer transition-colors ${
-                      activeRole === r.id
-                        ? 'border-stone-900 bg-stone-900 text-white'
-                        : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'
-                    }`}
-                  >
-                    {r.label}
-                  </button>
-                ))}
-              </div>
-              {rbacMessage && (
-                <span className="text-xs font-medium text-emerald-800">{rbacMessage}</span>
-              )}
-            </div>
-
-            {activeRole === 'super_admin' && (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-stone-900">
-                    Bandeja de Postulaciones Pendientes ({pendingRequests.length})
-                  </span>
-                  <span className="text-stone-500">
-                    Al aprobar, el centro aparece inmediatamente en el Mapa Google y feeds públicos
-                  </span>
-                </div>
-
-                {pendingRequests.length === 0 ? (
-                  <div className="p-5 rounded-lg border border-stone-200 bg-stone-50 text-xs text-stone-600">
-                    Bandeja limpia. Usa la pestaña <strong>Postular Centro (3 Pasos)</strong> para crear una nueva solicitud de prueba.
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {pendingRequests.map((req) => (
-                      <div
-                        key={req.id}
-                        className="rounded-xl border border-stone-200 p-4 space-y-3 bg-stone-50/40"
-                      >
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                          <div>
-                            <div className="text-xs text-stone-500">
-                              {req.province} · {req.canton} · {req.entity_type} · RUC/ID:{' '}
-                              <span className="font-mono text-stone-900">{req.ruc_or_id}</span>
-                            </div>
-                            <h4 className="text-sm font-bold text-stone-950">{req.name}</h4>
-                            <p className="text-xs text-stone-600 mt-0.5">
-                              {req.address_line} · Rep: {req.representative_name} ({req.submitted_at})
-                            </p>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => handleAdminSriCheck(req)}
-                              disabled={busyId === req.id}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-stone-300 bg-white text-xs font-semibold text-stone-800 hover:bg-stone-100 cursor-pointer"
-                            >
-                              <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
-                              <span>Validar RUC/SRI</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleAdminGeminiTriage(req)}
-                              disabled={busyId === req.id}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-stone-900 text-white text-xs font-semibold hover:bg-stone-800 cursor-pointer"
-                            >
-                              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>{busyId === req.id ? 'Evaluando...' : 'IA Triaje'}</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onApproveCenter(req);
-                                setRbacMessage(`Centro "${req.name}" verificado y publicado en el mapa.`);
-                              }}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 cursor-pointer"
-                            >
-                              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>Aprobar y Publicar</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onRejectCenter(req.id)}
-                              className="px-2.5 py-1.5 rounded-md border border-stone-300 bg-white text-xs font-medium text-stone-600 hover:text-red-700 cursor-pointer"
-                            >
-                              Rechazar
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="text-xs text-stone-600">{req.evidence_note}</div>
-
-                        {(req.sri_check || req.ai_triage) && (
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-stone-200 text-xs">
-                            {req.sri_check && (
-                              <div className="rounded-lg bg-white border border-stone-200 p-3 space-y-1">
-                                <div className="font-semibold text-stone-900">
-                                  Verificación RUC/ID ({req.sri_check.source})
-                                </div>
-                                <div
-                                  className={
-                                    req.sri_check.valid
-                                      ? 'text-emerald-700 font-semibold'
-                                      : 'text-red-700 font-semibold'
-                                  }
-                                >
-                                  {req.sri_check.valid ? 'Estructura válida' : 'Inválido'} ·{' '}
-                                  <span className="font-mono">{req.sri_check.type}</span>
-                                </div>
-                                <div className="text-stone-600">{req.sri_check.reason}</div>
-                              </div>
-                            )}
-                            {req.ai_triage && (
-                              <div className="rounded-lg bg-emerald-50/70 border border-emerald-200 p-3 space-y-1">
-                                <div className="flex items-center justify-between">
-                                  <span className="font-semibold text-stone-900">
-                                    Copiloto Gemini ({req.ai_triage.suggested_action})
-                                  </span>
-                                  <span className="font-mono text-stone-500 tabular-nums">
-                                    {req.ai_triage.latency_ms} ms
-                                  </span>
-                                </div>
-                                <div className="text-stone-700">{req.ai_triage.geo_coherence}</div>
-                                <div className="text-stone-600">{req.ai_triage.audit_note_draft}</div>
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {activeRole === 'official_media' && (
-              <form onSubmit={handlePublishOfficialBulletin} className="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
-                <div className="lg:col-span-6 space-y-3">
-                  <div className="font-bold text-stone-900">
-                    Emitir Boletín Oficial con Alcance Acotado por Capa (media_tier)
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <div>
-                      <label htmlFor="om-tier" className="block text-stone-600 mb-1">
-                        Capa (media_tier)
-                      </label>
-                      <select
-                        id="om-tier"
-                        value={mediaTier}
-                        onChange={(e) =>
-                          setMediaTier(e.target.value as 'nacional' | 'provincial' | 'cantonal')
-                        }
-                        className="w-full rounded-lg border border-stone-300 px-2.5 py-2 bg-white"
-                      >
-                        <option value="nacional">nacional</option>
-                        <option value="provincial">provincial</option>
-                        <option value="cantonal">cantonal</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label htmlFor="om-scope" className="block text-stone-600 mb-1">
-                        Jurisdicción asignada
-                      </label>
-                      <input
-                        id="om-scope"
-                        value={mediaTier === 'nacional' ? 'Todo Ecuador' : mediaScope}
-                        disabled={mediaTier === 'nacional'}
-                        onChange={(e) => setMediaScope(e.target.value)}
-                        className="w-full rounded-lg border border-stone-300 px-2.5 py-2 bg-white disabled:bg-stone-100"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="om-sev" className="block text-stone-600 mb-1">
-                        Severidad
-                      </label>
-                      <select
-                        id="om-sev"
-                        value={bulSeverity}
-                        onChange={(e) =>
-                          setBulSeverity(e.target.value as 'informativo' | 'alerta' | 'urgente')
-                        }
-                        className="w-full rounded-lg border border-stone-300 px-2.5 py-2 bg-white"
-                      >
-                        <option value="informativo">informativo</option>
-                        <option value="alerta">alerta</option>
-                        <option value="urgente">urgente</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div>
-                    <label htmlFor="om-org" className="block text-stone-600 mb-1">
-                      Medio u organismo acreditado
-                    </label>
-                    <input
-                      id="om-org"
-                      value={mediaOrg}
-                      onChange={(e) => setMediaOrg(e.target.value)}
-                      className="w-full rounded-lg border border-stone-300 px-3 py-2 bg-white"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="om-title" className="block text-stone-600 mb-1">
-                      Titular del boletín
-                    </label>
-                    <input
-                      id="om-title"
-                      required
-                      minLength={5}
-                      value={bulTitle}
-                      onChange={(e) => setBulTitle(e.target.value)}
-                      placeholder="Ej: Punto de acopio Portoviejo amplía horario hasta las 21h00"
-                      className="w-full rounded-lg border border-stone-300 px-3 py-2 bg-white"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="om-body" className="block text-stone-600 mb-1">
-                      Cuerpo verificado
-                    </label>
-                    <textarea
-                      id="om-body"
-                      required
-                      minLength={10}
-                      rows={3}
-                      value={bulBody}
-                      onChange={(e) => setBulBody(e.target.value)}
-                      placeholder="Instrucciones verificadas para donantes y transportistas solidarios..."
-                      className="w-full rounded-lg border border-stone-300 px-3 py-2 bg-white"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-700 text-white font-semibold hover:bg-emerald-800 cursor-pointer"
-                  >
-                    <Megaphone className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Publicar Boletín en Capa {mediaTier}</span>
-                  </button>
-                </div>
-
-                <div className="lg:col-span-6 space-y-2.5 border-t lg:border-t-0 lg:border-l border-stone-200 pt-4 lg:pt-0 lg:pl-5">
-                  <div className="font-bold text-stone-900">
-                    Boletines publicados recientemente ({bulletins.length})
-                  </div>
-                  <div className="divide-y divide-stone-100 max-h-[300px] overflow-y-auto">
-                    {bulletins.map((b) => (
-                      <div key={b.id} className="py-2.5 space-y-1">
-                        <div className="text-stone-500">
-                          <span className="font-mono font-semibold text-stone-800">{b.media_tier}</span>{' '}
-                          · {b.scope_label} ·{' '}
-                          <span
-                            className={
-                              b.severity === 'urgente'
-                                ? 'text-red-700 font-semibold'
-                                : b.severity === 'alerta'
-                                ? 'text-amber-700 font-semibold'
-                                : 'text-stone-700'
-                            }
-                          >
-                            {b.severity}
-                          </span>
-                        </div>
-                        <div className="font-bold text-stone-950">{b.title}</div>
-                        <p className="text-stone-700 leading-relaxed">{b.body}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </form>
-            )}
-
-            {activeRole === 'center_admin' && managedCenter && (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 text-xs">
-                <div className="lg:col-span-5 space-y-3">
-                  <label htmlFor="ca-center" className="block font-bold text-stone-900">
-                    Centro verificado administrado (scope center_id)
-                  </label>
-                  <select
-                    id="ca-center"
-                    value={managedCenter.slug}
-                    onChange={(e) => setManagedSlug(e.target.value)}
-                    className="w-full rounded-lg border border-stone-300 px-3 py-2 bg-white text-stone-900"
-                  >
-                    {centers.map((c) => (
-                      <option key={c.slug} value={c.slug}>
-                        {c.name} ({c.canton})
-                      </option>
-                    ))}
-                  </select>
-
-                  <div className="space-y-1.5">
-                    <div className="font-medium text-stone-700">
-                      Cambiar estado operativo (actualiza pin del Mapa Google e invalida caché):
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {(['activo', 'saturado', 'cerrado_temporal'] as const).map((st) => (
-                        <button
-                          key={st}
-                          type="button"
-                          onClick={() => onUpdateCenterStatus(managedCenter.slug, st)}
-                          className={`px-3 py-1.5 rounded-lg border font-semibold cursor-pointer ${
-                            managedCenter.operational_status === st
-                              ? 'border-stone-900 bg-stone-900 text-white'
-                              : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'
-                          }`}
-                        >
-                          {st}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="lg:col-span-7 space-y-3 border-t lg:border-t-0 lg:border-l border-stone-200 pt-4 lg:pt-0 lg:pl-5">
-                  <label htmlFor="ca-note" className="block font-bold text-stone-900">
-                    Extractor IA de campo (WhatsApp / Radio → Inventario en vivo)
-                  </label>
-                  <textarea
-                    id="ca-note"
-                    rows={3}
-                    value={coordNote}
-                    onChange={(e) => setCoordNote(e.target.value)}
-                    className="w-full rounded-lg border border-stone-300 px-3 py-2 bg-white text-stone-900"
-                  />
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={handleCoordinatorExtractAndApply}
-                      disabled={coordLoading}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-stone-900 text-white font-semibold hover:bg-stone-800 disabled:opacity-50 cursor-pointer"
-                    >
-                      <Truck className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>
-                        {coordLoading ? 'Extrayendo con Gemini...' : 'Extraer y Aplicar al Mapa'}
-                      </span>
-                    </button>
-                    {coordResultMsg && (
-                      <span className="text-emerald-800 font-medium">{coordResultMsg}</span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* TAB 2: Functional 3-Step Registration Stepper */}
-        {activeTab === 'apply' && (
-          <form onSubmit={handleSubmitRegistration} className="p-5 space-y-4 text-xs">
-            <div className="grid grid-cols-3 gap-2">
-              {([
-                { step: 1 as const, title: '1. Entidad y RUC/Cédula' },
-                { step: 2 as const, title: '2. Ubicación en Ecuador' },
-                { step: 3 as const, title: '3. Respaldo Privado' },
-              ]).map((item) => (
-                <button
-                  key={item.step}
-                  type="button"
-                  onClick={() => setApplyStep(item.step)}
-                  className={`py-2 px-3 rounded-lg text-left font-semibold cursor-pointer ${
-                    applyStep === item.step
-                      ? 'bg-stone-900 text-white'
-                      : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-                  }`}
+      {view === 'cola' && (pendingRequests.length === 0 ? (
+        <Empty title="No hay solicitudes por aprobar" action={<Button variant="quiet" onClick={() => goView('registrar')}>Registrar un centro</Button>} />
+      ) : (
+        <List label="Solicitudes por aprobar">
+          {pendingRequests.map((req) => (
+            <Row key={req.id} title={req.name} meta={`${req.address_line}. ${req.canton}, ${req.province}`} aside={req.submitted_at} defaultOpen={pendingRequests.length === 1}>
+              <Facts
+                items={[
+                  ['RUC o cédula', req.ruc_or_id],
+                  ['Representante', req.representative_name],
+                  ['Horario', req.operating_hours],
+                  ['Respaldo', req.evidence_note],
+                  ['Revisión del RUC', req.sri_check && <><Status tone={req.sri_check.valid ? 'success' : 'danger'}>{req.sri_check.valid ? 'Número válido' : 'Número no válido'}</Status> {req.sri_check.reason}</>],
+                  ['Opinión de la IA', req.ai_triage && `${req.ai_triage.geo_coherence} ${req.ai_triage.audit_note_draft}`],
+                ]}
+              />
+              <Actions>
+                <Button
+                  onClick={() => {
+                    onApproveCenter(req);
+                    setRbacMessage(`Aprobaste ${req.name}.`);
+                  }}
                 >
-                  {item.title}
-                </button>
-              ))}
-            </div>
+                  Aprobar
+                </Button>
+                <Button variant="quiet" onClick={() => onRejectCenter(req.id)}>Rechazar</Button>
+                <button type="button" className="pub-link" disabled={busyId === req.id} onClick={() => handleAdminSriCheck(req)}>Comprobar el RUC</button>
+                <button type="button" className="pub-link" disabled={busyId === req.id} onClick={() => handleAdminGeminiTriage(req)}>{busyId === req.id ? 'Revisando…' : 'Pedir opinión a la IA'}</button>
+              </Actions>
+            </Row>
+          ))}
+        </List>
+      ))}
 
-            {regNotice && (
-              <div className="p-3 rounded-lg border border-amber-200 bg-amber-50 text-amber-900">
-                {regNotice}
-              </div>
-            )}
-
-            {applyStep === 1 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="sm:col-span-2">
-                  <label htmlFor="reg-name" className="block font-medium text-stone-700 mb-1">
-                    Nombre oficial del centro o entidad
-                  </label>
-                  <input
-                    id="reg-name"
-                    required
-                    value={regName}
-                    onChange={(e) => setRegName(e.target.value)}
-                    placeholder="Ej: Casa Comunal La Pradera · Manta"
-                    className="w-full rounded-lg border border-stone-300 px-3 py-2"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="reg-type" className="block font-medium text-stone-700 mb-1">
-                    Tipo de organización
-                  </label>
-                  <select
-                    id="reg-type"
-                    value={regType}
-                    onChange={(e) => setRegType(e.target.value)}
-                    className="w-full rounded-lg border border-stone-300 px-3 py-2 bg-white"
-                  >
-                    <option value="ong">ONG / Fundación</option>
-                    <option value="municipio">Municipio / GAD</option>
-                    <option value="iglesia">Iglesia / Parroquia</option>
+      {view === 'registrar' && (
+        <Section title={`Paso ${applyStep} de 3: ${['la entidad', 'dónde queda', 'respaldo y permiso'][applyStep - 1]}`}>
+          <form onSubmit={handleSubmitRegistration}>
+            <Fields two>
+              {regNotice && <div className="adm-wide"><Notice tone="warn" title={regNotice} live="alert" /></div>}
+              {applyStep === 1 && (
+                <>
+                  <div className="adm-wide"><TextField label="Nombre del centro o la entidad" required value={regName} onChange={(e) => setRegName(e.target.value)} /></div>
+                  <SelectField label="Tipo" value={regType} onChange={(e) => setRegType(e.target.value)}>
+                    <option value="ong">ONG o fundación</option>
+                    <option value="municipio">Municipio</option>
+                    <option value="iglesia">Iglesia o parroquia</option>
                     <option value="universidad">Universidad</option>
-                    <option value="colectivo_ciudadano">Colectivo Ciudadano</option>
-                    <option value="empresa_privada">Empresa Privada</option>
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="reg-rep" className="block font-medium text-stone-700 mb-1">
-                    Representante responsable
-                  </label>
-                  <input
-                    id="reg-rep"
-                    value={regRepName}
-                    onChange={(e) => setRegRepName(e.target.value)}
-                    placeholder="Nombre y apellido"
-                    className="w-full rounded-lg border border-stone-300 px-3 py-2"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label htmlFor="reg-ruc" className="block font-medium text-stone-700 mb-1">
-                    RUC (13 dígitos) o Cédula ecuatoriana (10 dígitos)
-                  </label>
-                  <div className="flex flex-wrap gap-2">
-                    <input
-                      id="reg-ruc"
-                      required
-                      value={regRuc}
-                      onChange={(e) => {
-                        setRegRuc(e.target.value);
-                        setRegIdCheck(null);
-                      }}
-                      className="flex-1 min-w-[200px] rounded-lg border border-stone-300 px-3 py-2 font-mono"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleValidateRegId}
-                      disabled={regCheckingId}
-                      className="px-3 py-2 rounded-lg border border-stone-300 bg-stone-50 font-semibold text-stone-800 hover:bg-stone-100 cursor-pointer"
-                    >
-                      {regCheckingId ? 'Verificando...' : 'Verificar RUC / Cédula'}
-                    </button>
-                  </div>
-                  {regIdCheck && (
-                    <div
-                      className={`mt-2 p-2.5 rounded-lg border ${
-                        regIdCheck.valid
-                          ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                          : 'border-red-200 bg-red-50 text-red-900'
-                      }`}
-                    >
-                      <strong>{regIdCheck.valid ? 'Válido' : 'Inválido'}</strong> ·{' '}
-                      <span className="font-mono">{regIdCheck.type}</span>
-                      {regIdCheck.province_name ? ` · Provincia origen: ${regIdCheck.province_name}` : ''} —{' '}
-                      {regIdCheck.reason}
-                    </div>
-                  )}
-                </div>
-                <div className="sm:col-span-2 flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => setApplyStep(2)}
-                    className="px-4 py-2 rounded-lg bg-stone-900 text-white font-semibold cursor-pointer"
-                  >
-                    Continuar a Ubicación
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {applyStep === 2 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="reg-prov" className="block font-medium text-stone-700 mb-1">
-                    Provincia
-                  </label>
-                  <select
-                    id="reg-prov"
-                    value={regProvince}
-                    onChange={(e) => handleProvincePick(e.target.value)}
-                    className="w-full rounded-lg border border-stone-300 px-3 py-2 bg-white"
-                  >
-                    {Object.keys(PROVINCE_CENTROID_DEFAULTS).map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="reg-canton" className="block font-medium text-stone-700 mb-1">
-                    Cantón
-                  </label>
-                  <input
-                    id="reg-canton"
-                    value={regCanton}
-                    onChange={(e) => setRegCanton(e.target.value)}
-                    className="w-full rounded-lg border border-stone-300 px-3 py-2"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label htmlFor="reg-addr" className="block font-medium text-stone-700 mb-1">
-                    Dirección exacta y referencias
-                  </label>
-                  <input
-                    id="reg-addr"
+                    <option value="colectivo_ciudadano">Grupo ciudadano</option>
+                    <option value="empresa_privada">Empresa</option>
+                  </SelectField>
+                  <TextField label="Persona responsable" value={regRepName} onChange={(e) => setRegRepName(e.target.value)} />
+                  <TextField
+                    label="RUC o cédula"
+                    inputMode="numeric"
                     required
-                    value={regAddress}
-                    onChange={(e) => setRegAddress(e.target.value)}
-                    placeholder="Av. Principal y transversal"
-                    className="w-full rounded-lg border border-stone-300 px-3 py-2"
+                    value={regRuc}
+                    error={regIdCheck && !regIdCheck.valid ? regIdCheck.reason : undefined}
+                    onChange={(e) => {
+                      setRegRuc(e.target.value);
+                      setRegIdCheck(null);
+                    }}
                   />
-                </div>
-                <div>
-                  <label htmlFor="reg-lat" className="block font-medium text-stone-700 mb-1">
-                    Latitud (Ecuador)
-                  </label>
-                  <input
-                    id="reg-lat"
-                    value={regLat}
-                    onChange={(e) => setRegLat(e.target.value)}
-                    className="w-full rounded-lg border border-stone-300 px-3 py-2 font-mono"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="reg-lng" className="block font-medium text-stone-700 mb-1">
-                    Longitud (Ecuador)
-                  </label>
-                  <input
-                    id="reg-lng"
-                    value={regLng}
-                    onChange={(e) => setRegLng(e.target.value)}
-                    className="w-full rounded-lg border border-stone-300 px-3 py-2 font-mono"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label htmlFor="reg-hours" className="block font-medium text-stone-700 mb-1">
-                    Horario de atención
-                  </label>
-                  <input
-                    id="reg-hours"
-                    value={regHours}
-                    onChange={(e) => setRegHours(e.target.value)}
-                    className="w-full rounded-lg border border-stone-300 px-3 py-2"
-                  />
-                </div>
-                <div className="sm:col-span-2 flex justify-between">
-                  <button
-                    type="button"
-                    onClick={() => setApplyStep(1)}
-                    className="px-4 py-2 rounded-lg border border-stone-300 font-semibold cursor-pointer"
-                  >
-                    Atrás
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setApplyStep(3)}
-                    className="px-4 py-2 rounded-lg bg-stone-900 text-white font-semibold cursor-pointer"
-                  >
-                    Continuar a Respaldo
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {applyStep === 3 && (
-              <div className="space-y-3">
-                <div className="border border-dashed border-stone-300 rounded-xl p-4 bg-stone-50 space-y-2">
-                  <div className="flex items-center gap-2 font-semibold text-stone-900">
-                    <FileCheck2 className="w-4 h-4 text-emerald-700" aria-hidden="true" />
-                    <span>Respaldo institucional (bóveda cifrada private_docs en Laravel)</span>
+                  <div className="self-end">
+                    <Button variant="quiet" busy={regCheckingId} onClick={() => !regCheckingId && regRuc.trim() && handleValidateRegId()}>{regCheckingId ? 'Comprobando…' : 'Comprobar'}</Button>
+                    {regIdCheck?.valid && <> <Status tone="success">Número válido{regIdCheck.province_name && `, de ${regIdCheck.province_name}`}</Status></>}
                   </div>
-                  <textarea
-                    rows={2}
-                    value={regEvidence}
-                    onChange={(e) => setRegEvidence(e.target.value)}
-                    className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2"
-                  />
-                </div>
-                <label className="flex items-start gap-2 rounded-lg border border-stone-200 bg-stone-50 p-3 text-stone-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={regConsent}
-                    onChange={(e) => setRegConsent(e.target.checked)}
-                    className="mt-0.5 rounded border-stone-300 text-emerald-700"
-                  />
-                  <span>
-                    Autorizo bajo la{' '}
-                    <button
-                      type="button"
-                      onClick={onOpenPrivacy}
-                      className="font-semibold text-emerald-800 underline cursor-pointer"
-                    >
-                      LOPDP del Ecuador
-                    </button>{' '}
-                    el cifrado AES-256 y verificación del RUC/cédula y datos de contacto del representante (nunca expuestos en feeds públicos).
-                  </span>
-                </label>
-                <div className="flex justify-between">
-                  <button
-                    type="button"
-                    onClick={() => setApplyStep(2)}
-                    className="px-4 py-2 rounded-lg border border-stone-300 font-semibold cursor-pointer"
-                  >
-                    Atrás
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-5 py-2 rounded-lg bg-emerald-700 text-white font-bold hover:bg-emerald-800 cursor-pointer"
-                  >
-                    Enviar Postulación a Cola super_admin
-                  </button>
-                </div>
+                </>
+              )}
+              {applyStep === 2 && (
+                <>
+                  <SelectField label="Provincia" value={regProvince} onChange={(e) => handleProvincePick(e.target.value)}>
+                    {Object.keys(PROVINCE_CENTROID_DEFAULTS).map((p) => <option key={p} value={p}>{p}</option>)}
+                  </SelectField>
+                  <TextField label="Cantón" value={regCanton} onChange={(e) => setRegCanton(e.target.value)} />
+                  <div className="adm-wide"><TextField label="Dirección y referencia" required value={regAddress} onChange={(e) => setRegAddress(e.target.value)} /></div>
+                  <div className="adm-wide"><TextField label="Horario" placeholder="Lunes a viernes, de 8:00 a 17:00" value={regHours} onChange={(e) => setRegHours(e.target.value)} /></div>
+                  <TextField label="Latitud" hint="Empieza en el cantón. Corrígela con el punto exacto." inputMode="decimal" value={regLat} onChange={(e) => setRegLat(e.target.value)} />
+                  <TextField label="Longitud" hint="La copias de Google Maps." inputMode="decimal" value={regLng} onChange={(e) => setRegLng(e.target.value)} />
+                </>
+              )}
+              {applyStep === 3 && (
+                <>
+                  <div className="adm-wide"><TextAreaField label="Qué documentos lo respaldan" hint="Por ejemplo: carta firmada, RUC activo, foto de la bodega." value={regEvidence} onChange={(e) => setRegEvidence(e.target.value)} /></div>
+                  <div className="adm-wide">
+                    <Check
+                      checked={regConsent}
+                      onChange={(e) => setRegConsent(e.target.checked)}
+                      label="Autorizo, según la LOPDP del Ecuador, el cifrado AES-256 y la verificación del RUC o la cédula y de los datos de contacto del representante. Nunca se publican."
+                    />
+                    <button type="button" className="pub-link" onClick={onOpenPrivacy}>Leer la política de privacidad</button>
+                  </div>
+                </>
+              )}
+              <div className="adm-wide adm-actions">
+                {applyStep < 3
+                  ? <Button key="next" onClick={() => setApplyStep((applyStep + 1) as 2 | 3)}>Continuar</Button>
+                  : <Button key="send" type="submit">Enviar solicitud</Button>}
+                {applyStep > 1 && <Button variant="quiet" onClick={() => setApplyStep((applyStep - 1) as 1 | 2)}>Atrás</Button>}
               </div>
-            )}
+            </Fields>
           </form>
-        )}
+        </Section>
+      )}
 
-        {/* TAB 3: Official Bulletins Feed */}
-        {activeTab === 'bulletins' && (
-          <div className="p-5 divide-y divide-stone-100 text-xs">
-            {bulletins.map((b) => (
-              <div key={b.id} className="py-3 first:pt-0 last:pb-0 space-y-1">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-stone-500">
-                  <span>
-                    <strong className="font-mono text-stone-900">{b.media_tier}</strong> · {b.scope_label} ·{' '}
-                    {b.organization}
-                  </span>
-                  <span>
-                    <span
-                      className={
-                        b.severity === 'urgente'
-                          ? 'text-red-700 font-semibold'
-                          : b.severity === 'alerta'
-                          ? 'text-amber-700 font-semibold'
-                          : 'text-stone-700'
-                      }
-                    >
-                      {b.severity}
-                    </span>{' '}
-                    · {b.published_at}
-                  </span>
-                </div>
-                <h4 className="text-sm font-bold text-stone-950">{b.title}</h4>
-                <p className="text-stone-700 leading-relaxed">{b.body}</p>
-              </div>
-            ))}
-          </div>
-        )}
+      {view === 'centro' && managedCenter && (
+        <Section>
+          <Fields>
+            <SelectField label="Centro" value={managedCenter.slug} onChange={(e) => setManagedSlug(e.target.value)}>
+              {centers.map((c) => <option key={c.slug} value={c.slug}>{c.name} ({c.canton})</option>)}
+            </SelectField>
+            <div className="pub-field">
+              <p className="pub-label">Cómo está ahora</p>
+              <Choices
+                label="Estado del centro"
+                options={(['activo', 'saturado', 'cerrado_temporal'] as const).map((id) => ({ id, label: CENTER_STATUS[id][0] }))}
+                value={managedCenter.operational_status as 'activo'}
+                onChange={(next) => onUpdateCenterStatus(managedCenter.slug, next)}
+              />
+            </div>
+            <TextAreaField
+              label="Qué necesita"
+              hint="Pega el mensaje de WhatsApp o de radio. La IA lo convierte en una lista."
+              value={coordNote}
+              onChange={(e) => setCoordNote(e.target.value)}
+            />
+            <div><Button busy={coordLoading} onClick={() => !coordLoading && coordNote.trim() && handleCoordinatorExtractAndApply()}>{coordLoading ? 'Leyendo…' : 'Agregar a la lista'}</Button></div>
+            {coordResultMsg && <p role="status">{coordResultMsg}</p>}
+          </Fields>
+        </Section>
+      )}
 
-        {/* Live Open Feeds Strip */}
-        <div className="px-5 py-3 bg-stone-50 border-t border-stone-200 flex flex-wrap items-center justify-between gap-3 text-xs text-stone-600">
-          <span className="font-medium text-stone-800">Endpoints abiertos activos en este servidor:</span>
-          <div className="flex flex-wrap items-center gap-3 font-mono">
-            <a
-              href="/api/public/centers"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 hover:text-stone-950 underline"
-            >
-              <span>/api/public/centers</span>
-              <ExternalLink className="w-3 h-3" aria-hidden="true" />
-            </a>
-            <a
-              href="/api/v1/public/centers.geojson"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 hover:text-stone-950 underline"
-            >
-              <span>centers.geojson</span>
-              <ExternalLink className="w-3 h-3" aria-hidden="true" />
-            </a>
-            <a
-              href="/api/v1/public/centers.lnd"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 hover:text-stone-950 underline"
-            >
-              <span>centers.lnd</span>
-              <ExternalLink className="w-3 h-3" aria-hidden="true" />
-            </a>
-            <a
-              href="/api/v1/openapi.json"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 hover:text-stone-950 underline"
-            >
-              <span>openapi.json</span>
-              <ExternalLink className="w-3 h-3" aria-hidden="true" />
-            </a>
-          </div>
-        </div>
-      </div>
-    </section>
+      {view === 'avisos' && (
+        <>
+          <Section>
+            {bulletins.length === 0 ? <Empty title="Todavía no hay avisos" /> : (
+              <List label="Avisos">
+                {bulletins.map((b) => (
+                  <Row
+                    key={b.id}
+                    title={b.title}
+                    meta={`${b.scope_label} · ${b.organization} · ${b.published_at}`}
+                    aside={<Status tone={b.severity === 'urgente' ? 'danger' : b.severity === 'alerta' ? 'warn' : 'info'}>{b.severity === 'urgente' ? 'Urgente' : b.severity === 'alerta' ? 'Alerta' : 'Informativo'}</Status>}
+                  >
+                    <p className="pub-prose">{b.body}</p>
+                  </Row>
+                ))}
+              </List>
+            )}
+          </Section>
+          <Section title="Escribir un aviso">
+            <form onSubmit={handlePublishOfficialBulletin}>
+              <Fields two>
+                <div className="adm-wide"><TextField label="Título" required minLength={5} value={bulTitle} onChange={(e) => setBulTitle(e.target.value)} /></div>
+                <div className="adm-wide"><TextAreaField label="Mensaje" required minLength={10} value={bulBody} onChange={(e) => setBulBody(e.target.value)} /></div>
+                <SelectField label="Para quién" value={mediaTier} onChange={(e) => setMediaTier(e.target.value as typeof mediaTier)}>
+                  <option value="nacional">Todo Ecuador</option>
+                  <option value="provincial">Una provincia</option>
+                  <option value="cantonal">Un cantón</option>
+                </SelectField>
+                {mediaTier !== 'nacional' && <TextField label={mediaTier === 'provincial' ? 'Provincia' : 'Cantón'} value={mediaScope} onChange={(e) => setMediaScope(e.target.value)} />}
+                <SelectField label="Importancia" value={bulSeverity} onChange={(e) => setBulSeverity(e.target.value as typeof bulSeverity)}>
+                  <option value="informativo">Informativo</option>
+                  <option value="alerta">Alerta</option>
+                  <option value="urgente">Urgente</option>
+                </SelectField>
+                <TextField label="Quién lo firma" value={mediaOrg} onChange={(e) => setMediaOrg(e.target.value)} />
+                <div className="adm-wide"><Button type="submit">Agregar aviso</Button></div>
+              </Fields>
+            </form>
+          </Section>
+        </>
+      )}
+
+      <More summary="Datos abiertos de los centros">
+        <Actions>
+          <OutLink href="/api/public/centers">JSON</OutLink>
+          <OutLink href="/api/v1/public/centers.geojson">GeoJSON</OutLink>
+          <OutLink href="/api/v1/public/centers.lnd">.lnd</OutLink>
+          <OutLink href="/api/v1/openapi.json">OpenAPI</OutLink>
+        </Actions>
+      </More>
+    </Page>
   );
 }

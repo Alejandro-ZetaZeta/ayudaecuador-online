@@ -46,7 +46,7 @@ const rings = PROVINCE_SHAPES.flatMap(({ name, d, inset }) =>
   d.split('Z').filter(Boolean).map(path => ({
     inset: !!inset,
     // Margen por la generalización del litoral y los estuarios en Natural Earth.
-    tolerance: name === 'Guayas' ? 2 : name === 'Esmeraldas' ? 0.4 : inset ? 0.1 : 0,
+    tolerance: name === 'Guayas' ? 2.5 : name === 'Esmeraldas' ? 0.4 : inset ? 0.1 : 0,
     points: path.slice(1).split(' ').map(pair => pair.split(',').map(Number)),
   })),
 );

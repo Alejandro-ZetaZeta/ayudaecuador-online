@@ -28,6 +28,8 @@ export interface CommunityIdea {
   author_label: string;
   votes: number;
   created_at: string;
+  /** Llegó del público y nadie la ha revisado. */
+  unreviewed?: boolean;
 }
 
 const VALID_CATEGORIES = new Set<CommunityIdeaCategory>([
@@ -160,6 +162,7 @@ export function createCommunityIdea(input: {
     author_label: author,
     votes: 1,
     created_at: new Date().toISOString(),
+    unreviewed: true,
   };
   ideasStore.unshift(created);
   return created;
