@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import type { Request } from 'express';
+import { loadPersisted, savePersisted } from './persistence.ts';
 
 export type ShortLinkKind = 'center' | 'donation_lot' | 'source_verification';
 export type ShortLinkStatus = 'activo' | 'revocado';
@@ -28,6 +29,21 @@ const ALLOWED_PATH_PREFIXES: Record<ShortLinkKind, string> = {
 
 const shortLinksStore = new Map<string, ShortLinkRecord>();
 const targetKeyIndex = new Map<string, string>(); // `${kind}:${target_key}` -> code
+
+function persistShortLinksState(): void {
+  savePersisted<ShortLinkRecord[]>('short_links', Array.from(shortLinksStore.values()));
+}
+
+const savedShortLinks = loadPersisted<ShortLinkRecord[]>('short_links');
+if (Array.isArray(savedShortLinks)) {
+  for (const record of savedShortLinks) {
+    if (!record || typeof record.code !== 'string' || typeof record.target_key !== 'string') {
+      continue;
+    }
+    shortLinksStore.set(record.code, record);
+    targetKeyIndex.set(`${record.kind}:${record.target_key.toLowerCase()}`, record.code);
+  }
+}
 
 function sanitizeCode(raw: string): string {
   return raw
@@ -89,7 +105,10 @@ export function getOrCreateShortLink(input: {
   if (existingCode) {
     const existing = shortLinksStore.get(existingCode);
     if (existing) {
-      if (input.label.trim()) existing.label = input.label.trim().slice(0, 120);
+      if (input.label.trim()) {
+        existing.label = input.label.trim().slice(0, 120);
+        persistShortLinksState();
+      }
       return existing;
     }
   }
@@ -120,6 +139,7 @@ export function getOrCreateShortLink(input: {
 
   shortLinksStore.set(code, record);
   targetKeyIndex.set(indexKey, code);
+  persistShortLinksState();
   return record;
 }
 
@@ -128,6 +148,7 @@ export function attachExternalRedirAlias(code: string, externalUrl: string, exte
   if (!rec) return;
   rec.external_redir_url = externalUrl;
   rec.external_redir_id = externalId || null;
+  persistShortLinksState();
 }
 
 export function getShortLink(code: string): ShortLinkRecord | null {
@@ -139,6 +160,7 @@ export function recordShortLinkScan(code: string): ShortLinkRecord | null {
   if (!rec) return null;
   rec.scan_count += 1;
   rec.last_scanned_at = new Date().toISOString();
+  persistShortLinksState();
   return rec;
 }
 
@@ -147,6 +169,7 @@ export function revokeShortLink(code: string, actorRole: string, reason: string)
   if (!rec) return null;
   rec.status = 'revocado';
   rec.revoked_reason = `${actorRole}: ${reason.trim().slice(0, 200) || 'Revocado por verificación'}`;
+  persistShortLinksState();
   return rec;
 }
 
@@ -155,6 +178,7 @@ export function restoreShortLink(code: string): ShortLinkRecord | null {
   if (!rec) return null;
   rec.status = 'activo';
   rec.revoked_reason = null;
+  persistShortLinksState();
   return rec;
 }
 

@@ -12,6 +12,7 @@ import {
 } from './ontologyRegistry.ts';
 import { verifyOntologyEdgesAgainstData } from './graphVerify.ts';
 import { redactSensitiveData } from './sourcesStore.ts';
+import { loadPersisted, mergeSavedWithSeeds, savePersisted } from './persistence.ts';
 
 export type IntakeFlow = 'centros' | 'necesidades' | 'vias_alertas';
 
@@ -290,6 +291,18 @@ function seedFromPublicElNino(): IntakeItem[] {
 }
 
 const intakeStore: IntakeItem[] = seedFromPublicElNino();
+
+function persistIntakeState(): void {
+  savePersisted<IntakeItem[]>('intake', intakeStore);
+}
+
+const savedIntake = loadPersisted<IntakeItem[]>('intake');
+if (Array.isArray(savedIntake) && savedIntake.length > 0) {
+  const validSaved = savedIntake.filter((item) => item && typeof item.id === 'string');
+  const merged = mergeSavedWithSeeds(intakeStore, validSaved);
+  intakeStore.splice(0, intakeStore.length, ...merged);
+}
+
 bootstrapAutoEdges(intakeStore);
 verifyOntologyEdgesAgainstData(intakeStore);
 
@@ -519,10 +532,11 @@ export function createIntakeReport(input: {
   };
 
   intakeStore.unshift(record);
+  persistIntakeState();
   return { item: enrichItem(record, Date.now()), deduplicated: false };
 }
 
-export function performIntakeAction(
+function performIntakeActionInternal(
   id: string,
   input: {
     action:
@@ -696,6 +710,14 @@ export function performIntakeAction(
   item.updated_at = nowIso;
   item.curator_note = input.note?.trim().slice(0, 240) || `Descartado por ${input.actor_role}.`;
   return { item: enrichItem(item, Date.now()) };
+}
+
+export function performIntakeAction(
+  ...args: Parameters<typeof performIntakeActionInternal>
+): ReturnType<typeof performIntakeActionInternal> {
+  const result = performIntakeActionInternal(...args);
+  if (!result.error) persistIntakeState();
+  return result;
 }
 
 export function getPublicIntakeForFeeds(): EnrichedIntakeItem[] {

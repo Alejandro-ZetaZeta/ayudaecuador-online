@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { EL_NINO_2026_RECORDS } from './elNino2026Seed.ts';
+import { loadPersisted, mergeSavedWithSeeds, savePersisted } from './persistence.ts';
 
 export type InfraCategory =
   | 'dano_estructural'
@@ -136,6 +137,23 @@ function seedElNinoRoads(): InfrastructureReport[] {
 
 const infraStore: InfrastructureReport[] = seedElNinoRoads();
 
+function persistInfrastructureState(): void {
+  savePersisted<InfrastructureReport[]>('infrastructure', infraStore);
+}
+
+const savedInfrastructure = loadPersisted<InfrastructureReport[]>('infrastructure');
+if (Array.isArray(savedInfrastructure) && savedInfrastructure.length > 0) {
+  const validSaved = savedInfrastructure.filter((item) => item && typeof item.id === 'string');
+  // La ubicación de los datos base sale del código: así una corrección llega aunque ya estén guardados.
+  const seeds = new Map(infraStore.map((item) => [item.id, item]));
+  const located = validSaved.map((item) => {
+    const seed = seeds.get(item.id);
+    return seed ? { ...item, latitude: seed.latitude, longitude: seed.longitude, location_note: seed.location_note } : item;
+  });
+  const merged = mergeSavedWithSeeds(infraStore, located);
+  infraStore.splice(0, infraStore.length, ...merged);
+}
+
 export function listInfrastructureReports(filters?: {
   province?: string;
   category?: string;
@@ -216,6 +234,7 @@ export function createInfrastructureReport(input: {
   };
 
   infraStore.unshift(record);
+  persistInfrastructureState();
   return { report: record, deduplicated: false };
 }
 
@@ -244,5 +263,6 @@ export function updateInfrastructureReport(input: {
         item.assigned_entity ? ` (${item.assigned_entity})` : ''
       }.`,
   });
+  persistInfrastructureState();
   return item;
 }

@@ -18,6 +18,7 @@ import { OFFICIAL_ASAMBLEA_CENTERS } from '../src/data/officialAsambleaCenters.t
 import { OFFICIAL_MTDH_CENTERS } from '../src/data/officialMtdhCenters.ts';
 import { getActiveValidatedEmergencies } from './editorialStore.ts';
 import { getOrCreateShortLink } from './shortLinksStore.ts';
+import { loadPersisted, savePersisted } from './persistence.ts';
 
 const ALL_DONATION_CENTERS: PreviewCenter[] = [
   ...OFFICIAL_MTDH_CENTERS,
@@ -354,6 +355,7 @@ export function createDonationLot(input: {
   };
 
   lotsStore.unshift(record);
+  persistDonationsState();
   return toPublicLot(record);
 }
 
@@ -383,6 +385,7 @@ export function transitionDonationStatus(
     timestamp: now,
     note: note?.trim().slice(0, 200) || `Estado actualizado a ${nextStatus.replace(/_/g, ' ')}.`,
   });
+  persistDonationsState();
 
   return { lot: toPublicLot(lot) };
 }
@@ -391,10 +394,39 @@ export function buildDonationQrShortUrl(folio: string, shortUrl: string): void {
   const lot = lotsStore.find((l) => l.folio === folio.trim().toUpperCase());
   if (lot && shortUrl) {
     lot.short_url = shortUrl;
+    persistDonationsState();
   }
 }
 
 const qrIdempotencyMap = new Map<string, string>();
+
+interface DonationsPersistedState {
+  lots: InternalDonationLot[];
+  qr_idempotency: Array<[string, string]>;
+}
+
+function persistDonationsState(): void {
+  savePersisted<DonationsPersistedState>('donations', {
+    lots: lotsStore,
+    qr_idempotency: Array.from(qrIdempotencyMap.entries()),
+  });
+}
+
+const savedDonations = loadPersisted<DonationsPersistedState>('donations');
+if (savedDonations) {
+  if (Array.isArray(savedDonations.lots)) {
+    for (const lot of savedDonations.lots) {
+      if (lot && typeof lot.folio === 'string') lotsStore.push(lot);
+    }
+  }
+  if (Array.isArray(savedDonations.qr_idempotency)) {
+    for (const entry of savedDonations.qr_idempotency) {
+      if (Array.isArray(entry) && typeof entry[0] === 'string' && typeof entry[1] === 'string') {
+        qrIdempotencyMap.set(entry[0], entry[1]);
+      }
+    }
+  }
+}
 
 export function confirmDonationByQr(input: {
   folio: string;
@@ -449,5 +481,6 @@ export function confirmDonationByQr(input: {
   });
 
   if (key) qrIdempotencyMap.set(key, lot.folio);
+  persistDonationsState();
   return { lot: toPublicLot(lot), deduplicated: false };
 }

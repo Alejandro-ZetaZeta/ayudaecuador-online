@@ -19,7 +19,8 @@ export type EnvGroup =
   | 'Bridges y Agentes'
   | 'Integraciones Opcionales'
   | 'Instatic (Home)'
-  | 'EmDash (Docs CMS)';
+  | 'EmDash (Docs CMS)'
+  | 'Persistencia';
 
 export interface EnvVariableDoc {
   name: string;
@@ -117,6 +118,32 @@ export const ENV_VARIABLES_CATALOG: EnvVariableDoc[] = [
     description: 'Cambia entre middleware de desarrollo y servidor estático optimizado dist/.',
     manual: 'En producción (Docker, Easypanel, VPS) ejecuta `npm run build` primero y define `NODE_ENV=production`. Activa cabeceras CSP estrictas y desactiva middleware Vite.',
     testHint: 'curl -I https://tu-dominio/api/v1/health',
+  },
+  {
+    name: 'PERSISTENCE_DIR',
+    group: 'Persistencia',
+    service: 'Almacenes en memoria (donaciones, intake, emergencias, vías, enlaces cortos)',
+    required: 'Opcional',
+    scope: 'Servidor',
+    phase2Policy: 'Transversal',
+    defaultValue: '.data (directorio de trabajo)',
+    example: '/var/lib/ayudaecuador/data',
+    description: 'Directorio de instantáneas JSON atómicas para que los datos sobrevivan a un reinicio. Debe ser privado (0700) y escribible por el proceso Node.',
+    manual: 'En producción usa una ruta fuera de public_html y respáldala. En pruebas solo se activa si defines PERSISTENCE_DIR a un directorio temporal.',
+    testHint: 'PERSISTENCE_DIR=/tmp/ayudaec-data npm test -- tests/persistence.test.ts',
+  },
+  {
+    name: 'PERSISTENCE_DISABLED',
+    group: 'Persistencia',
+    service: 'Almacenes en memoria',
+    required: 'Opcional',
+    scope: 'Servidor',
+    phase2Policy: 'Transversal',
+    defaultValue: '(vacío)',
+    example: '1',
+    description: 'Con `1` desactiva la persistencia local y vuelve al comportamiento solo en memoria.',
+    manual: 'Úsalo para pruebas de humo o si el hosting no permite escritura en disco; en producción déjalo vacío.',
+    testHint: 'PERSISTENCE_DISABLED=1 npm run dev',
   },
   {
     name: 'APP_URL',

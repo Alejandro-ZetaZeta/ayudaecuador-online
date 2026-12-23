@@ -12,6 +12,7 @@ import type {
   NeedCategory,
   RegisteredEmergency,
 } from '../src/types/sitedeck.ts';
+import { loadPersisted, mergeSavedWithSeeds, savePersisted } from './persistence.ts';
 
 const VALID_EMERGENCY_TYPES = new Set<EmergencyTypeId>([
   'inundaciones',
@@ -173,6 +174,35 @@ function seedElNinoEmergencies(): RegisteredEmergency[] {
 const emergenciesStore: RegisteredEmergency[] = seedElNinoEmergencies();
 const factChecksStore: FactCheckItem[] = [];
 
+interface EditorialPersistedState {
+  emergencies: RegisteredEmergency[];
+  fact_checks: FactCheckItem[];
+}
+
+function persistEditorialState(): void {
+  savePersisted<EditorialPersistedState>('editorial', {
+    emergencies: emergenciesStore,
+    fact_checks: factChecksStore,
+  });
+}
+
+const savedEditorial = loadPersisted<EditorialPersistedState>('editorial');
+if (savedEditorial) {
+  if (Array.isArray(savedEditorial.emergencies)) {
+    const validEmergencies = savedEditorial.emergencies.filter(
+      (item) => item && typeof item.id === 'string'
+    );
+    const merged = mergeSavedWithSeeds(emergenciesStore, validEmergencies);
+    emergenciesStore.splice(0, emergenciesStore.length, ...merged);
+  }
+  if (Array.isArray(savedEditorial.fact_checks)) {
+    const validFactChecks = savedEditorial.fact_checks.filter(
+      (item) => item && typeof item.id === 'string'
+    );
+    factChecksStore.splice(0, factChecksStore.length, ...validFactChecks);
+  }
+}
+
 export function isValidEmergencyType(raw: unknown): raw is EmergencyTypeId {
   return VALID_EMERGENCY_TYPES.has(String(raw || '') as EmergencyTypeId);
 }
@@ -273,6 +303,7 @@ export function createEmergency(input: {
   };
 
   emergenciesStore.unshift(record);
+  persistEditorialState();
   return record;
 }
 
@@ -292,6 +323,7 @@ export function updateEmergencyStatus(
     em.sources.push(extraSource);
   }
   em.updated_at = new Date().toISOString();
+  persistEditorialState();
   return em;
 }
 
@@ -399,6 +431,7 @@ export function createFactCheck(input: {
   };
 
   factChecksStore.unshift(record);
+  persistEditorialState();
   return record;
 }
 
@@ -424,5 +457,6 @@ export function reviewFactCheck(
   item.reviewed_by_role = input.actor_role;
   item.published_at = input.verdict === 'en_revision' ? null : now;
   item.updated_at = now;
+  persistEditorialState();
   return item;
 }
