@@ -10,8 +10,11 @@ import {
   Actions, Button, Check, Choices, CopyButton, DataTable, Dialog, Empty, Facts, Fields, List, More, Notice, OutLink, Page, Row, Section,
   SelectField, Skeleton, Status, TextAreaField, TextField, Toolbar, type Tone,
 } from './ui/admin';
+import { curatorAuthHeaders } from '../lib/curatorSession';
 
 interface IntelligenceReportsSectionProps {
+  /** La IA solo responde al equipo. */
+  canUseAi: boolean;
   allCenters: PreviewCenter[];
   selectedCategory: string;
   selectedProvince: string;
@@ -137,6 +140,7 @@ export default function IntelligenceReportsSection({
   onAddReport,
   onUpdateReport,
   onOpenPrivacy,
+  canUseAi,
 }: IntelligenceReportsSectionProps) {
   const [summary, setSummary] = useState<OntologyReportSummary | null>(null);
   const [loadingSummary, setLoadingSummary] = useState(true);
@@ -208,7 +212,7 @@ export default function IntelligenceReportsSection({
     try {
       const res = await fetch('/api/v1/ontology/reports/ai-plan', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ goal: goalText }),
       });
       const d = await res.json();
@@ -265,7 +269,7 @@ export default function IntelligenceReportsSection({
     try {
       const res = await fetch('/api/ai/classify-report', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           title: report.title,
           summary: report.summary,
@@ -438,7 +442,7 @@ export default function IntelligenceReportsSection({
                     )}
                     <Actions>
                       {rep.status === 'pending_review' && <Button onClick={() => onUpdateReport(rep.id, { status: 'verified_published' })}>Ya lo verifiqué</Button>}
-                      <Button variant="quiet" busy={classifyingId === rep.id} onClick={() => classifyingId !== rep.id && handleClassifyReport(rep)}>{classifyingId === rep.id ? 'Revisando…' : 'Pedir opinión a la IA'}</Button>
+                      {canUseAi && <Button variant="quiet" busy={classifyingId === rep.id} onClick={() => classifyingId !== rep.id && handleClassifyReport(rep)}>{classifyingId === rep.id ? 'Revisando…' : 'Pedir opinión a la IA'}</Button>}
                       <OutLink href={rep.source_url}>Abrir {rep.handle}</OutLink>
                     </Actions>
                   </Row>

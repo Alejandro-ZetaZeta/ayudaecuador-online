@@ -8,7 +8,7 @@ import {
   type Tone,
 } from './ui/admin';
 import { curatorAuthHeaders } from '../lib/curatorSession';
-import LegalLine from '../public/LegalLine';
+import ConsentCheck from './ui/ConsentCheck';
 
 type EntityStatus = 'pendiente' | 'en_revision' | 'verificado' | 'rechazado' | 'suspendido';
 type GovSector = 'publico' | 'privado' | 'ong' | 'ciudadano';
@@ -112,6 +112,7 @@ export default function GovernanceHub({ activeRole }: { activeRole: TacticalRole
   const [address, setAddress] = useState('');
   const [repName, setRepName] = useState('');
   const [privateContact, setPrivateContact] = useState('');
+  const [consent, setConsent] = useState(false);
   const [docs, setDocs] = useState<EntityDoc[]>([]);
   const [docType, setDocType] = useState<EntityDoc['doc_type']>('ruc');
   const [submitting, setSubmitting] = useState(false);
@@ -187,6 +188,7 @@ export default function GovernanceHub({ activeRole }: { activeRole: TacticalRole
           representative_name: repName,
           private_contact: privateContact,
           documents: docs,
+          lopdp_consent_accepted: consent,
         }),
       });
       const d = (await res.json()) as { message?: string; error?: string };
@@ -202,6 +204,7 @@ export default function GovernanceHub({ activeRole }: { activeRole: TacticalRole
         setRepName('');
         setPrivateContact('');
         setDocs([]);
+        setConsent(false);
         void loadAll();
       }
     } catch {
@@ -357,7 +360,7 @@ export default function GovernanceHub({ activeRole }: { activeRole: TacticalRole
             </List>
           )}
           {formNotice && <Notice tone={formNotice.ok ? 'success' : 'danger'} title={formNotice.text} live="alert" />}
-          <LegalLine />
+          <ConsentCheck use="comprobar la entidad y contactarla" checked={consent} onChange={setConsent} />
           <Actions><Button type="submit" busy={submitting}>{submitting ? 'Enviando…' : 'Enviar solicitud'}</Button></Actions>
         </form>
       </Dialog>

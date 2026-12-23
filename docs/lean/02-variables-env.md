@@ -34,6 +34,10 @@ Ningún secreto va en Git ni en el código. Copia `.env.example` a `.env` local 
 - `PERSISTENCE_DIR` (opcional, servidor): directorio de instantáneas JSON atómicas para donaciones, reportes ciudadanos, editorial, vías, enlaces cortos, fuentes, voluntarios, gobernanza, mensajería y Fase 2. Por defecto `.data` en el directorio de trabajo. Usa una ruta privada, fuera de `public_html`, escribible por el proceso Node.
 - `PERSISTENCE_DISABLED` (opcional, servidor): `1` desactiva la persistencia y deja los almacenes solo en memoria.
 
-Los archivos se escriben con permisos `0600` y se reemplazan con rename atómico (temporal + rename). Si una instantánea está dañada se renombra a `.corrupt-<timestamp>` y el servidor arranca con los datos base. Las pruebas solo activan la persistencia si pasan `PERSISTENCE_DIR`.
+Los archivos se escriben con permisos `0600` y se reemplazan con rename atómico (temporal + rename). Si una instantánea está dañada se renombra a `.corrupt-<timestamp>` y el servidor arranca con los datos base.
+
+Con `LOPDP_HMAC_KEY` las instantáneas también se cifran (AES-256-GCM). Empieza 10 minutos después del arranque (`SEAL_DELAY_MS`), porque una versión anterior de la app no sabe leerlas y así se puede volver atrás si un despliegue falla. **Pasado ese tiempo, volver a una versión anterior a este cambio deja los datos ilegibles para ella.** Si la clave no corresponde, el archivo se aparta como `.otra-clave-<timestamp>` y no se pierde: pon la clave correcta (o la anterior en `LOPDP_HMAC_KEY_ANTERIOR`), detén la app, devuélvele su nombre y arranca. Guarda una copia de la clave fuera del servidor: sin ella no hay forma de leer los datos.
+
+Las pruebas solo activan la persistencia si pasan `PERSISTENCE_DIR`.
 
 Consulta el catálogo vivo en `GET /api/v1/meta/env`.

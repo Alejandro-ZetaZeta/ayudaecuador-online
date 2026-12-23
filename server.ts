@@ -91,6 +91,8 @@ import {
 
 import { createWallRouter } from './server/wall.ts';
 import { encryptionEnabled } from './server/atRest.ts';
+import { LOPDP_CONSENT_VERSION, readConsent } from './server/consent.ts';
+import { SEAL_DELAY_MS, sealPersisted } from './server/persistence.ts';
 import { privateFiles } from './server/privateFiles.ts';
 import { adminRightsRouter, publicRightsRouter, RIGHTS_DAYS } from './server/rightsRequests.ts';
 import { RIGHTS } from './src/types/rightsRequests.ts';
@@ -146,6 +148,7 @@ import {
   listWorkerTasks,
   logVolunteerActivity,
   registerVolunteer,
+  reviewVolunteer,
   submitWorkerTaskResult,
   verifyActivityChain,
   verifyVolunteerActivity,
@@ -301,7 +304,6 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const LOPDP_CONSENT_VERSION = 'lopdp-ec-2026.1';
 const LOPDP_HMAC_KEY =
   process.env.LOPDP_HMAC_KEY?.trim() || crypto.randomBytes(32).toString('hex');
 
@@ -1170,7 +1172,7 @@ app.get('/api/public/lopdp/policy', (_req, res) => {
     safeguards: [
       'Los datos públicos (mapa, RSS y exportaciones) no incluyen cédulas, correos, teléfonos personales ni direcciones IP',
       encryptionEnabled
-        ? 'Los pedidos de ayuda, sus fotos y estas solicitudes se guardan cifrados (AES-256)'
+        ? 'Los pedidos de ayuda, sus fotos, los registros del panel y estas solicitudes se guardan cifrados (AES-256)'
         : 'Los pedidos de ayuda y estas solicitudes se guardan en un servidor privado. El cifrado en disco todavía no está activado',
       'Las fichas de menores de edad no se publican ni aceptan fotos',
       'El navegador quita la ubicación escondida de las fotos antes de enviarlas',
@@ -1202,7 +1204,7 @@ app.post('/api/ai/extract-needs', async (req, res) => {
       store: false,
       system_instruction:
         'Eres un coordinador logístico humanitario en Ecuador. Extrae necesidades operativas de un mensaje breve de campo (WhatsApp, radio o nota) para cargarlas al inventario del centro de acopio. Usa estrictamente las categorías: agua, alimentos, medicina, ropa, voluntarios, logistica, rescate, energia, albergue, saneamiento, salud_mental, conectividad, veterinaria. Usa estrictamente urgencias: critica, alta, media, cubierta. Si algo ya está cubierto o sobra, márcalo como cubierta. Responde solo JSON válido en español neutro.',
-      input: `Mensaje de campo del centro de acopio:\n"""\n${rawText}\n"""`,
+      input: `Mensaje de campo del centro de acopio:\n"""\n${hideLongNumbers(rawText)}\n"""`,
       response_format: {
         type: 'text',
         mime_type: 'application/json',
@@ -1275,6 +1277,10 @@ app.post('/api/ai/extract-needs', async (req, res) => {
 // ---------------------------------------------------------------------------
 // 3. Live Gemini AI: Entity Verification Copilot for super_admin
 // ---------------------------------------------------------------------------
+/** Tapa cédulas, RUC y teléfonos escritos dentro de un texto, aunque lleven espacios o guiones. */
+const hideLongNumbers = (text: string) =>
+  text.replace(/\+?\d(?:[\s-]?\d){8,14}/g, '[número oculto]');
+
 app.post('/api/ai/triage-entity', async (req, res) => {
   try {
     const {
@@ -1296,21 +1302,23 @@ app.post('/api/ai/triage-entity', async (req, res) => {
 
     const ai = getGeminiClient();
     const startedAt = Date.now();
+    // Google no recibe la cédula ni el RUC: se comprueban aquí y solo va el resultado
+    const idCheck = validateEcuadorId(String(ruc_or_id));
     const prompt = [
       `Nombre entidad: ${String(name).slice(0, 180)}`,
       `Tipo: ${String(entity_type).slice(0, 50)}`,
-      `RUC/Cédula declarada: ${String(ruc_or_id).slice(0, 30)}`,
+      `RUC/Cédula: no se envía. Revisión hecha aquí: ${idCheck.valid ? 'número válido' : 'número no válido'} (${idCheck.type}).`,
       `Provincia / Cantón declarados: ${String(province).slice(0, 80)} / ${String(canton).slice(0, 80)}`,
       `Dirección: ${String(address_line).slice(0, 255)}`,
-      `Coordenadas declaradas: lat=${String(latitude).slice(0, 30)}, lng=${String(longitude).slice(0, 30)}`,
+      `Coordenadas declaradas: lat=${Number(latitude).toFixed(4)}, lng=${Number(longitude).toFixed(4)}`,
       `Respaldo / notas del solicitante: ${String(evidence_text).slice(0, 1500)}`,
-    ].join('\n');
+    ].map(hideLongNumbers).join('\n');
 
     const interaction = await ai.interactions.create({
       model: 'gemini-helium',
       store: false,
       system_instruction:
-        'Eres un auditor de verificación de centros humanitarios en Ecuador (super_admin copilot). Analiza coherencia formal de RUC (13 dígitos) o Cédula (10 dígitos), coherencia aproximada de coordenadas dentro del Ecuador respecto a la provincia indicada, y calidad de la evidencia. Nunca apruebes automáticamente: entrega una recomendación técnica para decisión humana.',
+        'Eres un auditor de verificación de centros humanitarios en Ecuador (super_admin copilot). El número de RUC o cédula no se te entrega: usa el resultado de la revisión que recibes. Analiza la coherencia aproximada de coordenadas dentro del Ecuador respecto a la provincia indicada, y calidad de la evidencia. Nunca apruebes automáticamente: entrega una recomendación técnica para decisión humana.',
       input: prompt,
       response_format: {
         type: 'text',
@@ -1383,7 +1391,7 @@ app.post('/api/ai/classify-report', async (req, res) => {
     const startedAt = Date.now();
     const prompt = [
       `Título: ${title.slice(0, 200)}`,
-      `Resumen: ${summary.slice(0, 1800)}`,
+      `Resumen: ${hideLongNumbers(summary.slice(0, 1800))}`,
       `Provincia declarada: ${provinceHint.slice(0, 80) || 'No especificada'}`,
       `Enlace / Feed RSS aportado: ${sourceUrl ? `${sourceUrl.slice(0, 300)} (dominio: ${urlCheck.host})` : 'Ninguno'}`,
     ].join('\n');
@@ -2528,6 +2536,7 @@ app.post('/api/v1/donations', async (req, res) => {
     donor_name: donorName,
     donor_public: donorPublic,
     donor_contact: donorContact,
+    consent: readConsent(body),
     intent,
     category,
     item_description: itemDescription,
@@ -3578,12 +3587,16 @@ app.post('/api/v1/community/ideas', (req, res) => {
 });
 
 app.post('/api/v1/community/ideas/:id/vote', (req, res) => {
-  const updated = voteCommunityIdea(req.params.id);
-  if (!updated) {
+  const vote = voteCommunityIdea(req.params.id, req.ip ?? '', req.get('user-agent') ?? '');
+  if (!vote) {
     res.status(404).json({ error: 'Propuesta no encontrada o descartada.' });
     return;
   }
-  res.json({ idea: updated });
+  if (!vote.counted) {
+    res.status(409).json({ error: 'Ya apoyaste esta idea.', idea: vote.idea });
+    return;
+  }
+  res.json({ idea: vote.idea });
 });
 
 // Outbound RSS 2.0 public feeds (strictly zero PII, never Phase 2)
@@ -3759,7 +3772,7 @@ const VOLUNTEER_VERIFIER_ROLES = new Set(['coordinator', 'center_admin', 'super_
 app.get('/api/v1/volunteers', (req, res) => {
   const province = typeof req.query.province === 'string' ? req.query.province : undefined;
   const skill = typeof req.query.skill === 'string' ? req.query.skill : undefined;
-  const items = listPublicVolunteers({ province, skill });
+  const items = listPublicVolunteers({ province, skill, team: hasRole(req, CENTER_TEAM) });
   res.json({
     count: items.length,
     summary: getVolunteerSummaryStats(),
@@ -3804,6 +3817,7 @@ app.post('/api/v1/volunteers', (req, res) => {
     private_contact: privateContact,
     idempotency_key: idempotencyKey,
     offline_created_at: offlineCreatedAt,
+    consent: readConsent(body),
   });
 
   res.status(deduplicated ? 200 : 201).json({
@@ -3811,8 +3825,33 @@ app.post('/api/v1/volunteers', (req, res) => {
     deduplicated,
     message: deduplicated
       ? `Registro sincronizado previamente (${volunteer.code}).`
-      : `Voluntario registrado con código ${volunteer.code}.`,
+      : `Voluntario registrado con código ${volunteer.code}. Saldrá en la lista cuando el equipo lo revise.`,
   });
+});
+
+app.patch('/api/v1/volunteers/:id/review', (req, res) => {
+  const status = req.body?.status;
+  if (status !== 'aprobado' && status !== 'rechazado') {
+    res.status(422).json({ error: 'Indica si la inscripción queda aprobada o rechazada.' });
+    return;
+  }
+  const { role } = resolveActor(req);
+  const volunteer = reviewVolunteer(req.params.id, status, role);
+  if (!volunteer) {
+    res.status(404).json({ error: 'Voluntario no encontrado.' });
+    return;
+  }
+  appendAuditLog({
+    actor_role: role,
+    actor_label: role,
+    ip: req.ip,
+    user_agent: req.get('user-agent'),
+    action: `volunteer.${status}`,
+    target_type: 'volunteer',
+    target_id: volunteer.code,
+    note: `Inscripción: ${status}.`,
+  });
+  res.json({ volunteer });
 });
 
 app.get('/api/v1/volunteers/activities', (req, res) => {
@@ -3888,6 +3927,11 @@ app.get('/api/v1/volunteers/activities/:folio/receipt', (req, res) => {
   const receipt = getActivityReceipt(req.params.folio);
   if (!receipt) {
     res.status(404).json({ error: 'Folio o actividad no encontrada.' });
+    return;
+  }
+  // El folio se puede adivinar: el texto sin revisar no sale por aquí tampoco
+  if (receipt.activity.status !== 'verificado' && !hasRole(req, CENTER_TEAM)) {
+    res.json({ ...receipt, activity: { ...receipt.activity, summary: '', volunteer_display_name: 'Por validar', verified_note: null } });
     return;
   }
   res.json(receipt);
@@ -4281,6 +4325,7 @@ app.post('/api/v1/governance/entities', (req, res) => {
     longitude: Number.isFinite(lng) && lng !== 0 ? lng : null,
     representative_name: repName,
     private_contact: privateContact,
+    consent: readConsent(body),
     documents,
     idempotency_key: idempotencyKey,
     ip: req.ip,
@@ -4509,6 +4554,7 @@ app.post('/api/v1/identity/session', createRateLimiter('identity_session', 20, 6
     id_document: idDocument,
     organization,
     role_declared: roleDeclared,
+    consent: readConsent(body),
   });
 
   appendAuditLog({
@@ -6977,11 +7023,13 @@ async function startServer() {
     }
     // Se espera a que la versión nueva quede en firme: la anterior no sabe leer lo cifrado.
     setTimeout(() => {
+      const stores = sealPersisted();
+      if (stores > 0) console.log(`[cifrado] ${stores} almacenes quedaron cifrados.`);
       privateFiles.sealExisting().then(
         (n) => n > 0 && console.log(`[cifrado] ${n} archivos antiguos quedaron cifrados.`),
         (err: Error) => console.error('[cifrado]', err.message),
       );
-    }, 10 * 60_000).unref();
+    }, SEAL_DELAY_MS).unref();
   });
 }
 

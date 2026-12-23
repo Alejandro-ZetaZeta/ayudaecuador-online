@@ -31,6 +31,7 @@ import {
   type PreviewCenter,
   type PreviewNeed,
 } from '../types/sitedeck';
+import { curatorAuthHeaders } from '../lib/curatorSession';
 
 interface SiteDeckPreviewProps {
   quotaExceeded: boolean;
@@ -281,7 +282,7 @@ export default function SiteDeckPreview({
     try {
       const res = await fetch('/api/ai/citizen-match', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ query: donorQuery, centers }),
       });
       const data = await res.json();
@@ -584,7 +585,7 @@ export default function SiteDeckPreview({
             </div>
           ) : map}
 
-          <More summary="Preguntar a la IA dónde llevar algo">
+          {activeRole !== 'public' && <More summary="Preguntar a la IA dónde llevar algo">
               <form onSubmit={(e) => { e.preventDefault(); if (!matchLoading && donorQuery.trim()) void handleCitizenMatch(); }}>
                 <Toolbar>
                   <TextField label="Qué tienes y dónde estás" hint="Ejemplo: agua embotellada y pañales, en Manta" value={donorQuery} onChange={(e) => setDonorQuery(e.target.value)} error={matchError ?? undefined} />
@@ -604,7 +605,7 @@ export default function SiteDeckPreview({
                   </Actions>
                 </Notice>
               )}
-            </More>
+            </More>}
           <p className="pub-hint">
             Primero aparecen los centros del Estado, luego empresas y organizaciones.{' '}
             <OutLink href={MTDH_2026_PDF_URL}>Lista oficial del MTDH 2026 (PDF)</OutLink>
@@ -623,6 +624,7 @@ export default function SiteDeckPreview({
           onAddReport={handleAddReport}
           onUpdateReport={handleUpdateReport}
           onOpenPrivacy={onOpenPrivacy}
+          canUseAi={activeRole !== 'public'}
         />
       )}
 
@@ -639,6 +641,7 @@ export default function SiteDeckPreview({
           onUpdateCenterStatus={handleUpdateCenterStatus}
           onAddCenterNeeds={handleAddCenterNeeds}
           onOpenPrivacy={onOpenPrivacy}
+          canUseAi={activeRole !== 'public'}
         />
       )}
 

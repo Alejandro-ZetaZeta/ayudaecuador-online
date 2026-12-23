@@ -9,7 +9,7 @@ import {
   TextAreaField, TextField, Toolbar, type Tone,
 } from './ui/admin';
 import { curatorAuthHeaders } from '../lib/curatorSession';
-import LegalLine from '../public/LegalLine';
+import ConsentCheck from './ui/ConsentCheck';
 
 type VolunteerSubTab = 'log' | 'register' | 'directory' | 'worker';
 
@@ -50,6 +50,7 @@ interface PublicVolunteerProfile {
   registered_at: string;
   verified_hours: number;
   activities_count: number;
+  review_status: 'pendiente' | 'aprobado' | 'rechazado';
 }
 
 interface VolunteerActivityRecord {
@@ -138,6 +139,10 @@ const ACTIVITY_LABEL_MAP = Object.fromEntries(
 const SKILL_LABEL_MAP = Object.fromEntries(
   SKILL_OPTIONS.map((s) => [s.id, s.label])
 ) as Record<VolunteerSkill, string>;
+
+const REVIEW_STATUS: Record<PublicVolunteerProfile['review_status'], [string, Tone]> = {
+  pendiente: ['Por revisar', 'warn'], aprobado: ['Se ve en público', 'success'], rechazado: ['No se muestra', 'neutral'],
+};
 
 const ACT_STATUS: Record<VolunteerActivityRecord['status'], [string, Tone]> = {
   pendiente_verificacion: ['Por validar', 'warn'], verificado: ['Validada', 'success'], rechazado: ['Rechazada', 'neutral'],
@@ -241,6 +246,7 @@ export default function VolunteersHub({
   const [regAvailability, setRegAvailability] = useState<VolunteerAvailability>('inmediata');
   const [regContact, setRegContact] = useState('');
   const [regSkills, setRegSkills] = useState<VolunteerSkill[]>([]);
+  const [consent, setConsent] = useState(false);
   const [submittingReg, setSubmittingReg] = useState(false);
 
   // Activity log form
@@ -271,8 +277,8 @@ export default function VolunteersHub({
       if (filterProvince) actParams.set('province', filterProvince);
 
       const [volRes, actRes] = await Promise.all([
-        fetch(`/api/v1/volunteers?${volParams.toString()}`),
-        fetch(`/api/v1/volunteers/activities?${actParams.toString()}`),
+        fetch(`/api/v1/volunteers?${volParams.toString()}`, { headers: curatorAuthHeaders() }),
+        fetch(`/api/v1/volunteers/activities?${actParams.toString()}`, { headers: curatorAuthHeaders() }),
       ]);
 
       if (volRes.ok) {
@@ -299,7 +305,8 @@ export default function VolunteersHub({
     } finally {
       setLoading(false);
     }
-  }, [filterProvince, filterSkill]);
+    // Al entrar o salir el equipo cambia lo que devuelve el servidor
+  }, [filterProvince, filterSkill, activeRole]);
 
   const flushQueue = useCallback(
     async (silentIfEmpty = false) => {
@@ -440,6 +447,7 @@ export default function VolunteersHub({
       private_contact: regContact.trim(),
       idempotency_key: idempotencyKey,
       offline_created_at: createdAt,
+      lopdp_consent_accepted: consent,
     };
 
     setSubmittingReg(true);
@@ -455,6 +463,7 @@ export default function VolunteersHub({
         setFullName('');
         setRegContact('');
         setRegCanton('');
+        setConsent(false);
         setNotice({
           kind: 'info',
           text: 'Sin señal: guardado en este equipo. Se enviará al volver la conexión.',
@@ -488,10 +497,11 @@ export default function VolunteersHub({
       setFullName('');
       setRegContact('');
       setRegCanton('');
+      setConsent(false);
       setNotice({
         kind: 'ok',
         text: data.volunteer
-          ? `Inscripción lista. El código es ${data.volunteer.code}. Guárdalo: sirve para registrar actividades.`
+          ? `Inscripción lista. El código es ${data.volunteer.code}. Guárdalo: sirve para registrar actividades. El equipo revisa la inscripción antes de mostrarla.`
           : data.message || 'Registro confirmado.',
       });
       void loadData();
@@ -645,6 +655,28 @@ export default function VolunteersHub({
     }
   };
 
+  const handleReviewVolunteer = async (vol: PublicVolunteerProfile, status: 'aprobado' | 'rechazado') => {
+    setVerifyingId(vol.id);
+    try {
+      const res = await fetch(`/api/v1/volunteers/${encodeURIComponent(vol.id)}/review`, {
+        method: 'PATCH',
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ status }),
+      });
+      if (!res.ok) {
+        const data = (await res.json()) as { error?: string };
+        setNotice({ kind: 'error', text: data.error || 'No se pudo guardar la revisión.' });
+        return;
+      }
+      setNotice({ kind: 'ok', text: status === 'aprobado' ? `${vol.display_name} ya sale en la lista pública.` : `${vol.display_name} no sale en la lista pública.` });
+      void loadData();
+    } catch {
+      setNotice({ kind: 'error', text: 'Sin conexión. La revisión no se guardó.' });
+    } finally {
+      setVerifyingId(null);
+    }
+  };
+
   const filteredCenters = useMemo(() => {
     return centers.filter((c) => !actProvince || c.province === actProvince);
   }, [centers, actProvince]);
@@ -731,7 +763,7 @@ export default function VolunteersHub({
           </Toolbar>
           {loading && volunteers.length === 0 && <Skeleton rows={4} />}
           {!loading && volunteers.length === 0 && (
-            <Empty title={filterProvince || filterSkill ? 'Nadie coincide con estos filtros' : 'Todavía no hay voluntarios inscritos'} action={<div><Button variant="quiet" onClick={() => setSubTab('register')}>Inscribir a alguien</Button></div>} />
+            <Empty title={filterProvince || filterSkill ? 'Nadie coincide con estos filtros' : canVerify ? 'Todavía no hay voluntarios inscritos' : 'Todavía no hay voluntarios aprobados'} action={<div><Button variant="quiet" onClick={() => setSubTab('register')}>Inscribir a alguien</Button></div>} />
           )}
           {volunteers.length > 0 && (
             <List label="Voluntarios">
@@ -740,7 +772,13 @@ export default function VolunteersHub({
                   key={vol.id}
                   title={vol.display_name}
                   meta={`${place(vol.canton, vol.province)}. ${vol.skills.map((k) => SKILL_LABEL_MAP[k] || k).join(', ')}`}
-                  aside={<Status>{AVAILABILITY_LABELS[vol.availability]}</Status>}
+                  aside={<>{canVerify && <Status tone={REVIEW_STATUS[vol.review_status][1]}>{REVIEW_STATUS[vol.review_status][0]}</Status>}<Status>{AVAILABILITY_LABELS[vol.availability]}</Status></>}
+                  actions={canVerify && (
+                    <>
+                      {vol.review_status !== 'aprobado' && <Button variant="quiet" compact busy={verifyingId === vol.id} onClick={() => void handleReviewVolunteer(vol, 'aprobado')}>Aprobar</Button>}
+                      {vol.review_status !== 'rechazado' && <Button variant="quiet" compact busy={verifyingId === vol.id} onClick={() => void handleReviewVolunteer(vol, 'rechazado')}>{vol.review_status === 'aprobado' ? 'Quitar de la lista' : 'Rechazar'}</Button>}
+                    </>
+                  )}
                 >
                   <Facts items={[
                     ['Organización', vol.organization], ['Código', vol.code], ['Actividades', String(vol.activities_count)], ['Horas validadas', String(vol.verified_hours)],
@@ -756,7 +794,7 @@ export default function VolunteersHub({
         <Section hint={actCode ? `Código guardado en este equipo: ${actCode}` : undefined}>
           <form onSubmit={handleRegister} className="adm-section">
             <Fields two>
-              <TextField label="Nombre y apellido" hint="Se muestra solo el nombre y una inicial." required value={fullName} onChange={(e) => setFullName(e.target.value)} />
+              <TextField label="Nombre y apellido" hint="Se muestra solo el nombre y una inicial, cuando el equipo lo aprueba." required value={fullName} onChange={(e) => setFullName(e.target.value)} />
               <TextField label="Correo o WhatsApp" hint="Privado: no se publica." required value={regContact} onChange={(e) => setRegContact(e.target.value)} />
               <SelectField label="Provincia" required value={regProvince} onChange={(e) => setRegProvince(e.target.value)}>
                 <option value="">Elige una</option>
@@ -774,13 +812,13 @@ export default function VolunteersHub({
                 </div>
               </fieldset>
             </Fields>
-            <LegalLine />
+            <ConsentCheck use="organizar el voluntariado" checked={consent} onChange={setConsent} />
             <Actions><Button type="submit" busy={submittingReg}>{submittingReg ? 'Guardando…' : isOnline ? 'Inscribir' : 'Guardar sin conexión'}</Button></Actions>
           </form>
         </Section>
       )}
 
-      {subTab === 'worker' && <WorkerClientHub savedVolunteerCode={actCode} onActivityCreated={() => void loadData()} />}
+      {subTab === 'worker' && <WorkerClientHub savedVolunteerCode={actCode} onActivityCreated={() => void loadData()} canWork={activeRole !== 'public'} />}
 
       <Dialog open={logOpen} onClose={() => setLogOpen(false)} title="Registrar una actividad" width="44rem">
         <form onSubmit={handleLogActivity} className="adm-section">

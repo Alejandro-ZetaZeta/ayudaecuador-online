@@ -23,7 +23,7 @@ import {
   Actions, Button, Choices, CopyButton, Dialog, Empty, Facts, Fields, List, LoadError, More, Notice, Page, Row, Section, SelectField, Skeleton,
   Status, Tabs, TextField, Toolbar, type Tone,
 } from './ui/admin';
-import LegalLine from '../public/LegalLine';
+import ConsentCheck from './ui/ConsentCheck';
 
 interface DonorPortalSectionProps {
   centers: PreviewCenter[];
@@ -90,6 +90,7 @@ export default function DonorPortalSection({
   const [donorName, setDonorName] = useState('');
   const [donorPublic, setDonorPublic] = useState(false);
   const [donorContact, setDonorContact] = useState('');
+  const [consent, setConsent] = useState(false);
   const [itemDescription, setItemDescription] = useState('');
   const [quantity, setQuantity] = useState('');
   const [selectedMatchSlug, setSelectedMatchSlug] = useState<string>('');
@@ -267,6 +268,7 @@ export default function DonorPortalSection({
           origin_province: originProvince,
           target_center_slug: selectedMatch.center_slug,
           balance_confirmed_at: selectedMatch.balance?.confirmed_at,
+          lopdp_consent_accepted: consent,
         }),
       });
       const json = await res.json();
@@ -278,6 +280,7 @@ export default function DonorPortalSection({
       setCreatedLot(json.donation as DonationLot);
       setItemDescription('');
       setQuantity('');
+      setConsent(false);
       await loadLots();
     } catch {
       setFormError('Error de conexión al registrar la donación.');
@@ -421,7 +424,7 @@ export default function DonorPortalSection({
               </SelectField>
             </Fields>
             {formError && <Notice tone="danger" title={formError} live="alert" />}
-            <LegalLine />
+            <ConsentCheck use="coordinar y seguir esta donación" checked={consent} onChange={setConsent} />
             <Actions><Button type="submit" busy={submitLoading}>{submitLoading ? 'Registrando…' : 'Registrar donación'}</Button></Actions>
           </Section>
         </form>

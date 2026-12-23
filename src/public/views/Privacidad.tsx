@@ -78,7 +78,7 @@ const sections = (onOpenRights: () => void): LegalSection[] => [
         <Items>
           <li><strong>Datos:</strong> nombre, correo o WhatsApp, provincia y, si quieres, cantón, organización, habilidades y horario. También las actividades que registras.</li>
           <li><strong>Para qué:</strong> organizar el voluntariado.</li>
-          <li><strong>Quién los ve:</strong> <strong>apenas te inscribes, sin revisión previa,</strong> cualquiera ve tu primer nombre y una inicial, código, provincia, cantón, organización, habilidades, horario, horas y actividades. Tu contacto no se publica.</li>
+          <li><strong>Quién los ve:</strong> primero, el equipo. Si aprueba tu inscripción, cualquiera ve tu primer nombre y una inicial, código, provincia, cantón, organización, habilidades, horario y horas. Tus actividades se ven cuando el equipo las valida. Tu contacto no se publica.</li>
           <li><strong>Base legal:</strong> tu consentimiento.</li>
         </Items>
 
@@ -176,7 +176,7 @@ const sections = (onOpenRights: () => void): LegalSection[] => [
         </Items>
         <p>La app también puede conectarse a estos servicios. Activos hoy: {LEGAL.serviciosActivos}.</p>
         <Items>
-          <li><strong>Google Gemini</strong> (inteligencia artificial): puede recibir preguntas sobre donaciones, notas de campo, noticias o imágenes por verificar y datos de una entidad, incluido su RUC o cédula. En las búsquedas solo se usa para mascotas y cuando una persona del equipo lo autoriza cada vez: recibe la foto de la mascota y rasgos como el color. Nunca recibe fichas de personas.</li>
+          <li><strong>Google Gemini</strong> (inteligencia artificial): solo la usa el equipo. Puede recibir preguntas sobre donaciones, notas de campo, noticias o imágenes por verificar y datos de una entidad, como su nombre y dirección. No le enviamos el RUC ni la cédula de la entidad. En las búsquedas solo se usa para mascotas y cuando una persona del equipo lo autoriza cada vez: recibe la foto de la mascota y rasgos como el color. Nunca recibe fichas de personas.</li>
           <li><strong>Consulta de RUC:</strong> recibe el RUC o la cédula que se quiere comprobar.</li>
           <li><strong>Enlaces cortos:</strong> recibe el enlace, el código de la donación y el nombre del centro.</li>
         </Items>
@@ -204,7 +204,7 @@ const sections = (onOpenRights: () => void): LegalSection[] => [
           <li><strong>Fichas de personas y mascotas, y sus solicitudes:</strong> tienen fecha de vencimiento desde que se crean. Lo normal son 60 días y nunca más de 180. Al vencer salen de la app. La copia del servidor puede tardar más en borrarse.</li>
           <li><strong>Avisos de testigos:</strong> 24 horas.</li>
           <li><strong>Pedidos, reportes y muro:</strong> no tienen borrado automático. Quedan hasta que el equipo los borra o tú lo pides. Al borrarlos se borran también sus fotos. Si un reporte ya se publicó, su publicación se retira aparte.</li>
-          <li><strong>Voluntarios, donaciones, entidades, infraestructura, mensajes, publicaciones y registros de seguridad:</strong> tampoco tienen borrado automático. Pídenos el borrado.</li>
+          <li><strong>Voluntarios, donaciones, entidades, infraestructura, mensajes, publicaciones y registros de seguridad:</strong> tampoco tienen borrado automático. Los conservamos para llevar el control de qué se necesitó, qué se hizo y quién lo revisó. Puedes pedirnos el borrado de tus datos.</li>
           <li><strong>Copias de respaldo:</strong> si existen, un dato borrado puede seguir en ellas hasta que se reemplacen.</li>
         </Items>
         <p>No te prometemos un plazo que la app todavía no cumple sola. Si quieres que borremos algo antes, pídelo.</p>
@@ -234,9 +234,9 @@ const sections = (onOpenRights: () => void): LegalSection[] => [
       <>
         <Items>
           <li>Los datos privados piden credencial y cada función ve solo una parte.</li>
-          <li>Cuando el servidor tiene activada su clave de cifrado, los pedidos, los reportes rápidos, el muro, sus fotos y las solicitudes de derechos se guardan cifrados. En <button type="button" className="pub-link" onClick={onOpenRights}>Tus datos y derechos</button> dice si está activada hoy.</li>
-          <li>También se cifran: el contacto de voluntarios, donantes y entidades. En las búsquedas: el nombre completo, el nombre y contacto de quien reporta, el detalle secreto y las pruebas.</li>
-          <li><strong>No todo está cifrado.</strong> Los mensajes, los reportes de infraestructura y otros datos se guardan en el servidor sin ese cifrado.</li>
+          <li>Cuando el servidor tiene activada su clave de cifrado, los pedidos, los reportes, el muro, sus fotos, las solicitudes de derechos y los registros del panel (voluntarios, donaciones, entidades, infraestructura, mensajes, publicaciones y búsquedas) se guardan cifrados. En <button type="button" className="pub-link" onClick={onOpenRights}>Tus datos y derechos</button> dice si está activada hoy.</li>
+          <li>Tienen además un cifrado propio: el contacto de voluntarios, donantes y entidades. En las búsquedas: el nombre completo, el nombre y contacto de quien reporta, el detalle secreto y las pruebas.</li>
+          <li><strong>El cifrado protege los archivos guardados.</strong> El equipo autorizado sí puede leer los datos, y sin esa clave activada se guardan sin cifrar.</li>
           <li>Cuando subes una foto desde la app, tu teléfono la reduce y le quita los datos ocultos, como la ubicación. Lo que se ve en la foto no cambia.</li>
         </Items>
         <p>Ningún sistema es totalmente seguro. Envía solo lo necesario.</p>
@@ -306,7 +306,7 @@ export default function Privacidad({ onOpenRights }: { onOpenRights: () => void 
       lead="Qué hacemos con tus datos, quién los ve y cómo pedir que los borremos."
       summary={[
         'Los pedidos de ayuda no se publican. Los ve el equipo de coordinación.',
-        'Otras cosas sí pueden ser públicas: el muro, daños confirmados, fichas de búsqueda, voluntarios y donaciones recibidas.',
+        'Otras cosas sí pueden ser públicas: el muro, daños confirmados, fichas de búsqueda, voluntarios aprobados y donaciones recibidas.',
         <><strong>La ficha de un menor de edad nunca se publica</strong> ni acepta fotos.</>,
         'Casi nada se borra solo todavía. Puedes pedir que lo borremos.',
         'No vendemos tus datos ni usamos cookies de publicidad.',
