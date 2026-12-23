@@ -154,9 +154,10 @@ Route::prefix('center')->middleware('web')->group(function (): void {
 // Fase 2: Módulo aislado de reunificación de personas y mascotas (BD independiente `reunification`)
 Route::prefix('v2/reunification')->group(function (): void {
     Route::get('/cases', [ReunificationController::class, 'index']);
+    Route::get('/review/cases', [ReunificationController::class, 'review'])
+        ->middleware(['web', 'role:super_admin']);
     Route::post('/cases', [ReunificationController::class, 'store'])
         ->middleware('throttle:12,1');
     Route::post('/cases/{uuid}/moderate', [ReunificationController::class, 'moderate'])
         ->middleware(['web', 'role:super_admin,official_media']);
 });
-
