@@ -6,6 +6,7 @@ import './design/tokens.css';
 import './design/components.css';
 import { askPosition, type Coords, type LayerId } from './data';
 import { Call911 } from './design/ui';
+import PendingReports from './PendingReports';
 import { MapBoundary } from './MapPanel';
 import Donar from './views/Donar';
 import Home from './views/Home';
@@ -14,7 +15,6 @@ import ReportForm from './views/ReportForm';
 import Mapa from './views/Mapa';
 import Muro from './views/Muro';
 import YaAyude from './views/YaAyude';
-import ReportOutboxStatus from './ReportOutboxStatus';
 
 const Privacy = lazy(() => import('./Privacy'));
 const Provincia = lazy(() => import('./views/Provincia'));
@@ -117,7 +117,7 @@ export default function PublicApp({ view }: { view: PublicView }) {
         <main className="pub-main" ref={main}>
           <div className="pub-wrap">
             {view && <a className="pub-back" href="#"><ArrowLeft size={20} aria-hidden="true" /> Inicio</a>}
-            <ReportOutboxStatus />
+            <PendingReports />
             <MapBoundary>
               {view === '' && <Home />}
               {view === 'ayuda' && <ReportForm key="ayuda" kind="ayuda" />}

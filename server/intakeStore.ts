@@ -12,7 +12,7 @@ import {
 } from './ontologyRegistry.ts';
 import { verifyOntologyEdgesAgainstData } from './graphVerify.ts';
 import { redactSensitiveData } from './sourcesStore.ts';
-import { loadPersisted, mergeSavedWithSeeds, savePersisted } from './persistence.ts';
+import { loadPersisted, mergeSavedWithSeeds, refreshUntouched, savePersisted } from './persistence.ts';
 
 export type IntakeFlow = 'centros' | 'necesidades' | 'vias_alertas';
 
@@ -111,6 +111,7 @@ function mapSeedTier(rec: CuratedTimelineRecord): IntakeVerificationTier {
 }
 
 function mapSeedOperationalStatus(rec: CuratedTimelineRecord): IntakeOperationalStatus {
+  if (rec.operational_status) return rec.operational_status;
   const txt = `${rec.title} ${rec.items_or_capacity || ''} ${rec.summary}`.toLowerCase();
   if (rec.category === 'via') {
     if (txt.includes('cerrada') || txt.includes('cerrado') || txt.includes('bloquead') || txt.includes('colaps')) {
@@ -272,6 +273,7 @@ function seedFromPublicElNino(): IntakeItem[] {
           label: rec.source_name,
           added_at: rec.published_at,
         },
+        ...(rec.earlier ?? []).map((e) => ({ url: e.source_uri, label: e.source_name, added_at: e.published_at })),
       ],
       source_published_at: rec.published_at,
       last_confirmed_at: rec.published_at,
@@ -299,7 +301,7 @@ function persistIntakeState(): void {
 const savedIntake = loadPersisted<IntakeItem[]>('intake');
 if (Array.isArray(savedIntake) && savedIntake.length > 0) {
   const validSaved = savedIntake.filter((item) => item && typeof item.id === 'string');
-  const merged = mergeSavedWithSeeds(intakeStore, validSaved);
+  const merged = mergeSavedWithSeeds(intakeStore, refreshUntouched(intakeStore, validSaved));
   intakeStore.splice(0, intakeStore.length, ...merged);
 }
 

@@ -94,7 +94,7 @@ async function hashFileSha256(file: File): Promise<string> {
     .join('');
 }
 
-export default function GovernanceHub({ activeRole }: { activeRole: TacticalRoleId }) {
+export default function GovernanceHub({ activeRole, sessionRole }: { activeRole: TacticalRoleId; sessionRole: string }) {
   const [formOpen, setFormOpen] = useState(false);
   const [load, setLoad] = useState<'loading' | 'ready' | 'error'>('loading');
   const [formNotice, setFormNotice] = useState<{ ok: boolean; text: string } | null>(null);
@@ -118,18 +118,20 @@ export default function GovernanceHub({ activeRole }: { activeRole: TacticalRole
   const [submitting, setSubmitting] = useState(false);
 
   const isAdmin = ADMIN_ROLES.has(activeRole);
+  // El registro de cambios solo se pide con una sesión que pueda leerlo.
+  const canReadAudit = ADMIN_ROLES.has(sessionRole as TacticalRoleId);
 
   const loadAll = useCallback(async () => {
     try {
       const [entRes, audRes] = await Promise.all([
         fetch('/api/v1/governance/entities'),
-        fetch('/api/v1/audit?limit=60'),
+        canReadAudit ? fetch('/api/v1/audit?limit=60') : null,
       ]);
       if (entRes.ok) {
         const d = (await entRes.json()) as { entities?: EntityApp[] };
         setEntities(d.entities || []);
       }
-      if (audRes.ok) {
+      if (audRes?.ok) {
         const d = (await audRes.json()) as {
           chain?: { valid: boolean; total: number; head_hash: string };
           entries?: AuditEntry[];
@@ -141,7 +143,7 @@ export default function GovernanceHub({ activeRole }: { activeRole: TacticalRole
     } catch {
       setLoad((prev) => (prev === 'ready' ? prev : 'error'));
     }
-  }, []);
+  }, [canReadAudit]);
 
   useEffect(() => {
     void loadAll();

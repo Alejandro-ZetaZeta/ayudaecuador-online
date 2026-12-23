@@ -7,26 +7,19 @@ Plataforma cívica abierta para pedir, dar y coordinar ayuda en emergencias en E
 > **En una emergencia, llama al 911.** Este sitio complementa al ECU 911 y no le envía alertas.
 
 - App: https://app.ayudaecuador.online
-- Portada: https://ayudaecuador.online
+- [Guía de uso](docs/GUIA_DE_USO.md): qué puede hacer cada persona y cada rol
 - Licencia: [MITNC-1.0](LICENSE) (MIT con exclusión de Anthropic y Claude)
 
 ## Qué se puede hacer
 
-| Cualquier persona | El equipo, con credencial |
+| Cualquier persona | El equipo, con su cuenta |
 |---|---|
 | Pedir ayuda o reportar un daño | Atender pedidos y revisar reportes |
 | Ver centros, albergues, vías y alertas en el mapa | Registrar donaciones y confirmar su llegada con QR |
-| Saber qué donar y dónde llevarlo | Verificar noticias y publicar alertas |
+| Saber qué piden los centros y dónde llevarlo | Verificar noticias y publicar alertas |
 | Contar que ya ayudó, con una foto | Coordinar voluntarios y entidades |
 | Reportar a una persona o mascota perdida | Revisar esos reportes en privado |
-
-### Pedir ayuda o reportar sin conexión
-
-Abre el sitio con internet al menos una vez en el dispositivo. Si pierdes la señal, completa **Necesito ayuda** o **Reportar**. Si quieres que se envíe al volver la conexión, autoriza el guardado en el dispositivo y confirma. El navegador guarda el formulario y las fotos cifrados. Esta opción requiere HTTPS o un servidor local y espacio disponible en el navegador.
-
-**Pendiente** significa que falta la confirmación del equipo. Guarda el código cuando aparezca. Puedes cancelar un envío pendiente para borrar la copia local y detener los reintentos. No borres los datos del sitio mientras esperas el envío.
-
-Deja abierta la aplicación o vuelve a abrirla en el mismo navegador con internet antes de que pasen 24 horas. Si el sitio está cerrado, el envío espera hasta que lo abras. Un envío vencido requiere que vuelvas a llenar el formulario. En una emergencia, llama al 911.
+| Registrar un centro de acopio con su ciudad y el mapa | Aprobar centros y asignarles un gestor, que publica qué recibe y qué necesita |
 
 ## Empezar
 
@@ -67,7 +60,8 @@ No hace falta ninguna clave para probarlo. Sin clave de Google, el mapa usa Open
 |---|---|
 | `npm run dev` | Arranca la app para desarrollar |
 | `npm run lint` | Revisa los tipos |
-| `npm test` | Corre las pruebas |
+| `npm test` | Corre las pruebas del servidor |
+| `npm run test:e2e` | Ejecuta los [guiones de QA](docs/qa/README.md) en un navegador |
 | `npm run build` | Compila la web en `dist/` |
 | `NODE_ENV=production npm start` | Sirve la versión compilada |
 | `npm run test:qr` | Prueba la recepción por QR en un navegador. Necesita `npx playwright install chromium` |
@@ -99,8 +93,8 @@ docker compose up -d --build
 ```
 
 - Cada pull request pasa por tipos, pruebas, compilación y Docker.
-- Al fusionar a `main` se puede desplegar solo, por SSH o Easypanel. Está apagado hasta que el dueño lo encienda: [guía de CI/CD](docs/CI_CD.md).
-- Haz copias de los volúmenes de datos y fotos. Ahí hay información personal.
+- **Al fusionar a `main` se despliega solo en producción.** En una copia del repositorio está apagado hasta definir `DEPLOY_MODE`: [guía de CI/CD](docs/CI_CD.md).
+- Nada hace copias por ti. [Copia los datos y las fotos](docs/lean/09-docker-baremetal.md#persistencia-y-respaldos) con regularidad y guárdalas en privado: ahí hay información personal.
 - Para un hosting con PHP hay una versión aparte en `cpanel_deploy/`.
 
 ## Cómo está organizado
@@ -115,6 +109,7 @@ src/App.tsx        Panel del equipo
 src/components/    Pantallas del panel
 src/data/          Centros oficiales
 tests/             Pruebas
+tests/e2e/         Pruebas en navegador, una por guion de docs/qa
 docs/              Guías
 cpanel_deploy/     Versión en PHP
 portable/          Paquetes para llevar a otro servidor
@@ -132,17 +127,21 @@ portable/          Paquetes para llevar a otro servidor
 
 - Los datos viven en archivos, no en una base de datos: usa **un solo servidor** por carpeta de datos.
 - La mensajería, las donaciones, los reportes, las cargas en custodia, la ontología y las fuentes RSS agregadas se conservan al reiniciar. Las ideas de la comunidad, los reportes de agentes (A2A), las apps y sus claves, y las credenciales sin conexión (UCAN) siguen en memoria.
-- La app no envía correos. Las solicitudes de derechos sobre datos personales aparecen en el panel de administración (Reportes, Datos personales) y se responden a mano.
-- Los pedidos de ayuda se cifran solo si el servidor tiene `LOPDP_HMAC_KEY`. Sin ella se guardan en claro y el servidor lo avisa al arrancar.
-- Las fichas de personas y mascotas se borran al vencer. Los pedidos de ayuda y los demás datos no se borran solos.
+- La app no envía correos. Los pedidos nuevos se avisan dentro del panel: alguien de coordinación debe tenerlo abierto.
+- Quien pide ayuda recibe un código, pero todavía no puede consultar el estado.
+- Si un pedido o reporte queda sin confirmar, puedes autorizar que el navegador lo guarde cifrado con sus fotos. Necesitas HTTPS o un servidor local, espacio disponible y un navegador compatible con IndexedDB y Web Crypto. El envío se reintenta con la página abierta durante las próximas 24 horas. [Cómo guardar o cancelar un envío](docs/GUIA_DE_USO.md#cualquier-persona-sin-cuenta).
+- Las solicitudes de derechos sobre datos personales aparecen en el panel de administración (Reportes, Datos personales) y se responden a mano.
+- En el servidor, los pedidos de ayuda se cifran solo si tiene `LOPDP_HMAC_KEY`. Sin ella se guardan en claro y el servidor lo avisa al arrancar.
+- Las fichas de personas y mascotas se borran al vencer. Los pedidos de ayuda recibidos por el servidor y los demás datos no se borran solos.
 
 ## Contribuir
 
 1. Lee la [guía de colaboradores](docs/DOCUMENTACION_COLABORADORES.md) y, si tocas pantallas, [DESIGN.md](DESIGN.md).
 2. Crea una rama: `fix/...`, `feat/...` o `docs/...`.
-3. Corre `npm run lint`, `npm test` y `npm run build`.
-4. En el PR explica el problema, qué cambia para la persona y cómo probarlo.
-5. No subas claves, datos personales reales ni fotos de víctimas.
+3. Si cambias lo que hace la app, actualiza su [guion de QA](docs/qa/README.md) y su prueba.
+4. Corre `npm run lint`, `npm test`, `npm run build` y `npm run test:e2e`. Si no pasan, no se aprueba.
+5. En el PR explica el problema, qué cambia para la persona y cómo probarlo.
+6. No subas claves, datos personales reales ni fotos de víctimas.
 
 Los PR pequeños, de un solo tema, entran más rápido.
 

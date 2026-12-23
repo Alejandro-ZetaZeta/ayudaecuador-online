@@ -203,7 +203,7 @@ const sections = (onOpenRights: () => void): LegalSection[] => [
         <Items>
           <li><strong>Fichas de personas y mascotas, y sus solicitudes:</strong> tienen fecha de vencimiento desde que se crean. Lo normal son 60 días y nunca más de 180. Al vencer salen de la app. La copia del servidor puede tardar más en borrarse.</li>
           <li><strong>Avisos de testigos:</strong> 24 horas.</li>
-          <li><strong>Pedidos, reportes y muro:</strong> no tienen borrado automático. Quedan hasta que el equipo los borra o tú lo pides. Al borrarlos se borran también sus fotos. Si un reporte ya se publicó, su publicación se retira aparte.</li>
+          <li><strong>Pedidos, reportes y muro:</strong> no tienen borrado automático. El equipo puede archivar los pedidos y reportes, pero se conservan, con el registro de quién cambió su estado. Se borran si tú lo pides. Al borrarlos se borran también sus fotos. Si un reporte ya se publicó, su publicación se retira aparte.</li>
           <li><strong>Voluntarios, donaciones, entidades, infraestructura, mensajes, publicaciones y registros de seguridad:</strong> tampoco tienen borrado automático. Los conservamos para llevar el control de qué se necesitó, qué se hizo y quién lo revisó. Puedes pedirnos el borrado de tus datos.</li>
           <li><strong>Copias de respaldo:</strong> si existen, un dato borrado puede seguir en ellas hasta que se reemplacen.</li>
         </Items>
@@ -219,10 +219,11 @@ const sections = (onOpenRights: () => void): LegalSection[] => [
         <p>No usamos cookies de publicidad ni de estadística. Solo hay cookies de sesión para el equipo: duran hasta 12 horas. Cuando alguien del equipo entra con su cuenta, guardamos su nombre en la sesión y en el registro de los cambios que hace.</p>
         <Items>
           <li>Tu navegador guarda preferencias, como la pantalla oscura, y datos públicos para usar la app sin internet.</li>
-          <li>Si dejas un pedido o reporte a medias, el borrador queda en esa pestaña, con el teléfono y la ubicación. Se borra al enviarlo, al guardarlo como pendiente o al cerrar la pestaña. Las fotos no se guardan en ese borrador.</li>
-          <li>Si lo autorizas, el navegador guarda el envío pendiente cifrado en este dispositivo, con las fotos, el teléfono y la ubicación que incluiste. La clave se guarda en el mismo navegador para que pueda enviarlo al recuperar la conexión. Quien use ese navegador puede ver el estado y el código del envío.</li>
-          <li>Puedes cancelar un envío pendiente. Eso borra la copia local y evita nuevos intentos. Si ya llegó al equipo, cancelar no borra lo que recibió.</li>
-          <li>Al confirmar la entrega, la aplicación borra el contenido local. Al pasar 24 horas desde que lo guardaste, deja de iniciar envíos y descarta el contenido pendiente. El estado y el código se eliminan a las 48 horas desde que lo guardaste. Si el sitio está cerrado, la limpieza se hace al volver a abrirlo.</li>
+          <li>Si dejas un pedido o reporte a medias, el borrador queda en esa pestaña, con el teléfono y la ubicación. Se borra al enviarlo o cerrar la pestaña. Las fotos no se guardan ahí.</li>
+          <li>Si no se confirma un pedido o reporte, puedes autorizar que se guarde cifrado en este navegador y se envíe al recuperar la conexión. Incluye el teléfono, la ubicación y las fotos que agregaste. La clave se guarda en el mismo navegador.</li>
+          <li>Quien use este navegador puede ver los avisos y los códigos, enviar o borrar los pendientes y abrir el texto de un envío rechazado para corregirlo. Si compartes el dispositivo, tenlo en cuenta antes de guardar.</li>
+          <li>La aplicación borra el contenido local al confirmar la entrega, al cancelar o al vencer el plazo de 24 horas. Los avisos y los códigos se borran a las 48 horas desde que guardaste el envío. Si la página está cerrada, la limpieza se hace al volver a abrirla.</li>
+          <li>Si ya tenías envíos pendientes de la versión anterior, la aplicación intenta cifrarlos en el mismo navegador y pide tu autorización antes de enviarlos. Borrar la copia del dispositivo detiene los reintentos. No retira un envío que ya recibió el equipo.</li>
           <li>Si usas el panel sin conexión, algunos formularios esperan en el teléfono hasta enviarse, con los datos que escribiste.</li>
           <li>Si buscas centros cercanos, tu ubicación no sale de tu teléfono.</li>
         </Items>

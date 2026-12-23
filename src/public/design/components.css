@@ -206,15 +206,6 @@ textarea.pub-input { min-height: 8rem; resize: vertical; }
 .adm-review-photo img { width: 100%; height: 100%; object-fit: contain; }
 .adm-review-photo span { position: absolute; inset: auto 0 0; padding: var(--pub-s2); background: var(--pub-ground); color: var(--pub-ink); font-weight: 700; }
 
-.pub-deferred-consent { border-top: 1px solid var(--pub-line); padding-top: var(--pub-s5); }
-.pub-deferred-consent__label { display: flex; gap: var(--pub-s3); align-items: flex-start; cursor: pointer; min-height: var(--pub-tap); }
-.pub-deferred-consent__label input { flex: none; width: 1.35em; height: 1.35em; accent-color: var(--pub-blue-fill); }
-.pub-outbox { max-width: 40rem; margin-bottom: var(--pub-s5); }
-.pub-outbox summary { min-height: var(--pub-tap); padding: var(--pub-s3) var(--pub-s4); background: var(--pub-blue-tint); color: var(--pub-blue); border-radius: var(--pub-r-control); cursor: pointer; }
-.pub-outbox summary span { font-size: var(--pub-t-meta); }
-.pub-outbox__item { gap: var(--pub-s2); border-top: 1px solid var(--pub-line); padding-block: var(--pub-s4); overflow-wrap: anywhere; }
-.pub-outbox__item .pub-code { font-size: var(--pub-t-row); white-space: normal; }
-.pub-outbox__item .pub-pair { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); margin-top: var(--pub-s2); }
 .pub-code { font-size: 2.25rem; line-height: 1.1; font-weight: 800; letter-spacing: 0.02em; user-select: all; }
 
 /* Vistas */

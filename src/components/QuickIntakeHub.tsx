@@ -360,9 +360,10 @@ export function QuickIntakeHub({
     loadSchema();
   }, [loadSchema]);
 
+  // También al cambiar de pestaña: un reporte recién pasado a revisión tiene que salir en «Por revisar».
   useEffect(() => {
     loadItems();
-  }, [loadItems]);
+  }, [loadItems, tab]);
 
   const flushOfflineQueue = useCallback(async () => {
     const queue = readOfflineQueue();
