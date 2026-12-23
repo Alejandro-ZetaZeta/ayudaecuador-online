@@ -61,7 +61,11 @@ export default function QrDeliveryScanner({
       } else if (result.queue.length) {
         setNotice({ ok: false, text: 'Quedan recepciones pendientes. Se reintentará cuando el servidor lo permita.' });
       } else if (result.synced) {
-        setNotice({ ok: true, text: `Se sincronizaron ${result.synced} recepciones pendientes.` });
+        setNotice({
+          ok: true,
+          text: result.synced === 1 ? 'Se sincronizó la recepción pendiente.'
+            : `Se sincronizaron ${result.synced} recepciones pendientes.`,
+        });
       }
       if (result.synced) onConfirmed?.();
     } catch {
