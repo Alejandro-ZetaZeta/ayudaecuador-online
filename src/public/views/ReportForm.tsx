@@ -4,9 +4,11 @@ import { MAX_PHOTOS, QUICK_TOPICS, type QuickReportKind } from '../../types/quic
 import { ECUADOR_PROVINCES } from '../../types/sitedeck';
 import { askPosition, inEcuador, useReviewed, type Coords } from '../data';
 import {
-  Button, ButtonLink, Call911, ChoiceGroup, Field, FieldError, LoadError, Notice, PhotoPicker, Skeleton,
+  Button, ButtonLink, Call911, ChoiceGroup, Field, FieldError, Notice, PhotoPicker, Skeleton,
 } from '../design/ui';
 import { ItemList } from '../ItemList';
+import { ReviewedStatus } from '../ReviewedStatus';
+import { useOnlineStatus } from '../../components/PWAInstallButton';
 import { newKey, sendReport, shrinkPhoto } from '../submit';
 import LegalLine from '../LegalLine';
 
@@ -77,15 +79,19 @@ function check(kind: QuickReportKind, d: Draft, photos: number): Errors {
 }
 
 function Shelters() {
-  const { data, failed, retry } = useReviewed();
-  if (failed) return <LoadError what="los albergues" onRetry={retry} />;
-  if (!data) return <Skeleton rows={1} />;
-  if (!data.albergues.length) return <p>No tenemos albergues confirmados para mostrarte. Envía tu pedido igual.</p>;
+  const reviewed = useReviewed();
+  const { data, failed } = reviewed;
+  const online = useOnlineStatus();
+  const fallback = !online || reviewed.fromCache || failed;
   return (
     <div className="pub-stack">
       <h2 className="pub-label">Albergues que conocemos</h2>
       <p className="pub-hint">No sabemos si todavía hay espacio. Envía tu pedido también.</p>
-      <ItemList items={data.albergues} page={5} />
+      <ReviewedStatus {...reviewed} available={data !== null} what="albergues" />
+      {!data && !failed && online && <Skeleton rows={1} />}
+      {data && (data.albergues.length
+        ? <ItemList items={data.albergues} page={5} warnOld actionsEnabled={online} />
+        : <p>{fallback ? 'La copia disponible no tiene albergues registrados. Puede haber registros nuevos que aún no descargaste.' : 'No tenemos albergues confirmados para mostrarte.'} Envía tu pedido igual.</p>)}
     </div>
   );
 }

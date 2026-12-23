@@ -2,6 +2,8 @@ import { ArrowRight, Clock, Download } from 'lucide-react';
 import { formatWhen, useLayers } from '../data';
 import { byProvince, isStale, KINDS, newestOf, toCsv, type Records } from '../dataExport';
 import { Button, ButtonLink, LoadError, Notice, OutLink, Skeleton } from '../design/ui';
+import { ReviewedStatus } from '../ReviewedStatus';
+import { useOnlineStatus } from '../../components/PWAInstallButton';
 
 const LINK = { centros: 'mapa', vias: 'vias', albergues: 'albergues', alertas: 'alertas', necesidades: 'necesidades' } as const;
 const DAY = 24 * 3_600_000;
@@ -83,8 +85,11 @@ function Overview({ records }: { records: Records }) {
 /** Los mismos datos del mapa, para quien necesita citarlos, descargarlos o conectarlos. */
 export default function Datos() {
   const layers = useLayers();
-  const broken = KINDS.filter((k) => layers[k.id].failed);
+  const online = useOnlineStatus();
+  const reviewed = layers.albergues;
+  const broken = KINDS.filter((k) => k.id !== 'albergues' && k.id !== 'necesidades' && layers[k.id].failed);
   const ready = KINDS.every((k) => layers[k.id].items);
+  const reviewedUnavailable = reviewed.items === null && (!online || reviewed.failed);
   return (
     <div className="pub-about">
       <div className="pub-stack">
@@ -92,11 +97,13 @@ export default function Datos() {
         <p className="pub-about__lead">Para medios, instituciones, organizaciones y cualquier persona que quiera revisarlos o usarlos.</p>
       </div>
 
+      <ReviewedStatus {...reviewed} available={reviewed.items !== null} what="albergues y necesidades" />
+
       {broken.length > 0
         ? <LoadError what="los datos" onRetry={() => broken.forEach((k) => layers[k.id].retry())} />
         : ready
           ? <Overview records={Object.fromEntries(KINDS.map((k) => [k.id, layers[k.id].items!])) as Records} />
-          : <Skeleton rows={5} />}
+          : !reviewedUnavailable && <Skeleton rows={5} />}
 
       <section aria-labelledby="datos-citar">
         <h2 className="pub-h2" id="datos-citar">Antes de publicarlos</h2>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check } from 'lucide-react';
-import { acceptedOfficially, formatWhen, useSituation, type Item, type Layer } from '../data';
+import { acceptedOfficially, formatWhen, isOld, useSituation, type Item, type Layer } from '../data';
 import { useWall, WallPosts } from '../WallPosts';
 import { ButtonLink, Call911, LoadError, Skeleton } from '../design/ui';
 
@@ -12,11 +12,15 @@ function NewsRow({
   to, name, layer, empty, say,
 }: { to: string; name: string; layer: Layer; empty: string; say: (items: Item[]) => string }) {
   const { items } = layer;
+  const saved = to === 'albergues' && layer.fromCache;
   return (
     <li>
       <a className="pub-news__row" href={`#${to}`}>
         <h3 className="pub-news__name">{name}</h3>
-        <p>{items?.length ? say(items) : empty}</p>
+        <p>{items?.length ? say(items) : saved ? 'La copia disponible no tiene albergues registrados. Puede haber registros nuevos.' : empty}</p>
+        {to === 'albergues' && (saved || items?.some(isOld)) && <p className="pub-item__meta">Los datos pueden haber cambiado. Confirma antes de ir.</p>}
+        {layer.savedAt && <p className="pub-item__meta">Última descarga: {formatWhen(layer.savedAt)}</p>}
+        {layer.storageFailed && <p className="pub-state pub-state--warn">No pudimos guardar una copia en este dispositivo.</p>}
         {!!items?.length && <p className="pub-item__meta">Último dato: {formatWhen(newest(items)).toLowerCase()}</p>}
         <ArrowRight size={24} strokeWidth={2.5} aria-hidden="true" />
       </a>
