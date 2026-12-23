@@ -296,9 +296,6 @@ const TERMINAL_STATES = new Set([
 
 const MAX_FUTURE_SKEW_MS = 15 * 60 * 1000;
 const MAX_NONCE_CACHE = 5000;
-/** Tope de estados que solo provienen de envíos sin credencial. */
-const MAX_PUBLIC_STATES = 2000;
-const PUBLIC_SAVE_INTERVAL_MS = 10_000;
 
 const ALLOWED_CUSTODY_TRANSITIONS: Record<CustodyStatus, CustodyStatus[]> = {
   created: ['packed', 'revoked'],
@@ -315,18 +312,8 @@ const edgeHmacSecret =
   process.env.LOPDP_HMAC_KEY?.trim() ||
   crypto.randomBytes(32).toString('hex');
 
-/**
- * `team` marca lo que llegó con credencial. Una vez puesta no se quita, y no sale en la API:
- * sirve para que un envío masivo sin credencial nunca desplace lo que registró el equipo.
- */
-type StoredState = EntityStateRecord & { team: boolean };
-interface StoredKey {
-  record: DeltaResolutionRecord;
-  team: boolean;
-}
-
-const entityStates = new Map<string, StoredState>();
-const seenIdempotencyKeys = new Map<string, StoredKey>();
+const entityStates = new Map<string, EntityStateRecord>();
+const seenIdempotencyKeys = new Map<string, DeltaResolutionRecord>();
 const seenRadioSeqs = new Map<string, { at: number; ack: string }>();
 const resolutionLog: DeltaResolutionRecord[] = [];
 const custodyLots = new Map<string, CustodyLotRecord>();
@@ -414,8 +401,8 @@ const SNAPSHOT = 'federated_ops';
 
 interface FederatedSnapshot {
   lots: CustodyLotRecord[];
-  states: StoredState[];
-  keys: StoredKey[];
+  states: EntityStateRecord[];
+  keys: DeltaResolutionRecord[];
   log: DeltaResolutionRecord[];
 }
 
@@ -435,19 +422,15 @@ function isResolution(v: unknown): v is DeltaResolutionRecord {
   );
 }
 
-function isStoredState(v: unknown): v is StoredState {
+function isEntityState(v: unknown): v is EntityStateRecord {
   return (
     isObject(v) &&
     areStrings(v.entity_key, v.entity_type, v.entity_id, v.state, v.last_origin_layer, v.updated_at) &&
     isRole(v.last_actor_role) &&
     isHlc(v.hlc) &&
-    typeof v.is_terminal === 'boolean' &&
-    typeof v.team === 'boolean'
+    typeof v.is_terminal === 'boolean'
   );
 }
-
-const isStoredKey = (v: unknown): v is StoredKey =>
-  isObject(v) && typeof v.team === 'boolean' && isResolution(v.record);
 
 /** Los recibos deben ser consecutivos y enlazar cada uno con la huella del anterior. */
 function isCustodyLot(v: unknown): v is CustodyLotRecord {
@@ -492,12 +475,12 @@ function hydrateFederatedState(): void {
   };
 
   for (const lot of valid(data.lots, isCustodyLot)) custodyLots.set(lot.lot_id, lot);
-  for (const state of valid(data.states, isStoredState)) {
+  for (const state of valid(data.states, isEntityState)) {
     // Ante una marca dañada, un estado de cierre sigue cerrado.
     const is_terminal = state.is_terminal || TERMINAL_STATES.has(state.state.toLowerCase());
     entityStates.set(state.entity_key, { ...state, is_terminal });
   }
-  for (const key of valid(data.keys, isStoredKey)) seenIdempotencyKeys.set(key.record.idempotency_key, key);
+  for (const key of valid(data.keys, isResolution)) seenIdempotencyKeys.set(key.idempotency_key, key);
   resolutionLog.push(...valid(data.log, isResolution).slice(0, 150));
 
   if (discarded > 0) {
@@ -513,57 +496,13 @@ function hydrateFederatedState(): void {
 
 hydrateFederatedState();
 
-let publicSaveTimer: NodeJS.Timeout | null = null;
-let lastPublicSaveAt = 0;
-
 function saveFederatedState(): boolean {
-  const saved = savePersisted<FederatedSnapshot>(SNAPSHOT, {
+  return savePersisted<FederatedSnapshot>(SNAPSHOT, {
     lots: Array.from(custodyLots.values()),
     states: Array.from(entityStates.values()),
     keys: Array.from(seenIdempotencyKeys.values()),
     log: resolutionLog,
   });
-  if (saved && publicSaveTimer) {
-    clearTimeout(publicSaveTimer);
-    publicSaveTimer = null;
-  }
-  return saved;
-}
-
-/** Lo que llega sin credencial se guarda agrupado, para no escribir en disco con cada envío. */
-function savePublicEventsSoon(): void {
-  if (publicSaveTimer) return;
-  const save = () => {
-    publicSaveTimer = null;
-    lastPublicSaveAt = Date.now();
-    if (!saveFederatedState()) savePublicEventsSoon();
-  };
-  const wait = lastPublicSaveAt + PUBLIC_SAVE_INTERVAL_MS - Date.now();
-  if (wait <= 0) {
-    save();
-    return;
-  }
-  publicSaveTimer = setTimeout(save, wait);
-  publicSaveTimer.unref();
-}
-
-/** Quita lo más antiguo hasta cumplir el tope, empezando por lo que llegó sin credencial. */
-function trimOldest<T extends { team: boolean }>(map: Map<string, T>, excess: number, publicOnly: boolean): void {
-  for (const wantTeam of publicOnly ? [false] : [false, true]) {
-    for (const [key, value] of map) {
-      if (excess <= 0) return;
-      if (value.team !== wantTeam) continue;
-      map.delete(key);
-      excess -= 1;
-    }
-  }
-}
-
-function enforceLimits(): void {
-  trimOldest(seenIdempotencyKeys, seenIdempotencyKeys.size - MAX_NONCE_CACHE, false);
-  let publicStates = 0;
-  for (const state of entityStates.values()) if (!state.team) publicStates += 1;
-  trimOldest(entityStates, publicStates - MAX_PUBLIC_STATES, true);
 }
 
 // ---------------------------------------------------------------------------
@@ -670,22 +609,16 @@ export interface DeltaBatchSummary {
 }
 
 /**
- * `fromTeam` lo decide la credencial de la petición, no el rol del evento: un nodo con credencial
- * también reenvía avisos de ciudadanos. Con `saved: false` los eventos quedan en memoria y el
- * nodo debe reenviar el lote; las claves de idempotencia evitan que se dupliquen.
+ * Con `saved: false` los eventos quedan en memoria y el nodo debe reenviar el lote; las claves de
+ * idempotencia evitan que se dupliquen.
  */
-export function processDeltaBatch(
-  events: SyncDeltaEvent[],
-  fromTeam: boolean
-): { summary: DeltaBatchSummary; saved: boolean } {
+export function processDeltaBatch(events: SyncDeltaEvent[]): { summary: DeltaBatchSummary; saved: boolean } {
   const nowMs = Date.now();
   const results: DeltaResolutionRecord[] = [];
   let accepted = 0;
   let duplicate = 0;
   let quarantined = 0;
   let rejected = 0;
-  const remember = (key: string, record: DeltaResolutionRecord) =>
-    seenIdempotencyKeys.set(key, { record, team: fromTeam });
 
   for (const event of events.slice(0, 50)) {
     // Los largos son los de portable/cpanel-laravel/schema_mariadb.sql. Se recorta antes de revisar
@@ -728,10 +661,9 @@ export function processDeltaBatch(
     if (seenIdempotencyKeys.has(idemp)) {
       duplicate += 1;
       const existing = seenIdempotencyKeys.get(idemp)!;
-      if (fromTeam) existing.team = true;
       results.push(
         pushResolution({
-          ...existing.record,
+          ...existing,
           outcome: 'duplicate_ignored',
           reason: `Idempotencia aplicada: el evento ${idemp} ya fue procesado anteriormente.`,
           resolved_at: nowEcIso(),
@@ -755,7 +687,7 @@ export function processDeltaBatch(
         reason: 'Desfase de reloj futuro excede la ventana permitida (15 min).',
         resolved_at: nowEcIso(),
       });
-      remember(idemp, rec);
+      seenIdempotencyKeys.set(idemp, rec);
       results.push(rec);
       continue;
     }
@@ -776,7 +708,7 @@ export function processDeltaBatch(
         reason: `Subnodo ${node.node_id} está revocado en la autoridad MAIN.`,
         resolved_at: nowEcIso(),
       });
-      remember(idemp, rec);
+      seenIdempotencyKeys.set(idemp, rec);
       results.push(rec);
       continue;
     }
@@ -806,7 +738,7 @@ export function processDeltaBatch(
           'Bloqueado: el bridge Python A2A no puede aprobar identidades ni liberar carga crítica sin firma humana/autoridad.',
         resolved_at: nowEcIso(),
       });
-      remember(idemp, rec);
+      seenIdempotencyKeys.set(idemp, rec);
       results.push(rec);
       continue;
     }
@@ -855,7 +787,7 @@ export function processDeltaBatch(
         reason: `Estado terminal protegido (${current.state}): un delta offline no puede reabrir ni sobrescribir un cierre de custodia o revocación.`,
         resolved_at: nowEcIso(),
       });
-      remember(idemp, rec);
+      seenIdempotencyKeys.set(idemp, rec);
       results.push(rec);
       continue;
     }
@@ -875,14 +807,13 @@ export function processDeltaBatch(
         reason: `Delta obsoleto según reloj lógico HLC (${hlc.wall_ms}:${hlc.logical} < ${current.hlc.wall_ms}:${current.hlc.logical}).`,
         resolved_at: nowEcIso(),
       });
-      remember(idemp, rec);
+      seenIdempotencyKeys.set(idemp, rec);
       results.push(rec);
       continue;
     }
 
     // Apply delta cleanly
     const isTerminal = TERMINAL_STATES.has(nextLower);
-    entityStates.delete(entityKey); // el Map conserva el orden: así queda como el más reciente
     entityStates.set(entityKey, {
       entity_key: entityKey,
       entity_type: raw.entity_type,
@@ -893,7 +824,6 @@ export function processDeltaBatch(
       last_origin_layer: raw.origin_layer,
       updated_at: nowEcIso(),
       is_terminal: isTerminal,
-      team: fromTeam || Boolean(current?.team),
     });
 
     if (node) node.last_seen_at = new Date().toISOString();
@@ -911,14 +841,16 @@ export function processDeltaBatch(
       reason: raw.reason?.slice(0, 140) || 'Delta aplicado con orden causal HLC.',
       resolved_at: nowEcIso(),
     });
-    remember(idemp, rec);
+    seenIdempotencyKeys.set(idemp, rec);
     results.push(rec);
   }
 
-  enforceLimits();
-  let saved = true;
-  if (fromTeam) saved = saveFederatedState();
-  else savePublicEventsSoon();
+  if (seenIdempotencyKeys.size > MAX_NONCE_CACHE) {
+    const keys = Array.from(seenIdempotencyKeys.keys());
+    for (let i = 0; i < keys.length - MAX_NONCE_CACHE; i += 1) {
+      seenIdempotencyKeys.delete(keys[i]);
+    }
+  }
 
   return {
     summary: {
@@ -928,7 +860,7 @@ export function processDeltaBatch(
       rejected_count: rejected,
       results,
     },
-    saved,
+    saved: saveFederatedState(),
   };
 }
 
@@ -1225,7 +1157,6 @@ export function transitionCustodyLot(input: {
       last_origin_layer: 'main',
       updated_at: nextReceipt.recorded_at_ec,
       is_terminal: true,
-      team: true,
     });
   }
 
@@ -1251,9 +1182,7 @@ export function getFederatedTopologySnapshot() {
 
 export function getFederatedOperationalState() {
   return {
-    entity_states: Array.from(entityStates.values(), ({ team: _internal, ...state }) => state).sort(
-      (a, b) => b.hlc.wall_ms - a.hlc.wall_ms
-    ),
+    entity_states: Array.from(entityStates.values()).sort((a, b) => b.hlc.wall_ms - a.hlc.wall_ms),
     resolution_log: resolutionLog.slice(0, 40),
     custody_lots: Array.from(custodyLots.values()).sort((a, b) =>
       b.created_at.localeCompare(a.created_at)

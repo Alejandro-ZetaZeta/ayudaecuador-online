@@ -116,7 +116,6 @@ test('los cierres, el orden y los reenvíos se respetan después de reiniciar', 
 
     const state = await s.state();
     assert.equal(stateOf(state, 'INC-1')?.state, 'revoked');
-    assert.ok(state.entity_states.every((e: Body) => !('team' in e)), 'la marca interna no sale en la API');
     assert.ok(state.resolution_log.length >= 5, 'el historial se conserva');
   } finally {
     await s.close();
@@ -166,34 +165,11 @@ test('un lote de eventos que no se guardó se puede reenviar sin duplicarlo', { 
   }
 });
 
-test('un envío masivo sin credencial no desplaza lo del equipo', { timeout: 60000 }, async () => {
-  const s = await setup();
-  try {
-    const mine = event('equipo', 'INC-EQUIPO', 'abierto');
-    await s.send([mine]);
-    await s.send([event('ajeno', 'INC-EQUIPO', 'modificado')], 'public');
-
-    for (let batch = 0; batch < 102; batch += 1) {
-      const events = Array.from({ length: 50 }, (_, i) => event(`p${batch}-${i}`, `PUB-${batch}-${i}`, 'abierto'));
-      assert.equal((await s.send(events, 'public')).status, 200);
-    }
-
-    const state = await s.state();
-    assert.equal(stateOf(state, 'INC-EQUIPO')?.state, 'modificado');
-    assert.equal(state.entity_states.length, 2001);
-    assert.ok(stateOf(state, 'PUB-101-49'), 'se conserva lo más reciente');
-    assert.equal(state.stats.idempotency_keys_cached, 5000);
-    assert.deepEqual(outcomes(await s.send([mine])), ['duplicate_ignored']);
-  } finally {
-    await s.close();
-  }
-});
-
 test('los textos de un evento se recortan antes de revisar los permisos', { timeout: 60000 }, async () => {
   const s = await setup();
   try {
     const long = 'x'.repeat(100_000);
-    const sent = await s.send([event(long, 'INC-1', long, { idempotency_key: 'k1', reason: 'y'.repeat(5000) })], 'public');
+    const sent = await s.send([event(long, 'INC-1', long, { idempotency_key: 'k1', reason: 'y'.repeat(5000) })]);
     assert.equal(sent.status, 200);
     assert.deepEqual(outcomes(sent), ['applied']);
     const state = await s.state();
@@ -201,26 +177,8 @@ test('los textos de un evento se recortan antes de revisar los permisos', { time
     assert.equal(state.resolution_log[0].event_id.length, 64);
     assert.ok(JSON.stringify(state).length < 10_000);
 
-    const disguised = await s.send([event('d', 'INC-2', `revoked${' '.repeat(60)}x`)], 'public');
+    const disguised = await s.send([event('d', 'INC-2', `revoked${' '.repeat(60)}x`, { actor_role: 'reporter' })], 'field_reporter');
     assert.deepEqual(outcomes(disguised), ['rejected_rbac']);
-  } finally {
-    await s.close();
-  }
-});
-
-test('los envíos sin credencial se guardan agrupados', { timeout: 60000 }, async () => {
-  const s = await setup();
-  try {
-    await s.send([event('p0', 'PUB-0', 'abierto')], 'public');
-    const first = fs.readFileSync(s.file, 'utf8');
-    for (let i = 1; i <= 5; i += 1) await s.send([event(`p${i}`, `PUB-${i}`, 'abierto')], 'public');
-    assert.equal(fs.readFileSync(s.file, 'utf8'), first, 'no se escribe por cada envío');
-
-    const limit = Date.now() + 13_000;
-    while (s.saved().states.length < 6 && Date.now() < limit) await new Promise((r) => setTimeout(r, 200));
-    assert.equal(s.saved().states.length, 6, 'todos quedan guardados en unos 10 segundos');
-    await s.restart();
-    assert.equal((await s.state()).entity_states.length, 6);
   } finally {
     await s.close();
   }
@@ -241,7 +199,7 @@ test('al arrancar se descartan los registros dañados y las cadenas rotas', { ti
     data.states.find((e: Body) => e.entity_id === 'INC-2').hlc = null;
     data.states.find((e: Body) => e.entity_id === 'INC-3').is_terminal = false;
     data.states.push(null);
-    data.keys.push({ team: true });
+    data.keys.push({ event_id: 'x' });
     data.log.push('texto');
   } finally {
     await source.close();
@@ -266,7 +224,7 @@ test('con la persistencia desactivada funciona sin escribir archivos', { timeout
     const created = await s.create();
     assert.equal(created.status, 201);
     assert.equal((await s.move(created.body.lot.lot_id, 'packed')).status, 200);
-    assert.equal((await s.send([event('p', 'PUB', 'abierto')], 'public')).status, 200);
+    assert.equal((await s.send([event('p', 'PUB', 'abierto')])).status, 200);
     assert.deepEqual(fs.readdirSync(s.dir), []);
   } finally {
     await s.close();

@@ -6916,7 +6916,7 @@ app.post('/api/v1/federated/deltas/sync', (req, res) => {
     payload_hash: String(e?.payload_hash || ''),
   }));
 
-  const { summary, saved } = processDeltaBatch(normalized, hasRole(req, CENTER_TEAM));
+  const { summary, saved } = processDeltaBatch(normalized);
   if (!saved) {
     res.status(503).json({ error: 'No se pudieron guardar los eventos. Reenvía el mismo lote con las mismas claves: no se duplicará.' });
     return;
