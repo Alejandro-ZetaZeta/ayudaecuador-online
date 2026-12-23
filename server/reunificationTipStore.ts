@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { accessSync, constants, readFileSync, statSync, unlinkSync } from 'node:fs';
+import { accessSync, constants, mkdirSync, readFileSync, statSync, unlinkSync } from 'node:fs';
 import path from 'node:path';
 import type { PendingTip, SightingTip, TipReceipt } from '../src/types/reunificationTip.ts';
 import { isPersistenceEnabled, savePersisted } from './persistence.ts';
@@ -24,7 +24,13 @@ export function configuredInbox() {
   if (!isPersistenceEnabled() || !root || !receiver || receiver.length > 100 || !digest
     || !/^[a-f0-9]{64}$/.test(digest) || !key || key.length < 32) return null;
   try {
-    if (!statSync(root).isDirectory()) throw new Error('La raíz de persistencia no es un directorio.');
+    try {
+      if (!statSync(root).isDirectory()) throw new Error('La raíz de persistencia no es un directorio.');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      mkdirSync(root, { recursive: true, mode: 0o700 });
+      if (!statSync(root).isDirectory()) throw new Error('La raíz de persistencia no es un directorio.');
+    }
     accessSync(root, constants.R_OK | constants.W_OK);
   } catch {
     throw new Error('La raíz de persistencia de la bandeja no está disponible.');
@@ -43,6 +49,7 @@ export class TipInbox {
   private readonly credential: Buffer;
   private readonly recipient: string;
   private readonly key: Buffer;
+  private readonly root: string;
   private readonly file: string;
 
   constructor(receiver: string, digest: string, secret: string, root: string) {
@@ -50,7 +57,16 @@ export class TipInbox {
     this.credential = Buffer.from(digest, 'hex');
     this.recipient = sha256(receiver + ':' + digest);
     this.key = Buffer.from(crypto.hkdfSync('sha256', secret, '', 'ayudaec:phase2:tips:v1', 32));
+    this.root = path.resolve(root);
     this.file = path.resolve(root, FILE + '.json');
+  }
+
+  storageAvailable() {
+    try {
+      return statSync(this.root).isDirectory() && accessSync(this.root, constants.R_OK | constants.W_OK) === undefined;
+    } catch {
+      return false;
+    }
   }
 
   authorized(token: string) {

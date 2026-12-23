@@ -45,7 +45,16 @@ export function tipRoutes() {
       res.json({ enabled: false });
       return;
     }
-    inbox.current();
+    if (!inbox.storageAvailable()) {
+      unavailable(res);
+      return;
+    }
+    try {
+      inbox.current();
+    } catch {
+      unavailable(res);
+      return;
+    }
     res.json({ enabled: true, receiver: inbox.receiver });
   });
   if (!inbox) {
@@ -64,6 +73,10 @@ export function tipRoutes() {
   setInterval(clean, 60_000).unref();
 
   router.post('/', (req, res) => {
+    if (!inbox.storageAvailable()) {
+      unavailable(res);
+      return;
+    }
     const tip = parseTip(req.body ?? {});
     if (!tip || !isReceipt(req.body.receipt)) {
       res.status(422).json({ error: 'Indica solo la zona general y las opciones del formulario, sin nombres, números ni fotos.' });

@@ -54,6 +54,15 @@ test('la recepción de testigos queda cerrada sin configuración completa y dura
   }
 });
 
+test('una raíz inexistente se crea cuando el directorio padre permite escribir', async t => {
+  const parent = await mkdtemp(join(tmpdir(), 'tips-create-root-'));
+  t.after(() => rm(parent, { recursive: true, force: true }));
+  const root = join(parent, 'data');
+  const { call } = await fixture(t, root);
+  assert.deepEqual(await call('/channel', 200), { enabled: true, receiver });
+  assert.equal((await call('', 201, { ...valid, receipt: randomUUID() })).state, 'saved');
+});
+
 test('un testigo aporta solo una pista aproximada sin fotos, datos adicionales ni tutela', async t => {
   const { call, publicView, root } = await fixture(t);
   const before = await publicView();
@@ -176,4 +185,12 @@ test('sin acceso al directorio no se ofrece la bandeja ni se devuelve un falso c
   await call('/channel', 503);
   await call('', 503, { ...valid, receipt: randomUUID() });
   assert.equal(await readFile(file, 'utf8'), 'contenido previo');
+});
+
+test('si el almacenamiento deja de estar disponible, el canal devuelve 503', async t => {
+  const { call, root } = await fixture(t);
+  assert.deepEqual(await call('/channel', 200), { enabled: true, receiver });
+  await rm(root, { recursive: true, force: true });
+  await call('/channel', 503);
+  await call('', 503, { ...valid, receipt: randomUUID() });
 });
