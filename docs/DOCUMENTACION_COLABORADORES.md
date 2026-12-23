@@ -316,10 +316,18 @@ Todo *Pull Request* debe respetar estas reglas sin excepciones:
 2. Implementa cambios pequeños, legibles y respetando el diseño cívico existente (sin etiquetas *pill* decorativas, sin bordes `border-l-4`, contraste AA, números en `tabular-nums`, textos en español claro).
 3. Antes de abrir tu *Pull Request*, ejecuta:
    - `npm run lint` (sin errores TypeScript).
+   - `npm test` (pruebas del servidor, y que los guiones de QA estén al día).
    - `npm run build` (compilación limpia).
+   - `npm run test:e2e` (los guiones de QA en un navegador).
    - Prueba manual del flujo afectado y verifica que no se incluyeron claves ni datos personales reales.
 4. Incluye en la descripción del PR: problema que resuelve, qué cambia para el usuario final y cómo probarlo.
 5. Confirma que tu aporte se entrega bajo la licencia **[MITNC-1.0](https://github.com/the-shop/mitnc)** respetando las atribuciones de **entusideas.com**.
+
+### Si cambias la aplicación, cambia su guion
+
+Cada recorrido de la web tiene un guion en [`docs/qa/`](qa/README.md) y una prueba que lo ejecuta en un navegador. **Quien cambia la app actualiza el guion y su prueba en el mismo *pull request*.** Si agregas una página, un enlace directo o una pestaña, `npm test` falla hasta que un guion la cubra o quede anotada como pendiente con su motivo.
+
+Si las pruebas no pasan, el cambio no se aprueba. No se saltan ni se debilitan: si fallan por un error de la app, se arregla la app.
 
 ### Ideas prioritarias donde buscamos ayuda
 
@@ -327,7 +335,7 @@ Todo *Pull Request* debe respetar estas reglas sin excepciones:
 - **Modo sin conexión (PWA)**: la consulta funciona con lo cargado antes y los pedidos esperan en el teléfono. Falta enviarlos aunque la página esté cerrada.
 - **Accesibilidad y lenguas del Ecuador**: mejora continua con lectores de pantalla y futuras traducciones comunitarias (ej. kichwa).
 - **Conectores comunitarios**: plantillas listas para importar en n8n, Telegram bots informativos de solo lectura y capas GIS cantonales.
-- **Pruebas automatizadas**: cobertura E2E de los flujos de donación, verificación periodística, duplicados SHA-256 y permisos editoriales.
+- **Pruebas automatizadas**: más guiones para las herramientas técnicas del panel (IA, permisos sin conexión, red entre entidades) y para otros navegadores.
 
 ---
 
