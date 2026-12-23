@@ -9,6 +9,8 @@
 
 **Sin `DEPLOY_MODE` no se publica ni se despliega nada.** Los pull requests nunca ven los secretos.
 
+Si una prueba de navegador falla, no se publica ni se despliega. En la página de esa ejecución, abajo, queda durante 7 días el archivo `pruebas-navegador` con las capturas y trazas. Todos sus datos son inventados.
+
 ## Encenderlo (lo hace el dueño, una vez)
 
 Entra al servidor, instala [gh](https://cli.github.com) y corre `gh auth login`. Luego sigue **una** opción.
@@ -72,18 +74,6 @@ Las variables se quedan en Easypanel; GitHub solo guarda la URL de despliegue.
 4. Apaga el despliegue automático desde GitHub en Easypanel, si lo tenías, para no publicar dos veces.
 
 Con Easypanel la vuelta atrás es manual, desde su panel.
-
-## Mapa de Google (opcional)
-
-La clave viaja en la página, así que no es secreta. Restríngela a tu dominio:
-
-```bash
-gh variable set VITE_GOOGLE_MAPS_API_KEY --repo vikingux/ayudaecuador-online --body TU_CLAVE
-```
-
-Sin ella, el mapa usa OpenStreetMap.
-
-Si una prueba de navegador falla, no se publica ni se despliega. En la página de esa ejecución, abajo, queda durante 7 días el archivo `pruebas-navegador` con las capturas y trazas. Todos sus datos son inventados.
 
 ## Proteger `main` (lo hace el dueño, una vez)
 

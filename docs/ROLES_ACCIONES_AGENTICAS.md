@@ -9,7 +9,7 @@ La misma estructura se expone en formato legible por máquina en `GET /api/v1/ag
 
 | Rol / Actor | Nivel de Privilegio | Bloqueo de Alcance (Scope Lock) | Capacidad Agéntica / Copiloto |
 | :--- | :--- | :--- | :--- |
-| **`public`** | Lectura pública + envío controlado | Solo centros `verified` sin PII | Consulta lenguaje natural (`citizen-match`) + cálculo de rutas Google Routes |
+| **`public`** | Lectura pública + envío controlado | Solo centros `verified` sin PII | Consulta lenguaje natural (`citizen-match`) + enlace «Cómo llegar» |
 | **`reporter`** | Operador de campo | Todos los centros, solo donaciones y reportes | Confirma recepciones por QR y revisa la cola de reportes |
 | **`coordinator`** | Coordinación nacional | Todos los centros | Aprueba centros, cambia estado y necesidades, asigna gestores y publica avisos. La IA propone; una persona confirma |
 | **`center_admin`** | Gestor de un centro | Solo los centros que coordinación le asignó (lo exige el servidor) | Cambia estado y necesidades de sus centros, y recibe sus donaciones |
