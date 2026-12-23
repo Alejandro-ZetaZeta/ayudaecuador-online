@@ -128,7 +128,7 @@ portable/          Paquetes para llevar a otro servidor
 - Los datos viven en archivos, no en una base de datos: usa **un solo servidor** por carpeta de datos.
 - La mensajería, las donaciones, los reportes, las cargas en custodia, la ontología y las fuentes RSS agregadas se conservan al reiniciar. Las ideas de la comunidad, los reportes de agentes (A2A), las apps y sus claves, y las credenciales sin conexión (UCAN) siguen en memoria.
 - La app no envía correos. Los pedidos nuevos se avisan dentro del panel: alguien de coordinación debe tenerlo abierto.
-- Quien pide ayuda recibe un código, pero todavía no puede consultar el estado.
+- Solo se puede consultar un pedido con su código y su clave privada. Los pedidos anteriores sin clave y los reportes no tienen seguimiento. [Cómo consultar y guardar el estado](docs/GUIA_DE_USO.md#consultar-mi-pedido).
 - Sin conexión se puede consultar lo ya cargado. Un pedido enviado sin señal espera en el teléfono y sale al volver la conexión, pero la persona debe tener la página abierta o volver a abrirla.
 - Las solicitudes de derechos sobre datos personales aparecen en el panel de administración (Reportes, Datos personales) y se responden a mano.
 - Los pedidos de ayuda se cifran solo si el servidor tiene `LOPDP_HMAC_KEY`. Sin ella se guardan en claro y el servidor lo avisa al arrancar.

@@ -93,3 +93,10 @@ Nada de esto pide una cuenta. Cómo se usan: [README](README.md).
 - **Rol:** visitante
 - **Pasos:** escribir un pedido a medias, ir al inicio y volver.
 - **Resultado esperado:** lo escrito sigue ahí. Después de enviarlo, el formulario queda limpio.
+
+## PUB-15 · Consultar mi pedido en privado
+
+- **Rol:** visitante
+- **Cubre:** `#seguimiento`
+- **Pasos:** pedir ayuda, anotar el código y mostrar la clave. Abrir «Consultar mi pedido». Probar otra clave y luego la correcta. Guardar el estado, limpiar la consulta y repetir sin señal. Borrar la copia.
+- **Resultado esperado:** con otra clave no se revela el estado. Con la correcta se ve «Recibido» y la fecha, sin datos personales. Sin señal se identifica la copia y se puede borrar.

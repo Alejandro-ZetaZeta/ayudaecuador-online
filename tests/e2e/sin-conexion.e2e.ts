@@ -30,6 +30,13 @@ test('SIN-01 · Un pedido sin señal espera y sale solo', async ({ page, context
   expect(Math.abs(Date.parse(pedido.written_at) - escrito), 'el equipo ve cuándo se escribió').toBeLessThan(60_000);
   await espera(page).getByRole('button', { name: 'Ya lo anoté' }).click();
   await expect(espera(page)).toBeHidden();
+  await page.getByRole('button', { name: 'Mostrar mi clave' }).click();
+  const clave = await page.getByLabel('Clave privada para anotar').inputValue();
+  await page.getByRole('link', { name: 'Consultar mi pedido' }).click();
+  await page.getByLabel('Código del pedido', { exact: true }).fill(pedido.id);
+  await page.getByLabel('Clave privada', { exact: true }).fill(clave);
+  await page.getByRole('button', { name: 'Consultar estado' }).click();
+  await expect(page.getByRole('region', { name: 'Estado del pedido' })).toContainText('Recibido');
 });
 
 test('SIN-02 · No se duplican pedidos', async ({ page, app, abrir }) => {

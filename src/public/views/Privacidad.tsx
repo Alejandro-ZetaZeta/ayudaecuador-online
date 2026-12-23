@@ -34,7 +34,8 @@ const sections = (onOpenRights: () => void): LegalSection[] => [
         <Sub>Pedir ayuda</Sub>
         <Items>
           <li><strong>Datos:</strong> qué pasa, lugar o ubicación exacta, teléfono y, si quieres, detalles y hasta 3 fotos.</li>
-          <li><strong>Para qué:</strong> coordinar la ayuda y contactarte.</li>
+          <li><strong>Para qué:</strong> coordinar la ayuda, contactarte y permitirte consultar el estado.</li>
+          <li><strong>Consulta privada.</strong> Quien tenga el código y la clave privada puede ver el estado y la fecha de actualización. Al consultar, enviamos ambos al servidor. Junto con el pedido guardamos una huella para comprobar la clave. La app no guarda la clave ni puede recuperarla.</li>
           <li><strong>Quién los ve:</strong> solo administración y coordinación. No se publican.</li>
           <li><strong>Base legal:</strong> tu consentimiento, o proteger la vida de alguien en peligro.</li>
         </Items>
@@ -218,6 +219,7 @@ const sections = (onOpenRights: () => void): LegalSection[] => [
       <>
         <p>No usamos cookies de publicidad ni de estadística. Solo hay cookies de sesión para el equipo: duran hasta 12 horas. Cuando alguien del equipo entra con su cuenta, guardamos su nombre en la sesión y en el registro de los cambios que hace.</p>
         <Items>
+          <li>Si eliges guardar el estado de un pedido, se conserva una sola copia cifrada en este dispositivo. La hora de consulta se guarda sin cifrar para controlar el plazo de 24 horas. Al vencer, la app descarta la copia la próxima vez que la comprueba. Puedes borrarla antes en «Consultar mi pedido».</li>
           <li>Tu navegador guarda preferencias, como la pantalla oscura, y datos públicos para usar la app sin internet.</li>
           <li>Si dejas un pedido o reporte a medias, el borrador queda en esa pestaña, con el teléfono y la ubicación. Se borra al enviarlo o cerrar la pestaña. Las fotos no se guardan ahí.</li>
           <li>Si envías un pedido o reporte y no hay señal, se guarda completo en este teléfono, con tus fotos, hasta que se envíe o lo borres. Al enviarse solo queda tu código. Quien use este teléfono puede enviarlo o borrarlo.</li>

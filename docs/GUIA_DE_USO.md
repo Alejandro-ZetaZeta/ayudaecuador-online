@@ -9,6 +9,7 @@ Qué puede hacer cada persona y dónde está en la app. Para temas técnicos, le
 | Quiero | Dónde |
 |---|---|
 | Pedir agua, comida, medicinas o techo | **Necesito ayuda** |
+| Revisar el estado de un pedido de ayuda | **Consultar mi pedido** |
 | Saber qué llevar y a dónde | **Quiero donar**. En la portada, **Lo que piden los centros** |
 | Avisar de una vía cerrada, una inundación o un daño | **Reportar** |
 | Ver vías, albergues, alertas y centros | **Ver el mapa de la emergencia** |
@@ -17,8 +18,17 @@ Qué puede hacer cada persona y dónde está en la app. Para temas técnicos, le
 | Registrar un centro de acopio | **Panel de información** → Centros y mapa → **Registrar un centro** |
 
 - Los pedidos de ayuda son privados: solo los ven coordinación y administración.
-- Al enviar un pedido sale un código. Sirve para identificarlo si hablas con el equipo. Todavía no se puede consultar el estado en la app.
+- El código del pedido sirve para identificarlo si hablas con el equipo. Guarda la clave privada por separado y nunca la compartas.
 - Si no hay conexión, el pedido queda guardado en el teléfono. Se envía al volver la señal, **con la página abierta**. Mientras tanto verás «todavía no se envió».
+
+### Consultar mi pedido
+
+1. Al pedir ayuda, pulsa **Mostrar mi clave** y guárdala antes de salir de la página. Si enviaste sin señal, anota la clave ahora y el código cuando aparezca el aviso de recepción. La app no puede recuperar la clave.
+2. En el inicio, abre **Consultar mi pedido**. Escribe el código que empieza por `AY-` y la clave privada. Pulsa **Consultar estado**.
+3. Verás **Recibido**, **En atención** o **Resuelto** y cuándo se actualizó el pedido. El estado lo indica el equipo. Por sí solo no confirma que te haya llegado la ayuda.
+4. Si quieres consultarlo sin señal, guarda una copia cifrada. Reemplaza la copia anterior de este dispositivo y vence 24 horas después de la consulta. Necesitas ambos datos para leerla. Comprueba la fecha porque el estado puede haber cambiado.
+
+**Limpiar consulta** quita los datos de la pantalla. **Borrar copia guardada** elimina la copia local. En un dispositivo compartido evita guardar la copia y limpia la consulta al terminar.
 
 ### Registrar un centro
 

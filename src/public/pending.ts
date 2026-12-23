@@ -9,7 +9,7 @@ export interface PendingReport {
   saved_at: string;
   /** Se borra en cuanto el servidor lo recibe: después solo queda el código. */
   payload: Record<string, unknown> | null;
-  sent?: { id: string; no_photos: boolean };
+  sent?: { id: string; no_photos: boolean; tracking_enabled?: boolean };
   /** El servidor lo rechazó: repetirlo igual no sirve. */
   error?: string;
 }
@@ -62,7 +62,8 @@ export async function sendPending(): Promise<void> {
       try {
         const res = await sendReport(item.payload, () => {});
         const photos = Array.isArray(item.payload.photos) ? item.payload.photos.length : 0;
-        await put({ ...item, payload: null, sent: { id: res.id, no_photos: photos > 0 && res.photos_saved === 0 } });
+        const sent = { id: res.id, no_photos: photos > 0 && res.photos_saved === 0, tracking_enabled: res.tracking_enabled };
+        await put({ ...item, payload: null, sent });
       } catch (err) {
         if (!(err instanceof SendError) || err.retry) continue;
         await put({ ...item, error: err.message });
@@ -76,11 +77,11 @@ export async function sendPending(): Promise<void> {
   }
 }
 
-export function usePending(): { items: PendingReport[]; sending: boolean } {
-  const [state, setState] = useState<{ items: PendingReport[]; sending: boolean }>({ items: [], sending: false });
+export function usePending() {
+  const [state, setState] = useState({ items: [] as PendingReport[], sending: false, loaded: false });
   useEffect(() => {
     let alive = true;
-    const read = () => list().then((items) => alive && setState({ items, sending }), () => {});
+    const read = () => list().then((items) => alive && setState({ items, sending, loaded: true }), () => {});
     const retry = () => {
       if (!document.hidden && navigator.onLine) void list().then((items) => { if (items.some((i) => i.payload && !i.error)) void sendPending(); }, () => {});
     };

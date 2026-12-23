@@ -207,6 +207,9 @@ textarea.pub-input { min-height: 8rem; resize: vertical; }
 .adm-review-photo span { position: absolute; inset: auto 0 0; padding: var(--pub-s2); background: var(--pub-ground); color: var(--pub-ink); font-weight: 700; }
 
 .pub-code { font-size: 2.25rem; line-height: 1.1; font-weight: 800; letter-spacing: 0.02em; user-select: all; }
+.pub-tracking { max-width: 38rem; min-width: 0; }
+.pub-tracking__result { border-top: 1px solid var(--pub-line); padding-top: var(--pub-s5); }
+.pub-tracking-key { min-width: 0; font-family: ui-monospace, monospace; font-size: var(--pub-t-meta); }
 
 /* Vistas */
 .pub-home { display: grid; gap: var(--pub-s5); }

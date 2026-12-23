@@ -1,4 +1,4 @@
-import { ArrowRight, Camera, ChartColumn, LifeBuoy, Map as MapIcon, Package, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Camera, ChartColumn, ClipboardCheck, LifeBuoy, Map as MapIcon, Package, type LucideIcon } from 'lucide-react';
 import { useMapMode } from '../MapPanel';
 import HomeMore from './HomeMore';
 
@@ -44,6 +44,7 @@ export default function Home() {
           <Sign to="reportar" icon={Camera} name="Reportar" sub="Una vía, una inundación, un daño" />
         </nav>
         <div className="pub-entries">
+          <Entry to="seguimiento" icon={ClipboardCheck} name="Consultar mi pedido" sub="Usa tu código y tu clave privada" />
           <Entry to="mapa" icon={MapIcon} name={hasMap ? 'Ver el mapa de la emergencia' : 'Ver la lista de la emergencia'} sub="Vías cerradas, albergues, alertas y centros" />
           <Entry to="panel" icon={ChartColumn} name="Panel de información" sub="Revisa los datos, sus fuentes y lo que se ha verificado" />
         </div>

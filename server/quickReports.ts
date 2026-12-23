@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { Router, type RequestHandler, type Response } from 'express';
+import { json, Router, type ErrorRequestHandler, type RequestHandler, type Response } from 'express';
 import { ECUADOR_PROVINCES } from '../src/types/sitedeck.ts';
 import {
   MAX_PHOTOS,
@@ -18,8 +18,13 @@ import { decodePhoto, EXTENSION, privateFiles as storage, readRecord } from './p
 
 const STATUSES = new Set<QuickReportStatus>(['nuevo', 'en_atencion', 'resuelto']);
 
-const reports = new Map<string, QuickReport>();
-const inFlight = new Map<string, Promise<QuickReport>>();
+type StoredQuickReport = QuickReport & { tracking_hash?: string };
+const TRACKING_HASH = /^[a-f0-9]{64}$/;
+const TRACKING_KEY = /^[a-f0-9]{32}$/;
+const REPORT_ID = /^AY-[A-F0-9]{8}$/;
+
+const reports = new Map<string, StoredQuickReport>();
+const inFlight = new Map<string, Promise<StoredQuickReport>>();
 let loading: Promise<void> | null = null;
 /** Pedidos que no se pueden abrir. No deben impedir que entren otros, pero el equipo tiene que saberlo. */
 let unreadable = 0;
@@ -32,7 +37,7 @@ function ensureLoaded(): Promise<void> {
     let lost = 0;
     const keys = (await storage.list('reports')).filter((k) => k.endsWith('.json'));
     for (let i = 0; i < keys.length; i += 20) {
-      const records = await Promise.all(keys.slice(i, i + 20).map((k) => readRecord<QuickReport>(k).catch((err: Error) => {
+      const records = await Promise.all(keys.slice(i, i + 20).map((k) => readRecord<StoredQuickReport>(k).catch((err: Error) => {
         if (!(err instanceof UnreadableFileError)) throw err;
         console.error('[quick-reports]', err.message);
         lost += 1;
@@ -48,7 +53,7 @@ function ensureLoaded(): Promise<void> {
   return loading;
 }
 
-async function save(report: QuickReport): Promise<void> {
+async function save(report: StoredQuickReport): Promise<void> {
   await storage.put(recordKey(report.id), Buffer.from(JSON.stringify(report)));
   reports.set(report.id, report);
 }
@@ -60,7 +65,7 @@ function inTurn<T>(task: () => Promise<T>): Promise<T> {
   turn = run.catch(() => undefined);
   return run;
 }
-function change(id: string, by: string, edit: (r: QuickReport) => { set: Partial<QuickReport>; action: NonNullable<QuickReport['history']>[number]['action'] } | null): Promise<QuickReport | null> {
+function change(id: string, by: string, edit: (r: StoredQuickReport) => { set: Partial<StoredQuickReport>; action: NonNullable<QuickReport['history']>[number]['action'] } | null): Promise<StoredQuickReport | null> {
   return inTurn(async () => {
     const current = reports.get(id);
     const next = current && edit(current);
@@ -72,7 +77,7 @@ function change(id: string, by: string, edit: (r: QuickReport) => { set: Partial
   });
 }
 
-type Draft = Omit<QuickReport, 'archived_at' | 'history' | 'id' | 'photos' | 'status' | 'published_code' | 'created_at' | 'updated_at'>;
+type Draft = Omit<StoredQuickReport, 'archived_at' | 'history' | 'id' | 'photos' | 'status' | 'published_code' | 'created_at' | 'updated_at'>;
 
 function parseBody(raw: unknown): { error: string } | { draft: Draft; photos: { body: Buffer; type: string }[] } {
   const body = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
@@ -133,6 +138,8 @@ function parseBody(raw: unknown): { error: string } | { draft: Draft; photos: { 
     draft: {
       idempotency_key: text('idempotency_key', 80) || null,
       kind, topic, details, phone, province, place, latitude, longitude,
+      ...(kind === 'ayuda' && typeof body.tracking_hash === 'string' && TRACKING_HASH.test(body.tracking_hash)
+        ? { tracking_hash: body.tracking_hash } : {}),
       consent: readConsent(body),
       ...(late && { written_at: new Date(written).toISOString() }),
     },
@@ -153,7 +160,7 @@ function photosAllowed(ip: string, count: number): boolean {
   return ok;
 }
 
-async function createReport(draft: Draft, photos: { body: Buffer; type: string }[]): Promise<QuickReport> {
+async function createReport(draft: Draft, photos: { body: Buffer; type: string }[]): Promise<StoredQuickReport> {
   const id = `AY-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
   const stored = await Promise.all(
     photos.map(async (photo, i) => {
@@ -163,7 +170,7 @@ async function createReport(draft: Draft, photos: { body: Buffer; type: string }
     })
   );
   const now = new Date().toISOString();
-  const report: QuickReport = {
+  const report: StoredQuickReport = {
     ...draft, id, photos: stored, status: 'nuevo', published_code: null, created_at: now, updated_at: now,
   };
   await save(report);
@@ -173,6 +180,57 @@ async function createReport(draft: Draft, photos: { body: Buffer; type: string }
 function storageError(res: Response, err: unknown): void {
   console.error('[quick-reports]', (err as Error).message);
   res.status(503).json({ error: 'No pudimos guardar o leer los datos. Intenta otra vez en un momento.' });
+}
+
+function withoutTracking({ tracking_hash: _hash, ...report }: StoredQuickReport): QuickReport {
+  return report;
+}
+
+function sameTrackingHash(stored: string | undefined, candidate: string): boolean {
+  const valid = typeof stored === 'string' && TRACKING_HASH.test(stored);
+  const expected = valid ? stored : '0'.repeat(64);
+  return crypto.timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(candidate, 'hex')) && valid;
+}
+
+function submissionResponse(report: StoredQuickReport, draft: Draft) {
+  const enabled = report.kind === 'ayuda' && draft.kind === 'ayuda' && draft.tracking_hash
+    && sameTrackingHash(report.tracking_hash, draft.tracking_hash);
+  return { id: report.id, photos_saved: report.photos.length, ...(enabled ? { tracking_enabled: true } : {}) };
+}
+
+/** Se monta antes de los parsers de fotos y de los límites del alta y del resto de la API. */
+export function createQuickReportStatusRouter(statusLimiter: RequestHandler): Router {
+  const router = Router();
+  const missing = (res: Response) => res.status(404).json({ error: 'No pudimos consultar ese pedido con esos datos.' });
+  router.use((_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, private');
+    next();
+  }, statusLimiter);
+  router.post('/', json({ limit: '1kb' }), async (req, res) => {
+    const body = req.body as Record<string, unknown> | undefined;
+    if (!body || typeof body.id !== 'string' || !REPORT_ID.test(body.id)
+      || typeof body.tracking_key !== 'string' || !TRACKING_KEY.test(body.tracking_key)) {
+      missing(res);
+      return;
+    }
+    try {
+      await ensureLoaded();
+      const report = reports.get(body.id);
+      const digest = crypto.createHash('sha256').update(body.tracking_key, 'utf8').digest('hex');
+      const matches = sameTrackingHash(report?.tracking_hash, digest);
+      if (!matches || !report || report.kind !== 'ayuda' || report.archived_at) {
+        missing(res);
+        return;
+      }
+      res.json({ status: report.status, updated_at: report.updated_at });
+    } catch {
+      res.status(503).json({ error: 'No pudimos consultar el pedido. Intenta otra vez en un momento.' });
+    }
+  });
+  const invalidBody: ErrorRequestHandler = (_err, _req, res, _next) => { missing(res); };
+  router.use(invalidBody);
+  router.use((_req, res) => { missing(res); });
+  return router;
 }
 
 const INTAKE_CATEGORY: Record<string, string> = { via_cerrada: 'via', puente: 'via', deslizamiento: 'via' };
@@ -192,7 +250,7 @@ export function createQuickReportsRouter(submitLimiter: RequestHandler): Router 
       await ensureLoaded();
       const existing = key ? [...reports.values()].find((r) => r.idempotency_key === key) : undefined;
       if (existing) {
-        res.json({ id: existing.id, photos_saved: existing.photos.length });
+        res.json(submissionResponse(existing, parsed.draft));
         return;
       }
       let pending = key ? inFlight.get(key) : undefined;
@@ -209,7 +267,7 @@ export function createQuickReportsRouter(submitLimiter: RequestHandler): Router 
         }
       }
       const report = await pending;
-      res.status(201).json({ id: report.id, photos_saved: report.photos.length });
+      res.status(201).json(submissionResponse(report, parsed.draft));
     } catch (err) {
       storageError(res, err);
     }
@@ -228,7 +286,7 @@ export function createQuickReportsRouter(submitLimiter: RequestHandler): Router 
     try {
       await ensureLoaded();
       const items = [...reports.values()].sort((a, b) => b.created_at.localeCompare(a.created_at));
-      res.json({ count: items.length, unreadable, reports: items });
+      res.json({ count: items.length, unreadable, reports: items.map(withoutTracking) });
     } catch (err) {
       storageError(res, err);
     }
@@ -285,7 +343,7 @@ export function createQuickReportsRouter(submitLimiter: RequestHandler): Router 
           : { set: { archived_at: null }, action: 'recuperado' };
       });
       if (!report) res.status(404).json({ error: 'Reporte no encontrado.' });
-      else res.json({ report });
+      else res.json({ report: withoutTracking(report) });
     } catch (err) {
       storageError(res, err);
     }
@@ -299,7 +357,7 @@ export function createQuickReportsRouter(submitLimiter: RequestHandler): Router 
       return;
     }
     if (current.published_code) {
-      res.json({ report: current });
+      res.json({ report: withoutTracking(current) });
       return;
     }
     try {
@@ -312,7 +370,7 @@ export function createQuickReportsRouter(submitLimiter: RequestHandler): Router 
       });
       const report = await change(current.id, actorLabel(res.locals.actor as ResolvedActor), (r) =>
         r.published_code ? null : { set: { published_code: item.code }, action: 'a_revision' });
-      res.json({ report });
+      res.json({ report: report && withoutTracking(report) });
     } catch (err) {
       storageError(res, err);
     }
