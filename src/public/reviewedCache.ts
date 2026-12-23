@@ -62,6 +62,19 @@ export function decodeReviewedSnapshot(raw: string): { data: ReviewedData; saved
   return { data, savedAt: value.savedAt, generatedAt: value.generatedAt ?? value.savedAt };
 }
 
+function saveSnapshot(storage: Pick<Storage, 'setItem' | 'removeItem'>, data: ReviewedData, savedAt: string, generatedAt: string) {
+  let serialized: string | undefined;
+  try {
+    serialized = encodeReviewedSnapshot(data, savedAt, generatedAt);
+    storage.setItem(REVIEWED_CACHE_KEY, serialized);
+  } catch (error) {
+    // Una copia anterior podría volver a mostrar albergues que ya se retiraron.
+    storage.removeItem(REVIEWED_CACHE_KEY);
+    if (!serialized || !object(error) || error.name !== 'QuotaExceededError') throw error;
+    storage.setItem(REVIEWED_CACHE_KEY, serialized);
+  }
+}
+
 interface Environment {
   storage: () => Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
   fetch: typeof fetch;
@@ -167,12 +180,10 @@ export function createReviewedSource(read: (body: unknown) => ReviewedData, env:
         let storageFailed = false;
         try {
           const storage = env.storage();
-          if (storage) storage.setItem(REVIEWED_CACHE_KEY, encodeReviewedSnapshot(data, savedAt, generatedAt));
+          if (storage) saveSnapshot(storage, data, savedAt, generatedAt);
           else storageFailed = true;
         } catch {
           storageFailed = true;
-          // Una copia anterior podría volver a mostrar albergues que ya se retiraron.
-          try { env.storage()?.removeItem(REVIEWED_CACHE_KEY); } catch {}
         }
         update({ data, savedAt, generatedAt, failed: false, fromCache: false, storageFailed, refreshing: false });
       })
