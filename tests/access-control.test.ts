@@ -37,6 +37,16 @@ describe('permisos en el servidor', () => {
       ['POST', '/api/v2/reunification/ai-match'],
       ['POST', '/api/v1/paquidermus/apps'],
       ['POST', '/api/v1/redir/custom-link'],
+      ['PATCH', '/api/v1/volunteers/x/review'],
+      ['POST', '/api/v1/volunteers/worker-tasks/x/claim'],
+      ['POST', '/api/v1/volunteers/worker-tasks/x/submit'],
+      ['POST', '/api/v1/federated/deltas/sync'],
+      ['POST', '/api/ai/triage-entity'],
+      ['POST', '/api/ai/extract-needs'],
+      ['POST', '/api/ai/classify-report'],
+      ['POST', '/api/ai/citizen-match'],
+      ['POST', '/api/v1/factcheck/analyze'],
+      ['POST', '/api/v1/ontology/reports/ai-plan'],
     ];
     for (const [method, path] of closed) {
       assert.equal((await call(method, path, lie)).res.status, 401, `${method} ${path}`);

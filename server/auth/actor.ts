@@ -26,6 +26,10 @@ export const ONTOLOGY_ADMIN_ROLES: ReadonlySet<ActorRole> = new Set([
 
 const COOKIE_NAME = 'ayudaec_curator';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+/** Más corta: si en Authentik le quitan el rol a alguien, aquí se nota al volver a entrar. */
+const SSO_TTL_MS = 4 * 60 * 60 * 1000;
+const LOGIN_COOKIE = 'ayudaec_login';
+const LOGIN_TTL_MS = 10 * 60 * 1000;
 
 interface TokenBinding {
   role: ActorRole;
@@ -35,7 +39,24 @@ interface TokenBinding {
 interface SessionPayload {
   role: ActorRole;
   exp: number;
-  token_hash: string;
+  /** Sesión abierta con una credencial compartida. */
+  token_hash?: string;
+  /** Sesión abierta con una cuenta de Authentik. */
+  sub?: string;
+  name?: string;
+}
+
+/** Lo que hay que recordar entre que la persona sale hacia Authentik y vuelve. */
+export interface LoginAttempt {
+  state: string;
+  nonce: string;
+  verifier: string;
+  view: string;
+}
+
+export function ssoConfigured(): boolean {
+  return ['AUTHENTIK_ISSUER_URL', 'AUTHENTIK_CLIENT_ID', 'AUTHENTIK_CLIENT_SECRET'].every((k) => process.env[k]?.trim())
+    && Boolean(process.env.AUTHENTIK_REDIRECT_URI?.trim() || process.env.APP_URL?.trim());
 }
 
 function sha256Hex(value: string): string {
@@ -62,7 +83,7 @@ function parseRole(raw: string): ActorRole | null {
 /**
  * CURATOR_TOKENS format (hashes only, never raw tokens in the repo):
  *   coordinator:<sha256hex>,super_admin:<sha256hex>
- * Optional Authentik later can replace this resolver without changing route guards.
+ * Respaldo y uso desde programas: las personas entran con su cuenta (sso.ts).
  */
 export function parseCuratorTokenBindings(raw = process.env.CURATOR_TOKENS || ''): TokenBinding[] {
   const out: TokenBinding[] = [];
@@ -86,13 +107,16 @@ function sessionSecret(): string {
   return (process.env.SESSION_SECRET || '').trim() || EPHEMERAL_SECRET;
 }
 
-function signSession(payload: SessionPayload, secret: string): string {
+/** Clave aparte: la cookie del intento de entrada nunca puede pasar por una sesión. */
+const loginSecret = () => crypto.createHmac('sha256', sessionSecret()).update('ayudaec:login:v1').digest('hex');
+
+function signSession(payload: object, secret: string): string {
   const body = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
   const mac = crypto.createHmac('sha256', secret).update(body).digest('base64url');
   return `${body}.${mac}`;
 }
 
-function readSession(token: string, secret: string): SessionPayload | null {
+function readSigned(token: string, secret: string): unknown {
   const [body, mac] = token.split('.');
   if (!body || !mac) return null;
   const expected = crypto.createHmac('sha256', secret).update(body).digest('base64url');
@@ -100,14 +124,18 @@ function readSession(token: string, secret: string): SessionPayload | null {
   const b = Buffer.from(expected);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
   try {
-    const parsed = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as SessionPayload;
-    if (!parsed?.role || !CREDENTIAL_ROLES.has(parsed.role)) return null;
-    if (!parsed.token_hash || !/^[a-f0-9]{64}$/.test(parsed.token_hash)) return null;
-    if (!Number.isFinite(parsed.exp) || parsed.exp < Date.now()) return null;
-    return parsed;
+    const parsed = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as { exp?: number } | null;
+    return parsed && Number.isFinite(parsed.exp) && parsed.exp! >= Date.now() ? parsed : null;
   } catch {
     return null;
   }
+}
+
+function readSession(token: string, secret: string): SessionPayload | null {
+  const parsed = readSigned(token, secret) as SessionPayload | null;
+  if (!parsed?.role || !CREDENTIAL_ROLES.has(parsed.role)) return null;
+  if (typeof parsed.sub === 'string' && parsed.sub) return parsed;
+  return parsed.token_hash && /^[a-f0-9]{64}$/.test(parsed.token_hash) ? parsed : null;
 }
 
 function readCookie(req: Request, name: string): string | null {
@@ -147,8 +175,19 @@ export function resolveRoleFromToken(rawToken: string): ActorRole | null {
 export interface ResolvedActor {
   role: ActorRole;
   authenticated: boolean;
-  source: 'bearer' | 'cookie' | 'public';
+  source: 'bearer' | 'cookie' | 'sso' | 'public';
+  /** Solo con cuenta propia: la credencial compartida no dice quién es. */
+  name?: string;
+  /** Identifica la cuenta o la credencial, para saber qué centros tiene asignados. */
+  account?: string;
 }
+
+export const ssoAccount = (sub: string) => `sso:${sub}`;
+/** Una credencial compartida se identifica por el inicio de su huella: no permite reconstruirla. */
+export const sharedAccount = (hash: string) => `credencial:${hash.slice(0, 16)}`;
+
+/** Cómo aparece en la auditoría quien hizo el cambio. */
+export const actorLabel = (actor: ResolvedActor) => actor.name ?? `Rol ${actor.role}`;
 
 /**
  * Resolves the actor exclusively on the server.
@@ -157,7 +196,7 @@ export interface ResolvedActor {
 export function resolveActor(req: Request): ResolvedActor {
   for (const token of presentedTokens(req)) {
     const role = resolveRoleFromToken(token);
-    if (role) return { role, authenticated: true, source: 'bearer' };
+    if (role) return { role, authenticated: true, source: 'bearer', account: sharedAccount(sha256Hex(token)) };
   }
 
   const secret = sessionSecret();
@@ -165,7 +204,9 @@ export function resolveActor(req: Request): ResolvedActor {
   if (secret && cookie) {
     const session = readSession(cookie, secret);
     if (session && sessionStillBound(session)) {
-      return { role: session.role, authenticated: true, source: 'cookie' };
+      return session.sub
+        ? { role: session.role, authenticated: true, source: 'sso', name: session.name, account: ssoAccount(session.sub) }
+        : { role: session.role, authenticated: true, source: 'cookie', account: sharedAccount(session.token_hash!) };
     }
   }
 
@@ -220,8 +261,11 @@ export function requireOntologyAdmin(req: Request, res: Response): ResolvedActor
 }
 
 function sessionStillBound(session: SessionPayload): boolean {
+  if (session.sub) return ssoConfigured();
+  const { token_hash: hash } = session;
+  if (!hash) return false;
   return parseCuratorTokenBindings().some(
-    (binding) => binding.role === session.role && timingSafeEqualHex(binding.hash, session.token_hash)
+    (binding) => binding.role === session.role && timingSafeEqualHex(binding.hash, hash)
   );
 }
 
@@ -231,16 +275,36 @@ export function issueCuratorSessionCookie(res: Response, role: ActorRole, rawTok
   const tokenHash = sha256Hex(rawToken.trim());
   if (!sessionStillBound({ role, exp: Date.now() + SESSION_TTL_MS, token_hash: tokenHash })) return false;
   const token = signSession({ role, exp: Date.now() + SESSION_TTL_MS, token_hash: tokenHash }, secret);
-  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
-  res.setHeader(
-    'Set-Cookie',
-    `${COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}${secure}`
-  );
+  setCookie(res, COOKIE_NAME, token, '/', SESSION_TTL_MS);
   return true;
 }
 
+/** Lax, no Strict: la vuelta desde Authentik es una navegación que viene de otro sitio. */
+function setCookie(res: Response, name: string, value: string, path: string, ttlMs: number): void {
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  res.append('Set-Cookie', `${name}=${encodeURIComponent(value)}; HttpOnly; Path=${path}; SameSite=Lax; Max-Age=${Math.floor(ttlMs / 1000)}${secure}`);
+}
+
+export function issueSsoSessionCookie(res: Response, person: { role: ActorRole; sub: string; name: string }): void {
+  const payload: SessionPayload = { ...person, exp: Date.now() + SSO_TTL_MS };
+  setCookie(res, COOKIE_NAME, signSession(payload, sessionSecret()), '/', SSO_TTL_MS);
+}
+
+export function issueLoginCookie(res: Response, attempt: LoginAttempt): void {
+  setCookie(res, LOGIN_COOKIE, signSession({ ...attempt, exp: Date.now() + LOGIN_TTL_MS }, loginSecret()), '/api/auth', LOGIN_TTL_MS);
+}
+
+export function readLoginCookie(req: Request): LoginAttempt | null {
+  const cookie = readCookie(req, LOGIN_COOKIE);
+  return cookie ? readSigned(cookie, loginSecret()) as LoginAttempt | null : null;
+}
+
+export function clearLoginCookie(res: Response): void {
+  setCookie(res, LOGIN_COOKIE, '', '/api/auth', 0);
+}
+
 export function clearCuratorSessionCookie(res: Response): void {
-  res.setHeader('Set-Cookie', `${COOKIE_NAME}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0`);
+  setCookie(res, COOKIE_NAME, '', '/', 0);
 }
 
 export function hashCuratorToken(rawToken: string): string {

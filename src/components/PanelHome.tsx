@@ -30,7 +30,7 @@ const GROUPS: { title: string; items: [hash: string, icon: LucideIcon, name: str
   },
 ];
 
-/** Inicio del panel para quien no ha entrado con credencial: qué puede ver y hacer. */
+/** Inicio del panel para quien no ha entrado: qué puede ver y hacer. */
 export default function PanelHome({ onOpenSession, children }: { onOpenSession: () => void; children: ReactNode }) {
   return (
     <Page>
@@ -52,7 +52,7 @@ export default function PanelHome({ onOpenSession, children }: { onOpenSession: 
           </ul>
         </Section>
       ))}
-      <Section title="¿Eres del equipo?" hint="Los pedidos de ayuda y los datos personales son privados. Solo se ven con una credencial.">
+      <Section title="¿Eres del equipo?" hint="Los pedidos de ayuda y los datos personales son privados. Solo los ve el equipo, con su cuenta.">
         <div className="adm-actions"><Button variant="quiet" onClick={onOpenSession}>Entrar</Button></div>
       </Section>
       {children}

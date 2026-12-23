@@ -175,7 +175,7 @@ export interface PreviewCenter {
   capacity_level: 'alta' | 'media' | 'limitada';
   latitude: number;
   longitude: number;
-  /** 'verificada': enlace oficial del Ministerio, código de ubicación o cruce de calles en OpenStreetMap. */
+  /** 'verificada': enlace oficial del Ministerio, código de ubicación, cruce de calles en OpenStreetMap o revisión del equipo al aprobar el centro. */
   location_precision?: 'verificada' | 'aproximada';
   public_phone?: string;
   official_source_url?: string;
@@ -186,6 +186,8 @@ export interface PreviewCenter {
   relocation_history?: RelocationRecord[];
   emergency_types: EmergencyTypeId[];
   accepted_types: NeedCategory[];
+  /** Lo que recibe lo eligió quien gestiona el centro; ya no es la lista general de su institución. */
+  accepts_confirmed?: true;
   /** Ejemplos del catálogo de recepción. Por sí solos no acreditan un pedido. */
   accepted_items?: string[];
   needs: PreviewNeed[];
@@ -228,13 +230,6 @@ export function sortCentersByHierarchy(centers: PreviewCenter[]): PreviewCenter[
   });
 }
 
-export interface DonorOriginOption {
-  id: string;
-  label: string;
-  lat: number;
-  lng: number;
-}
-
 export interface NeedCategorySpec {
   id: NeedCategory;
   label: string;
@@ -256,6 +251,9 @@ export const NEED_CATEGORIES: NeedCategorySpec[] = [
   { id: 'salud_mental', label: 'Salud mental', examples: 'Apoyo psicosocial, recreación infantil, contención' },
   { id: 'veterinaria', label: 'Cuidado animal', examples: 'Balanceado, agua para mascotas, transportadoras, curaciones' },
 ];
+
+/** Lo que se puede llevar a un centro. */
+export const DONATION_GOODS: NeedCategory[] = ['agua', 'alimentos', 'saneamiento', 'ropa', 'albergue', 'medicina', 'energia', 'veterinaria'];
 
 export const NEED_CATEGORY_LABEL: Record<NeedCategory, string> = NEED_CATEGORIES.reduce(
   (acc, item) => {
@@ -486,89 +484,9 @@ export interface IntelligenceFeedEntry {
   verdict?: FactCheckVerdict;
 }
 
-export type ReportPlatform =
-  | 'x_twitter'
-  | 'facebook'
-  | 'tiktok'
-  | 'instagram'
-  | 'telegram'
-  | 'youtube'
-  | 'rss_oficial';
-
-export type ReportStatus =
-  | 'pending_review'
-  | 'verified_published'
-  | 'linked_to_center'
-  | 'rejected';
-
-export interface IntelligenceReportItem {
-  id: string;
-  title: string;
-  summary: string;
-  province: string;
-  canton: string;
-  source_url: string;
-  platform: ReportPlatform;
-  handle: string;
-  reported_at: string;
-  status: ReportStatus;
-  suggested_tier: 'nacional' | 'provincial' | 'cantonal';
-  ai_result?: {
-    recommended_media_tier: string;
-    detected_province: string;
-    topic_category: string;
-    urgency: string;
-    rss_source_assessment: string;
-    moderation_checklist: string[];
-    url_valid: boolean;
-    url_reason: string;
-    latency_ms: number;
-  };
-}
-
-export const DONOR_ORIGINS: DonorOriginOption[] = [
-  { id: 'quito', label: 'Quito · Parque La Carolina', lat: -0.1837, lng: -78.4851 },
-  { id: 'guayaquil', label: 'Guayaquil · Malecón 2000', lat: -2.1939, lng: -79.8812 },
-  { id: 'manta', label: 'Manta · Puerto Pesquero', lat: -0.9498, lng: -80.7089 },
-  { id: 'cuenca', label: 'Cuenca · Parque Calderón', lat: -2.8974, lng: -79.0045 },
-  { id: 'ambato', label: 'Ambato · Parque Cevallos', lat: -1.2417, lng: -78.6197 },
-  { id: 'esmeraldas', label: 'Esmeraldas · Las Palmas', lat: 0.9854, lng: -79.6582 },
-];
-
 // Sample centers intentionally removed for clean production.
 // Only verified official sources (MTDH, Asamblea Nacional) and curated submissions enter the app.
 export const VERIFIED_SAMPLE_CENTERS: PreviewCenter[] = [];
-
-export const INITIAL_INTELLIGENCE_REPORTS: IntelligenceReportItem[] = [];
-
-export interface PendingCenterRequest {
-  id: string;
-  name: string;
-  entity_type: string;
-  ruc_or_id: string;
-  province: string;
-  canton: string;
-  address_line: string;
-  operating_hours: string;
-  latitude: number;
-  longitude: number;
-  representative_name: string;
-  evidence_note: string;
-  submitted_at: string;
-  sri_check?: {
-    valid: boolean;
-    type: string;
-    reason: string;
-    source: string;
-  };
-  ai_triage?: {
-    risk_level: string;
-    suggested_action: string;
-    geo_coherence: string;
-    audit_note_draft: string;
-    latency_ms: number;
-  };
-}
 
 export interface OfficialBulletinItem {
   id: string;
@@ -580,7 +498,3 @@ export interface OfficialBulletinItem {
   body: string;
   published_at: string;
 }
-
-export const INITIAL_PENDING_REQUESTS: PendingCenterRequest[] = [];
-
-export const INITIAL_BULLETINS: OfficialBulletinItem[] = [];

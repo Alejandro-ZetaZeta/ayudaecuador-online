@@ -294,8 +294,8 @@ Todo *Pull Request* debe respetar estas reglas sin excepciones:
 | :--- | :--- |
 | `public` (Ciudadano) | Consultar mapa/directorio, donar con QR, leer RSS/verificaciones, enviar reportes `en_revision` y solicitudes de emergencia `pendiente_validacion`. |
 | `reporter` (Voluntario / Enlace) | Registrar recepción en terreno, proponer actualizaciones y reportes de campo para revisión. |
-| `coordinator` (Coordinador) | Gestionar necesidades e inventarios del centro y emitir lotes QR de salida/recepción. |
-| `center_admin` (Administrador de centro) | Administrar perfil del centro, horarios y validaciones internas del equipo. |
+| `coordinator` (Coordinador) | Aprobar centros, cambiar el estado y las necesidades de cualquiera, asignar gestores y publicar avisos. |
+| `center_admin` (Gestor de centro) | Solo los centros que coordinación le asignó: estado, necesidades y donaciones que reciben. |
 | `official_media` (Periodista / Medio verificado) | Validar o cerrar emergencias con fuente HTTPS y publicar veredictos en **Verificación**. |
 | `super_admin` (Administración general) | Aprobación final de centros, gobernanza editorial, auditoría y gestión de integraciones. |
 

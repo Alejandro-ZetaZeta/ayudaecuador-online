@@ -83,7 +83,7 @@ const ARCH_NODES: ArchNode[] = [
     title: 'Aplicación principal',
     subtitle: 'app.ayudaecuador.online',
     portOrProto: 'HTTPS :3000 · RBAC 6 roles',
-    envVars: ['PORT', 'NODE_ENV', 'APP_URL', 'LOPDP_HMAC_KEY', 'RECEIPT_SIGNING_KEY', 'AUTHENTIK_ISSUER_URL'],
+    envVars: ['PORT', 'NODE_ENV', 'APP_URL', 'LOPDP_HMAC_KEY', 'RECEIPT_SIGNING_KEY', 'AUTHENTIK_ISSUER_URL', 'AUTHENTIK_CLIENT_ID', 'AUTHENTIK_CLIENT_SECRET', 'AUTHENTIK_REDIRECT_URI'],
     summary: 'Fuente consolidada de verdad, autoridad criptográfica, ontología adaptativa y estudio de reportes.',
     howItWorks: [
       'Expone API REST, RSS 2.0, JSON Feed, CSV, GeoJSON, OpenAPI y bloques LANDDY .lnd 1.1.',

@@ -4,6 +4,7 @@ import {
   Actions, Button, CopyButton, Empty, Facts, Fields, List, LoadError, More, Notice, OutLink, Page, Row, Section, SelectField, Skeleton, Status,
   TextAreaField, TextField,
 } from './ui/admin';
+import { curatorAuthHeaders } from '../lib/curatorSession';
 
 interface WorkerMicroTask {
   task_id: string;
@@ -77,9 +78,12 @@ function getOrCreateDeviceId(): string {
 export default function WorkerClientHub({
   savedVolunteerCode,
   onActivityCreated,
+  canWork,
 }: {
   savedVolunteerCode: string;
   onActivityCreated: () => void;
+  /** Tomar y entregar tareas pide credencial; verlas, no. */
+  canWork: boolean;
 }) {
   const [workerCode, setWorkerCode] = useState(savedVolunteerCode || '');
   const [deviceKind, setDeviceKind] = useState<'pc_cliente' | 'movil_pwa'>('pc_cliente');
@@ -144,7 +148,7 @@ export default function WorkerClientHub({
     try {
       const res = await fetch(`/api/v1/volunteers/worker-tasks/${encodeURIComponent(taskId)}/claim`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ volunteer_code: workerCode.trim().toUpperCase() }),
       });
       const d = (await res.json()) as { error?: string };
@@ -170,7 +174,7 @@ export default function WorkerClientHub({
       setSubmittingTask(true);
       const res = await fetch(`/api/v1/volunteers/worker-tasks/${encodeURIComponent(taskId)}/submit`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           volunteer_code: workerCode.trim().toUpperCase(),
           worker_kind: deviceKind,
@@ -276,13 +280,14 @@ export default function WorkerClientHub({
   return (
     <Page>
       <Section hint="Comprueba datos dudosos desde tu computadora o teléfono. Nada se publica sin que una persona del equipo lo revise.">
-        <Fields two>
+        {!canWork && <Notice tone="info" title="Para tomar una tarea, entra con tu cuenta del equipo"><p>Cualquiera puede ver qué falta comprobar. Si quieres ayudar, inscríbete como voluntario.</p></Notice>}
+        {canWork && <Fields two>
           <TextField label="Tu código de voluntario o alias" value={workerCode} onChange={(e) => setWorkerCode(e.target.value)} placeholder="VOL-EC-2026-XXXX" />
           <SelectField label="Trabajas desde" value={deviceKind} onChange={(e) => setDeviceKind(e.target.value as 'pc_cliente' | 'movil_pwa')}>
             <option value="pc_cliente">Computadora</option>
             <option value="movil_pwa">Teléfono</option>
           </SelectField>
-        </Fields>
+        </Fields>}
         {notice && <Notice tone={notice.kind === 'ok' ? 'success' : 'danger'} title={notice.text} live="status" />}
       </Section>
 
@@ -314,7 +319,7 @@ export default function WorkerClientHub({
                       <Button variant="quiet" compact onClick={() => setActiveTaskId(null)}>Cerrar</Button>
                     </Actions>
                   </form>
-                ) : task.status !== 'enviada_revision' && (
+                ) : canWork && task.status !== 'enviada_revision' && (
                   <div className="adm-actions pb-4">
                     <Button variant="quiet" compact onClick={() => void handleClaim(task.task_id)}>{task.status === 'asignada' ? 'Completar' : 'Tomar tarea'}</Button>
                   </div>

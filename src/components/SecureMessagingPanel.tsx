@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Flag, Lock, MessageSquare, Send, ShieldAlert } from 'lucide-react';
 import type { TacticalRoleId } from '../data/tacticalCatalog';
 import { readCuratorToken } from '../lib/curatorSession';
-import LegalLine from '../public/LegalLine';
+import ConsentCheck from './ui/ConsentCheck';
 
 interface IdentitySession {
   sender_id: string;
@@ -62,6 +62,7 @@ export default function SecureMessagingPanel({
   // Identity form
   const [fullName, setFullName] = useState('');
   const [idDoc, setIdDoc] = useState('');
+  const [consent, setConsent] = useState(false);
   const [org, setOrg] = useState('');
   const [roleDeclared, setRoleDeclared] = useState<'ciudadano' | 'empresa' | 'ong' | 'entidad_publica' | 'voluntario'>('ciudadano');
 
@@ -81,7 +82,7 @@ export default function SecureMessagingPanel({
     } else if (res.status === 401) {
       setThreads([]);
       if (isModerator) {
-        setNotice('Para moderar conversaciones activa primero tu credencial.');
+        setNotice('Para moderar conversaciones entra primero con tu cuenta.');
       } else {
         setAuthToken('');
         setSession(null);
@@ -105,6 +106,7 @@ export default function SecureMessagingPanel({
         id_document: idDoc,
         organization: org,
         role_declared: roleDeclared,
+        lopdp_consent_accepted: consent,
       }),
     });
     const d = (await res.json()) as { token?: string; session?: IdentitySession; error?: string };
@@ -115,6 +117,7 @@ export default function SecureMessagingPanel({
     setAuthToken(d.token);
     setSession(d.session);
     setIdDoc('');
+    setConsent(false);
     setNotice(`Identidad verificada en sesión (${d.session.display_name}). Tu documento no se almacena en abierto.`);
   };
 
@@ -209,7 +212,7 @@ export default function SecureMessagingPanel({
               <option value="entidad_publica">Entidad pública</option>
             </select>
           </div>
-          <LegalLine />
+          <ConsentCheck use="saber quién escribe y pasar mi mensaje al centro" checked={consent} onChange={setConsent} />
           <button type="submit" className="nb-btn nb-btn-primary px-4 py-2 text-xs cursor-pointer">
             Verificar identidad para esta sesión
           </button>
