@@ -55,7 +55,7 @@ function makeCircleIcon(palette: CenterPinPalette, selected = false): L.DivIcon 
 }
 
 function makeNeedsChip(center: PreviewCenter): HTMLElement | null {
-  const need = center.needs?.[0];
+  const need = center.needs?.find((n) => n.urgency !== 'cubierta');
   if (!need) return null;
   const chip = document.createElement('div');
   chip.style.cssText =

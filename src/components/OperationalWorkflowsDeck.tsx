@@ -116,7 +116,7 @@ export default function OperationalWorkflowsDeck({ activeRole, centers, onChange
         </List>
       ))}
 
-      {view === 'registrar' && <RegisterCenter onSent={() => { void load(); }} />}
+      {view === 'registrar' && <RegisterCenter centers={centers} onSent={() => { void load(); }} />}
 
       {view === 'centro' && <CenterEditor centers={centers} isManager={isManager} assigns={assigns} busy={busy} run={run} />}
 
