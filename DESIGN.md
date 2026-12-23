@@ -6,7 +6,7 @@ Vale para `src/public/` y para el panel del equipo (`src/AdminApp.tsx`), que usa
 
 ## Principios
 
-1. **La portada primero pregunta.** La primera pantalla tiene tres acciones, una entrada al mapa y el 911. Ningún dato. Lo demás va más abajo, para quien quiera leer.
+1. **La portada primero pregunta.** La primera pantalla tiene tres acciones, dos entradas más discretas (mapa y datos) y el 911. Ninguna cifra. Lo demás va más abajo, para quien quiera leer.
 2. **Una decisión a la vez.** Una pantalla, una acción principal. Los detalles se abren al tocarlos.
 3. **La letra manda.** La jerarquía sale del tamaño y del peso, no de cajas ni adornos.
 4. **Sin señal también sirve.** Todo funciona como lista. El mapa es un extra y nunca puede romper la página.
@@ -21,8 +21,9 @@ La idea visual son las **señales de carretera**: amarillo con negro para pedir 
 | `#` | Elegir: ayuda, donar o reportar. Más abajo: qué donar, situación, cómo funciona y peligro |
 | `#ayuda`, `#reportar` | Formularios privados con fotos (van a `/api/v1/quick-reports`) |
 | `#donar` | Qué llevar y a dónde |
-| `#mapa` | Único lugar para los datos públicos |
-| `#vias`, `#albergues`, `#alertas` | Abren `#mapa` con esa capa elegida |
+| `#mapa` | Dónde está cada cosa: centros, albergues, vías, alertas y necesidades |
+| `#datos` | Los mismos registros para medios e instituciones: resumen, descarga, cómo citar y API |
+| `#vias`, `#albergues`, `#alertas`, `#necesidades` | Abren `#mapa` con esa capa elegida |
 | `#quienes-somos` | Quiénes somos, de dónde salen los datos y contacto |
 
 Cualquier otra dirección abre el panel, que se descarga aparte.

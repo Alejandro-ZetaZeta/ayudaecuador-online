@@ -1,4 +1,4 @@
-import { ArrowRight, Camera, LifeBuoy, Map as MapIcon, Package, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Camera, ChartColumn, LifeBuoy, Map as MapIcon, Package, type LucideIcon } from 'lucide-react';
 import { useMapMode } from '../MapPanel';
 import HomeMore from './HomeMore';
 
@@ -12,6 +12,19 @@ function Sign({ to, icon: Icon, name, sub }: { to: string; icon: LucideIcon; nam
         <span className="pub-sign__sub">{sub}</span>
       </span>
       <ArrowRight className="pub-sign__go" size={big ? 36 : 28} strokeWidth={2.75} aria-hidden="true" />
+    </a>
+  );
+}
+
+function Entry({ to, icon: Icon, name, sub }: { to: string; icon: LucideIcon; name: string; sub: string }) {
+  return (
+    <a className="pub-entry" href={`#${to}`}>
+      <Icon size={28} strokeWidth={2} aria-hidden="true" />
+      <span>
+        <span className="pub-entry__name">{name}</span>
+        <span className="pub-entry__sub">{sub}</span>
+      </span>
+      <ArrowRight className="pub-sign__go" size={24} strokeWidth={2.5} aria-hidden="true" />
     </a>
   );
 }
@@ -30,14 +43,10 @@ export default function Home() {
           <Sign to="donar" icon={Package} name="Quiero donar" sub="Dónde y qué llevar" />
           <Sign to="reportar" icon={Camera} name="Reportar" sub="Una vía, una inundación, un daño" />
         </nav>
-        <a className="pub-entry" href="#mapa">
-          <MapIcon size={28} strokeWidth={2} aria-hidden="true" />
-          <span>
-            <span className="pub-entry__name">Ver {hasMap ? 'el mapa' : 'los datos'} de la emergencia</span>
-            <span className="pub-entry__sub">Vías cerradas, albergues, alertas y centros</span>
-          </span>
-          <ArrowRight className="pub-sign__go" size={24} strokeWidth={2.5} aria-hidden="true" />
-        </a>
+        <div className="pub-entries">
+          <Entry to="mapa" icon={MapIcon} name={hasMap ? 'Ver el mapa de la emergencia' : 'Ver la lista de la emergencia'} sub="Vías cerradas, albergues, alertas y centros" />
+          <Entry to="datos" icon={ChartColumn} name="Ver los datos" sub="Para medios, instituciones y organizaciones" />
+        </div>
       </div>
       <HomeMore />
     </>
