@@ -173,6 +173,7 @@ import {
 } from './server/flatFileFeeds.ts';
 import fs from 'node:fs/promises';
 import {
+  CENTERS_CONFIRMED_AT,
   EL_NINO_2026_CUTOFF,
   EL_NINO_2026_SUMMARY,
   PUBLIC_EL_NINO_RECORDS,
@@ -1076,7 +1077,7 @@ app.get('/api/public/centers', (req, res) => {
     centers: filtered.map((c) => ({
       ...c,
       public_contact: c.public_phone || null,
-      last_confirmed_at: c.updates?.[0]?.time || EL_NINO_2026_CUTOFF,
+      last_confirmed_at: c.updates?.[0]?.time || CENTERS_CONFIRMED_AT,
     })),
   });
 });
@@ -1119,7 +1120,7 @@ app.get('/api/v1/public/centers.geojson', (_req, res) => {
 });
 
 function currentCentersLndFeed(): string {
-  return buildLndCentersFeed(PUBLIC_ALL_CENTERS, EL_NINO_2026_CUTOFF);
+  return buildLndCentersFeed(PUBLIC_ALL_CENTERS, CENTERS_CONFIRMED_AT);
 }
 
 app.get('/api/v1/public/centers.lnd', (_req, res) => {
@@ -3655,9 +3656,9 @@ function buildNeedsRssItems(origin: string): OutboundRssItem[] {
       items.push({
         guid: `ayudaec-need-${center.slug}-${need.category}-${need.item_name}`,
         title: `[${need.urgency.toUpperCase()}] ${need.item_name} — ${center.name} (${center.province})`,
-        description: `Centro verificado en ${center.canton}, ${center.province}. Cantidad requerida: ${need.quantity_needed}. Categoría: ${need.category}. Confirmado: ${center.last_confirmed_at || EL_NINO_2026_CUTOFF}.`,
+        description: `Centro verificado en ${center.canton}, ${center.province}. Cantidad requerida: ${need.quantity_needed}. Categoría: ${need.category}. Confirmado: ${center.last_confirmed_at || CENTERS_CONFIRMED_AT}.`,
         link: center.official_source_url || `${origin}/#centro-${center.slug}`,
-        pubDate: center.last_confirmed_at || EL_NINO_2026_CUTOFF,
+        pubDate: center.last_confirmed_at || CENTERS_CONFIRMED_AT,
         category: `necesidad/${need.category}`,
       });
     }
