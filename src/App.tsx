@@ -30,6 +30,7 @@ import { OfflineBanner, PWAInstallButton } from './components/PWAInstallButton';
 import DataSaverToggle from './components/DataSaverToggle';
 import QuickHelpCompass from './components/QuickHelpCompass';
 import { QuickIntakeHub } from './components/QuickIntakeHub';
+import PrivateSighting from './components/PrivateSighting';
 import ReunificationPhase2Deck from './components/ReunificationPhase2Deck';
 import RoleWorkflowGuide from './components/RoleWorkflowGuide';
 import MobileTabBar from './components/shell/MobileTabBar';
@@ -799,6 +800,7 @@ export default function App() {
                   Los 3 casos protegidos del corte El Niño 2026 no se publican en línea de tiempo, CSV, RSS ni paquetes .lnd. Toda coincidencia requiere verificación humana de identidad.
                 </p>
               </div>
+              <PrivateSighting />
               <ReunificationPhase2Deck activeRole={activeRole} />
             </div>
           )}

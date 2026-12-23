@@ -7,6 +7,7 @@ import { GoogleGenAI } from '@google/genai';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
+import { tipRoutes } from './server/reunificationTips.ts';
 import {
   FACT_CHECK_VERDICT_LABELS,
   sortCentersByHierarchy,
@@ -334,6 +335,8 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   next();
 });
 
+app.use('/api/v2/reunification/tips', express.json({ limit: '2kb' }));
+
 // Allow larger JSON payloads strictly for Phase 2 photos and journalist verification attachments
 app.use('/api/v2/reunification', express.json({ limit: '4mb' }));
 app.use('/api/v1/factcheck', express.json({ limit: '6mb' }));
@@ -341,6 +344,10 @@ app.use(express.json({ limit: '256kb' }));
 
 // Handle malformed JSON payloads cleanly without leaking stack traces
 app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
+  if (_req.path.startsWith('/api/v2/reunification/tips') && (err as { status?: number })?.status === 413) {
+    res.status(413).json({ error: 'El aviso debe contener solo los datos mínimos del formulario.' });
+    return;
+  }
   if (err instanceof SyntaxError && 'body' in err) {
     res.status(400).json({ error: 'Carga JSON inválida o malformada.' });
     return;
@@ -403,6 +410,8 @@ app.use('/api/v1/intelligence/feeds', createRateLimiter('intel_feeds', 20, 60_00
 app.use('/api/v1/extract/clean', createRateLimiter('fast_extract', 20, 60_000));
 app.use('/api/v1/search/semantic', createRateLimiter('semantic_search', 40, 60_000));
 app.use('/api', createRateLimiter('api_general', 120, 60_000));
+app.post('/api/v2/reunification/tips', createRateLimiter('private_tips', 10, 60_000));
+app.use('/api/v2/reunification/tips', tipRoutes());
 
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
