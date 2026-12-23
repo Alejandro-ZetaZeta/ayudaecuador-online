@@ -65,6 +65,8 @@ return [
     'lopdp' => [
         'consent_version' => env('LOPDP_CONSENT_VERSION', 'lopdp-ec-2026.1'),
         'retention_days' => (int) env('LOPDP_RETENTION_DAYS', 90),
+        'phase2_purge_enabled' => env('PHASE2_PURGE_ENABLED', false) === true,
+        'phase2_retention_days' => (int) env('PHASE2_RETENTION_DAYS', 60),
         'arco_sla_business_days' => 15,
         'dpo_contact_email' => env('LOPDP_DPO_EMAIL', 'info@ayudaecuador.online'),
     ],

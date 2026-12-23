@@ -42,7 +42,8 @@ final class SecurityHeaders
 
         if ($request->is('api/*') || $request->is('backoffice*')) {
             $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
-            if (!$request->isMethodCacheable() || $request->is('api/admin/*') || $request->is('api/auth/*') || $request->is('api/center/*') || $request->is('api/media/*')) {
+            if (! $request->isMethodCacheable()
+                || $request->is('api/admin/*', 'api/auth/*', 'api/center/*', 'api/media/*', 'api/v2/reunification/*')) {
                 $response->headers->set('Cache-Control', 'no-store, private');
             }
         }
