@@ -38,6 +38,7 @@ interface EntityApp {
   review_note: string | null;
   reviewed_by_role: string | null;
   created_at: string;
+  center?: object;
 }
 
 interface AuditEntry {
@@ -101,7 +102,6 @@ export default function GovernanceHub({ activeRole }: { activeRole: TacticalRole
   const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([]);
   const [chainValid, setChainValid] = useState<{ valid: boolean; total: number; head_hash: string } | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
-  const [managerDrafts, setManagerDrafts] = useState<Record<string, string>>({});
 
   // Registration form
   const [name, setName] = useState('');
@@ -232,27 +232,6 @@ export default function GovernanceHub({ activeRole }: { activeRole: TacticalRole
     void loadAll();
   };
 
-  const handleAssignManager = async (id: string) => {
-    const label = (managerDrafts[id] || '').trim();
-    if (label.length < 3) {
-      setNotice({ ok: false, text: 'Escribe el nombre de quien va a gestionar el centro.' });
-      return;
-    }
-    const res = await fetch(`/api/v1/governance/entities/${encodeURIComponent(id)}/assign-manager`, {
-      method: 'POST',
-      headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ manager_label: label }),
-    });
-    const d = (await res.json()) as { error?: string };
-    if (!res.ok) {
-      setNotice({ ok: false, text: d.error || 'Solo las entidades verificadas pueden tener gestor.' });
-      return;
-    }
-    setManagerDrafts((prev) => ({ ...prev, [id]: '' }));
-    setNotice({ ok: true, text: 'Gestor asignado.' });
-    void loadAll();
-  };
-
   return (
     <Page>
       {notice && <Notice tone={notice.ok ? 'success' : 'danger'} title={notice.text} live="status" />}
@@ -280,6 +259,7 @@ export default function GovernanceHub({ activeRole }: { activeRole: TacticalRole
                   ['Documentos', ent.documents.map((d) => `${DOC_LABELS[d.doc_type]}: ${d.file_name}`).join('. ') || 'No adjuntó ninguno'],
                   ['Gestor', ent.assigned_manager_code && `${ent.assigned_manager_label} (${ent.assigned_manager_code})`],
                   ['Nota de revisión', ent.review_note],
+                  ['Centro en el mapa', ent.center && (ent.status === 'verificado' ? 'Sí. Su gestor se asigna en «Centros y mapa».' : 'Sale cuando la apruebes. Revísala en «Centros y mapa».')],
                   ['Código', ent.code],
                 ]} />
                 {isAdmin && (
@@ -289,12 +269,6 @@ export default function GovernanceHub({ activeRole }: { activeRole: TacticalRole
                     {ent.status !== 'rechazado' && ent.status !== 'verificado' && <Button variant="quiet" compact onClick={() => void handleStatusChange(ent.id, 'rechazado')}>Rechazar</Button>}
                     {ent.status === 'verificado' && <Button variant="quiet" compact onClick={() => void handleStatusChange(ent.id, 'suspendido')}>Suspender</Button>}
                   </Actions>
-                )}
-                {isAdmin && ent.status === 'verificado' && (
-                  <div className="adm-bar">
-                    <TextField label="Asignar gestor del centro" value={managerDrafts[ent.id] || ''} onChange={(e) => setManagerDrafts((prev) => ({ ...prev, [ent.id]: e.target.value }))} />
-                    <Button variant="quiet" onClick={() => void handleAssignManager(ent.id)}>Asignar</Button>
-                  </div>
                 )}
               </Row>
             ))}

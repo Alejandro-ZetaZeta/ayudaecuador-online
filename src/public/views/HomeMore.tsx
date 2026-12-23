@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check } from 'lucide-react';
-import { acceptedOfficially, formatWhen, useSituation, type Item, type Layer } from '../data';
+import { formatWhen, GENERAL_GOODS, useAsking, useSituation, type Item, type Layer } from '../data';
+import { ItemList } from '../ItemList';
 import { useWall, WallPosts } from '../WallPosts';
 import { ButtonLink, Call911, LoadError, Skeleton } from '../design/ui';
 
-const ACCEPTS = acceptedOfficially();
 const newest = (items: Item[]) => items.reduce((last, i) => (i.at > last ? i.at : last), '');
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -79,6 +79,23 @@ function WallPreview() {
   );
 }
 
+/** Lo que publican los encargados de cada centro. Si nadie pide nada, no aparece. */
+function Asking() {
+  const centers = useAsking();
+  if (!centers.length) return null;
+  return (
+    <section aria-labelledby="mas-piden">
+      <div className="pub-stack">
+        <h2 className="pub-h1--section" id="mas-piden">Lo que piden los centros</h2>
+        <p className="pub-prose">Lo publica el equipo de cada centro y se actualiza solo. Lo más urgente va primero.</p>
+      </div>
+      <div className="pub-stack pub-stack--loose">
+        <ItemList items={centers} page={3} />
+      </div>
+    </section>
+  );
+}
+
 /** Lo que sigue a la primera pantalla. La situación se descarga solo si la persona baja hasta ahí. */
 export default function HomeMore() {
   const news = useRef<HTMLElement>(null);
@@ -95,14 +112,15 @@ export default function HomeMore() {
 
   return (
     <div className="pub-more">
+      <Asking />
       <section aria-labelledby="mas-donar">
         <div className="pub-stack">
           <h2 className="pub-h1--section" id="mas-donar">Dona lo que sí reciben</h2>
-          <p className="pub-prose">Esto aceptan los centros oficiales. Mira la dirección y el horario antes de salir. Aquí no recibimos dinero.</p>
+          <p className="pub-prose">Esto aceptan casi todos los centros oficiales. Mira la dirección y el horario antes de salir. Aquí no recibimos dinero.</p>
         </div>
         <div className="pub-stack pub-stack--loose">
           <ul className="pub-bullets">
-            {ACCEPTS.map((a) => <li key={a}><Check size={22} strokeWidth={2.75} aria-hidden="true" /> {a}</li>)}
+            {GENERAL_GOODS.map((a) => <li key={a}><Check size={22} strokeWidth={2.75} aria-hidden="true" /> {a}</li>)}
           </ul>
           <div><ButtonLink href="#donar">Ver dónde donar</ButtonLink></div>
         </div>

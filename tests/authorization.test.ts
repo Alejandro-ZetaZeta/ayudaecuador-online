@@ -345,10 +345,11 @@ describe('un rol declarado no cambia datos ni registros', { timeout: 60000 }, ()
     const move = { status: 'en_transito', actor_role: 'super_admin' };
     const path = `/api/v1/donations/${folio}/status`;
     assert.equal((await call('PATCH', path, move)).res.status, 401);
-    assert.equal((await call('PATCH', path, move, jsonHeaders('center_admin'))).res.status, 200);
+    assert.equal((await call('PATCH', path, move, jsonHeaders('center_admin'))).res.status, 403, 'un gestor sin ese centro no mueve el aporte');
+    assert.equal((await call('PATCH', path, move, jsonHeaders('field_reporter'))).res.status, 200);
     const { body: audit } = await call('GET', `/api/v1/audit?target_id=${folio}`, undefined, jsonHeaders('coordinator'));
     const entry = (audit.entries as Array<{ action: string; actor_role: string }>).find((e) => e.action === 'donation.status_en_transito');
-    assert.equal(entry?.actor_role, 'center_admin');
+    assert.equal(entry?.actor_role, 'field_reporter');
 
     const custom = {
       kind: 'center',
