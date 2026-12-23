@@ -27,6 +27,20 @@ describe('un bot no llena el sitio', { timeout: 60000 }, () => {
     await fs.rm(dir, { recursive: true, force: true });
   });
 
+  it('la bitácora de voluntarios sale en público solo cuando alguien la valida', async () => {
+    const MARK = 'BITACORAPRUEBA';
+    const route = '/api/v1/volunteers/activities';
+    const sent = await call('POST', route, { volunteer_code: 'VOL-PRUEBA', province: 'Loja', summary: `${MARK} bitácora, llama al 0991234567`, hours: 2 });
+    assert.equal(sent.res.status, 201);
+    const open = [route, `${route}?status=registrado`, '/api/v1/public/activities.csv', '/api/v1/public/alerts.json', '/api/v1/timeline'];
+    for (const url of open) assert.ok(!(await (await fetch(server.baseUrl + url)).text()).includes(MARK), url);
+    // El buscador repite la consulta en su respuesta: se mira solo lo que encontró.
+    assert.deepEqual((await call('GET', `/api/v1/search/semantic?q=${MARK}`)).body.hits, []);
+    assert.ok(JSON.stringify((await call('GET', route, undefined, admin)).body).includes(MARK));
+    await call('PATCH', `${route}/${(sent.body.activity as { id: string }).id}/verify`, { status: 'verificado' }, admin);
+    assert.ok(JSON.stringify((await call('GET', route)).body).includes(MARK));
+  });
+
   it('lo que nadie revisó no sale en ninguna lista pública, pero el equipo sí lo ve', async () => {
     const sent: [string, Record<string, unknown>, string?][] = [
       ['/api/v1/emergencies', { title: `${SPAM} emergencia`, category: 'inundaciones', alert_level: 'roja', provinces: ['Manabí'], issuing_org: SPAM, summary: `${SPAM} descripción suficientemente larga`, source_url: 'https://1.1.1.1/x' }],
@@ -46,7 +60,7 @@ describe('un bot no llena el sitio', { timeout: 60000 }, () => {
     for (const route of ['/api/v1/federated/state', '/api/v1/public/alerts.json', '/api/v1/public/offline-pack.lnd', '/api/v1/sources/export.lnd', `/api/v1/search/semantic?q=${SPAM}`]) {
       const text = await (await fetch(server.baseUrl + route)).text();
       // El buscador repite la consulta en su respuesta: se mira solo lo que encontró.
-      const found = route.includes('semantic') ? JSON.stringify(JSON.parse(text).results ?? []) : text;
+      const found = route.includes('semantic') ? JSON.stringify(JSON.parse(text).hits) : text;
       assert.ok(!found.includes(SPAM), route);
     }
   });

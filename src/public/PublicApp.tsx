@@ -17,6 +17,7 @@ import YaAyude from './views/YaAyude';
 
 const Privacy = lazy(() => import('./Privacy'));
 const Provincia = lazy(() => import('./views/Provincia'));
+const Datos = lazy(() => import('./views/Datos'));
 const Terminos = lazy(() => import('./views/Terminos'));
 const Privacidad = lazy(() => import('./views/Privacidad'));
 
@@ -25,10 +26,12 @@ export const PUBLIC_VIEWS = {
   ayuda: 'Necesito ayuda',
   donar: 'Quiero donar',
   reportar: 'Reportar',
-  mapa: 'Mapa y datos',
+  mapa: 'Mapa',
+  datos: 'Datos',
   vias: 'Vías afectadas',
   albergues: 'Albergues',
   alertas: 'Alertas',
+  necesidades: 'Lo que se necesita',
   provincias: 'Tu provincia',
   'ya-ayude': 'Ya ayudé',
   muro: 'Así estamos ayudando',
@@ -39,7 +42,7 @@ export const PUBLIC_VIEWS = {
 export type PublicView = keyof typeof PUBLIC_VIEWS;
 
 /** Direcciones que abren el mapa con otra capa elegida. */
-const LAYER_OF: Partial<Record<PublicView, LayerId>> = { mapa: 'centros', vias: 'vias', albergues: 'albergues', alertas: 'alertas' };
+const LAYER_OF: Partial<Record<PublicView, LayerId>> = { mapa: 'centros', vias: 'vias', albergues: 'albergues', alertas: 'alertas', necesidades: 'necesidades' };
 const NAV: PublicView[] = ['ayuda', 'donar', 'reportar', 'mapa'];
 const CHROME = { paper: '#ffffff', sepia: '#fbf4e4', dark: '#0d131d' };
 
@@ -98,6 +101,7 @@ export default function PublicApp({ view }: { view: PublicView }) {
               {NAV.map((v) => (
                 <a key={v} href={`#${v}`} aria-current={v === (LAYER_OF[view] ? 'mapa' : view) ? 'page' : undefined}>{PUBLIC_VIEWS[v]}</a>
               ))}
+              <a href="#panel">Panel</a>
             </nav>
             <Call911 compact />
           </div>
@@ -119,6 +123,7 @@ export default function PublicApp({ view }: { view: PublicView }) {
               {view === 'donar' && <Donar near={near} />}
               {LAYER_OF[view] && <Mapa key={view} near={near} initial={LAYER_OF[view]} />}
               {view === 'provincias' && <Suspense fallback={<p role="status">Cargando…</p>}><Provincia /></Suspense>}
+              {view === 'datos' && <Suspense fallback={<p role="status">Cargando…</p>}><Datos /></Suspense>}
               {view === 'ya-ayude' && <YaAyude />}
               {view === 'muro' && <Muro />}
               {view === 'quienes-somos' && <About />}
@@ -133,12 +138,13 @@ export default function PublicApp({ view }: { view: PublicView }) {
             <nav aria-label="Más opciones">
               <a className="pub-link" href="#personas">Busco a una persona</a>
               <a className="pub-link" href="#provincias">Tu provincia</a>
+              <a className="pub-link" href="#datos">Datos para medios e instituciones</a>
               <a className="pub-link" href="#muro">Así estamos ayudando</a>
               <a className="pub-link" href="#quienes-somos">Quiénes somos</a>
               <a className="pub-link" href="#terminos">Términos de uso</a>
               <a className="pub-link" href="#privacidad">Privacidad</a>
               <button type="button" className="pub-link" onClick={() => setPrivacy(true)}>Tus datos y derechos</button>
-              <a className="pub-link" href="#panel">Acceso del equipo</a>
+              <a className="pub-link" href="#panel">Panel de información y acceso del equipo</a>
               <button type="button" className="pub-link" onClick={() => updatePref('theme', dark ? 'paper' : 'dark')}>
                 {dark ? 'Pantalla clara' : 'Pantalla oscura'}
               </button>
