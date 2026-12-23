@@ -9,30 +9,36 @@ import {
   type QuickReportKind,
   type QuickReportStatus,
 } from '../src/types/quickReports.ts';
+import { UnreadableFileError } from './atRest.ts';
 import { requireOntologyAdmin } from './auth/actor.ts';
 import { createIntakeReport } from './intakeStore.ts';
-import { decodePhoto, EXTENSION, privateFiles as storage } from './privateFiles.ts';
+import { decodePhoto, EXTENSION, privateFiles as storage, readRecord } from './privateFiles.ts';
 
 const STATUSES = new Set<QuickReportStatus>(['nuevo', 'en_atencion', 'resuelto']);
 
 const reports = new Map<string, QuickReport>();
 const inFlight = new Map<string, Promise<QuickReport>>();
 let loading: Promise<void> | null = null;
+/** Pedidos que no se pueden abrir. No deben impedir que entren otros, pero el equipo tiene que saberlo. */
+let unreadable = 0;
 
 const recordKey = (id: string) => `reports/${id}.json`;
 
 /** Carga los reportes guardados una sola vez; si falla, el siguiente intento reintenta. */
 function ensureLoaded(): Promise<void> {
   loading ??= (async () => {
+    let lost = 0;
     const keys = (await storage.list('reports')).filter((k) => k.endsWith('.json'));
     for (let i = 0; i < keys.length; i += 20) {
-      const bodies = await Promise.all(keys.slice(i, i + 20).map((k) => storage.get(k)));
-      for (const body of bodies) {
-        if (!body) continue;
-        const report = JSON.parse(body.toString('utf8')) as QuickReport;
-        reports.set(report.id, report);
-      }
+      const records = await Promise.all(keys.slice(i, i + 20).map((k) => readRecord<QuickReport>(k).catch((err: Error) => {
+        if (!(err instanceof UnreadableFileError)) throw err;
+        console.error('[quick-reports]', err.message);
+        lost += 1;
+        return null;
+      })));
+      for (const report of records) if (report) reports.set(report.id, report);
     }
+    unreadable = lost;
   })().catch((err) => {
     loading = null;
     throw err;
@@ -191,7 +197,7 @@ export function createQuickReportsRouter(submitLimiter: RequestHandler): Router 
     try {
       await ensureLoaded();
       const items = [...reports.values()].sort((a, b) => b.created_at.localeCompare(a.created_at));
-      res.json({ count: items.length, reports: items });
+      res.json({ count: items.length, unreadable, reports: items });
     } catch (err) {
       storageError(res, err);
     }

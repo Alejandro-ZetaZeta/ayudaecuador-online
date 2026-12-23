@@ -168,10 +168,15 @@ const GENESIS_HASH = '0'.repeat(64);
 // Usa la misma derivación que donationsStore para que LOPDP_HMAC_KEY sea la
 // clave de cifrado en reposo en producción.
 const VOLUNTEER_CONTACT_ENC_PREFIX = 'enc:v1:';
-const VOLUNTEER_CONTACT_KEY = crypto
-  .createHash('sha256')
-  .update(process.env.LOPDP_HMAC_KEY?.trim() || 'ephemeral-dev-donations-key')
-  .digest();
+const volunteerKey = (raw: string) => crypto.createHash('sha256').update(raw).digest();
+const DEFAULT_CONTACT_KEY = 'ephemeral-dev-donations-key';
+const VOLUNTEER_CONTACT_KEY = volunteerKey(process.env.LOPDP_HMAC_KEY?.trim() || DEFAULT_CONTACT_KEY);
+// Al poner o cambiar LOPDP_HMAC_KEY, lo guardado antes se sigue leyendo y se vuelve a cifrar con la nueva.
+const VOLUNTEER_READ_KEYS = [
+  VOLUNTEER_CONTACT_KEY,
+  ...(process.env.LOPDP_HMAC_KEY_ANTERIOR ?? '').split(',').map((k) => k.trim()).filter(Boolean).map(volunteerKey),
+  volunteerKey(DEFAULT_CONTACT_KEY),
+];
 
 function encryptVolunteerContact(plain: string): string {
   if (!plain) return '';
@@ -186,24 +191,18 @@ function decryptVolunteerContact(stored: string): string {
   if (!stored) return '';
   // Compatibilidad con snapshots antiguos que guardaban el contacto en claro.
   if (!stored.startsWith(VOLUNTEER_CONTACT_ENC_PREFIX)) return stored;
-  try {
-    const payload = stored.slice(VOLUNTEER_CONTACT_ENC_PREFIX.length);
-    const [ivHex, tagHex, dataHex] = payload.split(':');
-    if (!ivHex || !tagHex || !dataHex) throw new Error('formato inválido');
-    const decipher = crypto.createDecipheriv(
-      'aes-256-gcm',
-      VOLUNTEER_CONTACT_KEY,
-      Buffer.from(ivHex, 'hex')
-    );
-    decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
-    return Buffer.concat([
-      decipher.update(Buffer.from(dataHex, 'hex')),
-      decipher.final(),
-    ]).toString('utf8');
-  } catch {
-    console.error('[voluntarios] No se pudo descifrar un contacto privado; se omite.');
-    return '';
+  const [iv, tag, data] = stored.slice(VOLUNTEER_CONTACT_ENC_PREFIX.length).split(':').map((hex) => Buffer.from(hex, 'hex'));
+  for (const key of iv && tag && data ? VOLUNTEER_READ_KEYS : []) {
+    try {
+      const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+      decipher.setAuthTag(tag);
+      return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
+    } catch {
+      // Se prueba la siguiente clave.
+    }
   }
+  console.error('[voluntarios] No se pudo descifrar un contacto privado; se omite.');
+  return '';
 }
 
 // Intentionally starts clean with zero invented volunteers or fake activity logs.

@@ -207,6 +207,7 @@ Todas las rutas viven bajo `/api/` y devuelven JSON salvo los feeds `.lnd`, `LIC
 - `GET /api/v1/public/centers.lnd` — exportación compacta LANDDY `.lnd 1.1` para indexación verificable.
 - `GET /api/public/lopdp/policy` — marco de privacidad LOPDP (`lopdp-ec-2026.1`).
 - `POST /api/public/lopdp/arco-requests` — registro de solicitudes ARCO+.
+- `GET /api/admin/lopdp/arco-requests` y `PATCH /api/admin/lopdp/arco-requests/:folio` — bandeja de solicitudes, solo `super_admin`.
 - `POST /api/public/validate-ecuador-id` — verificación de estructura Módulo 10/11 (cédula/RUC).
 
 ### 6.3 Donaciones y seguimiento QR

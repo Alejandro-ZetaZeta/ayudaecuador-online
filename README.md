@@ -73,7 +73,8 @@ Las variables están explicadas en [.env.example](.env.example). Para un servido
 |---|---|
 | `CURATOR_TOKENS` | Quién entra al panel y con qué rol. Guarda huellas, nunca la credencial. |
 | `SESSION_SECRET` | Firma las sesiones del panel. |
-| `LOPDP_HMAC_KEY`, `RECEIPT_SIGNING_KEY` | Protegen datos personales y firman recibos. |
+| `LOPDP_HMAC_KEY` | Cifra pedidos de ayuda, fotos y solicitudes de derechos. Guarda una copia: sin ella no se pueden leer. |
+| `RECEIPT_SIGNING_KEY` | Firma recibos. |
 | `PHASE2_CONTACT_KEY` | Cifra los contactos de la búsqueda de personas. |
 | `PERSISTENCE_DIR`, `UPLOADS_DIR` | Dónde se guardan los datos y las fotos. |
 
@@ -122,8 +123,9 @@ portable/          Paquetes para llevar a otro servidor
 
 - Los datos viven en archivos, no en una base de datos: usa **un solo servidor** por carpeta de datos.
 - La mensajería, las donaciones y los reportes se conservan al reiniciar. La hoja de ruta comunitaria y las herramientas de red entre entidades siguen en memoria.
-- El formulario de derechos de datos personales entrega un código, pero todavía no guarda la solicitud ni avisa a nadie. Mientras tanto, escribe a info@ayudaecuador.online.
-- Los pedidos de ayuda se guardan en el servidor sin cifrar.
+- La app no envía correos. Las solicitudes de derechos sobre datos personales aparecen en el panel de administración (Reportes, Datos personales) y se responden a mano.
+- Los pedidos de ayuda se cifran solo si el servidor tiene `LOPDP_HMAC_KEY`. Sin ella se guardan en claro y el servidor lo avisa al arrancar.
+- Las fichas de personas y mascotas se borran al vencer. Los pedidos de ayuda y los demás datos no se borran solos.
 
 ## Contribuir
 

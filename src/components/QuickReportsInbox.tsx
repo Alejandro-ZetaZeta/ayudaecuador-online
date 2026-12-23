@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { MapPin, Phone } from 'lucide-react';
 import { curatorAuthHeaders } from '../lib/curatorSession';
 import { Actions, Button, Choices, Empty, Facts, List, LoadError, Row, Section, Skeleton, Status, type Tone } from './ui/admin';
+import { UnreadableNotice } from './RightsInbox';
 import { topicLabel, type QuickReport, type QuickReportStatus } from '../types/quickReports';
 
 const API = '/api/v1/quick-reports';
@@ -183,6 +184,7 @@ export default function QuickReportsInbox({ role }: { role: string }) {
 
 function Inbox() {
   const [reports, setReports] = useState<QuickReport[] | null>(null);
+  const [unreadable, setUnreadable] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState<'pendientes' | 'resueltos'>('pendientes');
@@ -191,7 +193,9 @@ function Inbox() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setReports((await call('')).reports);
+      const body = await call('');
+      setReports(body.reports);
+      setUnreadable(body.unreadable);
       setError(null);
     } catch (err) {
       setError((err as Error).message);
@@ -224,6 +228,7 @@ function Inbox() {
           setLimit(PAGE);
         }}
       />
+      <UnreadableNotice count={unreadable} />
       {error && (reports ? <p role="alert" className="pub-error">{error}</p> : <LoadError what="los pedidos" onRetry={() => void load()} />)}
       {!reports && !error && <Skeleton />}
       {reports && !visible.length && (
