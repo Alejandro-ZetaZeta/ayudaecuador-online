@@ -10,7 +10,7 @@ import {
   useMap,
 } from '@vis.gl/react-google-maps';
 import type { PreviewCenter } from '../types/sitedeck';
-import { centerPinPalette } from '../lib/osmFallback';
+import { centerPinPalette, centerZoom } from '../lib/osmFallback';
 import { directionsUrl, roadStaleNotice } from '../lib/situation';
 import { Button, OutLink } from './ui/admin';
 import { INFRA_CATEGORY_LABELS, type InfrastructureReport } from './InfrastructureReportsPanel';
@@ -72,10 +72,7 @@ function MapViewportSync({
       const target = centers.find((c) => c.slug === selectedSlug);
       if (target) {
         map.panTo({ lat: target.latitude, lng: target.longitude });
-        const currentZoom = map.getZoom() ?? 6;
-        if (currentZoom < 16) {
-          map.setZoom(16);
-        }
+        map.setZoom(centerZoom(target));
         return;
       }
     }

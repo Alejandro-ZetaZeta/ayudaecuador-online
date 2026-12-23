@@ -407,6 +407,7 @@ export default function SiteDeckPreview({
             <Facts
               items={[
                 ['Dirección', c.address_line],
+                c.location_precision !== 'verificada' && ['En el mapa', 'El punto es aproximado. Guíate por la dirección.'],
                 ['Horario', c.operating_hours],
                 ['Necesita', c.needs.slice(0, 3).map((n) => `${n.item_name} (${URGENCY_WORDS[n.urgency] ?? n.urgency})`).join(', ')],
                 !c.needs.length && ['Recibe', c.accepted_items?.join(', ') || 'Por confirmar'],
@@ -416,6 +417,7 @@ export default function SiteDeckPreview({
             <RoadNotice province={c.province} reports={localInfra} />
             <div className="max-w-sm"><FederatedPhoto media={c.media} photos={c.photos} alt={c.name} /></div>
             <Actions>
+              {viewMode === 'list' && <Button variant="quiet" compact onClick={() => setViewMode('spatial')}>Ver en el mapa</Button>}
               <Button variant="quiet" compact onClick={() => openCard(c)}>Abrir ficha</Button>
               <ButtonLink variant="quiet" compact href={directionsUrl(c.latitude, c.longitude)} target="_blank" rel="noreferrer">Cómo llegar</ButtonLink>
               {c.official_source_url && <OutLink href={c.official_source_url} about={c.name}>Fuente oficial</OutLink>}

@@ -4,7 +4,7 @@ import 'leaflet/dist/leaflet.css';
 import type { PreviewCenter } from '../types/sitedeck';
 import { INFRA_CATEGORY_LABELS, type InfrastructureReport } from './InfrastructureReportsPanel';
 import { directionsUrl, roadStaleNotice } from '../lib/situation';
-import { centerPinPalette, type CenterPinPalette } from '../lib/osmFallback';
+import { centerPinPalette, centerZoom, type CenterPinPalette } from '../lib/osmFallback';
 
 export interface OsmFallbackMapProps {
   centers: PreviewCenter[];
@@ -18,30 +18,39 @@ export interface OsmFallbackMapProps {
 const INITIAL_CENTER: [number, number] = [-1.45, -78.6];
 const INITIAL_ZOOM = 6;
 
+/** Todos los centros. Galápagos está a 1.000 km: solo se encuadra si no hay nada en el continente. */
+function fitCenters(map: L.Map, centers: PreviewCenter[]): void {
+  const placed = centers.filter((c) => Number.isFinite(c.latitude) && Number.isFinite(c.longitude));
+  const continental = placed.filter((c) => c.longitude > -85);
+  const bounds = L.latLngBounds((continental.length ? continental : placed).map((c): [number, number] => [c.latitude, c.longitude]));
+  if (bounds.isValid()) map.fitBounds(bounds, { padding: [36, 36], maxZoom: 10, animate: false });
+}
+
 function makeCircleIcon(palette: CenterPinPalette, selected = false): L.DivIcon {
+  const size = selected ? 40 : 24;
   const el = document.createElement('span');
   el.textContent = palette.glyph;
   el.style.cssText = [
     'display:flex',
     'align-items:center',
     'justify-content:center',
-    'width:24px',
-    'height:24px',
+    `width:${size}px`,
+    `height:${size}px`,
     'border-radius:9999px',
-    `background:${selected ? '#1f2933' : palette.background}`,
-    `border:2px solid ${palette.borderColor}`,
-    `color:${palette.glyphColor}`,
+    `background:${selected ? '#ffc91f' : palette.background}`,
+    `border:${selected ? '4px solid #0e1726' : `2px solid ${palette.borderColor}`}`,
+    `color:${selected ? '#0e1726' : palette.glyphColor}`,
     'font-weight:700',
-    'font-size:12px',
+    `font-size:${selected ? 20 : 12}px`,
     'line-height:1',
     'box-shadow:0 2px 6px rgba(28,25,23,0.35)',
   ].join(';');
   return L.divIcon({
     className: 'ayudaec-osm-pin',
     html: el,
-    iconSize: [24, 24],
-    iconAnchor: [12, 12],
-    popupAnchor: [0, -12],
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+    popupAnchor: [0, -size / 2],
   });
 }
 
@@ -171,7 +180,6 @@ export default function OsmFallbackMap({
   const callbacksRef = useRef({ onSelectCenter, onOpenDrawer, onOpenInfraReport });
   const selectedSlugRef = useRef<string | null>(null);
   const highlightedSlugRef = useRef<string | null>(null);
-  const initialSelectionHandledRef = useRef(false);
   const lastSelectionSlugRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -255,19 +263,7 @@ export default function OsmFallbackMap({
       markersRef.current.set(center.slug, marker);
     }
 
-    if (centers.length > 0 && !selectedSlugRef.current) {
-      // Galápagos está a 1.000 km: solo se encuadra si no hay nada en el continente.
-      const continental = centers.filter((center) => center.longitude > -85);
-      const mainland = continental.length ? continental : centers;
-      const bounds = L.latLngBounds(
-        mainland
-          .filter((center) => Number.isFinite(center.latitude) && Number.isFinite(center.longitude))
-          .map((center) => [center.latitude, center.longitude] as [number, number])
-      );
-      if (bounds.isValid()) {
-        map.fitBounds(bounds, { padding: [36, 36], maxZoom: 10, animate: false });
-      }
-    }
+    if (!selectedSlugRef.current) fitCenters(map, centers);
   }, [centers]);
 
   // Vías y alertas de infraestructura.
@@ -311,11 +307,13 @@ export default function OsmFallbackMap({
       if (previousCenter && previousMarker) {
         previousMarker.setIcon(makeCircleIcon(centerPinPalette(previousCenter), false));
         previousMarker.setZIndexOffset(0);
+        previousMarker.unbindTooltip();
       }
       highlightedSlugRef.current = null;
     }
 
     if (!selectedSlug) {
+      if (lastSelectionSlugRef.current) fitCenters(map, centers);
       lastSelectionSlugRef.current = null;
       return;
     }
@@ -325,22 +323,16 @@ export default function OsmFallbackMap({
 
     marker.setIcon(makeCircleIcon(centerPinPalette(center), true));
     marker.setZIndexOffset(1000);
+    marker.unbindTooltip();
+    const label = document.createElement('strong');
+    label.textContent = center.name;
+    marker.bindTooltip(label, { permanent: true, direction: 'bottom', offset: [0, 22] });
     highlightedSlugRef.current = selectedSlug;
 
-    // En la primera carga, o cuando solo llegan datos nuevos sin cambiar la
-    // selección, se conserva la vista nacional. El zoom ocurre cuando la
-    // persona elige otro centro o una tarjeta.
-    const isInitialRun = !initialSelectionHandledRef.current;
-    initialSelectionHandledRef.current = true;
-    const selectionChanged = lastSelectionSlugRef.current !== selectedSlug;
+    // Si solo llegan datos nuevos, no se mueve el mapa: quizá la persona ya lo acomodó.
+    if (lastSelectionSlugRef.current === selectedSlug) return;
     lastSelectionSlugRef.current = selectedSlug;
-    if (isInitialRun || !selectionChanged) return;
-
-    map.setView(
-      [center.latitude, center.longitude],
-      Math.max(map.getZoom() ?? INITIAL_ZOOM, 9),
-      { animate: false }
-    );
+    map.setView([center.latitude, center.longitude], centerZoom(center), { animate: false });
   }, [selectedSlug, centers]);
 
   return (

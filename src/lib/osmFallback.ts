@@ -22,3 +22,7 @@ export function centerPinPalette(
   }
   return { background: '#0a4a9e', borderColor: '#ffffff', glyphColor: '#ffffff', glyph: '+' };
 }
+
+/** De cerca se leen las calles. Si el punto es aproximado, se muestra el barrio y no una esquina que puede no ser. */
+export const centerZoom = (center: Pick<PreviewCenter, 'location_precision'>): number =>
+  center.location_precision === 'verificada' ? 17 : 15;
