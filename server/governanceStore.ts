@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { ConsentRecord } from './consent.ts';
 import type { NeedCategory } from '../src/types/sitedeck.ts';
+import { oneLine } from './plainText.ts';
 import { loadPersisted, savePersisted } from './persistence.ts';
 
 export type EntityApprovalStatus =
@@ -28,8 +29,10 @@ export interface ImmutableAuditEntry {
   readonly entry_hash: string;
 }
 
+const DOC_TYPES = ['ruc', 'nombramiento', 'acta_constitucion', 'carta_aval', 'cedula_gestor', 'otro'] as const;
+
 export interface EntityDocumentEvidence {
-  doc_type: 'ruc' | 'nombramiento' | 'acta_constitucion' | 'carta_aval' | 'cedula_gestor' | 'otro';
+  doc_type: (typeof DOC_TYPES)[number];
   file_name: string;
   mime_type: string;
   size_bytes: number;
@@ -186,18 +189,26 @@ export function appendAuditLog(input: {
   const prevHash = auditLog.length === 0 ? 'GENESIS' : auditLog[auditLog.length - 1].entry_hash;
   const timestamp = new Date().toISOString();
   const safeNote = input.note.trim().slice(0, 280);
+  // Se recorta antes de sellar: si el sello usa otro texto que el guardado, la cadena parece alterada
+  const sealed = {
+    actor_role: input.actor_role.slice(0, 40),
+    actor_label: input.actor_label.slice(0, 80),
+    action: input.action.slice(0, 60),
+    target_type: input.target_type.slice(0, 40),
+    target_id: input.target_id.slice(0, 64),
+  };
   const safeUa = (input.user_agent || 'web').trim().slice(0, 120);
   const ipMasked = maskIp(input.ip);
 
   const canonical = JSON.stringify({
     seq,
     timestamp,
-    actor_role: input.actor_role,
-    actor_label: input.actor_label,
+    actor_role: sealed.actor_role,
+    actor_label: sealed.actor_label,
     ip_masked: ipMasked,
-    action: input.action,
-    target_type: input.target_type,
-    target_id: input.target_id,
+    action: sealed.action,
+    target_type: sealed.target_type,
+    target_id: sealed.target_id,
     note: safeNote,
     prev_hash: prevHash,
   });
@@ -207,13 +218,9 @@ export function appendAuditLog(input: {
     seq,
     id: `AUD-${String(seq).padStart(5, '0')}`,
     timestamp,
-    actor_role: input.actor_role.slice(0, 40),
-    actor_label: input.actor_label.slice(0, 80),
+    ...sealed,
     ip_masked: ipMasked,
     user_agent: safeUa,
-    action: input.action.slice(0, 60),
-    target_type: input.target_type.slice(0, 40),
-    target_id: input.target_id.slice(0, 64),
     note: safeNote,
     prev_hash: prevHash,
     entry_hash: entryHash,
@@ -361,6 +368,12 @@ function toPublicApp(app: InternalEntityApplication): PublicEntityApplication {
   };
 }
 
+/** Lo que ve cualquiera de una entidad aprobada: nada de su responsable, su documento ni las notas de revisión. */
+export function toOpenEntity(app: PublicEntityApplication) {
+  const { id, code, name, sector, province, canton, address_line, latitude, longitude, status, created_at, updated_at } = app;
+  return { id, code, name, sector, province, canton, address_line, latitude, longitude, status, created_at, updated_at };
+}
+
 export function listPublicEntityApplications(status?: string): PublicEntityApplication[] {
   const clean = (status || '').trim();
   const rows = clean ? entityAppsStore.filter((a) => a.status === clean) : entityAppsStore;
@@ -385,7 +398,7 @@ export function registerEntityApplication(input: {
   ip?: string;
   user_agent?: string;
 }): { application: PublicEntityApplication; deduplicated: boolean } {
-  const key = input.idempotency_key?.trim() || null;
+  const key = input.idempotency_key?.trim().slice(0, 120) || null;
   if (key) {
     const existing = entityAppsStore.find((a) => a.idempotency_key === key);
     if (existing) return { application: toPublicApp(existing), deduplicated: true };
@@ -394,13 +407,13 @@ export function registerEntityApplication(input: {
   const now = new Date().toISOString();
   const code = `ENT-EC-${new Date().getFullYear()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
   const cleanDocs = input.documents
-    .filter((d) => d && d.file_name && /^[a-f0-9]{16,64}$/i.test(d.sha256))
+    .filter((d) => d && typeof d.file_name === 'string' && d.file_name && typeof d.sha256 === 'string' && /^[a-f0-9]{16,64}$/i.test(d.sha256))
     .slice(0, 6)
     .map((d) => ({
-      doc_type: d.doc_type,
-      file_name: d.file_name.trim().slice(0, 120),
-      mime_type: d.mime_type.trim().slice(0, 80),
-      size_bytes: Math.max(0, Math.min(25_000_000, Math.floor(d.size_bytes || 0))),
+      doc_type: DOC_TYPES.includes(d.doc_type) ? d.doc_type : 'otro' as const,
+      file_name: oneLine(d.file_name).slice(0, 120),
+      mime_type: typeof d.mime_type === 'string' ? oneLine(d.mime_type).slice(0, 80) : '',
+      size_bytes: Math.max(0, Math.min(25_000_000, Math.floor(Number(d.size_bytes) || 0))),
       sha256: d.sha256.toLowerCase(),
     }));
 
@@ -408,17 +421,17 @@ export function registerEntityApplication(input: {
     id: `ent_${crypto.randomBytes(6).toString('hex')}`,
     code,
     idempotency_key: key,
-    name: input.name.trim().slice(0, 140),
+    name: oneLine(input.name).slice(0, 140),
     sector: input.sector,
     ruc_or_id_hash: crypto.createHash('sha256').update(input.ruc_or_id.trim()).digest('hex'),
     ruc_masked: maskIdDoc(input.ruc_or_id),
-    province: input.province.trim().slice(0, 80),
-    canton: input.canton.trim().slice(0, 80),
-    address_line: input.address_line.trim().slice(0, 180),
+    province: oneLine(input.province).slice(0, 80),
+    canton: oneLine(input.canton).slice(0, 80),
+    address_line: oneLine(input.address_line).slice(0, 180),
     latitude: typeof input.latitude === 'number' && Number.isFinite(input.latitude) ? input.latitude : null,
     longitude: typeof input.longitude === 'number' && Number.isFinite(input.longitude) ? input.longitude : null,
-    representative_name: input.representative_name.trim().slice(0, 120),
-    private_contact_enc: encryptPrivateContact(input.private_contact.trim()),
+    representative_name: oneLine(input.representative_name).slice(0, 120),
+    private_contact_enc: encryptPrivateContact(oneLine(input.private_contact).slice(0, 200)),
     consent: input.consent,
     documents: cleanDocs,
     center: input.center,

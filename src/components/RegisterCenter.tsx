@@ -4,6 +4,7 @@ import { findCities } from '../data/ecuadorCities';
 import { isInEcuador, PROVINCE_START, readPastedPoint, type PickedPoint } from '../lib/pickPoint';
 import { askPosition, distanceKm } from '../public/data';
 import { DONATION_GOODS, ECUADOR_PROVINCES, NEED_CATEGORIES, type NeedCategory } from '../types/sitedeck';
+import { ORGANIZERS } from './centerWords';
 import ConsentCheck from './ui/ConsentCheck';
 import { Actions, Button, Check, Fields, More, Notice, Section, Skeleton, SelectField, TextAreaField, TextField } from './ui/admin';
 
@@ -145,12 +146,7 @@ export default function RegisterCenter({ onSent }: { onSent: () => void }) {
         <Fields two>
           <div className="adm-wide"><TextField label="Nombre del centro" required minLength={3} maxLength={140} {...bind('name')} /></div>
           <SelectField label="Quién lo organiza" {...bind('entity_type')}>
-            <option value="ong">ONG o fundación</option>
-            <option value="municipio">Municipio</option>
-            <option value="iglesia">Iglesia o parroquia</option>
-            <option value="universidad">Universidad</option>
-            <option value="colectivo_ciudadano">Grupo ciudadano</option>
-            <option value="empresa_privada">Empresa</option>
+            {Object.entries(ORGANIZERS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </SelectField>
           <TextField label="Horario" placeholder="Lunes a viernes, de 8:00 a 17:00" maxLength={120} {...bind('hours')} />
           <div className="adm-wide pub-field" ref={cityField}>

@@ -173,9 +173,9 @@ const TEAM_WIDE = new Set(['super_admin', 'coordinator', 'official_media', 'fiel
 
 export const centersOf = (actor: ResolvedActor): string[] => (actor.account && state.managers[actor.account]?.centers) || [];
 
-/** El equipo puede con todos los centros; un gestor, solo con los que le asignaron. */
+/** El equipo puede con todos los centros; un gestor, solo con los que le asignaron y siguen publicados. */
 export const worksAtCenter = (actor: ResolvedActor, slug: string): boolean =>
-  TEAM_WIDE.has(actor.role) || (actor.role === 'center_admin' && centersOf(actor).includes(slug));
+  TEAM_WIDE.has(actor.role) || (actor.role === 'center_admin' && centersOf(actor).includes(slug) && findCenter(slug) !== undefined);
 
 /** Al entrar por primera vez, la cuenta queda a la vista para que coordinación le asigne su centro. */
 export function rememberManager(account: string, name: string): void {

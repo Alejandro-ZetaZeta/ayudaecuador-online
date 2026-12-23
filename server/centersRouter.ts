@@ -6,6 +6,7 @@ import {
   publishBulletin, setCenterAccepts, setCenterStatus, withdrawBulletin, worksAtCenter,
 } from './centersStore.ts';
 import { appendAuditLog } from './governanceStore.ts';
+import { oneLine } from './plainText.ts';
 
 const REVIEWERS = new Set(['super_admin', 'coordinator', 'official_media']);
 const OPERATORS = new Set([...REVIEWERS, 'center_admin']);
@@ -13,7 +14,7 @@ const ADMINS = new Set(['super_admin', 'coordinator']);
 const CATEGORY_IDS = new Set<string>(NEED_CATEGORIES.map((c) => c.id));
 const URGENCIES = new Set(['critica', 'alta', 'media']);
 
-const text = (value: unknown, max: number) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
+const text = (value: unknown, max: number) => (typeof value === 'string' ? oneLine(value).slice(0, max) : '');
 export const isNeedCategory = (value: unknown): value is NeedCategory => typeof value === 'string' && CATEGORY_IDS.has(value);
 
 function readNeed(raw: unknown): PreviewNeed | null {
@@ -87,10 +88,14 @@ export function createCentersRouter(): Router {
   router.put('/v1/centers/:slug/managers', (req, res) => {
     const actor = requireRole(req, res, ADMINS, 'Solo coordinación puede asignar gestores.');
     if (!actor) return;
-    const center = findCenter(req.params.slug);
-    const manager = center && assignManager(center.slug, text(req.body?.account, 200), req.body?.assigned === true, actorLabel(actor));
-    if (!center || !manager) return void res.status(404).json({ error: 'No encontramos ese centro o esa cuenta.' });
-    audit(req, actor, req.body.assigned === true ? 'center.manager_assigned' : 'center.manager_removed', 'center', center.slug, manager.name);
+    const assigned = req.body?.assigned === true;
+    const account = text(req.body?.account, 200);
+    // Retirar a alguien se puede siempre, aunque el centro esté suspendido y ya no salga en la lista
+    const slug = findCenter(req.params.slug)?.slug
+      ?? (!assigned && listManagers().find((m) => m.account === account)?.centers.find((s) => s === req.params.slug));
+    const manager = slug && assignManager(slug, account, assigned, actorLabel(actor));
+    if (!slug || !manager) return void res.status(404).json({ error: 'No encontramos ese centro o esa cuenta.' });
+    audit(req, actor, assigned ? 'center.manager_assigned' : 'center.manager_removed', 'center', slug, manager.name);
     res.json({ managers: listManagers() });
   });
 
@@ -100,7 +105,8 @@ export function createCentersRouter(): Router {
     const actor = requireRole(req, res, REVIEWERS, 'Tu credencial no puede publicar avisos.');
     if (!actor) return;
     const title = text(req.body?.title, 140);
-    const body = text(req.body?.body, 1500);
+    // El mensaje sí puede tener varias líneas
+    const body = typeof req.body?.body === 'string' ? req.body.body.split(/\r?\n/).map(oneLine).join('\n').trim().slice(0, 1500) : '';
     const tier = req.body?.media_tier;
     const scope = text(req.body?.scope_label, 80);
     if (title.length < 5 || body.length < 10) return void res.status(422).json({ error: 'Escribe un título y un mensaje un poco más largos.' });

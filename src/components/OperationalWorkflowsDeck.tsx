@@ -3,7 +3,7 @@ import type { TacticalRoleId } from '../data/tacticalCatalog';
 import { curatorAuthHeaders, readCuratorSession } from '../lib/curatorSession';
 import { formatStamp } from '../lib/situation';
 import { DONATION_GOODS, ECUADOR_PROVINCES, NEED_CATEGORIES, NEED_CATEGORY_LABEL, type OfficialBulletinItem, type PreviewCenter, type PreviewNeed } from '../types/sitedeck';
-import { CENTER_STATUS, URGENCY_WORDS } from './centerWords';
+import { CENTER_STATUS, ORGANIZERS, URGENCY_WORDS } from './centerWords';
 import RegisterCenter from './RegisterCenter';
 import {
   Actions, Button, Check, Choices, Empty, Facts, Fields, List, LoadError, More, Notice, OutLink, Page, Row, Section, SelectField, Skeleton, Status,
@@ -23,7 +23,7 @@ interface CenterRequest {
   longitude: number;
   representative_display: string;
   created_at: string;
-  center?: { entity_type: string; operating_hours: string; accepted_types: PreviewNeed['category'][]; evidence_note: string; id_check: { valid: boolean; reason: string } };
+  center?: { entity_type: keyof typeof ORGANIZERS; operating_hours: string; accepted_types: PreviewNeed['category'][]; evidence_note: string; id_check: { valid: boolean; reason: string } };
 }
 interface Manager { account: string; name: string; centers: string[] }
 type View = 'cola' | 'registrar' | 'centro' | 'avisos';
@@ -160,6 +160,8 @@ function RequestRow({ req, open, seesContact, busy, run }: { req: CenterRequest;
   const [opinion, setOpinion] = useState('');
   const [asking, setAsking] = useState(false);
   const details = req.center!;
+  // Al aprobarlo sale primero en las listas, como institución pública
+  const isPublicBody = ['municipio', 'universidad'].includes(details.entity_type);
 
   const review = (status: 'verificado' | 'rechazado', done: string) =>
     void run(() => send('PATCH', `/api/v1/governance/entities/${req.id}/status`, { status }), done);
@@ -187,6 +189,7 @@ function RequestRow({ req, open, seesContact, busy, run }: { req: CenterRequest;
     <Row title={req.name} meta={`${req.address_line}. ${req.canton}, ${req.province}`} aside={formatStamp(req.created_at)} defaultOpen={open}>
       <Facts
         items={[
+          ['Dice ser', <>{ORGANIZERS[details.entity_type]} {isPublicBody && <Status tone="warn">Compruébalo</Status>}</>],
           ['Responsable', req.representative_display],
           ['Contacto', contact || (seesContact && <button type="button" className="pub-link" onClick={() => void showContact()}>Ver el contacto</button>)],
           ['RUC o cédula', <>{req.ruc_masked} <Status tone={details.id_check.valid ? 'success' : 'danger'}>{details.id_check.valid ? 'Número válido' : 'Número no válido'}</Status></>],
@@ -197,6 +200,7 @@ function RequestRow({ req, open, seesContact, busy, run }: { req: CenterRequest;
           ['Código', req.code],
         ]}
       />
+      {isPublicBody && <p className="font-bold">Dice ser una institución pública. Llama al número oficial de la institución, no solo al que dejó aquí.</p>}
       <p className="pub-hint">Antes de aprobar, llama y comprueba que el punto del mapa es correcto. Al aprobar, el centro sale en público.</p>
       <Actions>
         <Button busy={busy} onClick={() => review('verificado', `Aprobaste ${req.name}. Ya sale en el mapa.`)}>Aprobar</Button>
@@ -350,7 +354,7 @@ function CenterEditor({ centers, isManager, assigns, busy, run }: { centers: Pre
           {managers.length === 0 ? <p>Todavía no ha entrado ningún gestor. Cuando entre por primera vez, su nombre sale aquí.</p> : managers.map((m) => (
             <Check
               key={m.account}
-              label={m.name}
+              label={managers.some((o) => o !== m && o.name.trim().toLowerCase() === m.name.trim().toLowerCase()) ? `${m.name} (cuenta ${m.account.slice(-6)}: hay otra con el mismo nombre)` : m.name}
               checked={m.centers.includes(center.slug)}
               disabled={busy}
               onChange={(e) => {

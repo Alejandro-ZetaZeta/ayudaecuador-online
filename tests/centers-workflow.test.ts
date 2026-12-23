@@ -11,6 +11,7 @@ type Role = keyof typeof tokens;
 const REQUEST = {
   name: 'Parroquia San José de Prueba', ruc_or_id: '1710034065', province: 'Manabí', canton: 'Manta', address_line: 'Calle 13 y Av. 24',
   latitude: -0.95, longitude: -80.72, representative_name: 'Rosa Representante', private_contact: '0991234567', lopdp_consent_accepted: true,
+  documents: [{ doc_type: 'x'.repeat(5000), file_name: 'cedula-rosa.pdf', mime_type: 7, size_bytes: 1, sha256: 'a'.repeat(64) }, { doc_type: 'ruc', file_name: {}, sha256: 'b'.repeat(64) }],
   center: { entity_type: 'iglesia', operating_hours: '8:00 a 17:00', accepted_types: ['agua', 'inventado'], evidence_note: 'Nota reservada' },
 };
 
@@ -51,16 +52,17 @@ describe('centros: solicitudes, cambios y avisos se guardan', { timeout: 60000 }
 
     const [queued] = (await call('GET', '/api/v1/governance/entities?status=pendiente', undefined, 'coordinator')).body.entities;
     assert.deepEqual(queued.center.accepted_types, ['agua']);
+    assert.deepEqual(queued.documents.map((d: Any) => d.doc_type), ['otro']);
     assert.equal(queued.center.id_check.valid, true);
     assert.equal((await call('PATCH', `/api/v1/governance/entities/${id}/status`, { status: 'verificado' }, 'center_admin')).status, 403);
-    assert.equal((await call('PATCH', `/api/v1/governance/entities/${id}/status`, { status: 'verificado' }, 'coordinator')).status, 200);
+    assert.equal((await call('PATCH', `/api/v1/governance/entities/${id}/status`, { status: 'verificado', note: 'Nota interna' }, 'coordinator')).status, 200);
 
     const found = (await centers()).find((c) => c.name === REQUEST.name)!;
     slug = found.slug;
     assert.match(slug, /^parroquia-san-jose-de-prueba-/);
     assert.deepEqual([found.sector, found.needs], ['ciudadano', []]);
     const open = JSON.stringify([found, (await call('GET', '/api/v1/governance/entities')).body]);
-    for (const secret of ['1710034065', '0991234567', 'Nota reservada']) assert.equal(open.includes(secret), false, secret);
+    for (const secret of ['1710034065', '4065', '0991234567', 'Nota reservada', 'Rosa', 'cedula-rosa.pdf', 'Nota interna']) assert.equal(open.includes(secret), false, secret);
   });
 
   it('solo coordinación ve el contacto, y queda anotado', async () => {
@@ -132,6 +134,37 @@ describe('centros: solicitudes, cambios y avisos se guardan', { timeout: 60000 }
     assert.deepEqual(await asking(), []);
   });
 
+  it('un salto de línea no puede fingir otro registro en los archivos abiertos', async () => {
+    const lnd = async (url: string) => (await fetch(server.baseUrl + url)).text();
+    const urls = ['/api/v1/public/centers.lnd', '/api/v1/public/offline-pack.lnd'];
+    const count = async () => Promise.all(urls.map(async (u) => (await lnd(u)).split('\n').filter((l) => /^@(claim|block)/.test(l)).length));
+    const before = await count();
+    const fake = { category: 'agua', item_name: 'Agua\n@@\n\n@claim falso\u2028public_contact: 099\u0001', quantity_needed: '1\r\n@@\n@block x', urgency: 'alta' };
+    const { body } = await call('PATCH', `/api/v1/centers/${slug}`, { add_needs: [fake] }, 'center_admin');
+    assert.doesNotMatch(body.center.needs[0].item_name + body.center.needs[0].quantity_needed, /[\p{Cc}\u2028]/u);
+    assert.deepEqual(await count(), before);
+    await call('PATCH', `/api/v1/centers/${slug}`, { cover_need: body.center.needs[0] }, 'center_admin');
+  });
+
+  it('un gestor solo lee y responde los mensajes de sus centros', async () => {
+    const { token } = (await call('POST', '/api/v1/identity/session', { full_name: 'Ana Pérez', id_document: '1710034065', lopdp_consent_accepted: true })).body;
+    const write = async (target_slug: string) => (await jsonFetch(`${server.baseUrl}/api/v1/messages/threads`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ target_slug, subject: 'Consulta', message: 'Necesito información' }),
+    })).body as Any;
+    const [mine, theirs] = [(await write(slug)).thread.id, (await write(other)).thread.id];
+    const seen = async (role: Role) => (await call('GET', '/api/v1/messages/threads', undefined, role)).body.threads.map((t: Any) => t.id);
+    assert.deepEqual(await seen('center_admin'), [mine]);
+    assert.equal((await seen('coordinator')).length, 2);
+    const reply = (id: string, role: Role) => call('POST', `/api/v1/messages/threads/${id}/reply`, { message: 'Hola' }, role);
+    assert.equal((await reply(theirs, 'center_admin')).status, 403);
+    assert.equal((await reply(mine, 'center_admin')).status, 200);
+    assert.equal((await reply(theirs, 'coordinator')).status, 200);
+    const block = (id: string) => call('PATCH', `/api/v1/messages/threads/${id}/flag`, { status: 'bloqueado' }, 'center_admin');
+    assert.equal((await block(theirs)).status, 404);
+    assert.equal((await block(mine)).status, 200);
+  });
+
   it('un aviso lo publica quien puede, y al retirarlo se conserva', async () => {
     const notice = { title: 'Cierre de la vía', body: 'La vía a Montecristi está cerrada.', media_tier: 'provincial', scope_label: 'Manabí', severity: 'urgente' };
     assert.equal((await call('POST', '/api/v1/bulletins', notice, 'center_admin')).status, 403);
@@ -153,6 +186,23 @@ describe('centros: solicitudes, cambios y avisos se guardan', { timeout: 60000 }
     const [entity] = (await call('GET', '/api/v1/governance/entities', undefined, 'coordinator')).body.entities;
     await call('PATCH', `/api/v1/governance/entities/${entity.id}/status`, { status: 'suspendido' }, 'coordinator');
     assert.equal((await centers()).some((c) => c.slug === slug), false);
+
+    // Con el centro suspendido, su gestor ve lo mismo que cualquiera, no recibe nada, y se le puede retirar
+    assert.deepEqual((await call('GET', '/api/v1/donations', undefined, 'center_admin')).body, (await call('GET', '/api/v1/donations')).body);
+    const [lot] = (await call('GET', '/api/v1/donations', undefined, 'coordinator')).body.donations.filter((d: Any) => d.target_center_slug === slug);
+    assert.equal((await call('POST', `/api/v1/donations/${lot.folio}/confirm-qr`, { receiver_name: 'Rosa' }, 'center_admin')).status, 403);
+    const [{ account }] = (await call('GET', '/api/v1/center-managers', undefined, 'coordinator')).body.managers;
+    const manage = (target: string, assigned: boolean) => call('PUT', `/api/v1/centers/${target}/managers`, { account, assigned }, 'coordinator');
+    assert.equal((await manage(slug, true)).status, 404);
+    assert.equal((await manage('no-existe', false)).status, 404);
+    assert.deepEqual((await manage(slug, false)).body.managers[0].centers, []);
+  });
+
+  it('un folio con texto de más no rompe el sello de la auditoría', async () => {
+    const [{ folio }] = (await call('GET', '/api/v1/donations', undefined, 'coordinator')).body.donations;
+    await call('PATCH', `/api/v1/donations/${folio}${'%20'.repeat(80)}/status`, { status: 'en_transito' }, 'coordinator');
+    await call('PATCH', `/api/v1/donations/${folio}${'%20'.repeat(80)}/status`, { status: 'recibido_en_destino' }, 'coordinator');
+    assert.equal((await call('GET', '/api/v1/audit/verify', undefined, 'coordinator')).body.valid, true);
   });
 
   it('si no se puede guardar, lo dice y no cambia nada', async () => {

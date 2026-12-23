@@ -99,6 +99,7 @@ import { adminRightsRouter, publicRightsRouter, RIGHTS_DAYS } from './server/rig
 import { RIGHTS } from './src/types/rightsRequests.ts';
 import { createQuickReportsRouter } from './server/quickReports.ts';
 
+import { oneLine } from './server/plainText.ts';
 import { createCentersRouter, isNeedCategory, OTHER_CENTER } from './server/centersRouter.ts';
 import { CENTER_ENTITY_TYPES, centersOf, publicCenters as PUBLIC_ALL_CENTERS, rebuildCenters, sectorOf, worksAtCenter } from './server/centersStore.ts';
 import {
@@ -250,6 +251,7 @@ import {
   assignEntityManager,
   listAuditLogs as listGovernanceAuditLogs,
   listPublicEntityApplications,
+  toOpenEntity,
   readEntityContact,
   registerEntityApplication,
   transitionEntityStatus,
@@ -2489,7 +2491,9 @@ app.get('/api/v1/donations', (req, res) => {
   const status = typeof req.query.status === 'string' ? req.query.status : undefined;
   const category = typeof req.query.category === 'string' ? req.query.category : undefined;
   const q = typeof req.query.q === 'string' ? req.query.q : undefined;
-  const lots = listPublicDonationLots({ status, category, q, team: (slug) => worksAtCenter(resolveActor(req), slug) });
+  // Una sola vez por petición: comprobar la sesión en cada aporte dejaba frenar el servidor
+  const actor = resolveActor(req);
+  const lots = listPublicDonationLots({ status, category, q, team: (slug) => worksAtCenter(actor, slug) });
   res.json({
     count: lots.length,
     pii_redacted: true,
@@ -2609,7 +2613,7 @@ app.patch('/api/v1/donations/:folio/status', (req, res) => {
     user_agent: req.headers['user-agent'],
     action: `donation.status_${nextStatus}`,
     target_type: 'donation',
-    target_id: req.params.folio.toUpperCase(),
+    target_id: result.lot?.folio ?? req.params.folio.toUpperCase(),
     note: note || `Estado actualizado a ${nextStatus}.`,
   });
   res.json({ donation: result.lot });
@@ -2834,6 +2838,8 @@ const RSS_CACHE_TTL_MS = 120_000;
 
 function escapeXml(raw: string): string {
   return raw
+    // XML no admite caracteres de control: uno solo rompe todo el canal
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -4310,21 +4316,20 @@ app.get('/api/v1/governance/entities', (req, res) => {
   const team = isTeam(req);
   const items = listPublicEntityApplications(status)
     .filter((e) => team || e.status === 'verificado')
-    // El respaldo que escribió la entidad es para quien revisa, no para el público
-    .map((e) => (team ? e : { ...e, center: undefined }));
+    .map((e) => (team ? e : toOpenEntity(e)));
   res.json({ count: items.length, entities: items });
 });
 
 app.post('/api/v1/governance/entities', createRateLimiter('entity_requests', 10, 60_000), (req, res) => {
   const body = req.body ?? {};
-  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  const name = typeof body.name === 'string' ? oneLine(body.name) : '';
   const sector = VALID_SECTORS.has(body.sector) ? (body.sector as GovernanceSector) : 'ong';
-  const rucOrId = typeof body.ruc_or_id === 'string' ? body.ruc_or_id.trim() : '';
-  const province = typeof body.province === 'string' ? body.province.trim() : '';
-  const canton = typeof body.canton === 'string' ? body.canton.trim() : '';
-  const addressLine = typeof body.address_line === 'string' ? body.address_line.trim() : '';
-  const repName = typeof body.representative_name === 'string' ? body.representative_name.trim() : '';
-  const privateContact = typeof body.private_contact === 'string' ? body.private_contact.trim() : '';
+  const rucOrId = typeof body.ruc_or_id === 'string' ? oneLine(body.ruc_or_id) : '';
+  const province = typeof body.province === 'string' ? oneLine(body.province) : '';
+  const canton = typeof body.canton === 'string' ? oneLine(body.canton) : '';
+  const addressLine = typeof body.address_line === 'string' ? oneLine(body.address_line) : '';
+  const repName = typeof body.representative_name === 'string' ? oneLine(body.representative_name) : '';
+  const privateContact = typeof body.private_contact === 'string' ? oneLine(body.private_contact) : '';
   const documents = Array.isArray(body.documents) ? (body.documents as EntityDocumentEvidence[]) : [];
   const idempotencyKey =
     (typeof req.headers['idempotency-key'] === 'string' ? req.headers['idempotency-key'] : null) ||
@@ -4355,8 +4360,8 @@ app.post('/api/v1/governance/entities', createRateLimiter('entity_requests', 10,
     const { valid, reason } = validateEcuadorId(rucOrId);
     center = {
       entity_type: entityType,
-      operating_hours: typeof body.center.operating_hours === 'string' && body.center.operating_hours.trim()
-        ? body.center.operating_hours.trim().slice(0, 120) : 'Por consultar',
+      operating_hours: typeof body.center.operating_hours === 'string' && oneLine(body.center.operating_hours)
+        ? oneLine(body.center.operating_hours).slice(0, 120) : 'Por consultar',
       accepted_types: accepted,
       evidence_note: typeof body.center.evidence_note === 'string' ? body.center.evidence_note.trim().slice(0, 1000) : '',
       id_check: { valid, reason },
@@ -4649,6 +4654,17 @@ app.post('/api/v1/identity/session', createRateLimiter('identity_session', 20, 6
   res.status(201).json({ token, session });
 });
 
+/** El equipo modera todo; un gestor, solo lo que le escriben a sus centros. */
+const moderatesThread = (actor: ReturnType<typeof resolveActor>, slug: string) =>
+  actor.role === 'center_admin' ? worksAtCenter(actor, slug) : CENTER_OPERATION_ROLES.has(actor.role);
+
+function threadsFor(req: express.Request, session: ReturnType<typeof resolveSessionFromAuthHeader>, target_slug?: string) {
+  const actor = resolveActor(req);
+  const own = new Set(listThreadsForActor({ session, isModerator: false, target_slug }));
+  return listThreadsForActor({ session, isModerator: true, target_slug })
+    .filter((thread) => own.has(thread) || moderatesThread(actor, thread.target_slug));
+}
+
 app.get('/api/v1/messages/threads', (req, res) => {
   const session = resolveSessionFromAuthHeader(req.headers.authorization);
   const isModerator = CENTER_OPERATION_ROLES.has(resolveActor(req).role);
@@ -4657,7 +4673,7 @@ app.get('/api/v1/messages/threads', (req, res) => {
     return;
   }
   const targetSlug = typeof req.query.target_slug === 'string' ? req.query.target_slug : undefined;
-  const threads = listThreadsForActor({ session, isModerator, target_slug: targetSlug });
+  const threads = threadsFor(req, session, targetSlug);
   res.json({ count: threads.length, threads });
 });
 
@@ -4703,7 +4719,8 @@ app.post('/api/v1/messages/threads', (req, res) => {
 app.post('/api/v1/messages/threads/:id/reply', (req, res) => {
   const session = resolveSessionFromAuthHeader(req.headers.authorization);
   const actorRole = resolveActor(req).role;
-  const isModerator = CENTER_OPERATION_ROLES.has(actorRole);
+  const target = threadsFor(req, session).find((t) => t.id === req.params.id || t.folio === req.params.id);
+  const isModerator = Boolean(target && moderatesThread(resolveActor(req), target.target_slug));
   const bodyText = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
   if (bodyText.length < 2) {
     res.status(422).json({ error: 'Escribe una respuesta.' });
@@ -4738,7 +4755,8 @@ app.post('/api/v1/messages/threads/:id/reply', (req, res) => {
 app.patch('/api/v1/messages/threads/:id/flag', (req, res) => {
   const session = resolveSessionFromAuthHeader(req.headers.authorization);
   const actorRole = resolveActor(req).role;
-  const isModerator = CENTER_OPERATION_ROLES.has(actorRole);
+  const visible = threadsFor(req, session).find((t) => t.id === req.params.id || t.folio === req.params.id);
+  const isModerator = visible ? moderatesThread(resolveActor(req), visible.target_slug) : CENTER_OPERATION_ROLES.has(actorRole);
   const nextStatus = req.body?.status === 'bloqueado' ? 'bloqueado' : 'denunciado';
   if (nextStatus === 'bloqueado' && !isModerator) {
     res.status(403).json({ error: 'Solo moderadores o gestores verificados pueden bloquear hilos.' });
@@ -4748,9 +4766,6 @@ app.patch('/api/v1/messages/threads/:id/flag', (req, res) => {
     res.status(401).json({ error: 'Identificación requerida para denunciar una conversación.' });
     return;
   }
-  const visible = listThreadsForActor({ session, isModerator }).find(
-    (thread) => thread.id === req.params.id || thread.folio === req.params.id
-  );
   if (visible?.status === 'bloqueado' && !isModerator) {
     res.status(403).json({ error: 'Esta conversación está bloqueada; solo moderación puede cambiarla.' });
     return;

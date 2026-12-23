@@ -8,6 +8,9 @@ export const CENTER_STATUS: Record<PreviewCenter['operational_status'], [string,
   reubicado: ['Se movió', 'warn'],
   cerrado_temporal: ['Cerrado por ahora', 'danger'],
 };
+export const ORGANIZERS = {
+  ong: 'ONG o fundación', municipio: 'Municipio', iglesia: 'Iglesia o parroquia', universidad: 'Universidad', colectivo_ciudadano: 'Grupo ciudadano', empresa_privada: 'Empresa',
+} as const;
 export const URGENCY_WORDS: Record<PreviewNeed['urgency'], string> = { critica: 'muy urgente', alta: 'urgente', media: 'hace falta', cubierta: 'cubierto' };
 
 const RANK = Object.keys(URGENCY_WORDS);
