@@ -175,7 +175,11 @@ function FileButton({ label, onChange }: { label: string; onChange: (e: ChangeEv
 }
 
 export default function ReunificationPhase2Deck({ activeRole }: ReunificationPhase2DeckProps) {
-  const canModerate = activeRole === 'super_admin' || activeRole === 'official_media';
+  const isReviewer = activeRole === 'super_admin' || activeRole === 'official_media';
+  // Lo privado se pide solo al abrir «Revisión del equipo», no por tener la sesión iniciada.
+  const [reviewing, setReviewing] = useState(false);
+  const canModerate = isReviewer && reviewing;
+  const requestVersion = useRef(0);
 
   const topRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>('start');
@@ -211,7 +215,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
   const [photoTip, setPhotoTip] = useState<string | null>(null);
   const [formKind, setFormKind] = useState<ReunificationKind | ''>('');
   const [formDirection, setFormDirection] = useState<ReunificationDirection>('missing');
-  const [formIsMinor, setFormIsMinor] = useState(false);
+  const [formIsMinor, setFormIsMinor] = useState<boolean | null>(null);
   const [formName, setFormName] = useState('');
   const [formAge, setFormAge] = useState('');
   const [formProfile, setFormProfile] = useState('');
@@ -227,6 +231,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
   const [formReporterContact, setFormReporterContact] = useState('');
   const [formPhotoUrl, setFormPhotoUrl] = useState<string | null>(null);
   const [formPhotoName, setFormPhotoName] = useState<string | null>(null);
+  const canAttachPhoto = formKind === 'pet' || formIsMinor === false;
   const [formConsent, setFormConsent] = useState(false);
   const [formGuardianAuth, setFormGuardianAuth] = useState(false);
 
@@ -244,35 +249,38 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
   const [aiEnabled, setAiEnabled] = useState(false);
 
   const loadData = useCallback(async () => {
+    const version = ++requestVersion.current;
     setLoading(true);
     setLoadError(null);
     try {
-      const params = new URLSearchParams();
+      const params = new URLSearchParams({ review: canModerate ? '1' : '0' });
       if (kindFilter !== 'all') params.set('kind', kindFilter);
       if (directionFilter !== 'all') params.set('direction', directionFilter);
       if (provinceFilter) params.set('province', provinceFilter);
       if (searchQuery.trim()) params.set('q', searchQuery.trim());
 
-      const res = await fetch(`/api/v2/reunification/cases?${params.toString()}`);
+      const res = await fetch(`/api/v2/reunification/cases?${params.toString()}`, { headers: curatorAuthHeaders() });
       const data = await res.json();
+      if (version !== requestVersion.current) return;
       if (!res.ok) {
         setLoadError(data.error || 'No se pudieron cargar los reportes.');
         return;
       }
       setAiEnabled(data.ai_enabled === true);
-      setSummary(data.summary);
+      setSummary(data.review_summary ?? data.summary);
       setCases(data.cases || []);
       setMatches(data.matches || []);
       setClaims(data.claims || []);
     } catch {
-      setLoadError('No se pudo conectar con el servidor.');
+      if (version === requestVersion.current) setLoadError('No se pudo conectar con el servidor.');
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) setLoading(false);
     }
-  }, [kindFilter, directionFilter, provinceFilter, searchQuery]);
+  }, [kindFilter, directionFilter, provinceFilter, searchQuery, canModerate]);
 
   useEffect(() => {
-    loadData();
+    void loadData();
+    return () => { requestVersion.current += 1; };
   }, [loadData]);
 
   const selectedCase = cases.find((c) => c.id === selectedCaseId) || null;
@@ -287,9 +295,12 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
     target: 'form' | 'query'
   ) => {
     const file = event.target.files?.[0];
+    const input = event.currentTarget;
     if (!file) return;
     try {
       const cleanDataUrl = await stripExifAndResizeImage(file);
+      // Si mientras tanto se indicó que es menor de edad, la foto ya no corresponde.
+      if (!input.isConnected || input.files?.[0] !== file) return;
       if (target === 'form') {
         setFormPhotoUrl(cleanDataUrl);
         setFormPhotoName(file.name);
@@ -363,7 +374,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
           last_seen_at: (formSeen === today() ? new Date() : new Date(`${formSeen}T12:00`)).toISOString(),
           reporter_name: formReporterName,
           reporter_contact: formReporterContact,
-          photo_data_url: formPhotoUrl,
+          photo_data_url: canAttachPhoto ? formPhotoUrl : null,
           photo_public_mode:
             formKind === 'person' && formIsMinor
               ? 'hidden_minor'
@@ -380,7 +391,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
         return;
       }
       setFormKind('');
-      setFormIsMinor(false);
+      setFormIsMinor(null);
       setFormProfile('');
       setFormSeen(today());
       setFormName('');
@@ -446,7 +457,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
     try {
       const res = await fetch(`/api/v2/reunification/cases/${claimTarget.id}/claims`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           relationship_type: claimRelation,
           claimant_name: claimName,
@@ -535,7 +546,8 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
 
   const handleReviewClaim = async (
     claimId: string,
-    decision: 'authorize_supervised' | 'more_proof_needed' | 'reject'
+    decision: 'authorize_supervised' | 'more_proof_needed' | 'reject',
+    checks?: FormData
   ) => {
     try {
       const res = await fetch(`/api/v2/reunification/claims/${claimId}/review`, {
@@ -543,9 +555,12 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
         headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           decision,
+          identity_verified: checks?.has('identity'),
+          relationship_verified: checks?.has('relationship'),
+          authority_present: checks?.has('authority'),
           note:
             decision === 'authorize_supervised'
-              ? 'Detalle privado verificado. Coordinar encuentro con cédula en punto oficial.'
+              ? 'Se autorizó un encuentro supervisado.'
               : decision === 'more_proof_needed'
                 ? 'Faltan detalles verificables o documento de respaldo.'
                 : 'Los datos aportados no coinciden con el registro privado.',
@@ -564,6 +579,15 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
   };
 
   const go = (next: View) => {
+    if (next === 'start' && reviewing) {
+      setReviewing(false);
+      setCases([]);
+      setMatches([]);
+      setClaims([]);
+      setSummary(null);
+      setSelectedCaseId(null);
+      setClaimTarget(null);
+    }
     setView(next);
     setFeedback(null);
     requestAnimationFrame(() => {
@@ -588,6 +612,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
     setSearchQuery('');
     setLookup('');
     setLookedUp('');
+    if (next === 'team') setReviewing(true);
     go(next);
   };
 
@@ -607,11 +632,19 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
     go('report');
   };
 
+  const clearPhoto = () => {
+    setFormPhotoUrl(null);
+    setFormPhotoName(null);
+    setPhotoTip(null);
+  };
+
   const pickKind = (kind: ReunificationKind) => {
+    if (kind === formKind) return;
+    clearPhoto();
     setFormKind(kind);
-    setFormIsMinor(false);
+    setFormIsMinor(null);
     setFormGuardianAuth(false);
-    setFormProfile(kind === 'person' ? 'Adulto' : '');
+    setFormProfile(kind === 'person' ? 'Persona' : '');
   };
 
   const visibleCases = canModerate ? cases : cases.filter(isPublic);
@@ -698,6 +731,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
               <h2 className="pub-h2" tabIndex={-1}>¿Buscas o encontraste a alguien?</h2>
               <p className="pub-prose">
                 Sirve para personas y mascotas. Una persona del equipo revisa cada reporte antes de publicarlo.
+                Los de menores de edad nunca se publican.
               </p>
             </div>
 
@@ -733,7 +767,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
               <h3 className="pub-h2">Cómo cuidamos tus datos</h3>
               <ul style={BULLETS}>
                 <li>Tu nombre, tu teléfono y el detalle secreto se guardan cifrados. No se publican.</li>
-                <li>De los menores de edad solo se muestran las iniciales, nunca la foto.</li>
+                <li>Los reportes de menores de edad son privados: no se publican ni aceptan fotos.</li>
                 <li>Quitamos la ubicación escondida en las fotos antes de enviarlas.</li>
                 <li>Nadie entrega a una persona o mascota sin revisar la cédula en persona.</li>
               </ul>
@@ -741,9 +775,9 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
 
             <div className="pub-row">
               <button type="button" className="pub-link" onClick={() => openUnfiltered('status')}>Ver cómo va mi reporte</button>
-              {canModerate && (
+              {isReviewer && (
                 <button type="button" className="pub-link" onClick={() => openUnfiltered('team')}>
-                  Revisión del equipo{pendingTotal > 0 ? ` (${pendingTotal} por revisar)` : ''}
+                  Revisión del equipo
                 </button>
               )}
             </div>
@@ -829,7 +863,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                     style={{ width: '100%', maxHeight: '26rem', objectFit: 'contain', background: 'var(--pub-sunken)', borderRadius: 'var(--pub-r-control)' }}
                   />
                 )}
-                {selectedCase.is_minor && <p>Es menor de edad. Por eso no mostramos su foto ni su nombre completo.</p>}
+                {selectedCase.is_minor && <p>Es menor de edad. Este reporte es privado: no lo compartas ni tomes capturas.</p>}
 
                 <dl className="pub-list">
                   {(
@@ -852,8 +886,8 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                   )}
                 </dl>
 
-                <div className="pub-stack">
-                  <h3 className="pub-h2">{selectedCase.subject_kind === 'person' ? '¿Es tu familiar?' : '¿Es tu mascota?'}</h3>
+                {(selectedCase.status === 'active' || selectedCase.status === 'potential_match') && <div className="pub-stack">
+                  <h3 className="pub-h2">{selectedCase.is_minor ? 'Verificar a un familiar' : selectedCase.subject_kind === 'person' ? '¿Es tu familiar?' : '¿Es tu mascota?'}</h3>
                   <p className="pub-prose">
                     {selectedCase.is_minor
                       ? 'Pide una verificación. La entrega se hace en persona, junto a la Dinapen o la Policía Nacional.'
@@ -869,10 +903,10 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                         go('claim');
                       }}
                     >
-                      {selectedCase.subject_kind === 'person' ? 'Creo que es mi familiar' : 'Creo que es mi mascota'}
+                      {selectedCase.is_minor ? 'Registrar verificación' : selectedCase.subject_kind === 'person' ? 'Creo que es mi familiar' : 'Creo que es mi mascota'}
                     </Button>
                   </div>
-                </div>
+                </div>}
 
                 {selectedCaseMatches.length > 0 && (
                   <div className="pub-stack">
@@ -882,7 +916,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                   </div>
                 )}
 
-                {aiEnabled && canModerate && (
+                {aiEnabled && canModerate && !selectedCase.is_minor && (
                 <More summary="Buscar otros reportes que se parezcan">
                   <div className="pub-stack" style={{ paddingTop: 'var(--pub-s3)' }}>
                     <p className="pub-prose">
@@ -912,16 +946,17 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                 {canModerate && (
                   <div className="pub-stack">
                     <h3 className="pub-h2">Decisión del equipo</h3>
+                    {selectedCase.is_minor && <p>Al marcarlo como reunido o descartarlo, el reporte se borra. Para marcarlo como reunido, primero autoriza un encuentro supervisado.</p>}
                     {selectedCase.review_note && <p>Última nota: {selectedCase.review_note}</p>}
                     <div className="pub-row">
                       {selectedCase.status === 'pending_review' && (
-                        <Button variant="quiet" onClick={() => handleModerate(selectedCase.id, 'approve')}>Aprobar y publicar</Button>
+                        <Button variant="quiet" onClick={() => handleModerate(selectedCase.id, 'approve')}>{selectedCase.is_minor ? 'Activar en privado' : 'Aprobar y publicar'}</Button>
                       )}
                       {selectedCase.status !== 'reunited' && (
                         <Button variant="quiet" onClick={() => handleModerate(selectedCase.id, 'mark_reunited')}>Marcar como reunido</Button>
                       )}
                       {selectedCase.status !== 'rejected' && (
-                        <button type="button" className="pub-link" onClick={() => handleModerate(selectedCase.id, 'reject')}>Descartar reporte</button>
+                        <button type="button" className="pub-link" onClick={() => handleModerate(selectedCase.id, 'reject')}>{selectedCase.is_minor ? 'Descartar y borrar' : 'Descartar reporte'}</button>
                       )}
                     </div>
                   </div>
@@ -938,7 +973,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
               <div className="pub-stack">
                 <h2 className="pub-h1" tabIndex={-1}>{formDirection === 'missing' ? 'Reporta a quien buscas' : 'Avisa a quién encontraste'}</h2>
                 <p className="pub-prose">
-                  Si está en peligro, llama al 911: este reporte no les llega. Lo revisa una persona del equipo antes de publicarlo.
+                  Si está en peligro, llama al 911: este reporte no les llega. {formIsMinor ? 'Lo revisa el equipo autorizado y no se publica.' : 'Lo revisa una persona del equipo antes de publicarlo.'}
                 </p>
               </div>
 
@@ -955,14 +990,30 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                   <section className="pub-stack" style={{ gap: 'var(--pub-s5)' }}>
                     <h3 className="pub-h2">Cómo es</h3>
                     {formKind === 'person' && (
-                      <Check checked={formIsMinor} onChange={(e) => { setFormIsMinor(e.target.checked); setFormGuardianAuth(false); setFormProfile(e.target.checked ? 'Menor de edad' : 'Adulto'); }} label="Es menor de 18 años (se ocultará su foto al público y solo se publicarán iniciales)" />
+                      <SelectField
+                        label="Edad de la persona"
+                        required
+                        value={formIsMinor === null ? '' : formIsMinor ? 'minor' : 'adult'}
+                        hint={formIsMinor ? 'El reporte será privado: solo lo ve el equipo autorizado, incluso después de revisarlo.' : undefined}
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          clearPhoto();
+                          setFormIsMinor(value === '' ? null : value === 'minor');
+                          setFormGuardianAuth(false);
+                          setFormProfile(value === 'adult' ? 'Adulto' : value === 'minor' ? 'Menor de edad' : 'Persona');
+                        }}
+                      >
+                        <option value="">Elige una</option>
+                        <option value="adult">Mayor de edad</option>
+                        <option value="minor">Menor de 18 años, o no lo sé</option>
+                      </SelectField>
                     )}
                     <Field
                       label="Nombre o alias"
                       hint={
                         formDirection === 'found'
                           ? 'Si no lo sabes, escribe algo que lo identifique, como «señora de blusa roja».'
-                          : formKind === 'person' && !formIsMinor
+                          : formKind === 'person' && formIsMinor === false
                             ? 'Se publica cuando el equipo aprueba el reporte.'
                             : undefined
                       }
@@ -981,13 +1032,12 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                       {(p) => <textarea {...p} required minLength={10} maxLength={1000} className="pub-input" value={formDesc} onChange={(e) => setFormDesc(e.target.value)} />}
                     </Field>
 
+                    {canAttachPhoto && (
                     <div className="pub-field">
                       <p className="pub-label">Foto (opcional)</p>
                       <p className="pub-hint">
                         {formKind === 'person'
-                          ? formIsMinor
-                            ? 'Solo la ve el equipo. Quitamos la ubicación escondida antes de enviarla.'
-                            : 'No la mostramos en la lista pública. Quitamos la ubicación escondida antes de enviarla.'
+                          ? 'No la mostramos en la lista pública. Quitamos la ubicación escondida antes de enviarla.'
                           : 'Se muestra en el reporte. Quitamos la ubicación escondida antes de enviarla.'}
                       </p>
                       {formPhotoUrl && (
@@ -996,10 +1046,10 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                       <div className="pub-row">
                         <FileButton label={formPhotoName ? 'Cambiar foto' : 'Agregar foto'} onChange={(e) => handlePhotoUpload(e, 'form')} />
                         {formPhotoUrl && (
-                          <button type="button" className="pub-link" onClick={() => { setFormPhotoUrl(null); setFormPhotoName(null); setPhotoTip(null); }}>Quitar foto</button>
+                          <button type="button" className="pub-link" onClick={clearPhoto}>Quitar foto</button>
                         )}
                       </div>
-                      {aiEnabled && formPhotoUrl && !formIsMinor && (
+                      {aiEnabled && formPhotoUrl && (
                         <More summary="Describirla con inteligencia artificial">
                           <div className="pub-stack">
                             <p className="pub-prose">Envía la foto a Google para que sugiera la descripción. Reemplaza lo que ya escribiste; revísalo después.</p>
@@ -1013,6 +1063,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                       )}
                       {photoTip && <p role="status">Para comprobar después: {photoTip}</p>}
                     </div>
+                    )}
 
                     <More summary="Agregar edad, ropa y señas (opcional)">
                       <div className="pub-stack" style={{ gap: 'var(--pub-s5)', paddingTop: 'var(--pub-s3)' }}>
@@ -1022,7 +1073,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                         <Field label="Ropa, collar o accesorios">
                           {(p) => <input {...p} className="pub-input" value={formClothing} onChange={(e) => setFormClothing(e.target.value)} />}
                         </Field>
-                        <Field label="Tatuajes, cicatrices o manchas visibles" hint="Esto se publica. Lo que quieras guardar en secreto va más abajo.">
+                        <Field label="Tatuajes, cicatrices o manchas visibles" hint={formIsMinor ? undefined : 'Esto se publica. Lo que quieras guardar en secreto va más abajo.'}>
                           {(p) => <input {...p} className="pub-input" value={formMarks} onChange={(e) => setFormMarks(e.target.value)} />}
                         </Field>
                       </div>
@@ -1040,7 +1091,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                         {(p) => <input {...p} required className="pub-input" value={formCanton} onChange={(e) => setFormCanton(e.target.value)} />}
                       </Field>
                     </div>
-                    <Field label="Zona aproximada" hint="Se publica. No escribas la dirección de una casa.">
+                    <Field label="Zona aproximada" hint={formIsMinor ? 'No escribas la dirección de una casa.' : 'Se publica. No escribas la dirección de una casa.'}>
                       {(p) => <input {...p} required className="pub-input" value={formZone} onChange={(e) => setFormZone(e.target.value)} />}
                     </Field>
                     <Field label="Fecha">
@@ -1056,7 +1107,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                       hint={
                         formKind === 'pet'
                           ? 'Sirve para descubrir reclamos falsos. Por ejemplo: número de microchip, veterinaria o una seña escondida.'
-                          : 'Sirve para descubrir reclamos falsos. Por ejemplo: un lunar que no se ve, un apodo familiar o un medicamento.'
+                          : 'Sirve para descubrir reclamos falsos. Por ejemplo: un apodo familiar o una seña que no se ve. No pongas datos médicos, direcciones ni documentos.'
                       }
                     >
                       {(p) => <textarea {...p} className="pub-input" style={{ minHeight: '6rem' }} value={formSecret} onChange={(e) => setFormSecret(e.target.value)} />}
@@ -1108,7 +1159,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                 hint={
                   claimTarget.subject_kind === 'pet'
                     ? 'Por ejemplo: número de microchip, veterinaria, una seña escondida o lo que dice la placa.'
-                    : 'Por ejemplo: una marca de nacimiento, un apodo familiar, un medicamento o su escuela.'
+                    : 'Por ejemplo: un apodo familiar o una seña que no se ve. No pongas datos médicos, direcciones ni documentos.'
                 }
               >
                 {(p) => <textarea {...p} required minLength={10} maxLength={600} className="pub-input" value={claimProof} onChange={(e) => setClaimProof(e.target.value)} />}
@@ -1133,11 +1184,11 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
           <>
             <div className="pub-stack" role="status">
               <h2 className="pub-h1" tabIndex={-1}>{done.kind === 'case' ? 'Guardamos tu reporte' : 'Guardamos tu solicitud'}</h2>
-              <p>Anota este código para ver cómo va:</p>
+              <p>Anota este código. Te sirve para identificarlo:</p>
               <p className="pub-code" style={{ fontSize: 'min(2.25rem, 7vw)' }}>{done.code}</p>
               <p className="pub-prose">
                 {done.kind === 'case'
-                  ? 'Una persona del equipo lo revisa antes de publicarlo. Tu contacto y el detalle secreto no se publican.'
+                  ? 'Una persona del equipo lo revisa. Si es de un menor de edad, no se publica. Tu contacto y el detalle secreto no se publican.'
                   : 'Una persona del equipo compara tu detalle con el del reporte. No publicamos tu contacto.'}{' '}
                 No sabemos cuánto tardará. Si hay peligro, llama al 911.
               </p>
@@ -1181,7 +1232,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                 </div>
               )}
               {code && !loading && !loadError && !foundCase && !foundClaim && (
-                <p>No encontramos ese código. Revisa las letras y los números.</p>
+                <p>No encontramos ese código entre los reportes publicados. Puede estar en revisión, o ser privado por tratarse de un menor de edad. Revisa también las letras y los números.</p>
               )}
             </div>
           </>
@@ -1213,12 +1264,27 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                           {clm.is_minor ? ' Requiere Dinapen o autoridad.' : ''}
                         </p>
                         {clm.reviewer_note && <p>{clm.reviewer_note}</p>}
-                        {clm.status === 'pending_verification' && (
-                          <div className="pub-item__actions">
-                            <Button compact onClick={() => handleReviewClaim(clm.id, 'authorize_supervised')}>Autorizar encuentro supervisado</Button>
-                            <Button compact variant="quiet" onClick={() => handleReviewClaim(clm.id, 'more_proof_needed')}>Pedir más pruebas</Button>
-                            <button type="button" className="pub-link" onClick={() => handleReviewClaim(clm.id, 'reject')}>Rechazar</button>
-                          </div>
+                        {(clm.status === 'pending_verification' || clm.status === 'more_proof_needed') && (
+                          <form
+                            className="pub-stack"
+                            onSubmit={(e) => { e.preventDefault(); void handleReviewClaim(clm.id, 'authorize_supervised', new FormData(e.currentTarget)); }}
+                          >
+                            {clm.is_minor && (
+                              <fieldset className="pub-stack" style={{ gap: 'var(--pub-s2)' }}>
+                                <legend className="pub-label">Comprobaciones en persona</legend>
+                                <Check required name="identity" label="Verifiqué la identidad con un documento." />
+                                <Check required name="relationship" label="Comprobé el vínculo familiar." />
+                                <Check required name="authority" label="La Dinapen o la autoridad competente está presente." />
+                              </fieldset>
+                            )}
+                            <div className="pub-item__actions">
+                              <Button type="submit" compact>Autorizar encuentro supervisado</Button>
+                              {clm.status === 'pending_verification' && (
+                                <Button compact variant="quiet" onClick={() => handleReviewClaim(clm.id, 'more_proof_needed')}>Pedir más pruebas</Button>
+                              )}
+                              <button type="button" className="pub-link" onClick={() => handleReviewClaim(clm.id, 'reject')}>Rechazar</button>
+                            </div>
+                          </form>
                         )}
                       </div>
                     </li>

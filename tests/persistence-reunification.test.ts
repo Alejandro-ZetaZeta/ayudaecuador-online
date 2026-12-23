@@ -158,7 +158,7 @@ test('persiste casos, claims, matches, auditoría y contadores de reunificación
       return body as Record<string, any>;
     };
 
-    const list = await get('/api/v2/reunification/cases');
+    const list = await get('/api/v2/reunification/cases?review=1');
     const cases = list.cases as Array<Record<string, any>>;
     const claims = list.claims as Array<Record<string, any>>;
     const matches = list.matches as Array<Record<string, any>>;
@@ -186,6 +186,7 @@ test('persiste casos, claims, matches, auditoría y contadores de reunificación
     const secondCaseRes = await post('/api/v2/reunification/cases', {
       subject_kind: 'person',
       direction: 'found',
+      is_minor: false,
       full_name: 'Segunda Persona Persistente',
       physical_description: 'Descripción física suficiente para el segundo caso de prueba persistente.',
       province: 'Manabí',
@@ -261,6 +262,35 @@ test('persiste casos, claims, matches, auditoría y contadores de reunificación
       snapshotAfter.data.records.some((r: any) => r.id === secondCase.id),
       'el segundo caso debe agregarse al snapshot'
     );
+
+    // La ficha de un menor sigue privada y sin foto después de aprobarla y reiniciar,
+    // aunque el archivo guardado venga de una versión que sí aceptaba la foto.
+    const minorRes = await post('/api/v2/reunification/cases', {
+      subject_kind: 'person', direction: 'missing', is_minor: true, guardian_authorization: true,
+      full_name: 'Menor Persistente Prueba', physical_description: 'Descripción ficticia de una ficha privada.',
+      province: 'Manabí', canton: 'Manta', last_seen_zone: 'Zona privada de prueba',
+      reporter_name: 'Representante Prueba', reporter_contact: 'representante@example.org', lopdp_consent_accepted: true,
+    });
+    assert.equal(minorRes.status, 201, JSON.stringify(minorRes.body));
+    const minorId = String(minorRes.body.case.id);
+    const minorApproved = await post(`/api/v2/reunification/cases/${minorId}/moderate`, {
+      actor_role: 'super_admin', decision: 'approve', note: 'Aprobado en prueba.',
+    });
+    assert.equal(minorApproved.status, 200, JSON.stringify(minorApproved.body));
+    await server.stop();
+    server = null;
+    const oldPhoto = 'data:image/jpeg;base64,FOTOANTIGUA';
+    const stored = JSON.parse(fs.readFileSync(snapshotPath, 'utf8'));
+    stored.data.records.find((r: any) => r.id === minorId).photo_data_url = oldPhoto;
+    fs.writeFileSync(snapshotPath, JSON.stringify(stored));
+    server = await startTestServer(env);
+    const reviewed = (await get('/api/v2/reunification/cases?review=1')).cases as Array<Record<string, any>>;
+    const minorCase = reviewed.find((c) => c.id === minorId);
+    assert.equal(minorCase?.status, 'active', 'el equipo sigue viendo la ficha del menor');
+    assert.equal(minorCase?.photo_preview_url, null);
+    const open = JSON.stringify((await jsonFetch(`${server.baseUrl}/api/v2/reunification/cases`)).body);
+    assert.ok(!open.includes(minorId) && !open.includes('Zona privada de prueba'), 'el público no ve la ficha del menor');
+    assert.ok(!fs.readFileSync(snapshotPath, 'utf8').includes('FOTOANTIGUA'), 'la foto antigua se borra del disco');
 
     // 10. Las respuestas públicas no exponen contacto directo ni campos cifrados.
     const publicJson = JSON.stringify(list);
