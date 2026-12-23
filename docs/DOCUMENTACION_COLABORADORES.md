@@ -185,7 +185,7 @@ npm start
 | `PAQUIDERMUS_API_KEY` | Servidor | Clave de acceso al índice Paquidermus (solo Fase 1). |
 | `LOPDP_DPO_EMAIL` | Servidor | Correo de contacto del delegado/canal de derechos ARCO+. |
 | `VITE_GOOGLE_MAPS_API_KEY` | Cliente (pública restringida) | Mapa interactivo de Google Maps (opcional). |
-| `PERSISTENCE_DIR` | Servidor | Directorio de instantáneas JSON atómicas para donaciones, reportes, editorial, vías, enlaces cortos, fuentes, voluntarios, gobernanza, mensajería y Fase 2. Debe ser privado y escribible. |
+| `PERSISTENCE_DIR` | Servidor | Directorio de instantáneas JSON atómicas para donaciones, reportes, editorial, vías, enlaces cortos, fuentes, voluntarios, gobernanza, mensajería, operaciones federadas y Fase 2. Debe ser privado y escribible. |
 | `PERSISTENCE_DISABLED` | Servidor | `1` desactiva la persistencia local y deja los almacenes solo en memoria. |
 
 ---
@@ -294,8 +294,8 @@ Todo *Pull Request* debe respetar estas reglas sin excepciones:
 | :--- | :--- |
 | `public` (Ciudadano) | Consultar mapa/directorio, donar con QR, leer RSS/verificaciones, enviar reportes `en_revision` y solicitudes de emergencia `pendiente_validacion`. |
 | `reporter` (Voluntario / Enlace) | Registrar recepción en terreno, proponer actualizaciones y reportes de campo para revisión. |
-| `coordinator` (Coordinador) | Gestionar necesidades e inventarios del centro y emitir lotes QR de salida/recepción. |
-| `center_admin` (Administrador de centro) | Administrar perfil del centro, horarios y validaciones internas del equipo. |
+| `coordinator` (Coordinador) | Aprobar centros, cambiar el estado y las necesidades de cualquiera, asignar gestores y publicar avisos. |
+| `center_admin` (Gestor de centro) | Solo los centros que coordinación le asignó: estado, necesidades y donaciones que reciben. |
 | `official_media` (Periodista / Medio verificado) | Validar o cerrar emergencias con fuente HTTPS y publicar veredictos en **Verificación**. |
 | `super_admin` (Administración general) | Aprobación final de centros, gobernanza editorial, auditoría y gestión de integraciones. |
 

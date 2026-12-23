@@ -77,6 +77,8 @@ export interface CuratorSession {
   name?: string;
   /** El servidor tiene configurado el inicio con usuario y contraseña. */
   sso?: boolean;
+  /** Centros que tiene asignados un gestor. */
+  centers?: string[];
 }
 
 export async function readCuratorSession(signal?: AbortSignal): Promise<CuratorSession> {
@@ -85,7 +87,7 @@ export async function readCuratorSession(signal?: AbortSignal): Promise<CuratorS
     if (!res.ok) return { authenticated: false, role: 'public' };
     const body = await res.json();
     markCuratorSession(Boolean(body.authenticated));
-    return { authenticated: Boolean(body.authenticated), role: String(body.role || 'public'), name: body.name || undefined, sso: Boolean(body.sso) };
+    return { authenticated: Boolean(body.authenticated), role: String(body.role || 'public'), name: body.name || undefined, sso: Boolean(body.sso), centers: Array.isArray(body.centers) ? body.centers : [] };
   } catch {
     return { authenticated: false, role: 'public' };
   }

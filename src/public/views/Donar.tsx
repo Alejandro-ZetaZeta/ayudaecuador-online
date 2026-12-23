@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Check } from 'lucide-react';
-import { acceptedEverywhere, byDistance, useCenters, useReviewed } from '../data';
+import { askingFirst, byDistance, GENERAL_GOODS, useCenters, useReviewed } from '../data';
 import { ButtonLink, Skeleton } from '../design/ui';
 import { ItemList } from '../ItemList';
 import { ReviewedStatus } from '../ReviewedStatus';
@@ -22,10 +22,9 @@ export default function Donar({ near }: { near: Near }) {
 
   const provinces = [...new Set(centers.map((c) => c.provinces[0]))];
   const found = useMemo(
-    () => (province ? centers.filter((c) => c.provinces[0] === province) : near.at ? byDistance(centers, near.at) : centers),
+    () => (province ? askingFirst(centers.filter((c) => c.provinces[0] === province)) : near.at ? byDistance(centers, near.at) : askingFirst(centers)),
     [centers, province, near.at]
   );
-  const accepts = acceptedEverywhere(centers);
 
   const map = (
     <MapPanel mode={mode} items={found} fit={near.at ? 5 : undefined} from={near.at} selected={selected} onSelect={setSelected} label="Mapa de centros de donación" />
@@ -42,12 +41,13 @@ export default function Donar({ near }: { near: Near }) {
             setProvince(p);
             setSelected(null);
           }} />
-        {accepts.length > 0 && (
+        {GENERAL_GOODS.length > 0 && (
           <section className="pub-stack" aria-labelledby="donar-que">
             <h2 className="pub-h2" id="donar-que">Qué llevar</h2>
             <ul className="pub-bullets">
-              {accepts.map((a) => <li key={a}><Check size={20} strokeWidth={2.75} aria-hidden="true" /> {a}</li>)}
+              {GENERAL_GOODS.map((a) => <li key={a}><Check size={20} strokeWidth={2.75} aria-hidden="true" /> {a}</li>)}
             </ul>
+            <p className="pub-item__meta">Si un centro recibe otras cosas o pide algo en especial, lo dice en la lista.</p>
           </section>
         )}
       </div>

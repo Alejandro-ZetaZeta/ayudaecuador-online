@@ -23,21 +23,6 @@ export function centerPinPalette(
   return { background: '#0a4a9e', borderColor: '#ffffff', glyphColor: '#ffffff', glyph: '+' };
 }
 
-export function haversineKm(aLat: number, aLng: number, bLat: number, bLng: number): number {
-  const earthRadiusKm = 6371;
-  const toRad = (degrees: number) => (degrees * Math.PI) / 180;
-  const dLat = toRad(bLat - aLat);
-  const dLng = toRad(bLng - aLng);
-  const h =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * Math.sin(dLng / 2) ** 2;
-  return 2 * earthRadiusKm * Math.asin(Math.min(1, Math.sqrt(h)));
-}
-
-export function buildOsmDirectionsUrl(
-  origin: { lat: number; lng: number },
-  destination: { lat: number; lng: number }
-): string {
-  const route = `${origin.lat},${origin.lng};${destination.lat},${destination.lng}`;
-  return `https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=${encodeURIComponent(route)}`;
-}
+/** De cerca se leen las calles. Si el punto es aproximado, se muestra el barrio y no una esquina que puede no ser. */
+export const centerZoom = (center: Pick<PreviewCenter, 'location_precision'>): number =>
+  center.location_precision === 'verificada' ? 17 : 15;

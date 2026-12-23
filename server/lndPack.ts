@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { PreviewCenter, RegisteredEmergency, FactCheckItem } from '../src/types/sitedeck.ts';
 import { FACT_CHECK_VERDICT_LABELS } from '../src/types/sitedeck.ts';
 import { serializeMediaFields } from '../src/lib/federatedMedia.ts';
+import { oneLine } from './plainText.ts';
 import type { CuratedTimelineRecord } from './elNino2026Seed.ts';
 
 export interface VolunteerPackStats {
@@ -81,11 +82,11 @@ export function buildLndCentersFeed(centers: PreviewCenter[], cutoff: string): s
       ...(center.accepted_items?.length ? [`accepted_items: ${center.accepted_items.join('; ')}`] : []),
       `needs: ${needsStr || 'Sin pedidos publicados. Confirmar con el centro.'}`,
       ...serializeMediaFields(center.media),
-    ];
+    ].map(oneLine);
     const hash = sha256Hex(bodyLines.join('\n'));
 
     lines.push(`@claim ${claimId}`);
-    lines.push(`text: ${summaryText}`);
+    lines.push(oneLine(`text: ${summaryText}`));
     lines.push('certainty: Verified');
     lines.push('source: ayudaecuador-online');
     lines.push(`hash: ${hash}`);
@@ -144,7 +145,7 @@ export function buildOfflinePackLnd(input: {
       `necesidades: ${needsSummary || 'Sin pedidos publicados. Confirmar con el centro.'}`,
       `fuente: ${c.official_source_url || 'https://app.ayudaecuador.online/#centro-' + c.slug}`,
       ...serializeMediaFields(c.media),
-    ].join('\n');
+    ].map(oneLine).join('\n');
     blocks.push(`@block ${blockId}\n${body}\nhash: ${sha256Hex(body)}\n@@\n`);
   }
 
@@ -164,7 +165,7 @@ export function buildOfflinePackLnd(input: {
       `resumen: ${em.summary}`,
       `fuente: ${em.sources[0]?.url || ''}`,
       ...serializeMediaFields(em.media),
-    ].join('\n');
+    ].map(oneLine).join('\n');
     blocks.push(`@block ${blockId}\n${body}\nhash: ${sha256Hex(body)}\n@@\n`);
   }
 
@@ -188,7 +189,7 @@ export function buildOfflinePackLnd(input: {
       `publicado_utc5: ${r.published_at}`,
       `resumen: ${r.summary}`,
       `fuente: ${r.source_uri}`,
-    ].join('\n');
+    ].map(oneLine).join('\n');
     blocks.push(`@block ${blockId}\n${body}\nhash: ${sha256Hex(body)}\n@@\n`);
   }
 
@@ -204,7 +205,7 @@ export function buildOfflinePackLnd(input: {
       `resumen: ${fc.explanation || fc.claim_summary}`,
       `sha256: ${fc.content_sha256}`,
       `fuente: ${fc.reference_sources[0]?.url || fc.source_url || ''}`,
-    ].join('\n');
+    ].map(oneLine).join('\n');
     blocks.push(`@block ${blockId}\n${body}\nhash: ${sha256Hex(body)}\n@@\n`);
   }
 
@@ -218,7 +219,7 @@ export function buildOfflinePackLnd(input: {
       `actividades_bitacora: ${input.volunteerStats.total_activities}`,
       `horas_verificadas: ${input.volunteerStats.verified_hours}`,
       `provincias_con_cobertura: ${input.volunteerStats.provinces_covered}`,
-    ].join('\n');
+    ].map(oneLine).join('\n');
     blocks.push(`@block resumen-voluntariado\n${volBody}\nhash: ${sha256Hex(volBody)}\n@@\n`);
   }
 

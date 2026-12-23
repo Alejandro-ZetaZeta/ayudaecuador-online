@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import QRCode from 'qrcode';
+import { loadPersisted, savePersisted } from './persistence.ts';
 
 // ---------------------------------------------------------------------------
 // Types & RBAC (6 canonical COE/OCHA emergency roles)
@@ -284,7 +285,7 @@ export const FAILURE_MODES_MATRIX = [
 ];
 
 // ---------------------------------------------------------------------------
-// In-memory state (production swaps cleanly to MariaDB / Postgres via schema)
+// State: kept in memory and saved to `federated_ops.json` (see "Persistence" below)
 // ---------------------------------------------------------------------------
 const TERMINAL_STATES = new Set([
   'revoked',
@@ -394,6 +395,117 @@ function pushResolution(rec: DeltaResolutionRecord): DeltaResolutionRecord {
 }
 
 // ---------------------------------------------------------------------------
+// Persistence
+// ---------------------------------------------------------------------------
+const SNAPSHOT = 'federated_ops';
+
+interface FederatedSnapshot {
+  lots: CustodyLotRecord[];
+  states: EntityStateRecord[];
+  keys: DeltaResolutionRecord[];
+  log: DeltaResolutionRecord[];
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const areStrings = (...values: unknown[]) => values.every((v) => typeof v === 'string');
+const isRole = (v: unknown) => RBAC_MATRIX.some((r) => r.role === v);
+const isHash = (v: unknown) => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
+const isHlc = (v: unknown): v is HybridLogicalClock =>
+  isObject(v) && Number.isFinite(v.wall_ms) && Number.isFinite(v.logical) && typeof v.node_id === 'string';
+
+function isResolution(v: unknown): v is DeltaResolutionRecord {
+  return (
+    isObject(v) &&
+    areStrings(v.event_id, v.idempotency_key, v.entity_key, v.origin_layer, v.outcome, v.new_effective_state, v.reason, v.resolved_at) &&
+    (v.prev_effective_state === null || typeof v.prev_effective_state === 'string') &&
+    isHlc(v.hlc)
+  );
+}
+
+function isEntityState(v: unknown): v is EntityStateRecord {
+  return (
+    isObject(v) &&
+    areStrings(v.entity_key, v.entity_type, v.entity_id, v.state, v.last_origin_layer, v.updated_at) &&
+    isRole(v.last_actor_role) &&
+    isHlc(v.hlc) &&
+    typeof v.is_terminal === 'boolean'
+  );
+}
+
+/** Los recibos deben ser consecutivos y enlazar cada uno con la huella del anterior. */
+function isCustodyLot(v: unknown): v is CustodyLotRecord {
+  if (
+    !isObject(v) ||
+    !areStrings(v.lot_id, v.qr_code_slug, v.cargo_summary, v.origin_center, v.destination_center, v.created_at) ||
+    !Object.hasOwn(SEVERITY_SLA_TABLE, String(v.severity)) ||
+    !Array.isArray(v.receipts) ||
+    v.receipts.length === 0
+  ) {
+    return false;
+  }
+  let previous = 'GENESIS';
+  for (const [index, r] of v.receipts.entries()) {
+    if (
+      !isObject(r) ||
+      r.seq !== index + 1 ||
+      r.prev_hash !== previous ||
+      !isHash(r.receipt_hash) ||
+      !isHash(r.signature_hmac) ||
+      !isRole(r.actor_role) ||
+      !Object.hasOwn(ALLOWED_CUSTODY_TRANSITIONS, String(r.status)) ||
+      !areStrings(r.actor_id, r.location_label, r.note, r.recorded_at_ec)
+    ) {
+      return false;
+    }
+    previous = r.receipt_hash as string;
+  }
+  return v.receipts[v.receipts.length - 1].status === v.current_status;
+}
+
+function hydrateFederatedState(): void {
+  const saved = loadPersisted<unknown>(SNAPSHOT);
+  if (saved === null) return;
+  const data = isObject(saved) ? saved : {};
+  let discarded = 0;
+  const valid = <T>(raw: unknown, check: (v: unknown) => v is T): T[] => {
+    const rows: unknown[] = Array.isArray(raw) ? raw : [];
+    const kept = rows.filter(check);
+    discarded += rows.length - kept.length;
+    return kept;
+  };
+
+  for (const lot of valid(data.lots, isCustodyLot)) custodyLots.set(lot.lot_id, lot);
+  for (const state of valid(data.states, isEntityState)) {
+    // Ante una marca dañada, un estado de cierre sigue cerrado.
+    const is_terminal = state.is_terminal || TERMINAL_STATES.has(state.state.toLowerCase());
+    entityStates.set(state.entity_key, { ...state, is_terminal });
+  }
+  for (const key of valid(data.keys, isResolution)) seenIdempotencyKeys.set(key.idempotency_key, key);
+  resolutionLog.push(...valid(data.log, isResolution).slice(0, 150));
+
+  if (discarded > 0) {
+    const lost = (Array.isArray(data.lots) ? data.lots : [])
+      .filter((lot) => !isCustodyLot(lot))
+      .map((lot) => (isObject(lot) ? String(lot.lot_id).slice(0, 16) : 'sin código'));
+    console.error(
+      `[persistencia] Operaciones federadas: ${discarded} registro(s) no válidos se ignoraron.` +
+        (lost.length > 0 ? ` Cargas: ${lost.join(', ')}.` : '')
+    );
+  }
+}
+
+hydrateFederatedState();
+
+function saveFederatedState(): boolean {
+  return savePersisted<FederatedSnapshot>(SNAPSHOT, {
+    lots: Array.from(custodyLots.values()),
+    states: Array.from(entityStates.values()),
+    keys: Array.from(seenIdempotencyKeys.values()),
+    log: resolutionLog,
+  });
+}
+
+// ---------------------------------------------------------------------------
 // 1. Deterministic Severity Triage (COE / OCHA, zero LLM cost)
 // ---------------------------------------------------------------------------
 export function classifySeverityTriage(input: {
@@ -488,13 +600,19 @@ export function classifySeverityTriage(input: {
 // ---------------------------------------------------------------------------
 // 2. Delta Batch Sync with Deterministic Conflict Resolution
 // ---------------------------------------------------------------------------
-export function processDeltaBatch(events: SyncDeltaEvent[]): {
+export interface DeltaBatchSummary {
   accepted_count: number;
   duplicate_count: number;
   quarantined_count: number;
   rejected_count: number;
   results: DeltaResolutionRecord[];
-} {
+}
+
+/**
+ * Con `saved: false` los eventos quedan en memoria y el nodo debe reenviar el lote; las claves de
+ * idempotencia evitan que se dupliquen.
+ */
+export function processDeltaBatch(events: SyncDeltaEvent[]): { summary: DeltaBatchSummary; saved: boolean } {
   const nowMs = Date.now();
   const results: DeltaResolutionRecord[] = [];
   let accepted = 0;
@@ -502,7 +620,16 @@ export function processDeltaBatch(events: SyncDeltaEvent[]): {
   let quarantined = 0;
   let rejected = 0;
 
-  for (const raw of events.slice(0, 50)) {
+  for (const event of events.slice(0, 50)) {
+    // Los largos son los de portable/cpanel-laravel/schema_mariadb.sql. Se recorta antes de revisar
+    // permisos: hacerlo después dejaría pasar un estado de cierre disimulado con espacios.
+    const raw: SyncDeltaEvent = {
+      ...event,
+      event_id: String(event?.event_id || '').slice(0, 64),
+      entity_id: String(event?.entity_id || '').trim().slice(0, 80),
+      prev_state: String(event?.prev_state || '').trim().slice(0, 48).trim(),
+      next_state: String(event?.next_state || '').trim().slice(0, 48).trim(),
+    };
     const idemp = String(raw?.idempotency_key || '').trim().slice(0, 96);
     const entityKey = `${raw?.entity_type || 'incident'}:${String(raw?.entity_id || 'unknown').trim().slice(0, 80)}`;
     const hlc: HybridLogicalClock = {
@@ -587,7 +714,7 @@ export function processDeltaBatch(events: SyncDeltaEvent[]): {
     }
 
     // 4. Hard AI/Bridge authority gate: Python A2A agent CANNOT verify identities or release critical cargo!
-    const nextState = String(raw.next_state || '').trim();
+    const nextState = raw.next_state;
     const nextLower = nextState.toLowerCase();
     const isRevocation = nextLower === 'revoked' || nextLower === 'identity_revoked';
     // A terminal state can never be reopened, so closing any entity is privileged.
@@ -709,7 +836,7 @@ export function processDeltaBatch(events: SyncDeltaEvent[]): {
       origin_layer: raw.origin_layer,
       outcome: 'applied',
       prev_effective_state: current?.state || raw.prev_state || null,
-      new_effective_state: raw.next_state,
+      new_effective_state: nextState,
       hlc,
       reason: raw.reason?.slice(0, 140) || 'Delta aplicado con orden causal HLC.',
       resolved_at: nowEcIso(),
@@ -726,11 +853,14 @@ export function processDeltaBatch(events: SyncDeltaEvent[]): {
   }
 
   return {
-    accepted_count: accepted,
-    duplicate_count: duplicate,
-    quarantined_count: quarantined,
-    rejected_count: rejected,
-    results,
+    summary: {
+      accepted_count: accepted,
+      duplicate_count: duplicate,
+      quarantined_count: quarantined,
+      rejected_count: rejected,
+      results,
+    },
+    saved: saveFederatedState(),
   };
 }
 
@@ -922,7 +1052,7 @@ export async function createCustodyLot(input: {
   actor_role: FederatedRole;
   actor_id: string;
   severity?: SeverityTier;
-}): Promise<{ lot: CustodyLotRecord; qr_svg: string; canonical_path: string }> {
+}): Promise<{ lot: CustodyLotRecord; qr_svg: string; canonical_path: string } | 'not_saved'> {
   const lotCode = `LOT-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
   const slug = `lote-${lotCode.toLowerCase()}`;
   const severity =
@@ -949,7 +1079,6 @@ export async function createCustodyLot(input: {
     receipts: [firstReceipt],
   };
 
-  custodyLots.set(lotCode, lot);
   const canonicalPath = `/#lote-${slug}`;
   const qrPayload = `https://app.ayudaecuador.online${canonicalPath}?h=${firstReceipt.receipt_hash.slice(0, 16)}`;
   const qrSvg = await QRCode.toString(qrPayload, {
@@ -960,6 +1089,11 @@ export async function createCustodyLot(input: {
     color: { dark: '#23211c', light: '#fffdf9' },
   });
 
+  custodyLots.set(lotCode, lot);
+  if (!saveFederatedState()) {
+    custodyLots.delete(lotCode);
+    return 'not_saved';
+  }
   return { lot, qr_svg: qrSvg, canonical_path: canonicalPath };
 }
 
@@ -970,7 +1104,7 @@ export function transitionCustodyLot(input: {
   actor_id: string;
   location_label: string;
   note: string;
-}): CustodyLotRecord {
+}): CustodyLotRecord | 'not_saved' {
   const lot = custodyLots.get(input.lot_id.trim().toUpperCase());
   if (!lot) {
     throw new Error('Lote de custodia no encontrado.');
@@ -1002,14 +1136,19 @@ export function transitionCustodyLot(input: {
     note: input.note || `Cambio a ${input.next_status}`,
   });
 
-  lot.receipts.push(nextReceipt);
-  lot.current_status = input.next_status;
+  const updated: CustodyLotRecord = {
+    ...lot,
+    current_status: input.next_status,
+    receipts: [...lot.receipts, nextReceipt],
+  };
+  custodyLots.set(lot.lot_id, updated);
+  const stateKey = `custody_lot:${lot.lot_id}`;
+  const previousState = entityStates.get(stateKey);
 
   // Mirror terminal closure into MAIN entityStates so stale offline deltas can never reopen it!
   if (input.next_status === 'delivered_verified' || input.next_status === 'revoked') {
-    const key = `custody_lot:${lot.lot_id}`;
-    entityStates.set(key, {
-      entity_key: key,
+    entityStates.set(stateKey, {
+      entity_key: stateKey,
       entity_type: 'custody_lot',
       entity_id: lot.lot_id,
       state: input.next_status,
@@ -1021,7 +1160,13 @@ export function transitionCustodyLot(input: {
     });
   }
 
-  return lot;
+  if (!saveFederatedState()) {
+    custodyLots.set(lot.lot_id, lot);
+    if (previousState) entityStates.set(stateKey, previousState);
+    else entityStates.delete(stateKey);
+    return 'not_saved';
+  }
+  return updated;
 }
 
 export function getFederatedTopologySnapshot() {
