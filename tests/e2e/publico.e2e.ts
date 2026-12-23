@@ -239,6 +239,14 @@ test('PUB-12 · Información para todos', async ({ page, abrir }) => {
   await expect(page.getByRole('list', { name: 'Resumen de Ecuador' })).toBeVisible();
   await page.getByLabel('Provincia', { exact: true }).selectOption('Manabí');
   await expect(page.getByRole('list', { name: 'Resumen de Manabí' })).toBeVisible();
+  if (test.info().project.name === 'celular') {
+    const mapa = page.getByRole('region', { name: 'Mapa de provincias' });
+    const alertas = page.getByRole('heading', { name: /^Alertas activas/ });
+    expect((await alertas.boundingBox())!.y).toBeLessThan((await mapa.boundingBox())!.y);
+    await page.getByRole('link', { name: 'Ver en el mapa' }).click();
+    await expect(mapa).toBeInViewport();
+    await expect(mapa).toBeFocused();
+  }
 
   await abrir('datos');
   const [descarga] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Descargar todo (CSV)' }).click()]);

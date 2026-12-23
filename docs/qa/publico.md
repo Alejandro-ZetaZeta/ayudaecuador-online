@@ -79,8 +79,8 @@ Nada de esto pide una cuenta. Cómo se usan: [README](README.md).
 
 - **Rol:** visitante
 - **Cubre:** `#provincias`, `#datos`, `#quienes-somos`
-- **Pasos:** elegir una provincia en «Tu provincia». En «Datos», descargar la hoja. Abrir «Quiénes somos».
-- **Resultado esperado:** la provincia elegida cambia el resumen. Se descarga un CSV con filas. Las tres páginas abren.
+- **Pasos:** elegir una provincia en «Tu provincia» y, en el celular, pulsar «Ver en el mapa». En «Datos», descargar la hoja. Abrir «Quiénes somos».
+- **Resultado esperado:** la provincia elegida cambia el resumen. En el celular las alertas salen antes que el mapa, y el enlace lleva a él. Se descarga un CSV con filas. Las tres páginas abren.
 
 ## PUB-13 · Pedir mis datos personales
 
