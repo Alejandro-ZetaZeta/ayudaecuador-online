@@ -40,7 +40,7 @@ const SECTIONS: LegalSection[] = [
       <>
         <p>Cualquier persona puede ver la información pública y pedir ayuda. No hace falta crear una cuenta.</p>
         <p>Si tienes menos de 15 años, pide a tu mamá, a tu papá o a quien te represente que envíe los datos contigo. Si estás en peligro, no esperes: llama al 911.</p>
-        <p>El panel del equipo pide una credencial. Es personal: no la compartas ni uses la de otra persona.</p>
+        <p>El panel del equipo pide una cuenta. Es personal: no compartas tu contraseña ni uses la cuenta de otra persona.</p>
       </>
     ),
   },

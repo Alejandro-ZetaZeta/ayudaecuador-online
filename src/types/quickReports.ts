@@ -38,6 +38,8 @@ export interface QuickReport {
   published_code: string | null;
   created_at: string;
   updated_at: string;
+  /** Aviso de privacidad que aceptó al enviar. */
+  consent?: { version: string; accepted_at: string };
 }
 
 export function topicLabel(kind: QuickReportKind, topic: string): string {

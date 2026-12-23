@@ -71,7 +71,8 @@ Las variables están explicadas en [.env.example](.env.example). Para un servido
 
 | Variable | Para qué sirve |
 |---|---|
-| `CURATOR_TOKENS` | Quién entra al panel y con qué rol. Guarda huellas, nunca la credencial. |
+| `AUTHENTIK_ISSUER_URL`, `AUTHENTIK_CLIENT_ID`, `AUTHENTIK_CLIENT_SECRET`, `AUTHENTIK_REDIRECT_URI` | Entrar al panel con usuario y contraseña. [Cómo activarlo](docs/ESPECIFICACION_INTEGRACIONES_OFFLINE_SYNC.md#6-integración-con-authentik-gestión-de-personas-oidc-y-roles). |
+| `CURATOR_TOKENS` | Credenciales compartidas, de respaldo o para programas. Guarda huellas, nunca la credencial. |
 | `SESSION_SECRET` | Firma las sesiones del panel. |
 | `LOPDP_HMAC_KEY` | Cifra pedidos de ayuda, fotos y solicitudes de derechos. Guarda una copia: sin ella no se pueden leer. |
 | `RECEIPT_SIGNING_KEY` | Firma recibos. |

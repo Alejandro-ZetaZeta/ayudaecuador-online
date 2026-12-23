@@ -258,9 +258,9 @@ describe('un rol declarado no cambia datos ni registros', { timeout: 60000 }, ()
           human_signed: true,
         },
       }, headers);
-      return (body.results as Array<{ outcome: string }>)[0].outcome;
+      return (body.results as Array<{ outcome: string }> | undefined)?.[0].outcome ?? 'sin_credencial';
     };
-    assert.equal(await sync('anonimo', jsonHeaders()), 'rejected_rbac');
+    assert.equal(await sync('anonimo', jsonHeaders()), 'sin_credencial');
     assert.equal(await sync('reportero', jsonHeaders('field_reporter')), 'rejected_rbac');
     assert.equal(await sync('coordinador', jsonHeaders('coordinator')), 'applied');
     // A coordinator node relaying a reporter's event must not upgrade it.
@@ -281,9 +281,9 @@ describe('un rol declarado no cambia datos ni registros', { timeout: 60000 }, ()
           actor_role: 'coordinator',
         },
       }, headers);
-      return (body.results as Array<{ outcome: string }>)[0].outcome;
+      return (body.results as Array<{ outcome: string }> | undefined)?.[0].outcome ?? 'sin_credencial';
     };
-    assert.equal(await revoke('A', jsonHeaders()), 'rejected_rbac');
+    assert.equal(await revoke('A', jsonHeaders()), 'sin_credencial');
     assert.equal(await revoke('B', jsonHeaders('center_admin')), 'rejected_rbac');
     assert.equal(await revoke('C', jsonHeaders('coordinator')), 'applied');
   });
@@ -345,10 +345,11 @@ describe('un rol declarado no cambia datos ni registros', { timeout: 60000 }, ()
     const move = { status: 'en_transito', actor_role: 'super_admin' };
     const path = `/api/v1/donations/${folio}/status`;
     assert.equal((await call('PATCH', path, move)).res.status, 401);
-    assert.equal((await call('PATCH', path, move, jsonHeaders('center_admin'))).res.status, 200);
+    assert.equal((await call('PATCH', path, move, jsonHeaders('center_admin'))).res.status, 403, 'un gestor sin ese centro no mueve el aporte');
+    assert.equal((await call('PATCH', path, move, jsonHeaders('field_reporter'))).res.status, 200);
     const { body: audit } = await call('GET', `/api/v1/audit?target_id=${folio}`, undefined, jsonHeaders('coordinator'));
     const entry = (audit.entries as Array<{ action: string; actor_role: string }>).find((e) => e.action === 'donation.status_en_transito');
-    assert.equal(entry?.actor_role, 'center_admin');
+    assert.equal(entry?.actor_role, 'field_reporter');
 
     const custom = {
       kind: 'center',
@@ -396,7 +397,7 @@ describe('accesos que no dependen de mentir sobre el rol', { timeout: 60000 }, (
     const { body } = await call('POST', '/api/v1/federated/deltas/sync', {
       event: { event_id: `ev-${event.idempotency_key}`, origin_node_id: 'nodo-prueba', origin_layer: 'edge_radio', ...event },
     }, headers);
-    return (body.results as Array<{ outcome: string }>)[0].outcome;
+    return (body.results as Array<{ outcome: string }> | undefined)?.[0].outcome ?? 'sin_credencial';
   }
 
   it('denunciar una conversación ajena no la devuelve ni la modifica', async () => {
@@ -440,14 +441,16 @@ describe('accesos que no dependen de mentir sobre el rol', { timeout: 60000 }, (
       next_state: 'delivered_verified',
       actor_role: 'center_admin',
     };
-    assert.equal(await sendDelta(delivery), 'rejected_rbac');
+    assert.equal(await sendDelta(delivery), 'sin_credencial');
+    assert.equal(await sendDelta(delivery, jsonHeaders('field_reporter')), 'rejected_rbac');
     assert.equal(await sendDelta(delivery, jsonHeaders('center_admin')), 'applied');
     assert.equal(await sendDelta(delivery, jsonHeaders('center_admin')), 'duplicate_ignored');
   });
 
-  it('un nodo sin credencial no puede cerrar para siempre ningún registro', async () => {
-    const close = (key: string, entityType: string, nextState: string) =>
-      sendDelta({ idempotency_key: key, entity_type: entityType, entity_id: key, next_state: nextState });
+  it('un nodo con poco permiso no puede cerrar para siempre ningún registro', async () => {
+    const close = (key: string, entityType: string, nextState: string, headers = jsonHeaders('field_reporter')) =>
+      sendDelta({ idempotency_key: key, entity_type: entityType, entity_id: key, next_state: nextState }, headers);
+    assert.equal(await close('cierre-anonimo', 'incident', 'reportado', jsonHeaders()), 'sin_credencial');
     assert.equal(await close('cierre-centro', 'center', 'custody_closed'), 'rejected_rbac');
     assert.equal(await close('cierre-espacio', 'custody_lot', 'delivered_verified '), 'rejected_rbac');
     assert.equal(await close('aviso-normal', 'incident', 'reportado'), 'applied');

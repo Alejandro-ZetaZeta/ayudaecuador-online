@@ -8,7 +8,7 @@ import type { IntakeTab } from './QuickIntakeHub';
 import { deadline } from './RightsInbox';
 import { Button, Empty, Page, Section, Skeleton } from './ui/admin';
 
-type Target = 'intake' | 'infra' | 'verification';
+type Target = 'intake' | 'infra' | 'verification' | 'centers';
 interface Task { title: string; meta: string; count?: number; urgent?: boolean; target: Target; tab?: IntakeTab }
 
 const getJson = async (url: string) => {
@@ -39,13 +39,14 @@ export default function TeamHome({
   useEffect(() => {
     let alive = true;
     const load = async () => {
-      const [quick, intake, infra, sources, wall, rights] = await Promise.allSettled([
+      const [quick, intake, infra, sources, wall, rights, entities] = await Promise.allSettled([
         canSeePrivate ? getJson('/api/v1/quick-reports') : Promise.resolve(null),
         getJson('/api/v1/intake'),
         getJson('/api/v1/infrastructure'),
         getJson('/api/v1/sources'),
         canSeePrivate ? getJson('/api/v1/muro/equipo') : Promise.resolve(null),
         canSeeRights ? getJson('/api/admin/lopdp/arco-requests') : Promise.resolve(null),
+        getJson('/api/v1/governance/entities?status=pendiente'),
       ]);
       if (!alive) return;
       const next: Task[] = [];
@@ -59,6 +60,10 @@ export default function TeamHome({
         if (fresh.length + doing > 0) {
           next.push({ title: 'Pedidos y reportes nuevos', meta: [`${help.length} piden ayuda`, rest].filter(Boolean).join('. '), count: fresh.length, urgent: help.length > 0, target: 'intake' });
         }
+      }
+      if (entities.status === 'fulfilled') {
+        const waiting = (entities.value.entities as { center?: object }[]).filter((e) => e.center).length;
+        if (waiting > 0) next.push({ title: 'Centros por aprobar', meta: 'No salen en el mapa hasta que alguien los revise', count: waiting, target: 'centers' });
       }
       if (intake.status === 'fulfilled') {
         const c = intake.value.counts;
@@ -87,7 +92,7 @@ export default function TeamHome({
         }
       }
       setTasks(next);
-      setFailed([quick, intake, infra, sources, wall, rights].filter((r) => r.status === 'rejected').length);
+      setFailed([quick, intake, infra, sources, wall, rights, entities].filter((r) => r.status === 'rejected').length);
     };
     void load();
     const timer = window.setInterval(() => document.hidden || void load(), 60_000);
@@ -107,7 +112,7 @@ export default function TeamHome({
                 <button type="button" className="adm-row__head" onClick={onOpenSession}>
                   <span className="adm-row__text">
                     <span className="adm-row__title">Entra para ver los pedidos de ayuda</span>
-                    <span className="adm-row__meta">Son privados: necesitas una credencial de coordinación</span>
+                    <span className="adm-row__meta">Son privados: necesitas una cuenta de coordinación</span>
                   </span>
                   <ChevronRight size={22} aria-hidden="true" />
                 </button>

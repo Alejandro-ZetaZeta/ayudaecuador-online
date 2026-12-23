@@ -215,7 +215,7 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
     if (attempt.current.body !== body) attempt.current = { body, key: newKey() };
     setProgress(0);
     try {
-      const sent = await sendReport({ ...report, idempotency_key: attempt.current.key }, setProgress);
+      const sent = await sendReport({ ...report, lopdp_consent_accepted: true, idempotency_key: attempt.current.key }, setProgress);
       saveDraft(kind, null);
       setDone({ id: sent.id, noPhotos: photos.length > 0 && sent.photos_saved === 0 });
     } catch (err) {
@@ -338,7 +338,7 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
 
         <div className="pub-stack">
           <p className="pub-hint">{copy.privacy}</p>
-          <LegalLine />
+          <LegalLine sending="Al enviar, aceptas que el equipo use estos datos para atenderte y contactarte." />
           {failure && (
             <Notice tone="danger" icon={TriangleAlert} title={failure} live="alert">
               <p>No perdiste nada: tus datos siguen aquí.</p>

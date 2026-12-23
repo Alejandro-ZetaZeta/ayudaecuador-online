@@ -11,7 +11,7 @@ import { tipRoutes } from './server/reunificationTips.ts';
 import {
   FACT_CHECK_VERDICT_LABELS,
   matchesCenterNeeds,
-  sortCentersByHierarchy,
+  ECUADOR_PROVINCES,
   type DonationTrackingStatus,
   type EmergencySourceRef,
   type EmergencyTypeId,
@@ -91,15 +91,17 @@ import {
 
 import { createWallRouter } from './server/wall.ts';
 import { encryptionEnabled } from './server/atRest.ts';
+import { createSsoRouter, ssoLogoutUrl } from './server/auth/sso.ts';
+import { LOPDP_CONSENT_VERSION, readConsent } from './server/consent.ts';
+import { SEAL_DELAY_MS, sealPersisted } from './server/persistence.ts';
 import { privateFiles } from './server/privateFiles.ts';
 import { adminRightsRouter, publicRightsRouter, RIGHTS_DAYS } from './server/rightsRequests.ts';
 import { RIGHTS } from './src/types/rightsRequests.ts';
 import { createQuickReportsRouter } from './server/quickReports.ts';
 
-const PUBLIC_ALL_CENTERS = sortCentersByHierarchy([
-  ...OFFICIAL_MTDH_CENTERS,
-  ...OFFICIAL_ASAMBLEA_CENTERS,
-]);
+import { oneLine } from './server/plainText.ts';
+import { createCentersRouter, isNeedCategory, OTHER_CENTER } from './server/centersRouter.ts';
+import { CENTER_ENTITY_TYPES, centersOf, publicCenters as PUBLIC_ALL_CENTERS, rebuildCenters, sectorOf, worksAtCenter } from './server/centersStore.ts';
 import {
   AGENTIC_WORKFLOWS,
   INTEGRATION_CONNECTORS,
@@ -146,6 +148,7 @@ import {
   listWorkerTasks,
   logVolunteerActivity,
   registerVolunteer,
+  reviewVolunteer,
   submitWorkerTaskResult,
   verifyActivityChain,
   verifyVolunteerActivity,
@@ -215,6 +218,7 @@ import {
   type OntologyRelation,
 } from './server/ontologyRegistry.ts';
 import {
+  actorLabel,
   clearCuratorSessionCookie,
   issueCuratorSessionCookie,
   requireCurator,
@@ -222,6 +226,7 @@ import {
   requireRole,
   resolveActor,
   resolveRoleFromToken,
+  ssoConfigured,
 } from './server/auth/actor.ts';
 import { CENTER_TEAM, hasRole, installRouteGuards, isTeam, PHASE2_MODERATORS, trustServerRole } from './server/auth/routeGuards.ts';
 import {
@@ -246,9 +251,12 @@ import {
   assignEntityManager,
   listAuditLogs as listGovernanceAuditLogs,
   listPublicEntityApplications,
+  toOpenEntity,
+  readEntityContact,
   registerEntityApplication,
   transitionEntityStatus,
   verifyAuditChain,
+  type CenterRequestDetails,
   type EntityApprovalStatus,
   type EntityDocumentEvidence,
   type GovernanceSector,
@@ -301,7 +309,6 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const LOPDP_CONSENT_VERSION = 'lopdp-ec-2026.1';
 const LOPDP_HMAC_KEY =
   process.env.LOPDP_HMAC_KEY?.trim() || crypto.randomBytes(32).toString('hex');
 
@@ -449,8 +456,12 @@ app.use('/api/v2/reunification/tips', tipRoutes());
 app.use('/api', trustServerRole);
 installRouteGuards(app);
 
+// Entrar con cuenta propia
+app.use('/api/auth', createRateLimiter('sso', 60, 60_000), createSsoRouter());
+
 // Pedidos de ayuda y reportes con fotos: canal privado, separado de la cola pública de intake
 // Entregas y mensajes con fotos: nada sale sin que el equipo lo apruebe
+app.use('/api', createCentersRouter());
 app.use('/api/v1/muro', createWallRouter(createRateLimiter('muro', 10, 60_000)));
 app.use('/api/v1/quick-reports', createQuickReportsRouter(createRateLimiter('quick_reports', 20, 60_000)));
 
@@ -792,6 +803,7 @@ app.get('/api/v1/openapi.json', (req, res) => {
             { name: 'category', in: 'query', schema: { type: 'string' } },
             { name: 'urgency', in: 'query', schema: { type: 'string' } },
             { name: 'operational_status', in: 'query', schema: { type: 'string', enum: ['activo', 'saturado', 'cerrado_temporal'] } },
+            { name: 'needs', in: 'query', description: 'Solo centros con pedidos abiertos', schema: { type: 'string', enum: ['abiertas'] } },
           ],
           responses: { '200': { description: 'Lista de centros verificados' } },
         },
@@ -1034,7 +1046,10 @@ app.get('/api/public/centers', (req, res) => {
   const operationalStatus =
     typeof req.query.operational_status === 'string' ? req.query.operational_status.trim().toLowerCase() : '';
 
+  const onlyAsking = req.query.needs === 'abiertas';
+
   const filtered = PUBLIC_ALL_CENTERS.filter((c) => {
+    if (onlyAsking && !c.needs.some((n) => n.urgency !== 'cubierta')) return false;
     if (province && c.province.toLowerCase() !== province) return false;
     if (operationalStatus && c.operational_status !== operationalStatus) return false;
     if (!matchesCenterNeeds(c, category, urgency)) return false;
@@ -1170,7 +1185,7 @@ app.get('/api/public/lopdp/policy', (_req, res) => {
     safeguards: [
       'Los datos públicos (mapa, RSS y exportaciones) no incluyen cédulas, correos, teléfonos personales ni direcciones IP',
       encryptionEnabled
-        ? 'Los pedidos de ayuda, sus fotos y estas solicitudes se guardan cifrados (AES-256)'
+        ? 'Los pedidos de ayuda, sus fotos, los registros del panel y estas solicitudes se guardan cifrados (AES-256)'
         : 'Los pedidos de ayuda y estas solicitudes se guardan en un servidor privado. El cifrado en disco todavía no está activado',
       'Las fichas de menores de edad no se publican ni aceptan fotos',
       'El navegador quita la ubicación escondida de las fotos antes de enviarlas',
@@ -1202,7 +1217,7 @@ app.post('/api/ai/extract-needs', async (req, res) => {
       store: false,
       system_instruction:
         'Eres un coordinador logístico humanitario en Ecuador. Extrae necesidades operativas de un mensaje breve de campo (WhatsApp, radio o nota) para cargarlas al inventario del centro de acopio. Usa estrictamente las categorías: agua, alimentos, medicina, ropa, voluntarios, logistica, rescate, energia, albergue, saneamiento, salud_mental, conectividad, veterinaria. Usa estrictamente urgencias: critica, alta, media, cubierta. Si algo ya está cubierto o sobra, márcalo como cubierta. Responde solo JSON válido en español neutro.',
-      input: `Mensaje de campo del centro de acopio:\n"""\n${rawText}\n"""`,
+      input: `Mensaje de campo del centro de acopio:\n"""\n${hideLongNumbers(rawText)}\n"""`,
       response_format: {
         type: 'text',
         mime_type: 'application/json',
@@ -1275,12 +1290,17 @@ app.post('/api/ai/extract-needs', async (req, res) => {
 // ---------------------------------------------------------------------------
 // 3. Live Gemini AI: Entity Verification Copilot for super_admin
 // ---------------------------------------------------------------------------
+/** Tapa cédulas, RUC y teléfonos escritos dentro de un texto, aunque lleven espacios o guiones. */
+const hideLongNumbers = (text: string) =>
+  text.replace(/\+?\d(?:[\s-]?\d){8,14}/g, '[número oculto]');
+
 app.post('/api/ai/triage-entity', async (req, res) => {
   try {
     const {
       name = '',
       entity_type = '',
       ruc_or_id = '',
+      id_valid,
       province = '',
       canton = '',
       address_line = '',
@@ -1289,28 +1309,30 @@ app.post('/api/ai/triage-entity', async (req, res) => {
       evidence_text = '',
     } = req.body ?? {};
 
-    if (!String(name).trim() || !String(ruc_or_id).trim()) {
+    if (!String(name).trim() || (!String(ruc_or_id).trim() && typeof id_valid !== 'boolean')) {
       res.status(400).json({ error: 'Nombre de la entidad y RUC/Cédula son obligatorios para el triaje IA.' });
       return;
     }
 
     const ai = getGeminiClient();
     const startedAt = Date.now();
+    // Google no recibe la cédula ni el RUC: se comprueban aquí y solo va el resultado
+    const idCheck = typeof id_valid === 'boolean' ? { valid: id_valid, type: 'revisado al recibir la solicitud' } : validateEcuadorId(String(ruc_or_id));
     const prompt = [
       `Nombre entidad: ${String(name).slice(0, 180)}`,
       `Tipo: ${String(entity_type).slice(0, 50)}`,
-      `RUC/Cédula declarada: ${String(ruc_or_id).slice(0, 30)}`,
+      `RUC/Cédula: no se envía. Revisión hecha aquí: ${idCheck.valid ? 'número válido' : 'número no válido'} (${idCheck.type}).`,
       `Provincia / Cantón declarados: ${String(province).slice(0, 80)} / ${String(canton).slice(0, 80)}`,
       `Dirección: ${String(address_line).slice(0, 255)}`,
-      `Coordenadas declaradas: lat=${String(latitude).slice(0, 30)}, lng=${String(longitude).slice(0, 30)}`,
+      `Coordenadas declaradas: lat=${Number(latitude).toFixed(4)}, lng=${Number(longitude).toFixed(4)}`,
       `Respaldo / notas del solicitante: ${String(evidence_text).slice(0, 1500)}`,
-    ].join('\n');
+    ].map(hideLongNumbers).join('\n');
 
     const interaction = await ai.interactions.create({
       model: 'gemini-helium',
       store: false,
       system_instruction:
-        'Eres un auditor de verificación de centros humanitarios en Ecuador (super_admin copilot). Analiza coherencia formal de RUC (13 dígitos) o Cédula (10 dígitos), coherencia aproximada de coordenadas dentro del Ecuador respecto a la provincia indicada, y calidad de la evidencia. Nunca apruebes automáticamente: entrega una recomendación técnica para decisión humana.',
+        'Eres un auditor de verificación de centros humanitarios en Ecuador (super_admin copilot). El número de RUC o cédula no se te entrega: usa el resultado de la revisión que recibes. Analiza la coherencia aproximada de coordenadas dentro del Ecuador respecto a la provincia indicada, y calidad de la evidencia. Nunca apruebes automáticamente: entrega una recomendación técnica para decisión humana.',
       input: prompt,
       response_format: {
         type: 'text',
@@ -1383,7 +1405,7 @@ app.post('/api/ai/classify-report', async (req, res) => {
     const startedAt = Date.now();
     const prompt = [
       `Título: ${title.slice(0, 200)}`,
-      `Resumen: ${summary.slice(0, 1800)}`,
+      `Resumen: ${hideLongNumbers(summary.slice(0, 1800))}`,
       `Provincia declarada: ${provinceHint.slice(0, 80) || 'No especificada'}`,
       `Enlace / Feed RSS aportado: ${sourceUrl ? `${sourceUrl.slice(0, 300)} (dominio: ${urlCheck.host})` : 'Ninguno'}`,
     ].join('\n');
@@ -2469,7 +2491,9 @@ app.get('/api/v1/donations', (req, res) => {
   const status = typeof req.query.status === 'string' ? req.query.status : undefined;
   const category = typeof req.query.category === 'string' ? req.query.category : undefined;
   const q = typeof req.query.q === 'string' ? req.query.q : undefined;
-  const lots = listPublicDonationLots({ status, category, q, team: hasRole(req, CENTER_TEAM) });
+  // Una sola vez por petición: comprobar la sesión en cada aporte dejaba frenar el servidor
+  const actor = resolveActor(req);
+  const lots = listPublicDonationLots({ status, category, q, team: (slug) => worksAtCenter(actor, slug) });
   res.json({
     count: lots.length,
     pii_redacted: true,
@@ -2528,6 +2552,7 @@ app.post('/api/v1/donations', async (req, res) => {
     donor_name: donorName,
     donor_public: donorPublic,
     donor_contact: donorContact,
+    consent: readConsent(body),
     intent,
     category,
     item_description: itemDescription,
@@ -2547,6 +2572,14 @@ app.post('/api/v1/donations', async (req, res) => {
   });
 });
 
+/** Un gestor solo recibe y mueve lo que va a sus centros. */
+function isOtherCenterLot(req: express.Request<{ folio: string }>, res: express.Response): boolean {
+  const lot = getPublicDonationLot(req.params.folio);
+  if (!lot || worksAtCenter(resolveActor(req), lot.target_center_slug)) return false;
+  res.status(403).json({ error: `Este aporte va a ${lot.target_center_name}. ${OTHER_CENTER}` });
+  return true;
+}
+
 app.patch('/api/v1/donations/:folio/status', (req, res) => {
   const nextStatus = typeof req.body?.status === 'string' ? req.body.status.trim() : '';
   const note = typeof req.body?.note === 'string' ? req.body.note.trim() : undefined;
@@ -2562,6 +2595,7 @@ app.patch('/api/v1/donations/:folio/status', (req, res) => {
     res.status(422).json({ error: 'Estado de seguimiento no válido.' });
     return;
   }
+  if (isOtherCenterLot(req, res)) return;
 
   const result = transitionDonationStatus(
     req.params.folio,
@@ -2574,18 +2608,19 @@ app.patch('/api/v1/donations/:folio/status', (req, res) => {
   }
   appendAuditLog({
     actor_role: resolveActor(req).role,
-    actor_label: 'Seguimiento de donación',
+    actor_label: actorLabel(resolveActor(req)),
     ip: req.ip,
     user_agent: req.headers['user-agent'],
     action: `donation.status_${nextStatus}`,
     target_type: 'donation',
-    target_id: req.params.folio.toUpperCase(),
+    target_id: result.lot?.folio ?? req.params.folio.toUpperCase(),
     note: note || `Estado actualizado a ${nextStatus}.`,
   });
   res.json({ donation: result.lot });
 });
 
 app.post('/api/v1/donations/:folio/confirm-qr', (req, res) => {
+  if (isOtherCenterLot(req, res)) return;
   const body = req.body ?? {};
   const receiverName = typeof body.receiver_name === 'string' ? body.receiver_name.trim() : '';
   if (receiverName.length < 2) {
@@ -2803,6 +2838,8 @@ const RSS_CACHE_TTL_MS = 120_000;
 
 function escapeXml(raw: string): string {
   return raw
+    // XML no admite caracteres de control: uno solo rompe todo el canal
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -3578,12 +3615,16 @@ app.post('/api/v1/community/ideas', (req, res) => {
 });
 
 app.post('/api/v1/community/ideas/:id/vote', (req, res) => {
-  const updated = voteCommunityIdea(req.params.id);
-  if (!updated) {
+  const vote = voteCommunityIdea(req.params.id, req.ip ?? '', req.get('user-agent') ?? '');
+  if (!vote) {
     res.status(404).json({ error: 'Propuesta no encontrada o descartada.' });
     return;
   }
-  res.json({ idea: updated });
+  if (!vote.counted) {
+    res.status(409).json({ error: 'Ya apoyaste esta idea.', idea: vote.idea });
+    return;
+  }
+  res.json({ idea: vote.idea });
 });
 
 // Outbound RSS 2.0 public feeds (strictly zero PII, never Phase 2)
@@ -3759,7 +3800,7 @@ const VOLUNTEER_VERIFIER_ROLES = new Set(['coordinator', 'center_admin', 'super_
 app.get('/api/v1/volunteers', (req, res) => {
   const province = typeof req.query.province === 'string' ? req.query.province : undefined;
   const skill = typeof req.query.skill === 'string' ? req.query.skill : undefined;
-  const items = listPublicVolunteers({ province, skill });
+  const items = listPublicVolunteers({ province, skill, team: hasRole(req, CENTER_TEAM) });
   res.json({
     count: items.length,
     summary: getVolunteerSummaryStats(),
@@ -3804,6 +3845,7 @@ app.post('/api/v1/volunteers', (req, res) => {
     private_contact: privateContact,
     idempotency_key: idempotencyKey,
     offline_created_at: offlineCreatedAt,
+    consent: readConsent(body),
   });
 
   res.status(deduplicated ? 200 : 201).json({
@@ -3811,15 +3853,41 @@ app.post('/api/v1/volunteers', (req, res) => {
     deduplicated,
     message: deduplicated
       ? `Registro sincronizado previamente (${volunteer.code}).`
-      : `Voluntario registrado con código ${volunteer.code}.`,
+      : `Voluntario registrado con código ${volunteer.code}. Saldrá en la lista cuando el equipo lo revise.`,
   });
+});
+
+app.patch('/api/v1/volunteers/:id/review', (req, res) => {
+  const status = req.body?.status;
+  if (status !== 'aprobado' && status !== 'rechazado') {
+    res.status(422).json({ error: 'Indica si la inscripción queda aprobada o rechazada.' });
+    return;
+  }
+  const { role } = resolveActor(req);
+  const volunteer = reviewVolunteer(req.params.id, status, role);
+  if (!volunteer) {
+    res.status(404).json({ error: 'Voluntario no encontrado.' });
+    return;
+  }
+  appendAuditLog({
+    actor_role: role,
+    actor_label: actorLabel(resolveActor(req)),
+    ip: req.ip,
+    user_agent: req.get('user-agent'),
+    action: `volunteer.${status}`,
+    target_type: 'volunteer',
+    target_id: volunteer.code,
+    note: `Inscripción: ${status}.`,
+  });
+  res.json({ volunteer });
 });
 
 app.get('/api/v1/volunteers/activities', (req, res) => {
   const province = typeof req.query.province === 'string' ? req.query.province : undefined;
   const status = typeof req.query.status === 'string' ? req.query.status : undefined;
   const volunteerCode = typeof req.query.volunteer_code === 'string' ? req.query.volunteer_code : undefined;
-  const activities = listPublicActivities({ province, status, volunteer_code: volunteerCode });
+  // El texto lo escribe cualquiera y puede traer teléfonos: sin revisar, solo lo ve el equipo
+  const activities = listPublicActivities({ province, status: hasRole(req, CENTER_TEAM) ? status : 'verificado', volunteer_code: volunteerCode });
   res.json({
     count: activities.length,
     summary: getVolunteerSummaryStats(),
@@ -3887,6 +3955,11 @@ app.get('/api/v1/volunteers/activities/:folio/receipt', (req, res) => {
   const receipt = getActivityReceipt(req.params.folio);
   if (!receipt) {
     res.status(404).json({ error: 'Folio o actividad no encontrada.' });
+    return;
+  }
+  // El folio se puede adivinar: el texto sin revisar no sale por aquí tampoco
+  if (receipt.activity.status !== 'verificado' && !hasRole(req, CENTER_TEAM)) {
+    res.json({ ...receipt, activity: { ...receipt.activity, summary: '', volunteer_display_name: 'Por validar', verified_note: null } });
     return;
   }
   res.json(receipt);
@@ -4067,7 +4140,7 @@ app.get('/api/v1/search/semantic', (req, res) => {
     {
       centers: PUBLIC_ALL_CENTERS,
       sources: publicSources(),
-      activities: listPublicActivities(),
+      activities: listPublicActivities({ status: 'verificado' }),
     },
     { limit, province }
   );
@@ -4084,19 +4157,19 @@ app.get('/api/v1/public/centers.csv', (_req, res) => {
 app.get('/api/v1/public/activities.csv', (_req, res) => {
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="ayudaecuador-bitacora-firmada.csv"');
-  res.send(buildActivitiesAttributionCsv(listPublicActivities()));
+  res.send(buildActivitiesAttributionCsv(listPublicActivities({ status: 'verificado' })));
 });
 
 app.get('/api/v1/public/alerts.json', (req, res) => {
   const origin = resolvePublicOrigin(req);
   res.setHeader('Content-Type', 'application/feed+json; charset=utf-8');
-  res.json(buildAlertsJsonFeed(origin, PUBLIC_ALL_CENTERS, publicSources(), listPublicActivities()));
+  res.json(buildAlertsJsonFeed(origin, PUBLIC_ALL_CENTERS, publicSources(), listPublicActivities({ status: 'verificado' })));
 });
 
 app.get('/api/v1/public/feeds-manifest.json', (req, res) => {
   const origin = resolvePublicOrigin(req);
   const sources = publicSources();
-  const activities = listPublicActivities();
+  const activities = listPublicActivities({ status: 'verificado' });
   const centersCsv = buildCentersCsv(PUBLIC_ALL_CENTERS);
   const activitiesCsv = buildActivitiesAttributionCsv(activities);
   const alertsJson = JSON.stringify(buildAlertsJsonFeed(origin, PUBLIC_ALL_CENTERS, sources, activities));
@@ -4240,20 +4313,23 @@ const VALID_ENTITY_STATUSES = new Set<EntityApprovalStatus>([
 
 app.get('/api/v1/governance/entities', (req, res) => {
   const status = typeof req.query.status === 'string' ? req.query.status : undefined;
-  const items = listPublicEntityApplications(status).filter((e) => e.status === 'verificado' || isTeam(req));
+  const team = isTeam(req);
+  const items = listPublicEntityApplications(status)
+    .filter((e) => team || e.status === 'verificado')
+    .map((e) => (team ? e : toOpenEntity(e)));
   res.json({ count: items.length, entities: items });
 });
 
-app.post('/api/v1/governance/entities', (req, res) => {
+app.post('/api/v1/governance/entities', createRateLimiter('entity_requests', 10, 60_000), (req, res) => {
   const body = req.body ?? {};
-  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  const name = typeof body.name === 'string' ? oneLine(body.name) : '';
   const sector = VALID_SECTORS.has(body.sector) ? (body.sector as GovernanceSector) : 'ong';
-  const rucOrId = typeof body.ruc_or_id === 'string' ? body.ruc_or_id.trim() : '';
-  const province = typeof body.province === 'string' ? body.province.trim() : '';
-  const canton = typeof body.canton === 'string' ? body.canton.trim() : '';
-  const addressLine = typeof body.address_line === 'string' ? body.address_line.trim() : '';
-  const repName = typeof body.representative_name === 'string' ? body.representative_name.trim() : '';
-  const privateContact = typeof body.private_contact === 'string' ? body.private_contact.trim() : '';
+  const rucOrId = typeof body.ruc_or_id === 'string' ? oneLine(body.ruc_or_id) : '';
+  const province = typeof body.province === 'string' ? oneLine(body.province) : '';
+  const canton = typeof body.canton === 'string' ? oneLine(body.canton) : '';
+  const addressLine = typeof body.address_line === 'string' ? oneLine(body.address_line) : '';
+  const repName = typeof body.representative_name === 'string' ? oneLine(body.representative_name) : '';
+  const privateContact = typeof body.private_contact === 'string' ? oneLine(body.private_contact) : '';
   const documents = Array.isArray(body.documents) ? (body.documents as EntityDocumentEvidence[]) : [];
   const idempotencyKey =
     (typeof req.headers['idempotency-key'] === 'string' ? req.headers['idempotency-key'] : null) ||
@@ -4269,9 +4345,33 @@ app.post('/api/v1/governance/entities', (req, res) => {
   const lat = Number(body.latitude);
   const lng = Number(body.longitude);
 
+  let center: CenterRequestDetails | undefined;
+  if (body.center && typeof body.center === 'object') {
+    const accepted = Array.isArray(body.center.accepted_types) ? [...new Set<unknown>(body.center.accepted_types)].filter(isNeedCategory) : [];
+    const entityType = CENTER_ENTITY_TYPES.includes(body.center.entity_type) ? body.center.entity_type : 'colectivo_ciudadano';
+    if (!(lat > -5.2 && lat < 1.8 && lng > -92.3 && lng < -75)) {
+      res.status(422).json({ error: 'Marca dónde queda el centro. El punto tiene que estar en Ecuador.' });
+      return;
+    }
+    if (!ECUADOR_PROVINCES.includes(province) || !accepted.length) {
+      res.status(422).json({ error: 'Elige la provincia y qué recibe el centro.' });
+      return;
+    }
+    const { valid, reason } = validateEcuadorId(rucOrId);
+    center = {
+      entity_type: entityType,
+      operating_hours: typeof body.center.operating_hours === 'string' && oneLine(body.center.operating_hours)
+        ? oneLine(body.center.operating_hours).slice(0, 120) : 'Por consultar',
+      accepted_types: accepted,
+      evidence_note: typeof body.center.evidence_note === 'string' ? body.center.evidence_note.trim().slice(0, 1000) : '',
+      id_check: { valid, reason },
+    };
+  }
+
   const { application, deduplicated } = registerEntityApplication({
     name,
-    sector,
+    center,
+    sector: center ? sectorOf(center.entity_type) : sector,
     ruc_or_id: rucOrId,
     province,
     canton: canton || province,
@@ -4280,6 +4380,7 @@ app.post('/api/v1/governance/entities', (req, res) => {
     longitude: Number.isFinite(lng) && lng !== 0 ? lng : null,
     representative_name: repName,
     private_contact: privateContact,
+    consent: readConsent(body),
     documents,
     idempotency_key: idempotencyKey,
     ip: req.ip,
@@ -4314,7 +4415,7 @@ app.patch('/api/v1/governance/entities/:id/status', (req, res) => {
     id: req.params.id,
     next_status: nextStatus as EntityApprovalStatus,
     actor_role: actorRole,
-    actor_label: `Rol ${actorRole}`,
+    actor_label: actorLabel(actor),
     note: typeof req.body?.note === 'string' ? req.body.note : undefined,
     ip: req.ip,
     user_agent: req.headers['user-agent'],
@@ -4323,7 +4424,35 @@ app.patch('/api/v1/governance/entities/:id/status', (req, res) => {
     res.status(result.statusCode || 400).json({ error: result.error });
     return;
   }
+  rebuildCenters();
   res.json({ entity: result.application });
+});
+
+// Para llamar a quien pide el registro antes de aprobarlo. Cada lectura queda en la auditoría.
+app.post('/api/v1/governance/entities/:id/contact', (req, res) => {
+  const actor = requireRole(req, res, new Set(['super_admin', 'coordinator']), 'Solo coordinación puede ver el contacto.');
+  if (!actor) return;
+  const found = readEntityContact(req.params.id);
+  if (!found) {
+    res.status(404).json({ error: 'No encontramos esa solicitud.' });
+    return;
+  }
+  appendAuditLog({
+    actor_role: actor.role,
+    actor_label: actorLabel(actor),
+    ip: req.ip,
+    user_agent: req.headers['user-agent'],
+    action: 'entity.contact_viewed',
+    target_type: 'entity',
+    target_id: found.code,
+    note: 'Vio el contacto privado para revisar la solicitud.',
+  });
+  res.setHeader('Cache-Control', 'no-store, private');
+  if (!found.contact) {
+    res.status(409).json({ error: 'Este contacto se guardó con otra clave y ya no se puede leer.' });
+    return;
+  }
+  res.json({ representative: found.representative, contact: found.contact });
 });
 
 app.post('/api/v1/governance/entities/:id/assign-manager', (req, res) => {
@@ -4345,7 +4474,7 @@ app.post('/api/v1/governance/entities/:id/assign-manager', (req, res) => {
     id: req.params.id,
     manager_label: managerLabel,
     actor_role: actorRole,
-    actor_label: `Rol ${actorRole}`,
+    actor_label: actorLabel(actor),
     ip: req.ip,
     user_agent: req.headers['user-agent'],
   });
@@ -4474,7 +4603,7 @@ app.patch('/api/v1/infrastructure/:id', (req, res) => {
   }
   appendAuditLog({
     actor_role: actorRole,
-    actor_label: actorRole,
+    actor_label: actorLabel(resolveActor(req)),
     ip: req.ip,
     user_agent: req.headers['user-agent'],
     action: `infra.status_${status}`,
@@ -4508,6 +4637,7 @@ app.post('/api/v1/identity/session', createRateLimiter('identity_session', 20, 6
     id_document: idDocument,
     organization,
     role_declared: roleDeclared,
+    consent: readConsent(body),
   });
 
   appendAuditLog({
@@ -4524,6 +4654,17 @@ app.post('/api/v1/identity/session', createRateLimiter('identity_session', 20, 6
   res.status(201).json({ token, session });
 });
 
+/** El equipo modera todo; un gestor, solo lo que le escriben a sus centros. */
+const moderatesThread = (actor: ReturnType<typeof resolveActor>, slug: string) =>
+  actor.role === 'center_admin' ? worksAtCenter(actor, slug) : CENTER_OPERATION_ROLES.has(actor.role);
+
+function threadsFor(req: express.Request, session: ReturnType<typeof resolveSessionFromAuthHeader>, target_slug?: string) {
+  const actor = resolveActor(req);
+  const own = new Set(listThreadsForActor({ session, isModerator: false, target_slug }));
+  return listThreadsForActor({ session, isModerator: true, target_slug })
+    .filter((thread) => own.has(thread) || moderatesThread(actor, thread.target_slug));
+}
+
 app.get('/api/v1/messages/threads', (req, res) => {
   const session = resolveSessionFromAuthHeader(req.headers.authorization);
   const isModerator = CENTER_OPERATION_ROLES.has(resolveActor(req).role);
@@ -4532,7 +4673,7 @@ app.get('/api/v1/messages/threads', (req, res) => {
     return;
   }
   const targetSlug = typeof req.query.target_slug === 'string' ? req.query.target_slug : undefined;
-  const threads = listThreadsForActor({ session, isModerator, target_slug: targetSlug });
+  const threads = threadsFor(req, session, targetSlug);
   res.json({ count: threads.length, threads });
 });
 
@@ -4578,7 +4719,8 @@ app.post('/api/v1/messages/threads', (req, res) => {
 app.post('/api/v1/messages/threads/:id/reply', (req, res) => {
   const session = resolveSessionFromAuthHeader(req.headers.authorization);
   const actorRole = resolveActor(req).role;
-  const isModerator = CENTER_OPERATION_ROLES.has(actorRole);
+  const target = threadsFor(req, session).find((t) => t.id === req.params.id || t.folio === req.params.id);
+  const isModerator = Boolean(target && moderatesThread(resolveActor(req), target.target_slug));
   const bodyText = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
   if (bodyText.length < 2) {
     res.status(422).json({ error: 'Escribe una respuesta.' });
@@ -4598,7 +4740,7 @@ app.post('/api/v1/messages/threads/:id/reply', (req, res) => {
 
   appendAuditLog({
     actor_role: isModerator || !session ? actorRole : session.role_declared,
-    actor_label: isModerator || !session ? `Rol ${actorRole}` : session.display_name,
+    actor_label: isModerator || !session ? actorLabel(resolveActor(req)) : session.display_name,
     ip: req.ip,
     user_agent: req.headers['user-agent'],
     action: 'message.replied',
@@ -4613,7 +4755,8 @@ app.post('/api/v1/messages/threads/:id/reply', (req, res) => {
 app.patch('/api/v1/messages/threads/:id/flag', (req, res) => {
   const session = resolveSessionFromAuthHeader(req.headers.authorization);
   const actorRole = resolveActor(req).role;
-  const isModerator = CENTER_OPERATION_ROLES.has(actorRole);
+  const visible = threadsFor(req, session).find((t) => t.id === req.params.id || t.folio === req.params.id);
+  const isModerator = visible ? moderatesThread(resolveActor(req), visible.target_slug) : CENTER_OPERATION_ROLES.has(actorRole);
   const nextStatus = req.body?.status === 'bloqueado' ? 'bloqueado' : 'denunciado';
   if (nextStatus === 'bloqueado' && !isModerator) {
     res.status(403).json({ error: 'Solo moderadores o gestores verificados pueden bloquear hilos.' });
@@ -4623,9 +4766,6 @@ app.patch('/api/v1/messages/threads/:id/flag', (req, res) => {
     res.status(401).json({ error: 'Identificación requerida para denunciar una conversación.' });
     return;
   }
-  const visible = listThreadsForActor({ session, isModerator }).find(
-    (thread) => thread.id === req.params.id || thread.folio === req.params.id
-  );
   if (visible?.status === 'bloqueado' && !isModerator) {
     res.status(403).json({ error: 'Esta conversación está bloqueada; solo moderación puede cambiarla.' });
     return;
@@ -4639,7 +4779,7 @@ app.patch('/api/v1/messages/threads/:id/flag', (req, res) => {
 
   appendAuditLog({
     actor_role: isModerator || !session ? actorRole : session.role_declared,
-    actor_label: isModerator || !session ? `Rol ${actorRole}` : session.display_name,
+    actor_label: isModerator || !session ? actorLabel(resolveActor(req)) : session.display_name,
     ip: req.ip,
     user_agent: req.headers['user-agent'],
     action: `message.thread_${nextStatus}`,
@@ -6023,21 +6163,22 @@ app.post('/api/v1/auth/curator-session', (req, res) => {
   const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
   const role = token ? resolveRoleFromToken(token) : null;
   if (!role) {
-    res.status(401).json({ error: 'Token de curador inválido.' });
+    res.status(401).json({ error: 'Esa credencial no es válida.' });
     return;
   }
   const cookieSet = issueCuratorSessionCookie(res, role, token);
   res.json({ ok: true, role, cookie: cookieSet, source: cookieSet ? 'cookie' : 'bearer_only' });
 });
 
-app.post('/api/v1/auth/logout', (_req, res) => {
+app.post('/api/v1/auth/logout', async (req, res) => {
+  const { source } = resolveActor(req);
   clearCuratorSessionCookie(res);
-  res.json({ ok: true });
+  res.json({ ok: true, logout_url: source === 'sso' ? await ssoLogoutUrl() : null });
 });
 
 app.get('/api/v1/auth/me', (req, res) => {
   const actor = resolveActor(req);
-  res.json({ role: actor.role, authenticated: actor.authenticated, source: actor.source });
+  res.json({ role: actor.role, authenticated: actor.authenticated, source: actor.source, name: actor.name ?? null, sso: ssoConfigured(), centers: centersOf(actor) });
 });
 
 app.get('/api/v1/ontology/schema', (_req, res) => {
@@ -6990,11 +7131,13 @@ async function startServer() {
     }
     // Se espera a que la versión nueva quede en firme: la anterior no sabe leer lo cifrado.
     setTimeout(() => {
+      const stores = sealPersisted();
+      if (stores > 0) console.log(`[cifrado] ${stores} almacenes quedaron cifrados.`);
       privateFiles.sealExisting().then(
         (n) => n > 0 && console.log(`[cifrado] ${n} archivos antiguos quedaron cifrados.`),
         (err: Error) => console.error('[cifrado]', err.message),
       );
-    }, 10 * 60_000).unref();
+    }, SEAL_DELAY_MS).unref();
   });
 }
 

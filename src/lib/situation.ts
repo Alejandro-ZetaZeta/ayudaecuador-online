@@ -33,6 +33,13 @@ export interface SituationRoad {
 }
 
 const GUAYAQUIL_TZ = 'America/Guayaquil';
+
+/** Fecha y hora de Ecuador. Lo que no es una fecha se devuelve igual. */
+export function formatStamp(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('es-EC', { dateStyle: 'medium', timeStyle: 'short', timeZone: GUAYAQUIL_TZ });
+}
+
 const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
 
 const ALERT_LEVEL_RANK: Record<EmergencyAlertLevel, number> = {
@@ -574,12 +581,16 @@ export function staleNotice(iso: string, now: Date = new Date()): string | null 
   return `Sin confirmar desde ${clock.startsWith('01:') ? 'la' : 'las'} ${clock}`;
 }
 
+/** Vía o puente con un problema que nadie ha dado por resuelto. */
+export const isActiveRoad = (report: { category: string; status: string }) =>
+  ROAD_CATEGORIES.has(report.category) && ACTIVE_ROAD_STATUSES.has(report.status);
+
 /** Aviso para un reporte de infraestructura: solo vías y puentes que siguen activos. */
 export function roadStaleNotice(
   report: { category: string; status: string; created_at: string; updated_at?: string },
   now: Date = new Date()
 ): string | null {
-  if (!ROAD_CATEGORIES.has(report.category) || !ACTIVE_ROAD_STATUSES.has(report.status)) return null;
+  if (!isActiveRoad(report)) return null;
   return staleNotice(report.updated_at ?? report.created_at, now);
 }
 
@@ -595,6 +606,7 @@ export function savedCopyDate(dateHeader: string | null, now: Date = new Date())
   return new Date(ts).toISOString();
 }
 
+/** Sin punto de partida: Google Maps usa dónde está la persona. */
 export function directionsUrl(lat: number, lng: number): string {
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
     return 'https://www.google.com/maps/dir/?api=1';

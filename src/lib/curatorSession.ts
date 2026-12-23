@@ -44,14 +44,16 @@ export function curatorAuthHeaders(extra?: Record<string, string>): Record<strin
   return headers;
 }
 
-export async function openCuratorSession(token: string): Promise<{ ok: boolean; role?: string; error?: string }> {
+/** Con el texto vacío cierra la sesión. `logoutUrl`: dónde cerrar también la cuenta de Authentik. */
+export async function openCuratorSession(token: string): Promise<{ ok: boolean; role?: string; error?: string; logoutUrl?: string }> {
   const clean = token.trim();
   try {
     if (!clean) {
       writeCuratorToken('');
-      await fetch('/api/v1/auth/logout', { method: 'POST' });
+      const res = await fetch('/api/v1/auth/logout', { method: 'POST' });
+      const body = await res.json().catch(() => ({}));
       markCuratorSession(false);
-      return { ok: true };
+      return { ok: true, logoutUrl: typeof body.logout_url === 'string' ? body.logout_url : undefined };
     }
     const res = await fetch('/api/v1/auth/curator-session', {
       method: 'POST',
@@ -59,22 +61,33 @@ export async function openCuratorSession(token: string): Promise<{ ok: boolean; 
       body: JSON.stringify({ token: clean }),
     });
     const body = await res.json().catch(() => ({}));
-    if (!res.ok) return { ok: false, error: body.error || 'Token de curador inválido.' };
+    if (!res.ok) return { ok: false, error: body.error || 'Esa credencial no es válida.' };
     writeCuratorToken(clean);
     markCuratorSession(true);
     return { ok: true, role: body.role };
   } catch {
-    return { ok: false, error: 'No se pudo validar el token por un fallo de red.' };
+    return { ok: false, error: 'Sin conexión. No pudimos comprobar la credencial.' };
   }
 }
 
-export async function readCuratorSession(signal?: AbortSignal): Promise<{ authenticated: boolean; role: string }> {
+export interface CuratorSession {
+  authenticated: boolean;
+  role: string;
+  /** Solo con cuenta propia. */
+  name?: string;
+  /** El servidor tiene configurado el inicio con usuario y contraseña. */
+  sso?: boolean;
+  /** Centros que tiene asignados un gestor. */
+  centers?: string[];
+}
+
+export async function readCuratorSession(signal?: AbortSignal): Promise<CuratorSession> {
   try {
     const res = await fetch('/api/v1/auth/me', { headers: curatorAuthHeaders(), signal });
     if (!res.ok) return { authenticated: false, role: 'public' };
     const body = await res.json();
-    if (!body.authenticated) markCuratorSession(false);
-    return { authenticated: Boolean(body.authenticated), role: String(body.role || 'public') };
+    markCuratorSession(Boolean(body.authenticated));
+    return { authenticated: Boolean(body.authenticated), role: String(body.role || 'public'), name: body.name || undefined, sso: Boolean(body.sso), centers: Array.isArray(body.centers) ? body.centers : [] };
   } catch {
     return { authenticated: false, role: 'public' };
   }
