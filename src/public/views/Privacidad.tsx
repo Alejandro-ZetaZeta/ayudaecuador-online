@@ -178,7 +178,6 @@ const sections = (onOpenRights: () => void): LegalSection[] => [
         <Items>
           <li><strong>Google Gemini</strong> (inteligencia artificial): solo la usa el equipo. Puede recibir preguntas sobre donaciones, notas de campo, noticias o imágenes por verificar y datos de una entidad, como su nombre y dirección. No le enviamos el RUC ni la cédula de la entidad. En las búsquedas solo se usa para mascotas y cuando una persona del equipo lo autoriza cada vez: recibe la foto de la mascota y rasgos como el color. Nunca recibe fichas de personas.</li>
           <li><strong>Consulta de RUC:</strong> recibe el RUC o la cédula que se quiere comprobar.</li>
-          <li><strong>WhatsApp (Meta):</strong> avisa al equipo que llegó un pedido de ayuda. Recibe los teléfonos del equipo, cuántos pedidos hay y de qué provincias. Nunca tu nombre, tu teléfono ni lo que escribiste.</li>
           <li><strong>Enlaces cortos:</strong> recibe el enlace, el código de la donación y el nombre del centro.</li>
         </Items>
         <p>Si tocas «Cómo llegar», WhatsApp u otro enlace, sales de la app. Desde ahí valen las reglas de ese sitio.</p>
