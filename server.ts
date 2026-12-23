@@ -6924,7 +6924,12 @@ app.post('/api/v1/federated/deltas/sync', (req, res) => {
     payload_hash: String(e?.payload_hash || ''),
   }));
 
-  res.json(processDeltaBatch(normalized));
+  const { summary, saved } = processDeltaBatch(normalized);
+  if (!saved) {
+    res.status(503).json({ error: 'No se pudieron guardar los eventos. Reenvía el mismo lote con las mismas claves: no se duplicará.' });
+    return;
+  }
+  res.json(summary);
 });
 
 app.post('/api/v1/federated/triage/classify', (req, res) => {
@@ -7008,6 +7013,10 @@ app.post('/api/v1/federated/custody/create', async (req, res) => {
       actor_role: actorRole,
       actor_id: typeof body.actor_id === 'string' ? body.actor_id.trim() : actorRole,
     });
+    if (created === 'not_saved') {
+      res.status(503).json({ error: 'No se pudo guardar la carga, así que no se registró. Vuelve a intentarlo.' });
+      return;
+    }
     res.status(201).json(created);
   } catch (err) {
     res.status(422).json({ error: (err as Error).message });
@@ -7032,6 +7041,10 @@ app.post('/api/v1/federated/custody/:lotId/transition', (req, res) => {
       location_label: typeof body.location_label === 'string' ? body.location_label.trim() : '',
       note: typeof body.note === 'string' ? body.note.trim() : '',
     });
+    if (lot === 'not_saved') {
+      res.status(503).json({ error: 'No se pudo guardar el cambio. La carga sigue como estaba. Vuelve a intentarlo.' });
+      return;
+    }
     res.json({ lot });
   } catch (err) {
     const msg = (err as Error).message;
