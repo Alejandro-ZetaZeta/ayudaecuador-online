@@ -185,7 +185,7 @@ npm start
 | `PAQUIDERMUS_API_KEY` | Servidor | Clave de acceso al índice Paquidermus (solo Fase 1). |
 | `LOPDP_DPO_EMAIL` | Servidor | Correo de contacto del delegado/canal de derechos ARCO+. |
 | `VITE_GOOGLE_MAPS_API_KEY` | Cliente (pública restringida) | Mapa interactivo de Google Maps (opcional). |
-| `PERSISTENCE_DIR` | Servidor | Directorio de instantáneas JSON atómicas para donaciones, reportes, editorial, vías, enlaces cortos, fuentes, voluntarios, gobernanza, mensajería, apps de Paquidermus y Fase 2. Debe ser privado y escribible. |
+| `PERSISTENCE_DIR` | Servidor | Directorio de instantáneas JSON atómicas para donaciones, reportes, editorial, vías, enlaces cortos, fuentes, voluntarios, gobernanza, mensajería, operaciones federadas, apps y claves de Paquidermus y Fase 2. Debe ser privado y escribible. |
 | `PERSISTENCE_DISABLED` | Servidor | `1` desactiva la persistencia local y deja los almacenes solo en memoria. |
 
 ---
