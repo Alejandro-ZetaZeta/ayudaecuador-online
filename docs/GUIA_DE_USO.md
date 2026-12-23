@@ -1,0 +1,81 @@
+# Guía de uso
+
+Qué puede hacer cada persona y dónde está en la app. Para temas técnicos, lee la [guía de colaboradores](DOCUMENTACION_COLABORADORES.md).
+
+> **Si hay peligro ahora, llama al 911.** La app no avisa al ECU 911.
+
+## Cualquier persona, sin cuenta
+
+| Quiero | Dónde |
+|---|---|
+| Pedir agua, comida, medicinas o techo | **Necesito ayuda** |
+| Saber qué llevar y a dónde | **Quiero donar**. En la portada, **Lo que piden los centros** |
+| Avisar de una vía cerrada, una inundación o un daño | **Reportar** |
+| Ver vías, albergues, alertas y centros | **Ver el mapa de la emergencia** |
+| Buscar a una persona o mascota | **Busco a una persona**, al final de la página |
+| Contar que ayudé, con una foto | **Contar que ayudé** |
+| Registrar un centro de acopio | **Panel de información** → Centros y mapa → **Registrar un centro** |
+
+- Los pedidos de ayuda son privados: solo los ven coordinación y administración.
+- Al enviar un pedido sale un código. Sirve para identificarlo si hablas con el equipo. Todavía no se puede consultar el estado en la app.
+- Si no hay conexión, el pedido **no se envía solo** después. Vuelve a intentarlo cuando tengas señal.
+
+### Registrar un centro
+
+1. Escribe el nombre y la **ciudad**. La provincia se llena sola.
+2. Toca el mapa donde está el centro, o usa tu ubicación si estás ahí.
+3. Marca qué recibe y deja un contacto. El contacto no se publica.
+4. Coordinación lo revisa. Hasta que lo apruebe, no sale en el mapa.
+
+## Entrar al equipo
+
+En el panel, pulsa **Entrar**. Usa tu cuenta o la credencial que te dio administración. Si tu cuenta no tiene un grupo asignado, no podrás entrar: pide que te agreguen.
+
+## Qué puede hacer cada rol
+
+| | Voluntario | Gestor de centro | Medio verificado | Coordinación | Administración |
+|---|:-:|:-:|:-:|:-:|:-:|
+| Recibir donaciones con QR | Sí | Sus centros | Sí | Sí | Sí |
+| Revisar información que llega | Sí | | Sí | Sí | Sí |
+| Cambiar estado y pedidos de un centro | | Sus centros | Todos | Todos | Todos |
+| Aprobar centros y publicar avisos | | | Sí | Sí | Sí |
+| Validar emergencias y noticias | | | Sí | | Sí |
+| Revisar casos de personas y mascotas | | | Sí, menos los de menores | | Sí |
+| Ver pedidos de ayuda privados | | | | Sí | Sí |
+| Ver el contacto de quien registra un centro | | | | Sí | Sí |
+| Asignar gestores a un centro | | | | Sí | Sí |
+| Responder solicitudes sobre datos personales | | | | | Sí |
+
+El servidor comprueba estos permisos. En el código los roles se llaman `field_reporter`, `center_admin`, `official_media`, `coordinator` y `super_admin`.
+
+## Gestor de centro
+
+1. Entra una vez con tu cuenta y avisa a coordinación. Tu nombre aparece en su lista solo después de entrar.
+2. Cuando te asignen tu centro, abre **Centros y mapa → Mi centro**.
+3. Mantén al día tres cosas:
+   - **Cómo está ahora**: abierto, lleno o cerrado.
+   - **Qué recibe**: se ve en «Quiero donar».
+   - **Lo que necesita**: se ve en la portada. Marca lo que ya se cubrió para que no llegue de más.
+4. Cuando llegue una donación, confírmala en **Donaciones → Confirmar recepción**.
+
+La portada se actualiza cada dos minutos.
+
+## Coordinación
+
+1. Empieza en **Por atender**: muestra lo que espera una decisión.
+2. Revisa primero **Reportes → Pedidos de ayuda**. La app no manda avisos al teléfono: alguien debe tener el panel abierto.
+3. Al atender un pedido, cambia su estado para que nadie lo repita.
+4. Para aprobar un centro, abre **Centros y mapa → Por aprobar**, llama al contacto y comprueba el punto en el mapa. Si dice ser una institución pública, llama a su número oficial.
+5. Para asignar un gestor, abre **Actualizar un centro**, elige el centro y busca **Quién lo gestiona**.
+6. Un aviso publicado sale en la portada hasta que alguien lo retire.
+
+## Medio verificado
+
+- **Verificación → Noticias y rumores**: validar emergencias, noticias y rumores.
+- **Verificación → Fuentes**: decidir qué fuentes son confiables. Todo veredicto necesita una fuente que se pueda abrir.
+
+## Administración
+
+- Las cuentas y los grupos se manejan en Authentik: [cómo activarlo](ESPECIFICACION_INTEGRACIONES_OFFLINE_SYNC.md#6-integración-con-authentik-gestión-de-personas-oidc-y-roles).
+- Las solicitudes sobre datos personales llegan a **Reportes → Datos personales** y tienen un plazo de 15 días.
+- Haz copias de los datos: [cómo hacerlas](lean/09-docker-baremetal.md#persistencia-y-respaldos).

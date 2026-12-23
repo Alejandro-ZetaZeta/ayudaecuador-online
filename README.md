@@ -7,18 +7,19 @@ Plataforma cívica abierta para pedir, dar y coordinar ayuda en emergencias en E
 > **En una emergencia, llama al 911.** Este sitio complementa al ECU 911 y no le envía alertas.
 
 - App: https://app.ayudaecuador.online
-- Portada: https://ayudaecuador.online
+- [Guía de uso](docs/GUIA_DE_USO.md): qué puede hacer cada persona y cada rol
 - Licencia: [MITNC-1.0](LICENSE) (MIT con exclusión de Anthropic y Claude)
 
 ## Qué se puede hacer
 
-| Cualquier persona | El equipo, con credencial |
+| Cualquier persona | El equipo, con su cuenta |
 |---|---|
 | Pedir ayuda o reportar un daño | Atender pedidos y revisar reportes |
 | Ver centros, albergues, vías y alertas en el mapa | Registrar donaciones y confirmar su llegada con QR |
-| Saber qué donar y dónde llevarlo | Verificar noticias y publicar alertas |
+| Saber qué piden los centros y dónde llevarlo | Verificar noticias y publicar alertas |
 | Contar que ya ayudó, con una foto | Coordinar voluntarios y entidades |
 | Reportar a una persona o mascota perdida | Revisar esos reportes en privado |
+| Registrar un centro de acopio con su ciudad y el mapa | Aprobar centros y asignarles un gestor, que publica qué recibe y qué necesita |
 
 ## Empezar
 
@@ -91,8 +92,8 @@ docker compose up -d --build
 ```
 
 - Cada pull request pasa por tipos, pruebas, compilación y Docker.
-- Al fusionar a `main` se puede desplegar solo, por SSH o Easypanel. Está apagado hasta que el dueño lo encienda: [guía de CI/CD](docs/CI_CD.md).
-- Haz copias de los volúmenes de datos y fotos. Ahí hay información personal.
+- **Al fusionar a `main` se despliega solo en producción.** En una copia del repositorio está apagado hasta definir `DEPLOY_MODE`: [guía de CI/CD](docs/CI_CD.md).
+- Nada hace copias por ti. [Copia los datos y las fotos](docs/lean/09-docker-baremetal.md#persistencia-y-respaldos) con regularidad y guárdalas en privado: ahí hay información personal.
 - Para un hosting con PHP hay una versión aparte en `cpanel_deploy/`.
 
 ## Cómo está organizado
@@ -123,8 +124,11 @@ portable/          Paquetes para llevar a otro servidor
 ## Limitaciones conocidas
 
 - Los datos viven en archivos, no en una base de datos: usa **un solo servidor** por carpeta de datos.
-- La mensajería, las donaciones y los reportes se conservan al reiniciar. La hoja de ruta comunitaria y las herramientas de red entre entidades siguen en memoria.
-- La app no envía correos. Las solicitudes de derechos sobre datos personales aparecen en el panel de administración (Reportes, Datos personales) y se responden a mano.
+- La mensajería, las donaciones y los reportes se conservan al reiniciar. La hoja de ruta comunitaria, las herramientas de red entre entidades, los tipos de datos y las claves de otras aplicaciones siguen en memoria: se pierden al reiniciar.
+- La app no envía correos ni avisos al teléfono: el equipo ve los pedidos nuevos solo con el panel abierto.
+- Quien pide ayuda recibe un código, pero todavía no puede consultar el estado.
+- Sin conexión se puede consultar lo ya cargado. Los pedidos de ayuda no se envían solos al volver la señal.
+- Las solicitudes de derechos sobre datos personales aparecen en el panel de administración (Reportes, Datos personales) y se responden a mano.
 - Los pedidos de ayuda se cifran solo si el servidor tiene `LOPDP_HMAC_KEY`. Sin ella se guardan en claro y el servidor lo avisa al arrancar.
 - Las fichas de personas y mascotas se borran al vencer. Los pedidos de ayuda y los demás datos no se borran solos.
 

@@ -795,7 +795,7 @@ app.get('/api/v1/openapi.json', (req, res) => {
     paths: {
       '/api/public/centers': {
         get: {
-          summary: 'Listado público de centros verificados (APCu L1 + Redis L2)',
+          summary: 'Listado público de centros verificados',
           security: [],
           parameters: [
             { name: 'province_id', in: 'query', schema: { type: 'integer' } },
