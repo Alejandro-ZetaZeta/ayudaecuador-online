@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   Camera,
   CheckCircle2,
@@ -11,6 +11,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { curatorAuthHeaders } from '../lib/curatorSession';
 import type { TacticalRoleId } from '../data/tacticalCatalog';
 import type {
   AffinityBand,
@@ -163,6 +164,30 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
+  const [aiEnabled, setAiEnabled] = useState(false);
+  const [consentedCaseId, setConsentedCaseId] = useState<string | null>(null);
+  const matchConsent = selectedCaseId !== null && selectedCaseId === consentedCaseId;
+  const [photoConsent, setPhotoConsent] = useState(false);
+  const photoRequest = useRef<AbortController | null>(null);
+  const matchRequest = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    setAiEnabled(false);
+    setMatches([]);
+    if (!canModerate || cases.length === 0) return;
+    const controller = new AbortController();
+    void fetch('/api/v2/reunification/matches', {
+      headers: curatorAuthHeaders(), cache: 'no-store', signal: controller.signal,
+    }).then(async res => {
+      if (!res.ok) return;
+      const data = await res.json();
+      if (controller.signal.aborted) return;
+      setAiEnabled(data.enabled === true);
+      setMatches(data.matches || []);
+    }).catch(() => { /* El formulario manual sigue disponible sin conexión. */ });
+    return () => controller.abort();
+  }, [canModerate, cases]);
+
   // Match by photo state
   const [matchLoading, setMatchLoading] = useState(false);
   const [matchError, setMatchError] = useState<string | null>(null);
@@ -207,6 +232,28 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
   const [claimIdAgreed, setClaimIdAgreed] = useState(false);
   const [claimConsent, setClaimConsent] = useState(false);
 
+  useEffect(() => {
+    setQueryPhotoUrl(null);
+    setQueryPhotoName(null);
+    setConsentedCaseId(null);
+    setMatchSummaryText(null);
+    setMatchError(null);
+    setMatchLoading(false);
+    return () => matchRequest.current?.abort();
+  }, [selectedCaseId, canModerate]);
+
+  useEffect(() => {
+    setFormPhotoUrl(null);
+    setFormPhotoName(null);
+  }, [formKind, formOpen]);
+
+  useEffect(() => {
+    setPhotoConsent(false);
+    setPhotoTip(null);
+    setPhotoAnalyzing(false);
+    return () => photoRequest.current?.abort();
+  }, [formPhotoUrl, formOpen, formKind, canModerate]);
+
   const loadData = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
@@ -225,7 +272,6 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
       }
       setSummary(data.summary);
       setCases(data.cases || []);
-      setMatches(data.matches || []);
       setClaims(data.claims || []);
       setSelectedCaseId((prev) => {
         if (prev && (data.cases || []).some((c: PublicReunificationCase) => c.id === prev)) return prev;
@@ -256,13 +302,16 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
     const file = event.target.files?.[0];
     if (!file) return;
     try {
+      const input = event.currentTarget;
       const cleanDataUrl = await stripExifAndResizeImage(file);
+      if (!input.isConnected || input.files?.[0] !== file) return;
       if (target === 'form') {
         setFormPhotoUrl(cleanDataUrl);
         setFormPhotoName(file.name);
         setFormError(null);
         setPhotoTip(null);
       } else {
+        setConsentedCaseId(null);
         setQueryPhotoUrl(cleanDataUrl);
         setQueryPhotoName(file.name);
         setMatchError(null);
@@ -276,16 +325,22 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
 
   const handleAnalyzeFormPhoto = async () => {
     if (!formPhotoUrl) return;
+    if (formKind !== 'pet' || !canModerate || !aiEnabled || !photoConsent) return;
+    const controller = new AbortController();
+    photoRequest.current = controller;
     setPhotoAnalyzing(true);
     setFormError(null);
     setPhotoTip(null);
     try {
+      setPhotoConsent(false);
       const res = await fetch('/api/v2/reunification/analyze-photo', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ subject_kind: formKind, photo_data_url: formPhotoUrl }),
+        signal: controller.signal,
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ subject_kind: formKind, photo_data_url: formPhotoUrl, external_analysis_approved: true }),
       });
       const data = await res.json();
+      if (controller.signal.aborted) return;
       if (!res.ok) {
         setFormError(data.error || 'No se pudo analizar la foto.');
         return;
@@ -298,9 +353,9 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
       if (t.distinctive_marks) setFormMarks(String(t.distinctive_marks));
       if (t.verification_tip) setPhotoTip(String(t.verification_tip));
     } catch {
-      setFormError('No se pudo conectar para analizar la foto.');
+      if (!controller.signal.aborted) setFormError('No se pudo conectar para analizar la foto.');
     } finally {
-      setPhotoAnalyzing(false);
+      if (!controller.signal.aborted) setPhotoAnalyzing(false);
     }
   };
 
@@ -375,20 +430,27 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
   };
 
   const handleRunAiMatch = async () => {
-    if (!selectedCase) return;
+    if (selectedCase?.subject_kind !== 'pet' || !canModerate || !aiEnabled || !matchConsent) return;
+    setConsentedCaseId(null);
+    const controller = new AbortController();
+    matchRequest.current = controller;
     setMatchLoading(true);
     setMatchError(null);
     setMatchSummaryText(null);
     try {
       const res = await fetch('/api/v2/reunification/ai-match', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
+          subject_kind: 'pet',
+          external_analysis_approved: true,
           source_case_id: selectedCase.id,
           query_photo_data_url: queryPhotoUrl || undefined,
         }),
       });
       const data = await res.json();
+      if (controller.signal.aborted) return;
       if (!res.ok) {
         setMatchError(data.error || 'No se pudo buscar coincidencias.');
         return;
@@ -398,9 +460,9 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
       );
       await loadData();
     } catch {
-      setMatchError('No se pudo conectar para comparar coincidencias.');
+      if (!controller.signal.aborted) setMatchError('No se pudo conectar para comparar coincidencias.');
     } finally {
-      setMatchLoading(false);
+      if (!controller.signal.aborted) setMatchLoading(false);
     }
   };
 
@@ -473,9 +535,8 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
     try {
       const res = await fetch(`/api/v2/reunification/matches/${matchId}/review`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: curatorAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
-          actor_role: activeRole,
           decision,
           note:
             decision === 'confirm_reunion'
@@ -537,17 +598,17 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
       {/* Simple 3-step explainer for everyday families */}
       <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="surface-panel p-5 space-y-1.5">
-          <p className="text-xs font-medium text-emerald-700">01. Sube o toma una foto</p>
-          <p className="text-sm font-semibold text-slate-900">Detecta rasgos visibles</p>
+          <p className="text-xs font-medium text-emerald-700">01. Registra el caso</p>
+          <p className="text-sm font-semibold text-slate-900">Describe los rasgos visibles</p>
           <p className="text-xs text-slate-600 leading-relaxed">
-            La IA ayuda a describir ropa, tatuajes, cicatrices, pelaje o collar. Los datos GPS ocultos de la foto se eliminan automáticamente.
+            Describe lo que viste sin incluir nombres completos, direcciones ni números de teléfono en la descripción.
           </p>
         </div>
         <div className="surface-panel p-5 space-y-1.5">
           <p className="text-xs font-medium text-emerald-700">02. Busca coincidencias</p>
           <p className="text-sm font-semibold text-slate-900">Cruza reportes opuestos</p>
           <p className="text-xs text-slate-600 leading-relaxed">
-            Compara casos extraviados con encontrados (tanto personas como mascotas) y muestra similitudes y diferencias claras.
+            El equipo revisa los casos de personas sin enviarlos a la IA. Solo puede solicitar sugerencias externas para mascotas.
           </p>
         </div>
         <div className="surface-panel p-5 space-y-1.5">
@@ -728,6 +789,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                       key={item.id}
                       type="button"
                       onClick={() => {
+                        setConsentedCaseId(null);
                         setSelectedCaseId(item.id);
                         setMatchSummaryText(null);
                         setMatchError(null);
@@ -843,46 +905,68 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
 
                 {/* Photo matching block */}
                 <div className="border-t border-slate-100 pt-4 space-y-3">
-                  <p className="text-xs font-semibold text-slate-900">Comparar con una foto (IA)</p>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    Sube o toma una foto de referencia para que la IA compare ropa, tatuajes, manchas o collar contra los casos opuestos.
-                  </p>
+                  {canModerate && aiEnabled && selectedCase.subject_kind === 'pet' &&
+                    ['active', 'potential_match'].includes(selectedCase.status) && (
+                    <>
+                      <p className="text-xs font-semibold text-slate-900">Comparar rasgos de mascotas</p>
+                      <p className="text-xs text-slate-600 leading-relaxed">
+                        Se enviarán a Gemini solo rasgos generales de las mascotas y la foto opcional que elijas aquí. La sugerencia requiere revisión humana.
+                      </p>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <label className="nb-btn px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer">
-                      <Camera className="w-3.5 h-3.5" />
-                      <span>Tomar o subir foto</span>
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        capture="environment"
-                        className="sr-only"
-                        onChange={(e) => handlePhotoUpload(e, 'query')}
-                      />
-                    </label>
-                    {queryPhotoName && (
-                      <span className="text-xs text-slate-500 truncate max-w-[160px]">{queryPhotoName}</span>
-                    )}
-                  </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="nb-btn px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer">
+                          <Camera className="w-3.5 h-3.5" />
+                          <span>Tomar o subir foto</span>
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            capture="environment"
+                            className="sr-only"
+                            onChange={(e) => handlePhotoUpload(e, 'query')}
+                          />
+                        </label>
+                        {queryPhotoName && (
+                          <span className="text-xs text-slate-500 truncate max-w-[160px]">{queryPhotoName}</span>
+                        )}
+                      </div>
 
-                  <button
-                    type="button"
-                    onClick={handleRunAiMatch}
-                    disabled={matchLoading}
-                    className="nb-btn w-full px-4 py-2 text-xs inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
-                    {matchLoading ? 'Comparando casos...' : 'Buscar posibles coincidencias'}
-                  </button>
+                      {queryPhotoUrl && (
+                        <div className="flex items-center gap-2">
+                          <img src={queryPhotoUrl} alt="Foto para comparar" className="max-h-40 max-w-full" />
+                          <button type="button" className="nb-btn px-3 py-2 text-xs" onClick={() => {
+                            setConsentedCaseId(null);
+                            setQueryPhotoUrl(null);
+                            setQueryPhotoName(null);
+                          }}>Quitar foto</button>
+                        </div>
+                      )}
+                      <label className="flex gap-2 text-xs">
+                        <input type="checkbox" checked={matchConsent} disabled={matchLoading}
+                          onChange={e => setConsentedCaseId(e.target.checked ? selectedCaseId : null)} />
+                        {queryPhotoUrl
+                          ? 'Revisé que solo aparezca la mascota, sin personas ni datos identificables, y autorizo enviar la foto y los rasgos a Gemini.'
+                          : 'Autorizo enviar solo los rasgos de las mascotas a Gemini para esta comparación.'}
+                      </label>
+                      <button
+                        type="button"
+                        onClick={handleRunAiMatch}
+                        disabled={matchLoading || !matchConsent}
+                        className="nb-btn w-full px-4 py-2 text-xs inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
+                        {matchLoading ? 'Comparando casos...' : 'Buscar posibles coincidencias'}
+                      </button>
 
-                  {matchError && <p className="text-xs text-red-700">{matchError}</p>}
-                  {matchSummaryText && (
-                    <p className="text-xs text-slate-700 bg-emerald-50 border border-emerald-200 rounded-lg p-3 leading-relaxed">
-                      {matchSummaryText}
-                    </p>
+                      {matchError && <p className="text-xs text-red-700">{matchError}</p>}
+                      {matchSummaryText && (
+                        <p className="text-xs text-slate-700 bg-emerald-50 border border-emerald-200 rounded-lg p-3 leading-relaxed">
+                          {matchSummaryText}
+                        </p>
+                      )}
+
+                    </>
                   )}
-
-                  {selectedCaseMatches.length > 0 && (
+                  {canModerate && selectedCaseMatches.length > 0 && (
                     <div className="space-y-2 pt-1">
                       <p className="text-xs font-medium text-slate-500">
                         Coincidencias sugeridas ({selectedCaseMatches.length})
@@ -946,9 +1030,9 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
       {/* TAB 2: AI MATCHES */}
       {subTab === 'matches' && (
         <div className="surface-panel p-5 space-y-4">
-          {matches.length === 0 ? (
+          {!canModerate || matches.length === 0 ? (
             <p className="text-sm text-slate-600 py-8 text-center">
-              Aún no hay coincidencias generadas. Selecciona un caso en la pestaña Casos y presiona «Buscar posibles coincidencias».
+              Las sugerencias sobre mascotas están reservadas al equipo de revisión.
             </p>
           ) : (
             <div className="divide-y divide-slate-100">
@@ -1080,7 +1164,7 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
               <div>
                 <h2 className="text-lg font-bold text-slate-900">Reportar persona o mascota</h2>
                 <p className="text-xs text-slate-600 mt-0.5">
-                  Sube una foto para que la IA complete los rasgos visibles y guarda un detalle secreto para verificar la entrega.
+                  Describe los rasgos visibles y reserva un detalle privado para comprobar el vínculo en persona.
                 </p>
               </div>
               <button
@@ -1180,16 +1264,23 @@ export default function ReunificationPhase2Deck({ activeRole }: ReunificationPha
                       onChange={(e) => handlePhotoUpload(e, 'form')}
                     />
                   </label>
-                  {formPhotoUrl && (
-                    <button
-                      type="button"
-                      onClick={handleAnalyzeFormPhoto}
-                      disabled={photoAnalyzing}
-                      className="nb-btn nb-btn-primary px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      {photoAnalyzing ? 'Analizando...' : 'Analizar con IA'}
-                    </button>
+                  {canModerate && aiEnabled && formKind === 'pet' && formPhotoUrl && (
+                    <div className="space-y-2">
+                      <label className="flex gap-2 text-xs">
+                        <input type="checkbox" checked={photoConsent} disabled={photoAnalyzing}
+                          onChange={e => setPhotoConsent(e.target.checked)} />
+                        Revisé que solo aparezca la mascota, sin personas ni datos identificables, y autorizo enviar esta foto a Gemini.
+                      </label>
+                      <button
+                        type="button"
+                        onClick={handleAnalyzeFormPhoto}
+                        disabled={photoAnalyzing || !photoConsent}
+                        className="nb-btn nb-btn-primary px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        {photoAnalyzing ? 'Analizando...' : 'Analizar con IA'}
+                      </button>
+                    </div>
                   )}
                 </div>
               </div>

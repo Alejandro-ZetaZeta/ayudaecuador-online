@@ -646,6 +646,7 @@ export function upsertAiMatchCandidate(input: {
     (m) => m.source_case_id === input.source.id && m.candidate_case_id === input.candidate.id
   );
   if (existing) {
+    if (existing.human_status !== 'pending_human_review') return existing;
     existing.affinity_band = input.affinity_band;
     existing.matching_signals = input.matching_signals;
     existing.divergences = input.divergences;
@@ -679,16 +680,19 @@ export function upsertAiMatchCandidate(input: {
 
   matches.unshift(created);
   addAudit(
-    input.source.case_code,
+    null,
     'ai_copilot',
     'ai_candidate_match_suggested',
-    `Candidato ${input.candidate.case_code} (${input.affinity_band}) enviado a compuerta humana.`
+    'Se solicitó la revisión humana de una sugerencia.'
   );
   return created;
 }
 
-export function listMatches(): ReunificationMatchCandidate[] {
-  return matches.slice(0, 40);
+export function listMatches(role = 'public'): ReunificationMatchCandidate[] {
+  if (role !== 'super_admin' && role !== 'official_media') return [];
+  const ids = new Set(records.filter(r => !r.is_minor && Date.parse(r.expires_at) > Date.now()
+    && (r.status === 'active' || r.status === 'potential_match')).map(r => r.id));
+  return matches.filter(m => ids.has(m.source_case_id) && ids.has(m.candidate_case_id)).slice(0, 40);
 }
 
 export function reviewMatchCandidate(
@@ -717,10 +721,10 @@ export function reviewMatchCandidate(
   }
 
   addAudit(
-    match.source_case_code,
+    null,
     actorRole,
     decision === 'confirm_reunion' ? 'match_confirmed_for_reunion' : 'match_dismissed',
-    `Par ${match.source_case_code} ↔ ${match.candidate_case_code}: ${match.human_status}.`
+    `Revisión humana de coincidencia: ${match.human_status}.`
   );
 
   return match;

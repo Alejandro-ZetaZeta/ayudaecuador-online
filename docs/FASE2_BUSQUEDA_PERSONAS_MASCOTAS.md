@@ -26,7 +26,13 @@ Este documento define la arquitectura, salvaguardas **LOPDP del Ecuador**, aisla
    - Todo caso nace con `expires_at = now() + 60 días` (`PHASE2_RETENTION_DAYS=60`). Un cron programado anonimiza contactos y archiva casos cerrados o vencidos.
 5. **Compuerta humana obligatoria (Human-in-the-Loop):**
    - Los reportes nuevos siempre ingresan en `status = 'pending_review'`.
-   - El motor multimodal IA (`POST /api/v2/reunification/ai-match`) **solo sugiere candidatos** (`affinity_band: alta | media | baja`, señales coincidentes, divergencias y lista de verificación). **Nunca** publica un caso ni confirma un reencuentro automáticamente.
+   - En Node, las personas pasan por revisión manual. Para mascotas, el motor multimodal IA (`POST /api/v2/reunification/ai-match`) **solo sugiere candidatos** (`affinity_band: alta | media | baja`, señales coincidentes, divergencias y lista de verificación). **Nunca** publica un caso ni confirma un reencuentro automáticamente.
+
+### Análisis opcional de mascotas en Node
+
+El responsable del despliegue debe habilitar `PHASE2_PET_AI_ENABLED=true` y configurar `GEMINI_API_KEY`. En cada solicitud a `analyze-photo` o `ai-match` se exige sesión de `super_admin` u `official_media`, `subject_kind: "pet"` y `external_analysis_approved: true`. Las sugerencias y la configuración se consultan con sesión en `GET /api/v2/reunification/matches`. El directorio de personas funciona sin Gemini.
+
+Al comparar, solo se envían referencias temporales y rasgos de un vocabulario limitado. Se omiten los textos libres, nombres, códigos, ubicaciones y fotos del expediente. El revisor puede adjuntar una foto nueva después de comprobar que solo muestra la mascota. La aplicación retira metadatos y solicita `store: false`. La comprobación del contenido visible depende de quien revisa la foto. Los resultados son orientativos y requieren verificación humana.
 
 ## 3. Rutas del Módulo Aislado (`/api/v2/reunification/*`)
 
