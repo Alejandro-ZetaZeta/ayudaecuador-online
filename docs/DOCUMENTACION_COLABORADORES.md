@@ -335,7 +335,7 @@ Si las pruebas no pasan, el cambio no se aprueba. No se saltan ni se debilitan: 
 ### Ideas prioritarias donde buscamos ayuda
 
 - **Base de datos**: pasar los archivos JSON a una base de datos manteniendo la misma interfaz de cada módulo.
-- **Modo sin conexión (PWA)**: la consulta funciona con lo cargado antes y los pedidos esperan en el teléfono. Falta enviarlos aunque la página esté cerrada.
+- **Modo sin conexión (PWA)**: la consulta funciona con lo cargado antes. Los pedidos y reportes sin confirmar se guardan cifrados en IndexedDB y no vencen: solo se borran al confirmar la entrega o si la persona los borra. Los reintentos requieren la página abierta. El código de un envío entregado queda hasta que la persona pulsa «Ya lo anoté». El servidor reconoce la clave de cada envío sin límite de tiempo, también si el pedido ya se borró. Los registros de la versión anterior (base `ayudaec-pendientes`, versión 1) se cifran al abrir y se envían igual.
 - **Accesibilidad y lenguas del Ecuador**: mejora continua con lectores de pantalla y futuras traducciones comunitarias (ej. kichwa).
 - **Conectores comunitarios**: plantillas listas para importar en n8n, Telegram bots informativos de solo lectura y capas GIS cantonales.
 - **Pruebas automatizadas**: más guiones para las herramientas técnicas del panel (IA, permisos sin conexión, red entre entidades) y para otros navegadores.

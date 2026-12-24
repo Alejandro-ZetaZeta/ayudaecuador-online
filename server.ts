@@ -49,6 +49,7 @@ import {
   exportSourcesLnd,
   getSourceByCodeOrId,
   listSources,
+  redactSensitiveData,
   reviewSourceRecord,
   type SourceOriginKind,
   type TrustTier,
@@ -5977,6 +5978,67 @@ function validateFlyerDataUrl(raw: unknown): string | null {
   return trimmed;
 }
 
+function redactPublicContacts(value: string) {
+  return redactSensitiveData(value).sanitized
+    .replace(/\+\d(?:[\s().-]*\d){7,14}\b/g, '[TELÉFONO REDACTADO]')
+    .replace(/(?:\+?593[\s().-]*|\b0)(?:9(?:[\s().-]*\d){8}|[2-7](?:[\s().-]*\d){7})\b/g, '[TELÉFONO REDACTADO]')
+    .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, '[CORREO OMITIDO]');
+}
+
+function publicListText(value: string | null): string | null {
+  if (!value) return value;
+  return redactPublicContacts(value.replace(/(?:https?:\/\/|(?:www\.)?wa\.me\/)\S+/gi, '[ENLACE OMITIDO]'));
+}
+
+app.get('/api/public/reviewed', (_req, res) => {
+  const { items } = listIntakeItems({ curation_state: 'aprobado', include_discarded: false });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    generated_at: new Date().toISOString(),
+    items: items
+      .filter((i) =>
+        ((i.category === 'albergue' || i.category === 'acopio') && i.operational_status === 'activo') ||
+        (i.category === 'necesidad' && i.operational_status === 'abierta') ||
+        (i.category === 'via' && ['cerrada', 'cerrada_total', 'paso_parcial'].includes(i.operational_status))
+      )
+      .map((i) => {
+        const source = i.sources.find(({ url }) => {
+          try {
+            const parsed = new URL(url);
+            if (!['https:', 'http:'].includes(parsed.protocol) || parsed.username || parsed.password) return false;
+            if (/(^|\.)(wa\.me|whatsapp\.com)\.?$/i.test(parsed.hostname)) return false;
+            const decoded = decodeURIComponent(url);
+            const query = [...parsed.searchParams.values()].join(' ');
+            return redactPublicContacts(decoded) === decoded && redactPublicContacts(query) === query;
+          } catch {
+            return false;
+          }
+        });
+        return {
+          id: i.id,
+          category: i.category,
+          operational_status: i.operational_status,
+          curation_state: 'aprobado',
+          title: publicListText(i.title),
+          summary: publicListText(i.summary),
+          city: publicListText(i.city),
+          province: publicListText(i.province),
+          address_or_ref: publicListText(i.address_or_ref),
+          latitude: i.latitude,
+          longitude: i.longitude,
+          items_or_capacity: publicListText(i.items_or_capacity),
+          verification_tier: i.verification_tier,
+          last_confirmed_at: i.last_confirmed_at,
+          ttl_hours: i.ttl_hours,
+          operating_hours: publicListText(i.operating_hours),
+          alternate_route: publicListText(i.alternate_route),
+          sources: source ? [{ url: source.url }] : [],
+          help_types: i.help_types ?? null,
+        };
+      }),
+  });
+});
+
 app.get('/api/v1/intake', (req, res) => {
   const flow = typeof req.query.flow === 'string' ? req.query.flow : undefined;
   // Lo que nadie ha revisado puede traer teléfonos y fotos: solo lo ve el equipo
@@ -6003,6 +6065,29 @@ app.get('/api/v1/intake', (req, res) => {
   });
 });
 
+type IntakeCoordinates =
+  | { provided: false }
+  | { provided: true; latitude: number | null; longitude: number | null }
+  | { error: string };
+
+function readIntakeCoordinates(rawLat: unknown, rawLng: unknown): IntakeCoordinates {
+  const missing = (value: unknown) => value === undefined || value === null || value === '';
+  if (missing(rawLat) && missing(rawLng)) {
+    // Ambos en null quitan el punto (edit_fields); si no vienen, no se toca.
+    if (rawLat === null && rawLng === null) return { provided: true, latitude: null, longitude: null };
+    return { provided: false };
+  }
+  if (missing(rawLat) || missing(rawLng)) {
+    return { error: 'Coordenadas inválidas: envía latitud y longitud dentro de Ecuador.' };
+  }
+  const latitude = typeof rawLat === 'number' ? rawLat : Number(rawLat);
+  const longitude = typeof rawLng === 'number' ? rawLng : Number(rawLng);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || !(latitude > -5.2 && latitude < 1.8 && longitude > -92.3 && longitude < -75)) {
+    return { error: 'Coordenadas inválidas: envía latitud y longitud dentro de Ecuador.' };
+  }
+  return { provided: true, latitude, longitude };
+}
+
 app.post('/api/v1/intake', (req, res) => {
   const body = req.body ?? {};
   const rawInput = typeof body.raw_input === 'string' ? body.raw_input.trim() : '';
@@ -6023,6 +6108,12 @@ app.post('/api/v1/intake', (req, res) => {
       res.status(422).json({ error: `Enlace inválido: ${check.reason}` });
       return;
     }
+  }
+
+  const coords = readIntakeCoordinates(body.latitude, body.longitude);
+  if ('error' in coords) {
+    res.status(422).json({ error: coords.error });
+    return;
   }
 
   const idemHeader = req.get('Idempotency-Key') || (typeof body.idempotency_key === 'string' ? body.idempotency_key : '');
@@ -6051,6 +6142,7 @@ app.post('/api/v1/intake', (req, res) => {
     note_tweet: typeof body.note_tweet === 'string' ? body.note_tweet : null,
     idempotency_key: idemHeader || null,
     source_published_at: typeof body.source_published_at === 'string' ? body.source_published_at : null,
+    ...(coords.provided ? { latitude: coords.latitude, longitude: coords.longitude } : {}),
   });
 
   res.status(created.deduplicated ? 200 : 201).json(created);
@@ -6107,6 +6199,12 @@ app.post('/api/v1/intake/:id/action', (req, res) => {
     }
   }
 
+  const coords = readIntakeCoordinates(body.latitude, body.longitude);
+  if ('error' in coords) {
+    res.status(422).json({ error: coords.error });
+    return;
+  }
+
   const outcome = performIntakeAction(req.params.id, {
     action: action as
       | 'confirm_active'
@@ -6133,6 +6231,7 @@ app.post('/api/v1/intake/:id/action', (req, res) => {
     source_label: typeof body.source_label === 'string' ? body.source_label : undefined,
     target_code: typeof body.target_code === 'string' ? body.target_code : undefined,
     note: typeof body.note === 'string' ? body.note : undefined,
+    ...(coords.provided ? { latitude: coords.latitude, longitude: coords.longitude } : {}),
   });
 
   if (outcome.error) {
