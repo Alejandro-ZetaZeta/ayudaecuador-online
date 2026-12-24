@@ -36,4 +36,22 @@ Con un teléfono que pierde la señal. Cómo se usan: [README](README.md).
 
 - **Rol:** visitante
 - **Pasos:** abrir «Dónde hay ayuda» con señal. Cortar la conexión y volver a abrirla.
-- **Resultado esperado:** se ven los lugares guardados que siguen vigentes, con su horario. Avisa que no se pudieron cargar todos.
+- **Resultado esperado:** se ven los lugares guardados que siguen vigentes, con su horario, y los albergues guardados. Un aviso dice que es la última lista disponible.
+
+## SIN-12 · Consultar albergues y necesidades sin señal
+
+- **Rol:** visitante
+- **Pasos:** con señal, abrir «Albergues» y esperar a que aparezca la lista y la web quede disponible sin conexión. Cortar la conexión, recargar normalmente y elegir «Lo que se necesita».
+- **Resultado esperado:** aparece el aviso de falta de conexión. La copia conserva los albergues con su ubicación, fecha y advertencia de antigüedad, y permite consultar las necesidades. Las filas sin más contenido no tienen un botón para abrir un detalle vacío.
+
+## SIN-13 · Ver los albergues guardados en «Dónde hay ayuda»
+
+- **Rol:** visitante
+- **Pasos:** con señal, abrir «Dónde hay ayuda» y elegir «Dónde dormir». Cortar la conexión, recargar y volver a elegirlo. Pulsar «Cerca de mí» y ver el mapa. Abrir «Necesito ayuda» y elegir «Un lugar donde dormir». Mientras tanto, el equipo marca un albergue como lleno. Recuperar la señal.
+- **Resultado esperado:** salen los mismos albergues, en el mismo orden, con su dirección, su distancia, lo que entregan y su fecha, y un aviso dice que es la última lista disponible. El mapa muestra sus puntos. No hay botones que abran un detalle vacío ni enlaces que no funcionen sin señal. Al volver la señal, la lista se actualiza sola y el albergue lleno deja de salir.
+
+## SIN-14 · No mostrar albergues de una copia vencida
+
+- **Rol:** visitante
+- **Pasos:** con señal, abrir «Dónde hay ayuda». Cortar la conexión y esperar más de 72 horas. Recargar la página. Recuperar la señal.
+- **Resultado esperado:** los albergues dejan de salir, también con la página abierta. Avisa que no se pudieron cargar todos los lugares y permite pedir ayuda. Al volver la señal salen de nuevo.
