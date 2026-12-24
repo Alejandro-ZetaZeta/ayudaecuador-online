@@ -346,4 +346,5 @@ Si las pruebas no pasan, el cambio no se aprueba. No se saltan ni se debilitan: 
 - Trata con respeto a ciudadanos, voluntarios, periodistas y desarrolladores; critica ideas y código, nunca personas.
 - Nunca subas fotos de menores, víctimas ni documentos de identidad reales a entornos de prueba o repositorios públicos.
 - Para consultas, alianzas con medios/universidades, reportes de seguridad o solicitudes ARCO+: **`info@ayudaecuador.online`**.
+- Las vulnerabilidades se reportan en privado, como dice la [política de seguridad](../SECURITY.md), nunca en un issue público.
 - Proyecto impulsado y compartido por **[entusideas.com](https://entusideas.com)** bajo licencia **[MIT + NO CLAUDE License (MITNC-1.0)](https://github.com/the-shop/mitnc)**.
