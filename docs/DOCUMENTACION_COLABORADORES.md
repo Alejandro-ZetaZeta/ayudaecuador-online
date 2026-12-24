@@ -211,6 +211,8 @@ Todas las rutas viven bajo `/api/` y devuelven JSON salvo los feeds `.lnd`, `LIC
 
 ### 6.2 Directorio abierto, GeoJSON y LANDDY (`.lnd`)
 - `GET /api/public/centers` — centros verificados sin PII (filtro opcional `?province=`).
+- `GET /api/public/centers/help` — lugares donde la gente puede recibir ayuda (`agua`, `comida`, `salud`, `techo`). Solo lo que se confirmó hace menos de 36 horas (`expires_at`), de centros aprobados y no cerrados. Se publica con `PATCH /api/v1/centers/:slug` y `{ "gives": { "types", "hours", "notes" } }`; `{ "gives": null }` lo retira. Repetir el mismo `gives` lo confirma de nuevo.
+- `GET /api/v1/centers/:slug/help` — lo que ese centro publicó, aunque haya vencido. Solo para quien puede editarlo.
 - `GET /api/v1/public/centers.geojson` — capa RFC 7946 lista para QGIS / ArcGIS / My Maps.
 - `GET /api/v1/public/centers.lnd` — exportación compacta LANDDY `.lnd 1.1` para indexación verificable.
 - `GET /api/public/lopdp/policy` — marco de privacidad LOPDP (`lopdp-ec-2026.1`).

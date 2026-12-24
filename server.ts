@@ -7,6 +7,7 @@ import { GoogleGenAI } from '@google/genai';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
+import { compressPublicContent, serveWebFiles } from './server/fastDelivery.ts';
 import { tipRoutes } from './server/reunificationTips.ts';
 import {
   addRssSource,
@@ -368,6 +369,8 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 
   next();
 });
+
+app.use(compressPublicContent());
 
 app.use('/api/v2/reunification/tips', express.json({ limit: '2kb' }));
 
@@ -810,6 +813,14 @@ app.get('/api/v1/openapi.json', (req, res) => {
             { name: 'needs', in: 'query', description: 'Solo centros con pedidos abiertos', schema: { type: 'string', enum: ['abiertas'] } },
           ],
           responses: { '200': { description: 'Lista de centros verificados' } },
+        },
+      },
+      '/api/public/centers/help': {
+        get: {
+          summary: 'Lugares donde la gente puede ir a recibir agua, comida, salud o techo',
+          description: 'Solo lo que el centro o el equipo confirmó y sigue vigente (`expires_at`). Es distinto de `accepted_types`, que es lo que un centro recibe como donación.',
+          security: [],
+          responses: { '200': { description: 'Lista de lugares vigentes. Puede venir vacía.' } },
         },
       },
       '/api/v1/public/centers.geojson': {
@@ -7090,7 +7101,7 @@ async function startServer() {
 
   if (process.env.NODE_ENV === 'production') {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
+    app.use(serveWebFiles(distDir));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });

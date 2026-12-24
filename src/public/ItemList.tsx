@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ChevronDown, CircleSlash, Navigation, TriangleAlert } from 'lucide-react';
 import { distanceKm, formatAge, formatKm, formatWhen, isOld, type Item, type Point } from './data';
+import { helpWords } from '../types/centerHelp';
 import { Button, ButtonLink, OutLink } from './design/ui';
 
 function Detail({ item: i }: { item: Item }) {
@@ -36,6 +37,7 @@ function Summary({ item: i, from, chevron }: { item: Item; from: Point | null; c
             <Icon size={20} strokeWidth={2.5} aria-hidden="true" /> {i.state.label}
           </span>
         )}
+        {i.gives && <span className="pub-item__gives">{helpWords(i.gives)}</span>}
         <span className="pub-item__meta">{i.sub}</span>
       </span>
       {from && i.point && <span className="pub-item__aside">{formatKm(distanceKm(from, i.point))}</span>}
