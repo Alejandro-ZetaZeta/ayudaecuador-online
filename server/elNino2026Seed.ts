@@ -1199,7 +1199,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
   },
   {
     id: 'v-36', category: 'alerta', title: 'Guayas: 13 desbordamientos de ríos y esteros',
-    summary: 'Balzar: ríos Chicompe, Puca, Macul y Pucón. Colimes: río Daule, en Perinao. Milagro: estero Los Monos, río Milagro y río Venecia, en Roberto Astudillo. Naranjal: río Tixay, en San Francisco, y estero San Jacinto, en Samán. Palestina: río Daule, en Las Riberas. Pedro Carbo: río Bachillero. Santa Lucía: río Daule, en varios sectores. No cruces zonas inundadas. Reporte de la Secretaría de Gestión de Riesgos, con corte a las 11:00 del 24 de diciembre.',
+    summary: 'Balzar: ríos Chicompe, Puca, Macul y Pucón. Colimes: río Daule, en Perinao. Milagro: estero Los Monos y río Milagro; río Venecia, en Roberto Astudillo. Naranjal: río Tixay, en San Francisco, y estero San Jacinto, en Samán. Palestina: río Daule, en Las Riberas. Pedro Carbo: río Bachillero. Santa Lucía: río Daule, en varios sectores. No cruces zonas inundadas. Reporte de la Secretaría de Gestión de Riesgos, con corte a las 11:00 del 24 de diciembre.',
     province: 'Guayas', city: 'Balzar, Colimes, Milagro, Naranjal, Palestina, Pedro Carbo, Santa Lucía', address_or_ref: null,
     public_contact: null, operating_hours: null, items_or_capacity: '13 desbordamientos',
     confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,

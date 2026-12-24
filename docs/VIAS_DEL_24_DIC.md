@@ -55,4 +55,4 @@ Tres alertas nuevas y tres vías que siguen cerradas, con fuente «Polimétrica�
 
 - **La zona.** `city` nombra los cantones del reporte, y el mapa los pinta enteros. Ninguna alerta lleva punto: la fuente nombra ríos y recintos, no un lugar exacto.
 - **`v-05`.** La fuente del 24 habla del puente Alcatraz. Lo del 23 (Rancho Rojo y puente Charco) se conserva con su fecha.
-- **Cuándo vence.** `v-38` termina el 26 de diciembre. Los desbordamientos cambian con cada reporte: conviene revisarlos primero.
+- **Cuándo vence.** `v-38` termina el 26 de diciembre, pero, como toda alerta, a las 6 horas sale como «Puede haber cambiado». Conviene confirmarla el 25 y cerrarla después del 26. Los desbordamientos cambian con cada reporte: conviene revisarlos primero.
