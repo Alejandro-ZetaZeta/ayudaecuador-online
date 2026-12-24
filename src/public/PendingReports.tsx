@@ -16,7 +16,7 @@ function Item({ item, sending }: { item: PendingReport; sending: boolean }) {
     const p = item.payload ?? {};
     const text = (k: string) => (typeof p[k] === 'string' ? p[k] as string : '');
     const at = typeof p.latitude === 'number' && typeof p.longitude === 'number' ? { lat: p.latitude, lng: p.longitude, accuracy: 0 } : null;
-    saveDraft(item.kind, { topic: text('topic'), province: text('province'), place: text('place'), details: text('details'), phone: text('phone'), at });
+    saveDraft(item.kind, { topic: text('topic'), province: text('province'), place: text('place'), details: text('details'), phone: text('phone'), at, consent: p.lopdp_consent_accepted === true });
     await removePending(item.key).catch(() => {});
     window.location.hash = item.kind === 'ayuda' ? 'ayuda' : 'reportar';
     window.location.reload();
