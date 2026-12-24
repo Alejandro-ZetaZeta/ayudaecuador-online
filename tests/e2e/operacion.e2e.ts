@@ -323,6 +323,7 @@ test('OPE-11 · Vías y daños', async ({ page, app, abrir, entrar, otraPersona 
   await dialogo.getByLabel('Provincia').selectOption('Manabí');
   await dialogo.getByLabel('Latitud').fill('-0.95');
   await dialogo.getByLabel('Longitud').fill('-80.72');
+  await dialogo.getByRole('checkbox', { name: /^Acepto que usen mis datos/ }).check();
   await dialogo.getByRole('button', { name: 'Publicar reporte' }).click();
   await expect(page.getByText(/^Reporte .+ recibido\. Saldrá en el mapa cuando el equipo lo revise\.$/)).toBeVisible();
   const publicas = async () => (await app.api('GET', '/api/v1/infrastructure')).texto;

@@ -104,4 +104,5 @@ export async function llenarPedido(page: Page, detalle = '') {
   await page.getByLabel('Lugar', { exact: true }).fill(PRIVADO.lugar);
   if (detalle) await page.getByLabel('Cuéntanos más (opcional)').fill(detalle);
   await page.getByLabel('Tu teléfono', { exact: true }).fill(PRIVADO.telefono);
+  await page.getByRole('checkbox', { name: /^Acepto que usen mis datos/ }).check();
 }

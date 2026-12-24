@@ -5,7 +5,7 @@ import { ECUADOR_PROVINCES } from '../../types/sitedeck';
 import type { HelpType } from '../../types/centerHelp';
 import { askPosition, inEcuador, type Coords } from '../data';
 import {
-  Button, ButtonLink, Call911, ChoiceGroup, Field, FieldError, Notice, PhotoPicker, Skeleton,
+  Button, ButtonLink, Call911, ChoiceGroup, ConsentCheck, Field, FieldError, Notice, PhotoPicker, Skeleton,
 } from '../design/ui';
 import { pickHelp, useHelp } from '../help';
 import { ItemList } from '../ItemList';
@@ -42,10 +42,10 @@ const COPY = {
   },
 } satisfies Record<QuickReportKind, Record<string, string>>;
 
-export interface Draft { topic: string; province: string; place: string; details: string; phone: string; at: Coords | null }
-type ErrorKey = 'topic' | 'province' | 'place' | 'details' | 'phone';
+export interface Draft { topic: string; province: string; place: string; details: string; phone: string; at: Coords | null; consent: boolean }
+type ErrorKey = 'topic' | 'province' | 'place' | 'details' | 'phone' | 'consent';
 type Errors = Partial<Record<ErrorKey, string>>;
-const EMPTY: Draft = { topic: '', province: '', place: '', details: '', phone: '', at: null };
+const EMPTY: Draft = { topic: '', province: '', place: '', details: '', phone: '', at: null, consent: false };
 
 /** Android puede cerrar la pestaña al abrir la cámara: el texto se guarda mientras dure la pestaña. */
 const draftKey = (kind: QuickReportKind) => `ayudaec_borrador_${kind}`;
@@ -73,6 +73,9 @@ function check(kind: QuickReportKind, d: Draft, photos: number): Errors {
     if (d.place.trim().length < 3) errors.place = 'Escribe el barrio, la calle o un lugar conocido.';
   }
   if (kind === 'reporte' && !d.details.trim() && !photos) errors.details = 'Escribe qué pasa o sube una foto.';
+  if (!d.consent) errors.consent = kind === 'reporte'
+    ? 'Marca que aceptas el uso de tus datos para enviar el reporte.'
+    : 'Marca que aceptas el uso de tus datos para pedir ayuda.';
   const digits = d.phone.replace(/\D/g, '').length;
   if (kind === 'ayuda' && !d.phone.trim()) errors.phone = 'Escribe un teléfono para poder comunicarnos.';
   else if (d.phone.trim() && (digits < 7 || digits > 13)) errors.phone = 'Revisa el número: le faltan o le sobran dígitos.';
@@ -252,14 +255,14 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
       });
       return;
     }
-    const { at, ...text } = draft;
+    const { at, consent, ...text } = draft;
     const report = {
       kind, ...text, province: at ? '' : text.province, photos, ...(at && { latitude: at.lat, longitude: at.lng }),
     };
     // Reintentar lo mismo usa la misma clave (no se duplica); si la persona corrigió algo, es un envío nuevo.
     const body = JSON.stringify(report);
     if (attempt.current.body !== body) attempt.current = { body, key: newKey() };
-    const payload = { ...report, lopdp_consent_accepted: true, idempotency_key: attempt.current.key };
+    const payload = { ...report, lopdp_consent_accepted: consent, idempotency_key: attempt.current.key };
     setProgress(0);
     try {
       const sent = await sendReport(payload, setProgress);
@@ -393,7 +396,13 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
 
         <div className="pub-stack">
           <p className="pub-hint">{copy.privacy}</p>
-          <LegalLine sending="Al enviar, aceptas que el equipo use estos datos para atenderte y contactarte." />
+          <ConsentCheck
+            use={kind === 'reporte' ? 'confirmar el daño y avisar a la gente' : 'coordinar la ayuda y contactarte'}
+            checked={draft.consent}
+            onChange={(consent) => set({ consent })}
+            error={errors.consent}
+          />
+          <LegalLine />
           {failure && (
             <Notice tone="danger" icon={TriangleAlert} title={failure} live="alert">
               <p>No perdiste nada: tus datos siguen aquí.</p>
