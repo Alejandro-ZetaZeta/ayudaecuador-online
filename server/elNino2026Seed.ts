@@ -989,6 +989,17 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     published_at: '2026-12-23T15:45:26-05:00', is_public: true,
   },
   {
+    id: 'v-34', category: 'alerta', title: 'Inundaciones en la parroquia El Retiro, Machala',
+    summary: 'El agua cubre varios sectores de la parroquia. Los bomberos evacuaron familias en botes y siguen en la zona.',
+    province: 'El Oro', city: 'El Retiro', address_or_ref: null,
+    public_contact: null, operating_hours: null, items_or_capacity: null,
+    confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
+    verification_note: null, alternate_route: null, operational_status: 'vigente',
+    location_precision: 'ciudad', dpa_canton: '0701', dpa_parroquia: '070152',
+    source_name: 'Polimétrica', source_uri: 'https://www.facebook.com/103967952497199/posts/1195342236680785',
+    published_at: '2026-12-23T11:24:16-05:00', is_public: true,
+  },
+  {
     id: 'v-26', category: 'alerta', title: 'Calles con agua en Guayaquil por lluvias y pleamar',
     summary: 'El ECU 911 vigila varias calles anegadas. Conduce con precaución.',
     province: 'Guayas', city: 'Guayaquil', address_or_ref: null,
