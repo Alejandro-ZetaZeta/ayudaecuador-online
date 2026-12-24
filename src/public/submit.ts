@@ -57,7 +57,7 @@ export class SendError extends Error {
 const OFFLINE = 'No se pudo enviar. Revisa tu conexión e inténtalo otra vez.';
 
 /** XMLHttpRequest porque informa cuánto se ha subido, que en una red lenta importa. */
-export interface Sent { id: string; photos_saved?: number }
+export interface Sent { id: string; photos_saved?: number; tracking_enabled?: boolean }
 export function sendReport(payload: unknown, onProgress: (percent: number) => void, url = '/api/v1/quick-reports'): Promise<Sent> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -68,13 +68,15 @@ export function sendReport(payload: unknown, onProgress: (percent: number) => vo
     xhr.onerror = () => reject(new SendError(OFFLINE, true));
     xhr.ontimeout = () => reject(new SendError(OFFLINE, true));
     xhr.onload = () => {
-      let body: { id?: unknown; error?: unknown; photos_saved?: number } = {};
+      let body: { id?: unknown; error?: unknown; photos_saved?: number; tracking_enabled?: unknown } = {};
       try {
         body = JSON.parse(xhr.responseText) ?? {};
       } catch {
         /* un proxy o portal de wifi puede responder HTML */
       }
-      if (xhr.status >= 200 && xhr.status < 300 && typeof body.id === 'string') resolve({ id: body.id, photos_saved: body.photos_saved });
+      if (xhr.status >= 200 && xhr.status < 300 && typeof body.id === 'string') resolve({
+        id: body.id, photos_saved: body.photos_saved, ...(body.tracking_enabled === true && { tracking_enabled: true }),
+      });
       else if (xhr.status === 429) reject(new SendError('Hay muchos envíos en este momento. Espera un minuto e inténtalo otra vez.', true));
       else if (xhr.status === 413) reject(new SendError('Las fotos pesan demasiado. Quita una e inténtalo otra vez.', false, true));
       else if (xhr.status >= 400 && typeof body.error === 'string') reject(new SendError(body.error, xhr.status >= 500));

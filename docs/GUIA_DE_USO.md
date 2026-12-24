@@ -9,6 +9,7 @@ Qué puede hacer cada persona y dónde está en la app. Para temas técnicos, le
 | Quiero | Dónde |
 |---|---|
 | Pedir agua, comida, medicinas o techo | **Necesito ayuda** |
+| Revisar el estado de un pedido de ayuda | **Consultar mi pedido** |
 | Saber a dónde ir por agua, comida, salud o un lugar donde dormir | **Dónde hay ayuda**. También sale al elegir qué necesitas en **Necesito ayuda** |
 | Saber qué llevar y a dónde | **Quiero donar**. En la portada, **Lo que piden los centros** |
 | Avisar de una vía cerrada, una inundación o un daño | **Reportar** |
@@ -18,11 +19,20 @@ Qué puede hacer cada persona y dónde está en la app. Para temas técnicos, le
 | Registrar un centro de acopio | **Panel de información** → Centros y mapa → **Registrar un centro** |
 
 - Los pedidos de ayuda son privados: solo los ven coordinación y administración.
-- Al enviar un pedido sale un código. Sirve para identificarlo si hablas con el equipo. Todavía no se puede consultar el estado en la app.
+- El código del pedido sirve para identificarlo si hablas con el equipo. Guarda la clave privada por separado y nunca la compartas.
 - Si pierdes la señal al enviar, una copia del pedido y sus fotos queda cifrada en tu teléfono. No tienes que hacer nada para guardarla. Verás «Falta confirmar la entrega».
 - Se envía al volver la señal, **con la página abierta**. Si la cierras, vuelve a abrirla en el mismo navegador, aunque hayan pasado días: lo que falta enviar no vence. No borres los datos del navegador, porque también borras esa copia.
 - Cualquiera que use ese navegador puede abrir la copia. Si compartes el teléfono, puedes borrarla en el mismo aviso.
 - Pulsa **Borrar** y confirma para detener los reintentos. Si aparece un código, el equipo ya recibió el envío. Anótalo. Queda a la vista hasta que pulses **Ya lo anoté**.
+
+### Consultar mi pedido
+
+1. Al pedir ayuda, pulsa **Mostrar mi clave** y guárdala antes de salir de la página. Si enviaste sin señal, anota la clave ahora y el código cuando aparezca el aviso de recepción. La app no puede recuperar la clave.
+2. En el inicio, abre **Consultar mi pedido**. Escribe el código que empieza por `AY-` y la clave privada. Pulsa **Consultar estado**.
+3. Verás **Recibido**, **En atención** o **Resuelto** y cuándo se actualizó el pedido. El estado lo indica el equipo. Por sí solo no confirma que te haya llegado la ayuda.
+4. Si quieres consultarlo sin señal, guarda una copia cifrada. Reemplaza la copia anterior de este dispositivo y vence 24 horas después de la consulta. Necesitas ambos datos para leerla. Comprueba la fecha porque el estado puede haber cambiado.
+
+**Limpiar consulta** quita los datos de la pantalla. **Borrar copia guardada** elimina la copia local. En un dispositivo compartido evita guardar la copia y limpia la consulta al terminar.
 
 ### Registrar un centro
 

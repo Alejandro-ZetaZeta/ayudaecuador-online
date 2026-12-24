@@ -79,11 +79,14 @@ function Panel({
   );
   const zoned = items.some((i) => i.zone);
   const alert = zoned ? items.find((i) => i.id === selected) : undefined;
+  const road = items.find((i) => i.id === selected && i.route && i.provinces[0]);
+  const route = useMemo(() => (road ? { ref: road.route!, province: road.provinces[0] } : undefined), [road?.route, road?.provinces[0]]);
+  const routed = items.some((i) => i.route);
   if (mode === 'none') return null;
   const chosen = mode === 'tap' && items.find((i) => i.id === selected && i.point);
   const visible = mode === 'side' || open;
   return (
-    <div className="pub-split__map pub-stack" hidden={mode === 'tap' && !points.length && !zoned}>
+    <div className="pub-split__map pub-stack" hidden={mode === 'tap' && !points.length && !zoned && !routed}>
       {mode === 'tap' && (
         <Button
           variant="quiet"
@@ -102,10 +105,10 @@ function Panel({
         <div className="pub-map" role="region" aria-label={label} hidden={!visible}>
           <div className="pub-map__canvas">
             <Suspense fallback={null}>
-              <PublicOsmMap points={points} from={from} fit={fit} province={province} zone={alert?.zone} selected={selected} onSelect={onSelect} wheelZoom={mode === 'side'} />
+              <PublicOsmMap points={points} from={from} fit={fit} province={province} zone={alert?.zone} route={route} selected={selected} onSelect={onSelect} wheelZoom={mode === 'side'} />
             </Suspense>
           </div>
-          {!points.length && !alert?.zone && (
+          {!points.length && !alert?.zone && !route && (
             <p className="pub-map__note">
               {alert ? (alert.provinces.length ? 'Lee en la lista a qué lugares se refiere esta alerta.' : 'Esta alerta no nombra una provincia. Léela en la lista.') : zoned ? 'Elige una alerta de la lista para ver su zona.' : 'Estos datos no tienen un punto exacto. Míralos en la lista.'}
             </p>

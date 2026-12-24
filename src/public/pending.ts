@@ -42,7 +42,10 @@ async function sendOne(key: string): Promise<void> {
     const photos = Array.isArray(payload.photos) ? payload.photos.length : 0;
     await changePending(item, {
       ...pendingMetadata(item),
-      sent: { id: result.id, no_photos: photos > 0 && result.photos_saved === 0 },
+      sent: {
+        id: result.id, no_photos: photos > 0 && result.photos_saved === 0,
+        ...(result.tracking_enabled === true && { tracking_enabled: true }),
+      },
     });
   } catch (error) {
     if (!(error instanceof SendError)) throw error;

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from './soporte/base.ts';
 import { pedidos, PRIVADO } from './soporte/datos.ts';
 
-const PUBLICAS = ['', 'ayuda', 'donde-hay-ayuda', 'donar', 'reportar', 'mapa', 'datos', 'vias', 'albergues', 'alertas', 'necesidades', 'provincias', 'ya-ayude', 'muro', 'quienes-somos', 'terminos', 'privacidad'];
+const PUBLICAS = ['', 'ayuda', 'seguimiento', 'donde-hay-ayuda', 'donar', 'reportar', 'mapa', 'datos', 'vias', 'albergues', 'alertas', 'necesidades', 'provincias', 'ya-ayude', 'muro', 'quienes-somos', 'terminos', 'privacidad'];
 const PANEL = ['panel', 'reportes', 'timeline', 'centros', 'solicitudes', 'danos', 'noticias', 'entidades', 'donaciones', 'voluntarios', 'verificacion', 'paquidermus', 'mesh', 'federado', 'ontologia', 'personas', 'informes', 'stack', 'api'];
 
 /** El mapa carga después que la página: sin esperarlo, sus puntos se quedan sin revisar. */
@@ -131,4 +131,45 @@ test('ACC-04 · Botones cómodos en el celular', async ({ page, abrir }) => {
       .filter((c) => c.alto > 1 && c.alto < 44));
     expect(chicos, `controles de menos de 44 px en #${hash}`).toEqual([]);
   }
+});
+
+test('ACC-05 · La barra del panel cabe con poco espacio', async ({ page, abrir, entrar }) => {
+  await page.route('**/api/v1/quick-reports/summary', (r) => r.fulfill({ json: { waiting: 120, latest: '' } }));
+  await abrir('panel');
+  await entrar('super_admin');
+  const barra = page.getByRole('banner');
+  await expect(barra.getByRole('button', { name: 'Pedidos de ayuda sin atender: 120' })).toBeVisible();
+  // Como en los ajustes del navegador: así cambian también los cortes de pantalla que están en rem.
+  const navegador = await page.context().newCDPSession(page);
+
+  for (const letra of [16, 24]) {
+    await navegador.send('Page.setFontSizes', { fontSizes: { standard: letra } });
+    await expect(page.locator('html')).toHaveCSS('font-size', `${letra}px`);
+    for (const width of [320, 360, 390, 1024]) {
+      await test.step(`${width} px, letra de ${letra} px`, async () => {
+        await page.setViewportSize({ width, height: 740 });
+        const problemas = await barra.evaluate((el) => {
+          const limite = el.getBoundingClientRect();
+          const botones = [...el.querySelectorAll('button')].filter((b) => b.getClientRects().length);
+          return botones.flatMap((boton, i) => {
+            const nombre = boton.getAttribute('aria-label') ?? boton.innerText;
+            const caja = boton.getBoundingClientRect();
+            // Lo que se ve dentro del botón puede ser más ancho que el botón.
+            const partes = [...boton.children].filter((p) => p.getClientRects().length).map((p) => p.getBoundingClientRect().right);
+            const siguiente = botones[i + 1]?.getBoundingClientRect();
+            return [
+              (caja.left < limite.left - 1 || caja.right > limite.right + 1) && `«${nombre}» se sale`,
+              Math.min(caja.width, caja.height) < 43.5 && `«${nombre}» mide menos de 44 px`,
+              siguiente && siguiente.top < caja.bottom && Math.max(caja.right, ...partes) > siguiente.left + 1 && `«${nombre}» se monta sobre el siguiente`,
+            ].filter(Boolean);
+          });
+        });
+        expect(problemas).toEqual([]);
+      });
+    }
+  }
+
+  await page.setViewportSize({ width: 320, height: 740 });
+  await barra.getByRole('button', { name: 'Administración' }).click();
+  await expect(page.getByRole('dialog', { name: 'Tu sesión' })).toBeVisible();
 });
