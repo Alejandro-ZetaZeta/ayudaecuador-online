@@ -192,11 +192,14 @@ type Left = { photos: number; cut: boolean };
  */
 async function complete(id: string, draft: Draft, photos: Photo[], missing: number): Promise<QuickReport | null> {
   const stored = await storePhotos(id, photos);
-  return change(id, 'el teléfono original', (r) => {
+  const report = await change(id, 'el teléfono original', (r) => {
     if (!r.relayed || (missing && r.relayed.lost)) return null;
     const relayed = missing ? { ...r.relayed, photos: missing, cut: false, lost: true } : undefined;
     return { set: { details: draft.details, photos: stored, relayed }, action: missing ? 'completado_sin_fotos' : 'completado' };
   });
+  // Si lo borraron mientras llegaban, sus fotos tampoco se quedan.
+  if (!report) await Promise.all(stored.map((p) => storage.remove(p.key)));
+  return report;
 }
 
 /** `gone`: código de un pedido que la persona pidió borrar. No se vuelve a crear. */

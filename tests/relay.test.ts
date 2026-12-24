@@ -228,6 +228,17 @@ describe('relevo: pedidos que trae otra persona', { timeout: 60000 }, () => {
     await server.stop();
     server = await start();
     await check();
+
+    // El teléfono original manda las fotos justo cuando el equipo lo borra.
+    for (let i = 0; i < 12; i++) {
+      const r = request(`borrado-a-la-vez-${i}`, { photos: [PNG, PNG, PNG] });
+      await deliver((await sealRequest(serverKey, r)).packet);
+      ids[i] = (await stored(r.idempotency_key))[0].id;
+      await archive(ids[i]);
+      await Promise.all(i % 2 ? [direct(r), erase(ids[i])] : [erase(ids[i]), direct(r)]);
+      assert.equal((await stored(r.idempotency_key)).length, 0);
+      assert.deepEqual(await photosOf(ids[i]), []);
+    }
   });
 
   it('un pedido con textos muy largos cabe en un QR fácil de leer', async () => {
