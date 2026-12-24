@@ -127,6 +127,7 @@ h3.pub-item__head { padding-bottom: 0; min-height: 0; align-items: baseline; }
 button.pub-item__head:hover .pub-item__title { text-decoration: underline; text-decoration-thickness: 0.08em; text-underline-offset: 0.2em; }
 .pub-item__text { display: grid; gap: 0.2rem; flex: 1; min-width: 0; }
 .pub-item__title { font-size: var(--pub-t-row); line-height: 1.25; font-weight: 700; text-wrap: balance; }
+.pub-item__gives { font-size: var(--pub-t-body); font-weight: 600; line-height: 1.35; }
 .pub-item__aside { font-size: var(--pub-t-meta); font-weight: 700; white-space: nowrap; }
 .pub-item__meta { font-size: var(--pub-t-meta); line-height: 1.45; text-wrap: pretty; color: var(--pub-ink-2); }
 .pub-item__chevron { color: var(--pub-ink-2); transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1); }

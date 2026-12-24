@@ -31,6 +31,7 @@ interface EndpointSpec {
 
 const API_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/api/public/centers', group: 'publico', scope: 'Público', purpose: 'Listado de centros verificados filtrable por provincia, categoría y urgencia.' },
+  { method: 'GET', path: '/api/public/centers/help', group: 'publico', scope: 'Público', purpose: 'Lugares vigentes donde la gente puede recibir agua, comida, salud o techo.' },
   { method: 'GET', path: '/api/v1/public/centers.geojson', group: 'publico', scope: 'Público · GIS', purpose: 'Capa GeoJSON RFC 7946 para QGIS, ArcGIS, COE y Google My Maps.' },
   { method: 'GET', path: '/api/v1/public/centers.lnd', group: 'mcp', scope: 'Público · LND', purpose: 'Feed LANDDY .lnd 1.1 verificable sin datos personales (solo Fase 1).' },
   { method: 'GET', path: '/api/v1/openapi.json', group: 'publico', scope: 'OpenAPI 3.1', purpose: 'Contrato completo legible por Postman, Swagger, n8n y clientes HTTP.' },

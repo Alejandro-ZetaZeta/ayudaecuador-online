@@ -812,6 +812,14 @@ app.get('/api/v1/openapi.json', (req, res) => {
           responses: { '200': { description: 'Lista de centros verificados' } },
         },
       },
+      '/api/public/centers/help': {
+        get: {
+          summary: 'Lugares donde la gente puede ir a recibir agua, comida, salud o techo',
+          description: 'Solo lo que el centro o el equipo confirmó y sigue vigente (`expires_at`). Es distinto de `accepted_types`, que es lo que un centro recibe como donación.',
+          security: [],
+          responses: { '200': { description: 'Lista de lugares vigentes. Puede venir vacía.' } },
+        },
+      },
       '/api/v1/public/centers.geojson': {
         get: {
           summary: 'Feed GeoJSON RFC 7946 de centros verificados para QGIS / ArcGIS / Google My Maps',

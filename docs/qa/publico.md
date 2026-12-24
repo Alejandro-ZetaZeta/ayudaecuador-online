@@ -6,7 +6,7 @@ Nada de esto pide una cuenta. Cómo se usan: [README](README.md).
 
 - **Rol:** visitante
 - **Cubre:** `#`
-- **Pasos:** abrir la web. Tocar cada una de las tres opciones y el mapa, y volver al inicio cada vez.
+- **Pasos:** abrir la web. Tocar cada una de las tres opciones, «Dónde hay ayuda» y el mapa, y volver al inicio cada vez.
 - **Resultado esperado:** se ve «¿Qué necesitas?» con «Necesito ayuda», «Quiero donar» y «Reportar». Cada opción abre su página. El 911 está siempre a la vista. La situación del país carga al bajar.
 
 ## PUB-02 · Pedir ayuda
@@ -93,3 +93,16 @@ Nada de esto pide una cuenta. Cómo se usan: [README](README.md).
 - **Rol:** visitante
 - **Pasos:** escribir un pedido a medias, ir al inicio y volver.
 - **Resultado esperado:** lo escrito sigue ahí. Después de enviarlo, el formulario queda limpio.
+
+## PUB-15 · Saber dónde hay ayuda
+
+- **Rol:** visitante
+- **Cubre:** `#donde-hay-ayuda`
+- **Pasos:** abrir «Dónde hay ayuda». Elegir «Agua» y abrir un lugar. Volver a «Todo», pulsar «Cerca de mí» y tocar un punto del mapa. Elegir una provincia sin lugares.
+- **Resultado esperado:** solo salen lugares donde alguien confirmó que se entrega ayuda; un centro que solo recibe donaciones no sale. Cada uno dice qué da, a qué hora, qué hay que saber, de cuándo es el dato y cómo llegar. Al tocar un punto del mapa se ve qué hay ahí y a qué hora. Si no hay ninguno, lo dice y ofrece pedir ayuda.
+
+## PUB-16 · Ver lugares antes de pedir ayuda
+
+- **Rol:** visitante
+- **Pasos:** en «Necesito ayuda», elegir «Agua o comida» y la provincia. Abrir el lugar que sale. Cambiar a una provincia sin lugares y enviar el pedido.
+- **Resultado esperado:** los lugares cambian con lo que se elige y con la provincia. Haya o no lugares, el pedido se envía igual.
