@@ -24,7 +24,7 @@ La idea visual son las **señales de carretera**: amarillo con negro para pedir 
 | `#mapa` | Dónde está cada cosa: centros, albergues, vías, alertas y necesidades |
 | `#datos` | Los mismos registros para medios e instituciones: resumen, descarga, cómo citar y API |
 | `#vias`, `#albergues`, `#alertas`, `#necesidades` | Abren `#mapa` con esa capa elegida |
-| `#relevo` | Llevar pedidos de ayuda desde una zona sin señal. `#relevo-…` es el código de un pedido |
+| `#relevo` | Cómo pedir ayuda sin señal y cómo llevar el pedido de otra persona. Si el relevo está activado, tiene su entrada en la portada. `#relevo-…` es el código de un pedido |
 | `#quienes-somos` | Quiénes somos, de dónde salen los datos y contacto |
 
 Cualquier otra dirección abre el panel, que se descarga aparte. Es público: sin credencial, su inicio explica qué se puede ver y hacer; con credencial, muestra lo que está por atender.

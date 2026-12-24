@@ -55,4 +55,10 @@ Con un teléfono que pierde la señal. Cómo se usan: [README](README.md).
 
 - **Rol:** visitante
 - **Pasos:** con el servidor sin `RELAY_PRIVATE_KEY`, dejar un pedido en espera y abrir `#relevo`.
-- **Resultado esperado:** el pedido en espera funciona como siempre y no aparece «Que otra persona lo lleve». La página dice que todavía no está disponible.
+- **Resultado esperado:** el pedido en espera funciona como siempre y no aparece «Que otra persona lo lleve». La página dice que todavía no está disponible y la portada no la ofrece.
+
+## SIN-11 · Saber cómo pedir ayuda sin señal
+
+- **Rol:** visitante
+- **Pasos:** en la portada, abrir «Pedir ayuda sin señal» y leer los pasos. Pulsar «Escribir mi pedido» y seguirlos sin conexión.
+- **Resultado esperado:** la página explica qué hace, los pasos de quien pide ayuda y los de quien lleva el pedido. Los botones se llaman igual que en la explicación.

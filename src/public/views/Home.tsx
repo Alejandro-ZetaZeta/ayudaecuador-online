@@ -1,5 +1,6 @@
-import { ArrowRight, Camera, ChartColumn, LifeBuoy, Map as MapIcon, Package, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Camera, ChartColumn, LifeBuoy, Map as MapIcon, Package, WifiOff, type LucideIcon } from 'lucide-react';
 import { useMapMode } from '../MapPanel';
+import { useRelay } from '../relay';
 import HomeMore from './HomeMore';
 
 function Sign({ to, icon: Icon, name, sub }: { to: string; icon: LucideIcon; name: string; sub: string }) {
@@ -31,6 +32,7 @@ function Entry({ to, icon: Icon, name, sub }: { to: string; icon: LucideIcon; na
 
 export default function Home() {
   const hasMap = useMapMode() !== 'none';
+  const { serverKey } = useRelay();
   return (
     <>
       <div className="pub-home">
@@ -46,6 +48,7 @@ export default function Home() {
         <div className="pub-entries">
           <Entry to="mapa" icon={MapIcon} name={hasMap ? 'Ver el mapa de la emergencia' : 'Ver la lista de la emergencia'} sub="Vías cerradas, albergues, alertas y centros" />
           <Entry to="panel" icon={ChartColumn} name="Panel de información" sub="Revisa los datos, sus fuentes y lo que se ha verificado" />
+          {serverKey && <Entry to="relevo" icon={WifiOff} name="Pedir ayuda sin señal" sub="Otra persona puede llevar tu pedido en su teléfono" />}
         </div>
       </div>
       <HomeMore />
