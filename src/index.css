@@ -312,7 +312,8 @@ button.adm-row__head:hover .adm-row__title { text-decoration: underline; text-un
   .adm-main { padding: var(--pub-s6) var(--pub-s6) var(--pub-s8); }
   .adm-foot { padding-inline: var(--pub-s6); }
 }
-@media (min-width: 1024px) {
+/* En rem, igual que el `lg:` que muestra el menú lateral: con la letra grande los dos cambian a la vez. */
+@media (min-width: 64rem) {
   .pub.adm { grid-template-columns: 17rem minmax(0, 1fr); --pub-t-h1: 2.25rem; }
   .pub.adm[data-collapsed] { grid-template-columns: 4.5rem minmax(0, 1fr); }
   .adm-aside { position: sticky; top: 0; height: 100dvh; }
@@ -362,9 +363,23 @@ html[data-density="compact"] .pub.adm { --pub-s4: 0.75rem; --pub-s5: 1.125rem; -
 /* Dos campos juntos: las cajas quedan a la misma altura aunque una ayuda ocupe más líneas. */
 .adm-fields--two { align-items: end; }
 @media (max-width: 30rem) {
-  .adm-top__tools { gap: 0; }
-  .adm-top__tools .adm-icon { padding: 0 0.4rem; }
+  .adm-top { gap: 0; padding-inline: var(--pub-s2); }
+  .adm-top__tools { gap: 0; min-width: 0; }
+  .adm-top .adm-icon { flex: none; gap: 0.3rem; min-width: 44px; padding: 0 0.4rem; }
+  /* Si falta espacio, lo cede el nombre de quien entró: se corta con «…» y los botones quedan enteros. */
+  .adm-top__tools > .adm-icon:last-child { flex: 0 1 auto; }
+  .adm-top__tools > .adm-icon:last-child span { min-width: 0; }
   .adm-top__tools > :last-child svg { display: none; }
+}
+@media (max-width: 22rem) {
+  .adm-top > .adm-icon span { display: none; }
+}
+/* Teléfono con la letra muy grande: el nombre no cabe y queda el icono de la persona. */
+@media (max-width: 16rem) {
+  .adm-top, .adm-top__tools { flex-wrap: wrap; justify-content: flex-end; }
+  .adm-top .adm-icon { gap: 0.15rem; padding: 0 0.2rem; }
+  .adm-top__tools > .adm-icon:last-child svg { display: block; }
+  .adm-top__tools > .adm-icon:last-child span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
 }
 
 /* En oscuro la sombra no separa la ventana del fondo. */

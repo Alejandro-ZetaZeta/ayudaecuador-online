@@ -137,7 +137,7 @@ portable/          Paquetes para llevar a otro servidor
 - Los datos viven en archivos, no en una base de datos: usa **un solo servidor** por carpeta de datos.
 - La mensajería, las donaciones, los reportes, las cargas en custodia, la ontología, las fuentes RSS agregadas, las apps de Paquidermus con sus claves, las ideas de la comunidad con sus apoyos y los reportes de agentes (A2A) se conservan al reiniciar. Las credenciales sin conexión (UCAN) siguen en memoria.
 - La app no envía correos. Los pedidos nuevos se avisan dentro del panel: alguien de coordinación debe tenerlo abierto.
-- Quien pide ayuda recibe un código, pero todavía no puede consultar el estado.
+- Solo se puede consultar un pedido con su código y su clave privada. Los pedidos anteriores sin clave y los reportes no tienen seguimiento. [Cómo consultar y guardar el estado](docs/GUIA_DE_USO.md#consultar-mi-pedido).
 - Un pedido o reporte sin confirmar se guarda cifrado en el navegador, con sus fotos, y se envía al volver la señal, sin plazo. La persona debe tener la página abierta o volver a abrirla en el mismo navegador. La copia se pierde si se borran los datos del navegador. Para guardarla hace falta HTTPS o un servidor local, espacio disponible y un navegador compatible con IndexedDB y Web Crypto. [Qué ve la persona y cómo borrar la copia](docs/GUIA_DE_USO.md#cualquier-persona-sin-cuenta).
 - Las solicitudes de derechos sobre datos personales aparecen en el panel de administración (Reportes, Datos personales) y se responden a mano.
 - En el servidor, los pedidos de ayuda se cifran solo si tiene `LOPDP_HMAC_KEY`. Sin ella se guardan en claro y el servidor lo avisa al arrancar.

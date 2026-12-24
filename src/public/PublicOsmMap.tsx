@@ -4,6 +4,7 @@ import 'leaflet/dist/leaflet.css';
 import type { LatLng } from '../data/roadStretches';
 import { loadBoundaries, loadZone, placeAt, polygonsOf, PROVINCES, readBoundaries, type Boundaries, type Painted } from './boundaries';
 import type { Point } from './data';
+import { loadRoute } from './routes';
 import { COUNTRY, group, groupTitle, LINE, mean, STREET_ZOOM, stretchOf, toFrame, type PublicMapProps } from './mapShared';
 
 /** Desde aquí se dibujan las parroquias: más lejos, sus líneas taparían el mapa. */
@@ -12,6 +13,8 @@ const PARISH_ZOOM = 10;
 const LIMIT = '#000000';
 /** Ámbar con borde café: no se confunde con el agua, los parques ni el rojo de las vías cerradas. */
 const ZONE = { fill: '#f5a300', edge: '#7a4b00' };
+/** Gris azulado y ancho: se lee como carretera, no como el tramo cortado, que va en rojo o café encima. */
+const ROAD = '#5b6b7a';
 const LIMITS_CREDIT = 'Límites aproximados: <a href="https://www.datosabiertos.gob.ec/dataset/organizacion-territorial-parroquial" target="_blank" rel="noreferrer">Ministerio de Gobierno</a> (CC BY)';
 
 const SIGN = { center: '+', closed: '×', trouble: '!' };
@@ -30,12 +33,13 @@ function pin(className: string, text: string, size: number): L.DivIcon {
 }
 
 /** Mapa de OpenStreetMap: sin clave ni costo. */
-export default function PublicOsmMap({ points, from, fit, province, zone, selected, onSelect, wheelZoom }: PublicMapProps) {
+export default function PublicOsmMap({ points, from, fit, province, zone, route, selected, onSelect, wheelZoom }: PublicMapProps) {
   const box = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<L.Map | null>(null);
   const [zoom, setZoom] = useState(7);
   const [painted, setPainted] = useState<Painted | 'failed' | null>(null);
   const [limits, setLimits] = useState<Boundaries | null>(null);
+  const [road, setRoad] = useState<LatLng[][] | null>(null);
 
   useEffect(() => {
     const made = L.map(box.current!, { center: COUNTRY, zoom: 7, minZoom: 5, maxZoom: 19, zoomSnap: 0.5, scrollWheelZoom: wheelZoom });
@@ -54,6 +58,11 @@ export default function PublicOsmMap({ points, from, fit, province, zone, select
     tint.style.zIndex = '340';
     tint.style.pointerEvents = 'none';
     tint.setAttribute('aria-hidden', 'true');
+    // La troncal va encima de los límites y debajo de los tramos y los puntos.
+    const roads = made.createPane('rutas');
+    roads.style.zIndex = '360';
+    roads.style.pointerEvents = 'none';
+    roads.setAttribute('aria-hidden', 'true');
     made.on('zoomend', () => setZoom(made.getZoom()));
     const resize = new ResizeObserver(() => made.invalidateSize({ animate: false }));
     resize.observe(box.current!);
@@ -94,6 +103,26 @@ export default function PublicOsmMap({ points, from, fit, province, zone, select
     loadZone(zone).then((z) => alive && setPainted(z), () => alive && setPainted('failed'));
     return () => { alive = false; };
   }, [zone]);
+
+  const routeKey = route ? `${route.province}|${route.ref}` : '';
+  useEffect(() => {
+    setRoad(null);
+    if (!route) return;
+    let alive = true;
+    // La troncal es un extra: sin ella la vía sigue en la lista y en el mapa
+    loadRoute(route).then((r) => alive && setRoad(r), () => {});
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeKey]);
+
+  useEffect(() => {
+    if (!map || !road) return;
+    const layer = L.polyline(road, { pane: 'rutas', interactive: false, color: ROAD, weight: 7, opacity: 0.45 }).addTo(map);
+    // Una vía sin punto propio se encuadra con su troncal.
+    if (!points.some((p) => p.id === selected)) map.fitBounds(layer.getBounds(), { padding: [24, 24], animate: false });
+    return () => { layer.remove(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, road]);
 
   const areas = painted && painted !== 'failed' ? painted.areas : null;
   useEffect(() => {
@@ -204,6 +233,12 @@ export default function PublicOsmMap({ points, from, fit, province, zone, select
           {painted === 'failed'
             ? 'No pudimos cargar la zona. Revisa tu conexión y vuelve a elegir la alerta.'
             : `En color: ${painted.areas.map((a) => a.name).join(', ')}. ${painted.whole ? `La fuente no nombra cantones, por eso ${painted.areas.length > 1 ? 'van las provincias enteras' : 'va la provincia entera'}. ` : ''}Lo que queda sin color también puede tener riesgo.`}
+        </p>
+      )}
+      {road && route && (
+        <p className="pub-map__card" role="status">
+          <span><span className="pub-map__road" aria-hidden="true" /> Carretera {route.ref} (OpenStreetMap)</span>
+          <span className="pub-item__meta">Dice qué carretera es. El tramo afectado está en la lista.</span>
         </p>
       )}
     </div>

@@ -213,6 +213,9 @@ textarea.pub-input { min-height: 8rem; resize: vertical; }
 ol.pub-notes { gap: var(--pub-s4); padding-left: 1.5rem; list-style: decimal; }
 
 .pub-code { font-size: 2.25rem; line-height: 1.1; font-weight: 800; letter-spacing: 0.02em; user-select: all; }
+.pub-tracking { max-width: 38rem; min-width: 0; }
+.pub-tracking__result { border-top: 1px solid var(--pub-line); padding-top: var(--pub-s5); }
+.pub-tracking-key { min-width: 0; font-family: ui-monospace, monospace; font-size: var(--pub-t-meta); }
 
 /* Vistas */
 .pub-home { display: grid; gap: var(--pub-s5); }
@@ -245,6 +248,7 @@ ol.pub-notes { gap: var(--pub-s4); padding-left: 1.5rem; list-style: decimal; }
 .pub-map-place .leaflet-popup-content-wrapper { border-radius: var(--pub-r-control); background: #ffffff; color: #0e1726; }
 .pub-map-place .leaflet-popup-tip { background: #ffffff; }
 .pub-map-place .leaflet-popup-content { margin: var(--pub-s3) var(--pub-s4); font: 500 var(--pub-t-meta)/1.35 var(--pub-font); }
+.pub-map__road { display: inline-block; width: 1.75rem; height: 0.4375rem; margin-right: var(--pub-s1); border-radius: 2px; background: rgb(91 107 122 / 0.6); vertical-align: middle; }
 .pub-map__card { flex: none; display: grid; gap: var(--pub-s1); padding: var(--pub-s3) var(--pub-s4) var(--pub-s4); border: 1px solid var(--pub-line); border-top: 0; border-radius: 0 0 var(--pub-r-control) var(--pub-r-control); background: var(--pub-ground); }
 .pub-place--tight { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: var(--pub-s2); }
 .pub-place--tight select { padding-inline: 0.7rem 2.25rem; }
