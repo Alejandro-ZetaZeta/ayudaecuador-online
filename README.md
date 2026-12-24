@@ -138,10 +138,10 @@ portable/          Paquetes para llevar a otro servidor
 - La mensajería, las donaciones, los reportes, las cargas en custodia, la ontología, las fuentes RSS agregadas, las apps de Paquidermus con sus claves, las ideas de la comunidad con sus apoyos y los reportes de agentes (A2A) se conservan al reiniciar. Las credenciales sin conexión (UCAN) siguen en memoria.
 - La app no envía correos. Los pedidos nuevos se avisan dentro del panel: alguien de coordinación debe tenerlo abierto.
 - Quien pide ayuda recibe un código, pero todavía no puede consultar el estado.
-- Sin conexión se puede consultar lo ya cargado. Un pedido enviado sin señal espera en el teléfono y sale al volver la conexión, pero la persona debe tener la página abierta o volver a abrirla.
+- Un pedido o reporte sin confirmar se guarda cifrado en el navegador, con sus fotos, y se envía al volver la señal, sin plazo. La persona debe tener la página abierta o volver a abrirla en el mismo navegador. La copia se pierde si se borran los datos del navegador. Para guardarla hace falta HTTPS o un servidor local, espacio disponible y un navegador compatible con IndexedDB y Web Crypto. [Qué ve la persona y cómo borrar la copia](docs/GUIA_DE_USO.md#cualquier-persona-sin-cuenta).
 - Las solicitudes de derechos sobre datos personales aparecen en el panel de administración (Reportes, Datos personales) y se responden a mano.
-- Los pedidos de ayuda se cifran solo si el servidor tiene `LOPDP_HMAC_KEY`. Sin ella se guardan en claro y el servidor lo avisa al arrancar.
-- Las fichas de personas y mascotas se borran al vencer. Los pedidos de ayuda y los demás datos no se borran solos.
+- En el servidor, los pedidos de ayuda se cifran solo si tiene `LOPDP_HMAC_KEY`. Sin ella se guardan en claro y el servidor lo avisa al arrancar.
+- Las fichas de personas y mascotas se borran al vencer. Los pedidos de ayuda recibidos por el servidor y los demás datos no se borran solos.
 
 ## Contribuir
 
