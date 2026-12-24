@@ -67,9 +67,12 @@ describe('copia pública revisada', () => {
     assert.equal(snapshot.albergues[0].title, 'Escuela pública');
     assert.equal(snapshot.albergues[0].sub, 'Escuela central, Portoviejo, Manabí');
     assert.equal(snapshot.albergues[0].at, at);
-    // El punto y lo que entrega son de un lugar público. Una necesidad puede ser de una casa: su punto no se guarda.
+    // Lo único que se guarda de un albergue. Todo sale ya en la lista pública y describe el lugar, no a una persona:
+    // cuál es (id, title), dónde queda (sub, provinces, point), qué entrega (gives) y de cuándo es el dato (at, freshHours).
+    assert.deepEqual(Object.keys(snapshot.albergues[0]).sort(), ['at', 'freshHours', 'gives', 'id', 'point', 'provinces', 'sub', 'title']);
     assert.deepEqual(snapshot.albergues[0].point, { lat: -1, lng: -80 });
-    assert.deepEqual(snapshot.albergues[0].gives, ['techo', 'salud']);
+    assert.deepEqual(snapshot.albergues[0].gives, ['salud', 'techo']);
+    // Una necesidad puede ser de una casa: su punto no se guarda.
     assert.deepEqual(Object.keys(snapshot.necesidades[0]).sort(), ['at', 'donatable', 'freshHours', 'id', 'provinces', 'sub', 'title']);
     assert.equal(snapshot.necesidades[0].donatable, true);
     assert.ok(!snapshot.necesidades[1].donatable);
