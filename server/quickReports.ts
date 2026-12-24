@@ -10,7 +10,7 @@ import {
   type QuickReportStatus,
 } from '../src/types/quickReports.ts';
 import { UnreadableFileError } from './atRest.ts';
-import { readConsent } from './consent.ts';
+import { readQuickReportConsent } from './consent.ts';
 import { actorLabel, requireOntologyAdmin, type ResolvedActor } from './auth/actor.ts';
 import { appendAuditLog } from './governanceStore.ts';
 import { createIntakeReport } from './intakeStore.ts';
@@ -144,7 +144,7 @@ function parseBody(raw: unknown): { error: string } | { draft: Draft; photos: { 
     draft: {
       idempotency_key: text('idempotency_key', 80) || null,
       kind, topic, details, phone, province, place, latitude, longitude,
-      consent: readConsent(body),
+      consent: readQuickReportConsent(body),
       ...(late && { written_at: new Date(written).toISOString() }),
     },
     photos,

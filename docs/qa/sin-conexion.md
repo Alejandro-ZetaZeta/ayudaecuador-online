@@ -6,13 +6,13 @@ Con un teléfono que pierde la señal. Cómo se usan: [README](README.md).
 
 - **Rol:** visitante
 - **Pasos:** abrir «Necesito ayuda», cortar la conexión, llenar y enviar. Recuperar la señal.
-- **Resultado esperado:** se guarda solo, sin pedir permiso aparte. Sale «Lo guardamos en tu teléfono». El resultado y el aviso dicen que una copia quedó en este teléfono, que se enviará al volver la señal y que cualquiera que use este navegador puede abrirla, con «Borrar» al lado. Al volver la señal se envía solo y muestra su código. El equipo recibe un pedido, con la hora en que se guardó.
+- **Resultado esperado:** se guarda solo, sin pedir permiso aparte. Sale «Lo guardamos en tu teléfono». El resultado y el aviso dicen que una copia quedó en este teléfono, que se enviará al volver la señal y que cualquiera que use este navegador puede abrirla, con «Borrar» al lado. Al volver la señal se envía solo y muestra su código. El equipo recibe un pedido, con la hora en que se guardó y la versión del aviso que se aceptó.
 
 ## SIN-02 · No se duplican pedidos
 
 - **Rol:** visitante
 - **Pasos:** enviar un pedido y perder la respuesta justo después de que el servidor lo recibió. Pulsar «Enviar ahora». En otro pedido, pulsar dos veces «Pedir ayuda».
-- **Resultado esperado:** los reintentos conservan la clave del primer intento. El equipo ve cada pedido una sola vez.
+- **Resultado esperado:** los reintentos conservan la clave y la versión del aviso del primer intento. El equipo ve cada pedido una sola vez.
 
 ## SIN-03 · Borrar un pedido que espera
 
@@ -36,7 +36,7 @@ Con un teléfono que pierde la señal. Cómo se usan: [README](README.md).
 
 - **Rol:** visitante
 - **Pasos:** con un pedido guardado sin cifrar por la versión anterior, abrir la web sin señal. Recuperar la señal.
-- **Resultado esperado:** el pedido queda cifrado en el teléfono. No pide autorización. Llega una vez, con su clave y su hora originales.
+- **Resultado esperado:** el pedido queda cifrado en el teléfono. No pide autorización. Llega una vez, con su clave y su hora originales. Si la copia solo indicaba que se aceptó el aviso, la versión queda como «desconocida».
 
 ## SIN-16 · El teléfono no puede guardar la copia
 

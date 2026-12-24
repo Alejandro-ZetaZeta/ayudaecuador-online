@@ -3,6 +3,7 @@ import { Check, ChevronDown, LocateFixed, Phone, TriangleAlert } from 'lucide-re
 import { MAX_PHOTOS, QUICK_TOPICS, type QuickReportKind } from '../../types/quickReports';
 import { ECUADOR_PROVINCES } from '../../types/sitedeck';
 import type { HelpType } from '../../types/centerHelp';
+import { LOPDP_CONSENT_VERSION } from '../../types/consent';
 import { askPosition, inEcuador, useReviewed, type Coords } from '../data';
 import {
   Button, ButtonLink, Call911, ChoiceGroup, ConsentCheck, Field, FieldError, Notice, PhotoPicker, Skeleton,
@@ -45,19 +46,20 @@ const COPY = {
 } satisfies Record<QuickReportKind, Record<string, string>>;
 
 export interface Draft {
-  topic: string; province: string; place: string; details: string; phone: string; at: Coords | null; consent: boolean;
+  topic: string; province: string; place: string; details: string; phone: string; at: Coords | null; consent: typeof LOPDP_CONSENT_VERSION | null;
   /** Clave de la copia rechazada que este borrador corrige. Se borra cuando la corregida ya se envió o se guardó. */
   fixes?: string;
 }
 type ErrorKey = 'topic' | 'province' | 'place' | 'details' | 'phone' | 'consent';
 type Errors = Partial<Record<ErrorKey, string>>;
-const EMPTY: Draft = { topic: '', province: '', place: '', details: '', phone: '', at: null, consent: false };
+const EMPTY: Draft = { topic: '', province: '', place: '', details: '', phone: '', at: null, consent: null };
 
 /** Android puede cerrar la pestaña al abrir la cámara: el texto se guarda mientras dure la pestaña. */
 const draftKey = (kind: QuickReportKind) => `ayudaec_borrador_${kind}`;
 function loadDraft(kind: QuickReportKind): Draft {
   try {
-    return { ...EMPTY, ...JSON.parse(sessionStorage.getItem(draftKey(kind)) ?? '{}') };
+    const stored = JSON.parse(sessionStorage.getItem(draftKey(kind)) ?? '{}');
+    return { ...EMPTY, ...stored, consent: stored?.consent === LOPDP_CONSENT_VERSION ? LOPDP_CONSENT_VERSION : null };
   } catch {
     return EMPTY;
   }
@@ -81,7 +83,7 @@ function check(kind: QuickReportKind, d: Draft, photos: number): Errors {
     if (d.place.trim().length < 3) errors.place = 'Escribe el barrio, la calle o un lugar conocido.';
   }
   if (kind === 'reporte' && !d.details.trim() && !photos) errors.details = 'Escribe qué pasa o sube una foto.';
-  if (!d.consent) errors.consent = kind === 'reporte'
+  if (d.consent !== LOPDP_CONSENT_VERSION) errors.consent = kind === 'reporte'
     ? 'Marca que aceptas el uso de tus datos para enviar el reporte.'
     : 'Marca que aceptas el uso de tus datos para pedir ayuda.';
   const digits = d.phone.replace(/\D/g, '').length;
@@ -285,16 +287,17 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
       });
       return;
     }
-    const { at, consent, fixes, ...text } = draft;
+    const { topic, province, place, details, phone, at, consent, fixes } = draft;
     const report = {
-      kind, ...text, province: at ? '' : text.province, photos, ...(at && { latitude: at.lat, longitude: at.lng }),
+      kind, topic, province: at ? '' : province, place, details, phone, photos, ...(at && { latitude: at.lat, longitude: at.lng }),
+      lopdp_consent_accepted: true, lopdp_consent_version: consent,
     };
     // Reintentar lo mismo usa la misma clave (no se duplica); si la persona corrigió algo, es un envío nuevo.
     const body = JSON.stringify(report);
     if (attempt.current.body !== body) attempt.current = { body, key: newKey() };
     const { key } = attempt.current;
     // Sin hora del teléfono: solo la copia guardada la lleva. Con un reloj atrasado, un pedido de ahora parecería viejo.
-    const payload = { ...report, lopdp_consent_accepted: consent, idempotency_key: key };
+    const payload = { ...report, idempotency_key: key };
     busy.current = true;
     setProgress(0);
     try {
@@ -434,8 +437,8 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
           <p className="pub-hint">{copy.privacy}</p>
           <ConsentCheck
             use={kind === 'reporte' ? 'confirmar el daño y avisar a la gente' : 'coordinar la ayuda y contactarme'}
-            checked={draft.consent}
-            onChange={(consent) => set({ consent })}
+            checked={draft.consent === LOPDP_CONSENT_VERSION}
+            onChange={(consent) => set({ consent: consent ? LOPDP_CONSENT_VERSION : null })}
             error={errors.consent}
           />
           <LegalLine />
