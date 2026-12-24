@@ -3,6 +3,7 @@ import { Check, ChevronDown, LocateFixed, Phone, TriangleAlert } from 'lucide-re
 import { MAX_PHOTOS, QUICK_TOPICS, type QuickReportKind } from '../../types/quickReports';
 import { ECUADOR_PROVINCES } from '../../types/sitedeck';
 import type { HelpType } from '../../types/centerHelp';
+import { LOPDP_CONSENT_VERSION } from '../../types/consent';
 import { askPosition, inEcuador, useReviewed, type Coords } from '../data';
 import {
   Button, ButtonLink, Call911, ChoiceGroup, ConsentCheck, Field, FieldError, Notice, PhotoPicker, Skeleton,
@@ -10,10 +11,12 @@ import {
 import { pickHelp, useHelp } from '../help';
 import { ItemList } from '../ItemList';
 import { ReviewedStatus } from '../ReviewedStatus';
-import { savePending, usePending } from '../pending';
-import { DRAFT_SENT } from '../pendingStorage';
+import { savePending, usePending, type PendingReport } from '../pending';
+import { cleanupSentDraft, DRAFT_SENT, submitHelpDraft } from '../pendingStorage';
 import { deleteDraft, getDraftInfo, readDraft, writeDraft, type DraftContent, type DraftInfo } from '../draftStorage';
 import { newKey, SendError, sendReport, shrinkPhoto } from '../submit';
+import { createTracking } from '../tracking';
+import { TrackingKey } from '../TrackingKey';
 import LegalLine from '../LegalLine';
 import PendingCopy, { forget } from '../PendingCopy';
 
@@ -47,19 +50,20 @@ const COPY = {
 } satisfies Record<QuickReportKind, Record<string, string>>;
 
 export interface Draft {
-  topic: string; province: string; place: string; details: string; phone: string; at: Coords | null; consent: boolean;
+  topic: string; province: string; place: string; details: string; phone: string; at: Coords | null; consent: typeof LOPDP_CONSENT_VERSION | null;
   /** Clave de la copia rechazada que este borrador corrige. Se borra cuando la corregida ya se envió o se guardó. */
   fixes?: string;
 }
 type ErrorKey = 'topic' | 'province' | 'place' | 'details' | 'phone' | 'consent';
 type Errors = Partial<Record<ErrorKey, string>>;
-const EMPTY: Draft = { topic: '', province: '', place: '', details: '', phone: '', at: null, consent: false };
+const EMPTY: Draft = { topic: '', province: '', place: '', details: '', phone: '', at: null, consent: null };
 
 /** Android puede cerrar la pestaña al abrir la cámara: el texto se guarda mientras dure la pestaña. */
 const draftKey = (kind: QuickReportKind) => `ayudaec_borrador_${kind}`;
 function loadDraft(kind: QuickReportKind): Draft {
   try {
-    return { ...EMPTY, ...JSON.parse(sessionStorage.getItem(draftKey(kind)) ?? '{}') };
+    const stored = JSON.parse(sessionStorage.getItem(draftKey(kind)) ?? '{}');
+    return { ...EMPTY, ...stored, consent: stored?.consent === LOPDP_CONSENT_VERSION ? LOPDP_CONSENT_VERSION : null };
   } catch {
     return EMPTY;
   }
@@ -95,7 +99,7 @@ function check(kind: QuickReportKind, d: Draft, photos: number): Errors {
     if (d.place.trim().length < 3) errors.place = 'Escribe el barrio, la calle o un lugar conocido.';
   }
   if (kind === 'reporte' && !d.details.trim() && !photos) errors.details = 'Escribe qué pasa o sube una foto.';
-  if (!d.consent) errors.consent = kind === 'reporte'
+  if (d.consent !== LOPDP_CONSENT_VERSION) errors.consent = kind === 'reporte'
     ? 'Marca que aceptas el uso de tus datos para enviar el reporte.'
     : 'Marca que aceptas el uso de tus datos para pedir ayuda.';
   const digits = d.phone.replace(/\D/g, '').length;
@@ -143,7 +147,7 @@ function Nearby({ topic, province, at }: Pick<Draft, 'topic' | 'province' | 'at'
   );
 }
 
-function Done({ kind, id, noPhotos }: { kind: QuickReportKind; id: string; noPhotos: boolean }) {
+function Done({ kind, id, noPhotos, secret }: { kind: QuickReportKind; id: string; noPhotos: boolean; secret?: string }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -156,6 +160,9 @@ function Done({ kind, id, noPhotos }: { kind: QuickReportKind; id: string; noPho
         <p className="pub-code">{id}</p>
         <p>Anótalo o toma una captura de pantalla.</p>
       </Notice>
+      {kind === 'ayuda' && (secret
+        ? <TrackingKey secret={secret} />
+        : <p>Tu pedido llegó, pero no se pudo activar la consulta privada. Conserva el código para hablar con el equipo.</p>)}
       {noPhotos && (
         <Notice tone="warn" title="Las fotos no se guardaron">
           <p>Estamos recibiendo demasiadas. Lo que escribiste sí llegó.</p>
@@ -175,17 +182,23 @@ function Done({ kind, id, noPhotos }: { kind: QuickReportKind; id: string; noPho
 }
 
 /** El aviso de arriba (PendingReports) dice si ya se envió y da el código. */
-function Waiting({ id }: { id: string }) {
-  const { items, loaded, storageError } = usePending();
+function Waiting({ id, secret }: { id: string; secret?: string }) {
+  const { items, loaded, readError } = usePending();
   const item = items.find((i) => i.key === id);
-  const title = !loaded || storageError ? 'Estado de tu envío'
-    : item?.sent ? 'Listo, ya lo recibimos'
+  const sent = item?.sent;
+  const [receipt, setReceipt] = useState<PendingReport['sent']>();
+  useEffect(() => {
+    if (sent?.tracking_enabled) setReceipt(sent);
+  }, [sent]);
+  const arrived = sent ?? receipt;
+  const title = !loaded || readError ? 'Estado de tu envío'
+    : arrived ? 'Listo, ya lo recibimos'
     : !item ? 'Este envío ya no está guardado'
     : item.unreadable || item.error ? 'Tu envío necesita atención'
     : 'Lo guardamos en tu teléfono';
-  const message = storageError ? 'No pudimos consultar el estado. Vuelve a intentarlo antes de enviar un pedido nuevo.'
+  const message = readError ? 'No pudimos consultar el estado. Vuelve a intentarlo antes de enviar un pedido nuevo.'
     : !loaded ? 'Estamos consultando el estado de tu envío.'
-    : item?.sent ? 'Una persona del equipo tiene que leerlo. No sabemos cuánto va a tardar.'
+    : arrived ? 'Una persona del equipo tiene que leerlo. No sabemos cuánto va a tardar.'
     : !item ? 'Se borró de este dispositivo. Si no anotaste un código, no podemos confirmar si llegó.'
     : item.unreadable || item.error ? 'El aviso de arriba dice qué pasó y qué puedes hacer.'
     : 'Todavía no confirmamos que llegó. Una copia quedó en este teléfono y se enviará cuando vuelva la señal. Deja esta página abierta, o vuelve a abrirla con señal en este navegador. Arriba verás tu código cuando llegue.';
@@ -197,6 +210,11 @@ function Waiting({ id }: { id: string }) {
   return (
     <div className="pub-stack pub-stack--loose pub-prose">
       <h1 className="pub-h1" tabIndex={-1} ref={heading}>{title}</h1>
+      {loaded && !readError && (item?.kind === 'ayuda' || (arrived && secret)) && !item?.error && !item?.unreadable && (
+        secret && (!arrived || arrived.tracking_enabled)
+          ? <TrackingKey secret={secret} pending={!arrived} />
+          : <p>La clave de consulta no está disponible en esta pestaña. Si enviaste el pedido en otra, usa la clave que apareció allí.</p>
+      )}
       <div className="pub-stack">
         <p>{message}</p>
         {item && !item.sent && <PendingCopy id={id} />}
@@ -221,7 +239,7 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
   const [errors, setErrors] = useState<Errors>({});
   const [progress, setProgress] = useState<number | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [done, setDone] = useState<{ id: string; noPhotos: boolean } | null>(null);
+  const [done, setDone] = useState<{ id: string; noPhotos: boolean; secret?: string } | null>(null);
   const [waiting, setWaiting] = useState(false);
   const [saved, setSaved] = useState<DraftInfo | null>(null);
   const [draftAction, setDraftAction] = useState<'save' | 'restore' | 'delete' | null>(null);
@@ -232,7 +250,7 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
   const alive = useRef(true);
   const locatingRef = useRef(false);
   const photoBusyRef = useRef(false);
-  const attempt = useRef({ body: '', key: '' });
+  const attempt = useRef<{ body: string; key: string; tracking: Awaited<ReturnType<typeof createTracking>> } | null>(null);
   const busy = useRef(false);
   const completed = useRef(false);
   const form = useRef<HTMLFormElement>(null);
@@ -273,7 +291,7 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
     setPhotoError(undefined);
     setGeoError(undefined);
     setFailure(null);
-    attempt.current = { body: '', key: '' };
+    attempt.current = null;
   };
 
   const manageDraft = async (action: 'save' | 'restore' | 'delete', confirmed = false) => {
@@ -314,7 +332,7 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
         clearForm();
         const { photos: savedPhotos, ...text } = content;
         restored.current = target;
-        setDraft({ ...text, consent: false });
+        setDraft({ ...text, consent: null });
         setPhotos(savedPhotos);
       } else {
         const removed = await deleteDraft(kind, target!.token);
@@ -423,9 +441,10 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
       });
       return;
     }
-    const { at, consent, fixes, ...text } = draft;
+    const { topic, province, place, details, phone, at, consent, fixes } = draft;
     const report = {
-      kind, ...text, province: at ? '' : text.province, photos, ...(at && { latitude: at.lat, longitude: at.lng }),
+      kind, topic, province: at ? '' : province, place, details, phone, photos, ...(at && { latitude: at.lat, longitude: at.lng }),
+      lopdp_consent_accepted: true, lopdp_consent_version: consent,
     };
     const body = JSON.stringify(report);
     const source = restored.current;
@@ -433,32 +452,51 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
     busy.current = true;
     setProgress(0);
     try {
-      // La misma versión abierta en dos pestañas conserva la clave; editar el contenido crea otro envío.
-      if (attempt.current.body !== body) {
+      if (attempt.current?.body !== body) {
         const hash = source && await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${source.token}:${body}`));
         const key = hash ? `borrador-${Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('')}` : newKey();
-        attempt.current = { body, key };
+        attempt.current = { body, key, tracking: kind === 'ayuda' ? await createTracking() : null };
       }
-      const { key } = attempt.current;
-      // Sin hora del teléfono: solo la copia guardada la lleva.
-      const payload = { ...report, lopdp_consent_accepted: consent, idempotency_key: key };
-      const sent = await sendReport(payload, setProgress).catch(async (err) => {
-        if (!(err instanceof SendError) || !err.retry) throw err;
-        await savePending(kind, key, payload, source?.token).catch(() => {
-          throw new Error('No se pudo enviar, y este teléfono no pudo guardar una copia. No cierres esta página e inténtalo otra vez.');
+      const currentAttempt = attempt.current;
+      const { key, tracking } = currentAttempt;
+      // Sin hora del teléfono: solo la copia guardada la lleva. Con un reloj atrasado, un pedido de ahora parecería viejo.
+      const payload = {
+        ...report, idempotency_key: key, ...(tracking && { tracking_hash: tracking.hash }),
+      };
+      const deliver = async () => {
+        const sent = await sendReport(payload, setProgress).catch(async (err) => {
+          if (!(err instanceof SendError) || !err.retry) throw err;
+          const queued = await savePending(kind, key, payload, source?.token).catch(() => {
+            throw new Error('No se pudo enviar, y este teléfono no pudo guardar una copia. No cierres esta página e inténtalo otra vez.');
+          });
+          if (!queued) currentAttempt.tracking = null;
         });
-      });
-      completed.current = true;
-      clearSessionCopy(kind, previousSession);
-      if (fixes) forget(fixes);
-      if (source) {
-        await deleteDraft(kind, source.token).catch(() => {
-          if (alive.current) setCleanupFailure(true);
-        });
-      }
-      if (alive.current) {
-        if (sent) setDone({ id: sent.id, noPhotos: photos.length > 0 && sent.photos_saved === 0 });
-        else setWaiting(true);
+        completed.current = true;
+        clearSessionCopy(kind, previousSession);
+        if (fixes) forget(fixes);
+        if (source) {
+          const cleaned = sent
+            ? await cleanupSentDraft(kind, key, source.token)
+            : await deleteDraft(kind, source.token).then(() => true, () => false);
+          if (!cleaned && alive.current) setCleanupFailure(true);
+        }
+        if (alive.current) {
+          if (sent) setDone({
+            id: sent.id, noPhotos: photos.length > 0 && sent.photos_saved === 0,
+            secret: sent.tracking_enabled ? tracking?.key : undefined,
+          });
+          else setWaiting(true);
+        }
+      };
+      if (source && kind === 'ayuda') {
+        const result = await submitHelpDraft(source.token, key, payload, deliver);
+        if (result === 'existing' && alive.current) {
+          completed.current = true;
+          currentAttempt.tracking = null;
+          setWaiting(true);
+        }
+      } else {
+        await deliver();
       }
     } catch (err) {
       if (alive.current) setFailure((err as Error).message);
@@ -473,7 +511,7 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
       {cleanupFailure && <Notice tone="warn" title="No pudimos borrar el borrador" live="status">
         <p>{waiting ? 'Tu envío quedó en espera y se enviará cuando vuelva la señal.' : 'El equipo ya recibió tu envío.'} No vuelvas a enviarlo. Puedes borrar el borrador al volver al formulario.</p>
       </Notice>}
-      {waiting ? <Waiting id={attempt.current.key} /> : <Done kind={kind} {...done!} />}
+      {waiting && attempt.current ? <Waiting id={attempt.current.key} secret={attempt.current.tracking?.key} /> : <Done kind={kind} {...done!} />}
     </div>
   );
 
@@ -618,8 +656,8 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
           <p className="pub-hint">{copy.privacy}</p>
           <ConsentCheck
             use={kind === 'reporte' ? 'confirmar el daño y avisar a la gente' : 'coordinar la ayuda y contactarme'}
-            checked={draft.consent}
-            onChange={(consent) => set({ consent })}
+            checked={draft.consent === LOPDP_CONSENT_VERSION}
+            onChange={(consent) => set({ consent: consent ? LOPDP_CONSENT_VERSION : null })}
             error={errors.consent}
           />
           <LegalLine />

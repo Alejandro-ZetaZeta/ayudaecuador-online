@@ -40,7 +40,7 @@ export interface QuickReport {
   /** Cuándo se escribió, si esperó sin señal en el teléfono. */
   written_at?: string;
   updated_at: string;
-  /** Aviso de privacidad que aceptó al enviar. */
+  /** La versión queda como «desconocida» si no se reconoce. accepted_at indica cuándo el servidor registró la aceptación. */
   consent?: { version: string; accepted_at: string };
   /** Archivado: sale de la bandeja, pero se conserva. */
   archived_at?: string | null;

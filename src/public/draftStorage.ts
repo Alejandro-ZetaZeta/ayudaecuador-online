@@ -13,7 +13,7 @@ export interface DraftContent {
 }
 
 export interface DraftInfo { token: string; saved_at: string }
-interface StoredDraft extends DraftInfo { kind: QuickReportKind; sealed: SealedContent }
+interface StoredDraft extends DraftInfo { kind: QuickReportKind; sealed: SealedContent; sendingUntil?: number }
 
 const shape = { name: 'ayudaec-borradores', version: 1, store: 'borradores', keyPath: 'kind' };
 const unreadable = () => new DOMException('No se pudo leer el borrador guardado.', 'DataError');
@@ -103,6 +103,33 @@ export async function deleteDraft(kind: QuickReportKind, token: string): Promise
       if (!current || tokenOf(current) !== token) { done(false); return; }
       store.delete(kind);
       done(true);
+    };
+  });
+}
+
+// Sin Web Locks, dos pestañas aún pueden comprobar y reservar la misma versión en una sola transacción.
+// La reserva cubre los dos minutos del envío más la escritura local y vence si se cierra la pestaña.
+const RESERVATION_MS = 180_000;
+
+export function updateHelpReservation(token: string, release?: number): Promise<number | 'busy' | 'stale'> {
+  return localTransaction(shape, 'readwrite', (store, done) => {
+    const request = store.get('ayuda');
+    request.onsuccess = () => {
+      const item: StoredDraft | undefined = request.result;
+      if (!item || tokenOf(item) !== token) { done('stale'); return; }
+      if (release !== undefined) {
+        if (item.sendingUntil === release) {
+          delete item.sendingUntil;
+          store.put(item);
+        }
+        done(release);
+        return;
+      }
+      const now = Date.now();
+      if (item.sendingUntil && item.sendingUntil > now && item.sendingUntil <= now + RESERVATION_MS) { done('busy'); return; }
+      item.sendingUntil = now + RESERVATION_MS;
+      store.put(item);
+      done(item.sendingUntil);
     };
   });
 }

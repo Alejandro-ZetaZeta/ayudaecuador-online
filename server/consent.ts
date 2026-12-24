@@ -1,5 +1,6 @@
-/** Versión del aviso de privacidad que la persona aceptó. Si el texto cambia de fondo, cambia la versión. */
-export const LOPDP_CONSENT_VERSION = 'lopdp-ec-2026.4';
+import { LOPDP_CONSENT_VERSION, LOPDP_CONSENT_VERSIONS } from '../src/types/consent.ts';
+
+export { LOPDP_CONSENT_VERSION };
 
 export interface ConsentRecord {
   version: string;
@@ -13,4 +14,11 @@ export interface ConsentRecord {
 export function readConsent(body: unknown): ConsentRecord | undefined {
   const accepted = (body as { lopdp_consent_accepted?: unknown } | null)?.lopdp_consent_accepted === true;
   return accepted ? { version: LOPDP_CONSENT_VERSION, accepted_at: new Date().toISOString() } : undefined;
+}
+
+export function readQuickReportConsent(body: Record<string, unknown>): ConsentRecord | undefined {
+  const consent = readConsent(body);
+  if (!consent) return undefined;
+  const version = LOPDP_CONSENT_VERSIONS.find((published) => published === body.lopdp_consent_version);
+  return { ...consent, version: version ?? 'desconocida' };
 }

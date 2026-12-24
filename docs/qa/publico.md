@@ -55,6 +55,13 @@ Nada de esto pide una cuenta. Cómo se usan: [README](README.md).
 - **Pasos:** abrir cada dirección. Cambiar de capa y filtrar por provincia. En el celular, mostrar y ocultar el mapa. Con una provincia elegida, tocar el mapa. Volver a «Todo el país». En «Alertas», elegir una.
 - **Resultado esperado:** cada dirección abre con su capa marcada. La lista cambia con la capa. El mapa es de OpenStreetMap. Al elegir una provincia, el mapa se acerca y dibuja sus cantones, y al tocarlo dice el cantón y la parroquia. En «Todo el país» no hay límites. Solo se descarga la provincia elegida. Al elegir una alerta, su zona se pinta y el mapa dice qué cantón o provincia es.
 
+## PUB-19 · Ver la zona de una alerta del registro
+
+- **Rol:** visitante
+- **Cubre:** `#alertas`
+- **Pasos:** abrir «Alertas» y, en el celular, el mapa. Elegir la alerta de Babahoyo y luego la de Esmeraldas y Santo Domingo.
+- **Resultado esperado:** la de Babahoyo pinta el cantón Babahoyo y el mapa lo dice; solo se baja la provincia de Los Ríos. La de Esmeraldas y Santo Domingo no pinta nada, porque nombra lugares de dos provincias y el registro tiene una, y el mapa invita a leerla en la lista.
+
 ## PUB-09 · Contar que ayudé
 
 - **Rol:** visitante
@@ -92,7 +99,7 @@ Nada de esto pide una cuenta. Cómo se usan: [README](README.md).
 
 - **Rol:** visitante
 - **Pasos:** escribir un pedido a medias, ir al inicio y volver.
-- **Resultado esperado:** lo escrito sigue ahí. Después de enviarlo, el formulario queda limpio.
+- **Resultado esperado:** lo escrito sigue ahí. La casilla de aceptación se conserva solo si corresponde al aviso vigente. Después de enviarlo, el formulario queda limpio.
 
 ## PUB-15 · Saber dónde hay ayuda
 
@@ -112,3 +119,17 @@ Nada de esto pide una cuenta. Cómo se usan: [README](README.md).
 - **Rol:** visitante
 - **Pasos:** al final de «Dónde hay ayuda», leer cómo funciona la lista y cómo agregar un centro. Pulsar «Registrar mi centro».
 - **Resultado esperado:** dice quién publica los lugares, cuándo dejan de salir y los pasos para agregar uno. El enlace abre el formulario para registrar un centro.
+
+## PUB-20 · Consultar mi pedido en privado
+
+- **Rol:** visitante
+- **Cubre:** `#seguimiento`
+- **Pasos:** pedir ayuda, anotar el código y mostrar la clave. Abrir «Consultar mi pedido». Probar otra clave y luego la correcta. Guardar el estado, limpiar la consulta y repetir sin señal. Borrar la copia.
+- **Resultado esperado:** con otra clave no se revela el estado. Con la correcta se ve «Recibido» y la fecha, sin datos personales. Sin señal se identifica la copia y se puede borrar.
+
+## PUB-18 · Ver la carretera de una vía
+
+- **Rol:** visitante
+- **Cubre:** `#vias`
+- **Pasos:** en «Vías afectadas», elegir Esmeraldas y la vía Esmeraldas – Quinindé. En el celular, mostrar el mapa. Repetir sin señal para el archivo de las carreteras.
+- **Resultado esperado:** la ficha dice «Carretera: E20». El mapa dibuja la E20 dentro de Esmeraldas, tenue y con la leyenda «Carretera E20 (OpenStreetMap)», y dice que el tramo afectado está en la lista. Solo se descarga el archivo de Esmeraldas. Sin ese archivo, la vía sigue en la lista con su número, sin la línea y sin errores.

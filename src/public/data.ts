@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { OFFICIAL_ASAMBLEA_CENTERS } from '../data/officialAsambleaCenters';
 import { OFFICIAL_MTDH_CENTERS } from '../data/officialMtdhCenters';
+import { alertZone } from './alertZone';
 import { openNeeds } from '../components/centerWords';
 import type { HelpType } from '../types/centerHelp';
 import { NEED_CATEGORY_LABEL, type OfficialBulletinItem, type PreviewCenter } from '../types/sitedeck';
@@ -96,6 +97,8 @@ export interface Item {
   zone?: Zone;
   /** Folio de una vía con tramo dibujado (src/data/roadStretches.ts). */
   stretch?: string;
+  /** Número de la troncal que nombra la fuente (E20). El mapa dibuja su trazado en la provincia (src/public/routes.ts). */
+  route?: string;
   state?: { tone: 'danger' | 'warn'; label: string };
   text?: string;
   facts: [label: string, value: string][];
@@ -290,10 +293,12 @@ const readRoads = (body: any): Item[] =>
         state: closed ? CLOSED : TROUBLE,
         text: detour ? text.replace(detour[0], '') : text,
         facts: [
+          ...(r.route_ref ? [['Carretera', r.route_ref] as [string, string]] : []),
           ...(detour ? [['Ruta alterna', detour[1]] as [string, string]] : []),
           ...(r.location_note ? [['Ubicación', r.location_note] as [string, string]] : []),
         ],
         stretch: r.location_note ? r.folio : undefined,
+        route: r.route_ref,
         at: r.updated_at ?? r.created_at,
         freshHours: FRESH.via,
         source: r.source_uri,
@@ -424,7 +429,11 @@ export function readReviewed(body: any): ReviewedData {
         ...base,
         sub: `${i.province}. ${formatWhen(at)}`,
         state: /cerrada/.test(i.operational_status) ? CLOSED : TROUBLE,
-        facts: i.alternate_route ? [['Ruta alterna', i.alternate_route]] : [],
+        facts: [
+          ...(i.route_ref ? [['Carretera', i.route_ref] as [string, string]] : []),
+          ...(i.alternate_route ? [['Ruta alterna', i.alternate_route] as [string, string]] : []),
+        ],
+        route: i.route_ref,
       });
     } else if (i.category === 'necesidad' && i.operational_status === 'abierta') {
       const request = /^se (?:necesitan?|solicitan?|requieren?)\s+(.+)/i.exec(i.title.trim())?.[1];
@@ -433,7 +442,7 @@ export function readReviewed(body: any): ReviewedData {
       else if (request && GOODS.test(request)) out.necesidades.push({ ...base, donatable: true });
       else if (request || /voluntari/i.test(`${i.title} ${have}`)) out.necesidades.push(base);
       // El resto de «necesidades» cuenta una emergencia, no pide algo.
-      else out.alertas.push({ ...base, sub: `${where}. ${formatWhen(at)}` });
+      else out.alertas.push({ ...base, sub: `${where}. ${formatWhen(at)}`, zone: alertZone(i.province, city) });
     }
   }
   if (body.items.length && !valid) throw new Error('Registro público inválido');

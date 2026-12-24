@@ -49,6 +49,11 @@ export interface CuratedTimelineRecord {
   longitude?: number;
   /** Qué marca el punto: el lugar mismo, la esquina que nombra la fuente, su cuadra o barrio, su recinto o el centro de la ciudad. */
   location_precision?: 'lugar' | 'esquina' | 'sector' | 'recinto' | 'ciudad';
+  /**
+   * Número de la troncal (E15, E20…) cuando la fuente lo nombra y es la vía afectada, no una referencia.
+   * Tiene que estar en public/geo/rutas de su provincia. Nunca se deduce del nombre de los pueblos.
+   */
+  route_ref?: string;
   /** Cantón (4 dígitos) y parroquia (6 dígitos) del DPA, los mismos de public/geo. */
   dpa_canton?: string;
   dpa_parroquia?: string;
@@ -298,7 +303,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     source_name: 'Ministerio de Ambiente y Energía', source_uri: 'https://x.com/EcuadorMAE/status/2135808198829609155',
     published_at: '2026-12-23T13:42:10-05:00',
     latitude: -0.6, longitude: -80.425, location_precision: 'ciudad', dpa_canton: '1314', dpa_parroquia: '131450',
-    earlier: [{ title: 'Albergue en la Universidad Católica, campus Bahía de Caráquez: 117 personas', source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2134823623643087113', published_at: '2026-12-20T20:29:00-05:00' }], reviewed_at: '2026-12-23T20:00:00-05:00', is_public: true,
+    earlier: [{ title: 'Albergue en la Universidad Católica, campus Bahía de Caráquez: 117 personas', source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2134823623643087113', published_at: '2026-12-20T20:29:00-05:00' }, { title: 'Un medio informó que el refugio de la PUCE tiene capacidad para 120 familias', source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2135065259874332699', published_at: '2026-12-21T12:30:00-05:00' }], reviewed_at: '2026-12-23T23:30:00-05:00', is_public: true,
   },
   {
     id: 'a-24', category: 'acopio', title: 'Acopios de Machala para Manabí',
@@ -509,6 +514,18 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     latitude: 0.81372, longitude: -77.71694, location_precision: 'esquina', dpa_canton: '0401', dpa_parroquia: '040150',
     source_name: 'Polimétrica', source_uri: 'https://www.facebook.com/1218929911552658/posts/1846749117460519',
     published_at: '2026-12-17T15:40:00-05:00', reviewed_at: '2026-12-23T22:05:00-05:00', is_public: true,
+  },
+  {
+    id: 'a-42', category: 'albergue', title: 'Albergue en la Universidad Laica Eloy Alfaro, extensión Bahía de Caráquez',
+    summary: 'Alojamiento temporal para unas 80 personas evacuadas desde San Vicente.',
+    province: 'Manabí', city: 'Bahía de Caráquez', address_or_ref: 'Universidad Laica Eloy Alfaro de Manabí, extensión Bahía de Caráquez',
+    public_contact: null, operating_hours: null, items_or_capacity: 'Capacidad para unas 80 personas',
+    confidence: 'media', verification_status: 'reportado_medio', needs_verification: false,
+    verification_note: 'El punto del mapa es el campus.', alternate_route: null, operational_status: 'activo',
+    latitude: -0.6248, longitude: -80.42521, location_precision: 'lugar', dpa_canton: '1314', dpa_parroquia: '131450',
+    help_types: ['techo'],
+    source_name: 'Polimétrica', source_uri: 'https://quenoticias.com/noticias/ayudas-gobierno-el-nino-santa-elena-manabi-guayas/',
+    published_at: '2026-12-22T12:52:00-05:00', is_public: true,
   },
 
   // ── Necesidades ───────────────────────────────────────────────────────
@@ -851,7 +868,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
   {
     id: 'v-05', category: 'via', title: 'Vía cerrada: E15 San Vicente – Canoa (Briceño)',
     summary: 'Cerrada por el desbordamiento del río Napo sobre el puente Charco y deslaves en Rancho Rojo y Alcatraz.',
-    province: 'Manabí', city: 'Briceño', address_or_ref: 'E15 San Vicente – Canoa',
+    province: 'Manabí', city: 'Briceño', address_or_ref: 'E15 San Vicente – Canoa', route_ref: 'E15',
     public_contact: null, operating_hours: null, items_or_capacity: 'Cerrada',
     confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
     verification_note: null, alternate_route: 'E15 Canoa – Jama; E383 San Vicente – San Antonio, con precaución por deslaves', operational_status: 'cerrada_total',
@@ -935,7 +952,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
   {
     id: 'v-13', category: 'via', title: 'Paso habilitado: E15 sector Cinco Cerros',
     summary: 'MIT confirmó circulación rehabilitada entre Manabí y Santa Elena.',
-    province: 'Manabí', city: 'Cinco Cerros', address_or_ref: 'E15 Manabí – Santa Elena',
+    province: 'Manabí', city: 'Cinco Cerros', address_or_ref: 'E15 Manabí – Santa Elena', route_ref: 'E15',
     public_contact: null, operating_hours: null, items_or_capacity: 'Habilitada',
     confidence: 'media', verification_status: 'reportado_medio', needs_verification: false, verification_note: null,
     alternate_route: null, source_name: 'Ecuador en Directo', source_uri: 'https://x.com/EcEnDirecto/status/2135367001551798688',
@@ -953,7 +970,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
   {
     id: 'v-15', category: 'via', title: 'Vía cerrada: Cuenca – Molleturo – Naranjal',
     summary: 'Cerrada en los km 96 y 103 de la E582.',
-    province: 'Azuay', city: 'Molleturo', address_or_ref: 'E582 Cuenca – Molleturo – Naranjal, km 96 y 103',
+    province: 'Azuay', city: 'Molleturo', address_or_ref: 'E582 Cuenca – Molleturo – Naranjal, km 96 y 103', route_ref: 'E582',
     public_contact: null, operating_hours: null, items_or_capacity: 'Cerrada',
     confidence: 'alta', verification_status: 'verificado_oficial', needs_verification: false,
     verification_note: null, alternate_route: 'El Triunfo (Manuel J. Calle) – La Troncal – Cochancay', operational_status: 'cerrada_total',
@@ -1023,7 +1040,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
   {
     id: 'v-22', category: 'via', title: 'Esmeraldas – Quinindé (E20): paso parcial',
     summary: 'Socavones y hundimientos entre San Mateo y Viche: Winchele, Chinca y el cementerio de Viche. Más adelante, taludes caídos en El Roto y El Mirador.',
-    province: 'Esmeraldas', city: 'Viche', address_or_ref: 'E20 Esmeraldas – Quinindé',
+    province: 'Esmeraldas', city: 'Viche', address_or_ref: 'E20 Esmeraldas – Quinindé', route_ref: 'E20',
     public_contact: null, operating_hours: null, items_or_capacity: null,
     confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
     verification_note: null, alternate_route: null, operational_status: 'paso_parcial',

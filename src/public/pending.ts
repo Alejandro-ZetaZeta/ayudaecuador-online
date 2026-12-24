@@ -22,12 +22,13 @@ export async function removePending(key: string): Promise<void> {
   catch (error) { storageFailed(); throw error; }
 }
 
-export async function savePending(kind: QuickReportKind, key: string, payload: Record<string, unknown>, draftToken?: string): Promise<void> {
+export async function savePending(kind: QuickReportKind, key: string, payload: Record<string, unknown>, draftToken?: string): Promise<boolean> {
   // Pide al navegador no borrar esta copia si le falta espacio. Puede negarse, y se guarda igual.
   void globalThis.navigator?.storage?.persist?.().catch(() => {});
-  await insertPending(kind, key, payload, draftToken);
+  const created = await insertPending(kind, key, payload, draftToken);
   storageError = false;
   changed();
+  return created;
 }
 
 export async function readPending(key: string): Promise<Record<string, unknown>> {
@@ -42,7 +43,10 @@ async function sendOne(key: string): Promise<void> {
     const photos = Array.isArray(payload.photos) ? payload.photos.length : 0;
     await changePending(item, {
       ...pendingMetadata(item),
-      sent: { id: result.id, no_photos: photos > 0 && result.photos_saved === 0 },
+      sent: {
+        id: result.id, no_photos: photos > 0 && result.photos_saved === 0,
+        ...(result.tracking_enabled === true && { tracking_enabled: true }),
+      },
     });
   } catch (error) {
     if (!(error instanceof SendError)) throw error;
@@ -81,11 +85,12 @@ interface PendingState {
   items: PendingReport[];
   sending: boolean;
   storageError: boolean;
+  readError: boolean;
   loaded: boolean;
 }
 
 export function usePending(): PendingState {
-  const [state, setState] = useState<PendingState>({ items: [], sending: false, storageError: false, loaded: false });
+  const [state, setState] = useState<PendingState>({ items: [], sending: false, storageError: false, readError: false, loaded: false });
   useEffect(() => {
     let alive = true;
     let reading = 0;
@@ -94,11 +99,11 @@ export function usePending(): PendingState {
       try {
         const snapshot = await pendingSnapshot();
         if (alive && request === reading) {
-          setState({ items: snapshot.items, sending, storageError: storageError || snapshot.storageError, loaded: true });
+          setState({ items: snapshot.items, sending, storageError: storageError || snapshot.storageError, readError: false, loaded: true });
         }
         return snapshot.items;
       } catch {
-        if (alive && request === reading) setState((current) => ({ ...current, sending, storageError: true, loaded: true }));
+        if (alive && request === reading) setState((current) => ({ ...current, sending, storageError: true, readError: true, loaded: true }));
         return [];
       }
     };

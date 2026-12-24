@@ -1,9 +1,10 @@
 import fs from 'node:fs/promises';
+import { LOPDP_CONSENT_VERSION } from '../../src/types/consent.ts';
 import { expect, test } from './soporte/base.ts';
 import { CENTRO, crearCentro, llenarPedido, NOMBRE_CENTRO, pedidos, PRIVADO, publicarAyuda, subirFoto } from './soporte/datos.ts';
 
 const PAGINAS = {
-  '': '¿Qué necesitas?', ayuda: 'Necesito ayuda', 'donde-hay-ayuda': 'Dónde hay ayuda', donar: 'Quiero donar', reportar: 'Reportar', mapa: 'Mapa de la emergencia', datos: 'Datos de la emergencia',
+  '': '¿Qué necesitas?', ayuda: 'Necesito ayuda', seguimiento: 'Consultar mi pedido', 'donde-hay-ayuda': 'Dónde hay ayuda', donar: 'Quiero donar', reportar: 'Reportar', mapa: 'Mapa de la emergencia', datos: 'Datos de la emergencia',
   vias: 'Mapa de la emergencia', albergues: 'Mapa de la emergencia', alertas: 'Mapa de la emergencia', necesidades: 'Mapa de la emergencia',
   provincias: 'Tu provincia', 'ya-ayude': 'Ya ayudé', muro: 'Así estamos ayudando', 'quienes-somos': /./, terminos: 'Términos de uso', privacidad: 'Política de privacidad',
 } as const;
@@ -15,6 +16,7 @@ test('PUB-01 · Portada', async ({ page, abrir }) => {
     [opciones.getByRole('link', { name: /^Necesito ayuda/ }), 'Necesito ayuda'],
     [opciones.getByRole('link', { name: /^Quiero donar/ }), 'Quiero donar'],
     [opciones.getByRole('link', { name: /^Reportar/ }), 'Reportar'],
+    [page.getByRole('main').getByRole('link', { name: /^Consultar mi pedido/ }), 'Consultar mi pedido'],
     [page.getByRole('main').getByRole('link', { name: /^Dónde hay ayuda/ }), 'Dónde hay ayuda'],
     [page.getByRole('main').getByRole('link', { name: /^Ver el mapa de la emergencia/ }), 'Mapa de la emergencia'],
   ] as const) {
@@ -89,7 +91,7 @@ test('PUB-04 · Reportar con foto', async ({ page, app, abrir }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Guardamos tu reporte' })).toBeVisible();
 
   const [reporte] = await pedidos(app);
-  expect(reporte).toMatchObject({ kind: 'reporte', topic: 'via_cerrada' });
+  expect(reporte).toMatchObject({ kind: 'reporte', topic: 'via_cerrada', consent: { version: LOPDP_CONSENT_VERSION } });
   expect(reporte.photos).toHaveLength(1);
   const foto = `/api/v1/quick-reports/${reporte.id}/photos/0`;
   expect((await app.api('GET', foto)).status).toBe(401);
@@ -196,6 +198,31 @@ test('PUB-08 · Mapa y sus capas', async ({ page, abrir }, info) => {
     await page.getByRole('button', { name: /^Ocultar (el )?mapa/ }).click();
     await expect(page.locator('.leaflet-container')).toBeHidden();
   }
+});
+
+test('PUB-19 · Ver la zona de una alerta del registro', async ({ page, abrir }, info) => {
+  const pedidas: string[] = [];
+  page.on('request', (r) => { if (r.url().includes('/geo/parroquias/')) pedidas.push(r.url().split('/').at(-1)!); });
+  await abrir('alertas');
+  if (info.project.name === 'celular') await page.getByRole('button', { name: /^Ver (el )?mapa/ }).click();
+  await expect(page.locator('.leaflet-container')).toBeVisible();
+  const zona = page.locator('.leaflet-zona-pane path');
+  const alerta = async (titulo: RegExp) => {
+    const fila = page.getByRole('button', { name: titulo });
+    while (!await fila.count()) await page.getByRole('button', { name: /^Ver más/ }).click();
+    await fila.click();
+  };
+
+  // La ciudad del registro es un cantón: se pinta ese cantón y solo se baja su provincia
+  await alerta(/Inundación del terminal y techos dañados en Babahoyo/);
+  await expect(page.getByText(/^En color: Cantón Babahoyo\. Lo que queda sin color/)).toBeVisible();
+  await expect(zona.first()).toBeAttached();
+  expect(pedidas).toEqual(['12.geojson']);
+
+  // Nombra lugares de dos provincias y el registro tiene una: no se pinta una parte como si fuera todo
+  await alerta(/Evacuación y conectividad en Esmeraldas y Santo Domingo/);
+  await expect(zona).toHaveCount(0);
+  await expect(page.getByText('Lee en la lista a qué lugares se refiere esta alerta.')).toBeVisible();
 });
 
 test('PUB-09 · Contar que ayudé', async ({ page, app, abrir }) => {
@@ -325,6 +352,15 @@ test('PUB-14 · El borrador no se pierde', async ({ page, abrir }) => {
   await expect(inicio).toBeVisible();
   await abrir('ayuda');
   await expect(page.getByLabel('Tu teléfono', { exact: true })).toHaveValue('');
+
+  for (const consent of [true, 'lopdp-ec-2026.2']) {
+    await page.evaluate((draft) => {
+      sessionStorage.setItem('ayudaec_borrador_ayuda', JSON.stringify(draft));
+    }, { details: PRIVADO.detalle, consent });
+    await page.reload();
+    await expect(page.getByLabel('Cuéntanos más (opcional)')).toHaveValue(PRIVADO.detalle);
+    await expect(page.getByRole('checkbox', { name: /^Acepto que usen mis datos/ })).not.toBeChecked();
+  }
 });
 
 test('PUB-15 · Saber dónde hay ayuda', async ({ page, context, app, abrir }, info) => {
@@ -353,11 +389,13 @@ test('PUB-15 · Saber dónde hay ayuda', async ({ page, context, app, abrir }, i
   if (info.project.name === 'celular') await page.getByRole('button', { name: 'Ver mapa' }).click();
   const mapa = page.getByRole('region', { name: 'Mapa: dónde hay ayuda' });
   // Hay albergues reales en Manta: el centro de prueba puede salir dentro de un grupo, que se toca para acercar.
+  // Otro grupo cercano puede quedar encima según el orden de la lista, que cambia con la hora; el toque se
+  // entrega al grupo del centro aunque esté tapado, y se sigue comprobando que acerca hasta su punto.
   const pin = mapa.getByTitle(NOMBRE_CENTRO, { exact: true });
   const grupo = mapa.getByTitle(new RegExp(`^\\d+ lugares: .*${NOMBRE_CENTRO}`));
   for (let i = 0; i < 3 && !(await pin.isVisible()); i++) {
     await expect(pin.or(grupo)).toBeVisible();
-    if (await grupo.isVisible()) await grupo.click();
+    if (await grupo.isVisible()) await grupo.dispatchEvent('click');
   }
   await pin.click();
   // En el celular lo dice la tarjeta del mapa; en la computadora se abre su fila, al lado.
@@ -404,4 +442,88 @@ test('PUB-17 · Saber cómo funciona «Dónde hay ayuda»', async ({ page, app, 
   await agregar.getByRole('link', { name: 'Registrar mi centro' }).click();
   await expect(page.getByRole('heading', { name: 'Registrar un centro' })).toBeVisible();
   await expect(page.getByLabel('Nombre del centro')).toBeVisible();
+});
+
+test('PUB-20 · Consultar mi pedido en privado', async ({ page, abrir, context, vigilante }) => {
+  await abrir('ayuda');
+  await llenarPedido(page, PRIVADO.detalle);
+  await page.getByRole('button', { name: 'Pedir ayuda' }).click();
+  const codigo = (await page.locator('.pub-code').innerText()).trim();
+  await page.getByRole('button', { name: 'Mostrar mi clave' }).click();
+  const clave = await page.getByLabel('Clave privada para anotar').inputValue();
+  await page.getByRole('link', { name: 'Consultar mi pedido' }).click();
+  await expect(page).toHaveURL(/\/#seguimiento$/);
+
+  const campo = page.getByLabel('Clave privada', { exact: true });
+  const identificador = page.getByLabel('Código del pedido', { exact: true });
+  const consultar = page.getByRole('button', { name: 'Consultar estado' });
+  const estado = page.getByRole('region', { name: 'Estado del pedido' });
+  await identificador.fill(codigo);
+  await campo.fill((clave[0] === '0' ? '1' : '0') + clave.slice(1));
+  vigilante.permitir(/^404 POST \/api\/v1\/quick-reports\/status$/);
+  await consultar.click();
+  await expect(page.getByRole('alert')).toContainText('No encontramos');
+  await expect(estado).toBeHidden();
+
+  await campo.fill(clave);
+  await consultar.click();
+  await expect(estado).toContainText('Recibido');
+  await expect(estado.locator('time').first()).toBeVisible();
+  for (const dato of [PRIVADO.telefono, PRIVADO.lugar, PRIVADO.detalle]) await expect(page.locator('body')).not.toContainText(dato);
+  await estado.getByRole('button', { name: /Guardar este estado/ }).click();
+  const borrar = page.getByRole('button', { name: 'Borrar copia guardada' });
+  await expect(borrar).toBeVisible();
+  await borrar.click();
+  await expect(page.getByText('Copia borrada de este dispositivo.')).toBeVisible();
+  await estado.getByRole('button', { name: /Guardar este estado/ }).click();
+  await expect(borrar).toBeVisible();
+  await expect(page.getByText(/No pudimos borrar/)).toBeHidden();
+  await page.getByRole('button', { name: 'Limpiar consulta' }).click();
+  await expect(campo).toHaveValue('');
+  await expect(identificador).toHaveValue('');
+  await expect(estado).toBeHidden();
+
+  await context.setOffline(true);
+  await identificador.fill(codigo);
+  await campo.fill(clave);
+  await consultar.click();
+  await expect(estado).toContainText('Copia guardada');
+  await expect(estado).toContainText('Recibido');
+  await borrar.click();
+  await expect(estado).toBeHidden();
+  await expect(borrar).toBeHidden();
+  await context.setOffline(false);
+});
+
+test('PUB-18 · Ver la carretera de una vía', async ({ page, abrir }, info) => {
+  const pedidas: string[] = [];
+  page.on('request', (r) => { if (r.url().includes('/geo/rutas/')) pedidas.push(r.url().split('/').at(-1)!); });
+  const elegir = async () => {
+    await page.getByLabel('Provincia', { exact: true }).selectOption('Esmeraldas');
+    const lista = page.getByRole('region', { name: 'Vías afectadas en Esmeraldas' });
+    await lista.getByRole('button', { name: /Esmeraldas.+Quinindé \(E20\)/ }).click();
+    await expect(lista.locator('p', { hasText: 'Carretera:' })).toHaveText('Carretera: E20');
+    if (info.project.name === 'celular') await page.getByRole('button', { name: /^Ver (el )?mapa/ }).click();
+    await expect(page.locator('.leaflet-container')).toBeVisible();
+  };
+  const troncal = page.locator('.leaflet-rutas-pane path');
+  const leyenda = page.getByText('Carretera E20 (OpenStreetMap)');
+
+  // Sin el archivo de la provincia, la vía sigue en la lista con su número, y nada falla
+  await page.route('**/geo/rutas/**', (route) => route.abort());
+  await abrir('vias');
+  await elegir();
+  await expect.poll(() => pedidas.length).toBeGreaterThan(0);
+  await expect(leyenda).toHaveCount(0);
+  await expect(troncal).toHaveCount(0);
+
+  // Con señal, se baja solo la provincia de la vía y la carretera se dibuja con su leyenda
+  await page.unroute('**/geo/rutas/**');
+  pedidas.length = 0;
+  await abrir('vias');
+  await elegir();
+  await expect(leyenda).toBeVisible();
+  await expect(troncal).toHaveCount(1);
+  expect([...new Set(pedidas)]).toEqual(['08.geojson']);
+  await expect(page.getByText('Dice qué carretera es. El tramo afectado está en la lista.')).toBeVisible();
 });

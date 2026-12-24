@@ -1,6 +1,6 @@
 import type { QuickReportKind } from '../types/quickReports';
 import { newKey } from './submit';
-import { deleteDraft } from './draftStorage';
+import { deleteDraft, getDraftInfo, updateHelpReservation } from './draftStorage';
 import { localTransaction, openContent, sealContent, storageUnavailable as unavailable, type SealedContent } from './localStorage';
 
 export const DRAFT_SENT = 'ayudaec-borrador-enviado';
@@ -9,7 +9,7 @@ export interface PendingReport {
   key: string;
   kind: QuickReportKind;
   saved_at: string;
-  sent?: { id: string; no_photos: boolean };
+  sent?: { id: string; no_photos: boolean; tracking_enabled?: boolean };
   error?: string;
   /** La copia cifrada no se pudo abrir. Se conserva y se vuelve a intentar. */
   unreadable?: boolean;
@@ -104,7 +104,10 @@ const validDate = (value: unknown) => typeof value === 'string' && Number.isFini
 export function pendingMetadata(item: StoredPending): PendingReport {
   return {
     key: item.key, kind: item.kind, saved_at: validDate(item.saved_at) ?? new Date().toISOString(),
-    ...(item.sent ? { sent: { id: item.sent.id, no_photos: item.sent.no_photos } } : {}),
+    ...(item.sent ? { sent: {
+      id: item.sent.id, no_photos: item.sent.no_photos,
+      ...(item.sent.tracking_enabled === true && { tracking_enabled: true }),
+    } } : {}),
     ...(item.error ? { error: item.error === TOO_BIG ? TOO_BIG : REJECTED } : {}),
     ...(item.unreadable ? { unreadable: true } : {}),
   };
@@ -122,7 +125,6 @@ async function removeSourceDraft(kind: QuickReportKind, token: string): Promise<
 
 async function finishDraftRemoval(item: StoredPending, token: string): Promise<void> {
   await removeSourceDraft(item.kind, token);
-  // La limpieza no cambia la versión del envío: puede haber una respuesta en curso.
   await updatePending(item.key, (current) => {
     if (current.draftToken !== token) return;
     if (current.cleanupOnly) return null;
@@ -157,22 +159,50 @@ export async function pendingSnapshot(): Promise<{ items: PendingReport[]; stora
 
 const saving = new Map<string, symbol>();
 
-async function matchesQueuedDraft(kind: QuickReportKind, key: string, payload: Record<string, unknown>): Promise<boolean> {
-  // Otra pestaña puede terminar la limpieza o recibir el código mientras se descifra.
+async function queuedDraftState(kind: QuickReportKind, key: string, payload: Record<string, unknown>): Promise<'absent' | 'existing' | 'unavailable'> {
   for (let attempt = 0; attempt < 2; attempt++) {
     const existing = await get(key);
-    if (!existing || existing.kind !== kind || existing.unreadable) return false;
-    if (existing.sent) return true;
-    if (!existing.sealed) return false;
+    if (!existing) return 'absent';
+    if (existing.kind !== kind || existing.unreadable || existing.cleanupOnly) return 'unavailable';
+    if (existing.sent) return 'existing';
+    if (!existing.sealed) return 'unavailable';
     const { written_at, ...original } = await openPending(existing.sealed, existing);
-    if (JSON.stringify(original) !== JSON.stringify(payload)) return false;
+    const candidate = { ...payload };
+    if (kind === 'ayuda') {
+      delete original.tracking_hash;
+      delete candidate.tracking_hash;
+    }
+    if (JSON.stringify(original) !== JSON.stringify(candidate)) return 'unavailable';
     const current = await get(key);
-    if (current && (same(current, existing) || current.sent)) return true;
+    if (current && (same(current, existing) || current.sent)) return 'existing';
   }
-  return false;
+  return 'unavailable';
 }
 
-export async function insertPending(kind: QuickReportKind, key: string, payload: Record<string, unknown>, draftToken?: string): Promise<void> {
+export async function submitHelpDraft(
+  token: string, key: string, payload: Record<string, unknown>, submit: () => Promise<void>,
+): Promise<'existing' | 'submitted'> {
+  const locks = globalThis.navigator?.locks;
+  const run = async () => {
+    const queued = await queuedDraftState('ayuda', key, payload).catch(() => 'absent');
+    if (queued === 'existing') return 'existing' as const;
+    const reservation = !locks && queued === 'absent' ? await updateHelpReservation(token).catch(() => undefined) : undefined;
+    if (reservation === 'busy') throw new Error('Ya se está enviando este borrador en otra pestaña. Si la cerraste, vuelve a intentarlo en tres minutos.');
+    const current = reservation === undefined ? await getDraftInfo('ayuda').catch(() => undefined) : undefined;
+    if (queued === 'unavailable' || reservation === 'stale' || (current !== undefined && current?.token !== token)) {
+      throw new Error('Este borrador se envió, se borró o cambió en otra pestaña. Revisa esa pestaña antes de hacer otro pedido.');
+    }
+    try { await submit(); }
+    catch (error) {
+      if (reservation !== undefined) await updateHelpReservation(token, reservation).catch(() => {});
+      throw error;
+    }
+    return 'submitted' as const;
+  };
+  return locks ? locks.request(`ayudaec-${key}`, run) : run();
+}
+
+export async function insertPending(kind: QuickReportKind, key: string, payload: Record<string, unknown>, draftToken?: string): Promise<boolean> {
   if (saving.has(key)) throw new DOMException('Este envío ya se está guardando.', 'ConstraintError');
   const started = Symbol();
   saving.set(key, started);
@@ -185,12 +215,28 @@ export async function insertPending(kind: QuickReportKind, key: string, payload:
       store.add({ ...item, sealed });
       done(undefined);
     });
+    return true;
   } catch (error) {
     if (!draftToken || !(error instanceof DOMException)
       || (error.name !== 'ConstraintError' && error.name !== 'QuotaExceededError')) throw error;
-    if (!await matchesQueuedDraft(kind, key, payload)) throw error;
+    if (await queuedDraftState(kind, key, payload) !== 'existing') throw error;
+    return false;
   } finally {
     if (saving.get(key) === started) saving.delete(key);
+  }
+}
+
+export async function cleanupSentDraft(kind: QuickReportKind, key: string, draftToken: string): Promise<boolean> {
+  try {
+    await deleteDraft(kind, draftToken);
+    return true;
+  } catch {
+    const cleanup: StoredPending = { key, kind, saved_at: new Date().toISOString(), draftToken, token: newKey(), cleanupOnly: true };
+    await transaction<void>('readwrite', (store, done) => {
+      store.add(cleanup);
+      done(undefined);
+    }).catch(() => {});
+    return false;
   }
 }
 

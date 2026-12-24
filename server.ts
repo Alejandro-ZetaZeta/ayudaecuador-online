@@ -106,7 +106,7 @@ import { SEAL_DELAY_MS, sealPersisted } from './server/persistence.ts';
 import { privateFiles } from './server/privateFiles.ts';
 import { adminRightsRouter, publicRightsRouter, RIGHTS_DAYS } from './server/rightsRequests.ts';
 import { RIGHTS } from './src/types/rightsRequests.ts';
-import { createQuickReportsRouter } from './server/quickReports.ts';
+import { createQuickReportStatusRouter, createQuickReportsRouter } from './server/quickReports.ts';
 
 import { oneLine } from './server/plainText.ts';
 import { createCentersRouter, isNeedCategory, OTHER_CENTER } from './server/centersRouter.ts';
@@ -371,6 +371,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   next();
 });
 
+app.use('/api/v1/quick-reports/status', createQuickReportStatusRouter(createRateLimiter('quick_report_status', 30, 60_000)));
 app.use(compressPublicContent());
 
 app.use('/api/v2/reunification/tips', express.json({ limit: '2kb' }));
@@ -3587,7 +3588,7 @@ app.get('/api/v1/community/ideas', (req, res) => {
   res.json({ count: ideas.length, ideas });
 });
 
-app.post('/api/v1/community/ideas', (req, res) => {
+app.post('/api/v1/community/ideas', createRateLimiter('community_ideas', 10, 60_000), (req, res) => {
   const result = createCommunityIdea({
     title: String(req.body?.title || ''),
     summary: String(req.body?.summary || ''),
@@ -3615,7 +3616,7 @@ app.post('/api/v1/community/ideas', (req, res) => {
   res.status(201).json({ idea: result });
 });
 
-app.post('/api/v1/community/ideas/:id/vote', (req, res) => {
+app.post('/api/v1/community/ideas/:id/vote', createRateLimiter('community_votes', 30, 60_000), (req, res) => {
   const vote = voteCommunityIdea(req.params.id, req.ip ?? '', req.get('user-agent') ?? '');
   if (vote === 'not_saved') {
     res.status(503).json({ error: 'No se pudo guardar tu apoyo. Vuelve a intentarlo.' });
@@ -5740,7 +5741,7 @@ app.get('/api/v1/a2a/reports', (_req, res) => {
   res.json({ count: reports.length, reports });
 });
 
-app.post('/api/v1/a2a/reports', (req, res) => {
+app.post('/api/v1/a2a/reports', createRateLimiter('a2a_reports', 20, 60_000), (req, res) => {
   const body = req.body ?? {};
   const tokenApp = verifyPaquidermusBearerToken(req.headers.authorization);
   const category = typeof body.category === 'string' ? body.category.trim() : '';
@@ -6034,6 +6035,8 @@ app.get('/api/public/reviewed', (_req, res) => {
           alternate_route: publicListText(i.alternate_route),
           sources: source ? [{ url: source.url }] : [],
           help_types: i.help_types ?? null,
+          // El número de la troncal, para dibujar la carretera de la vía en el mapa.
+          route_ref: i.route_ref ?? null,
         };
       }),
   });

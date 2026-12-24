@@ -1,9 +1,17 @@
+import { LOPDP_CONSENT_VERSION } from '../../src/types/consent.ts';
 import { expect, test, type Page } from './soporte/base.ts';
 import { llenarPedido, pedidos, PRIVADO, subirFoto } from './soporte/datos.ts';
 
 const ENVIOS = '/api/v1/quick-reports';
 const borrador = (page: Page) => page.getByRole('region', { name: 'Borrador privado' });
 const consentimiento = (page: Page) => page.getByRole('checkbox', { name: /^Acepto que usen mis datos/ });
+
+async function comprobarConsulta(page: Page, codigo: string, clave: string) {
+  await page.getByLabel('Código del pedido', { exact: true }).fill(codigo);
+  await page.getByLabel('Clave privada', { exact: true }).fill(clave);
+  await page.getByRole('button', { name: 'Consultar estado' }).click();
+  await expect(page.getByRole('region', { name: 'Estado del pedido' })).toContainText('Recibido');
+}
 
 const FORMULARIOS = [
   { kind: 'ayuda', hash: 'ayuda', topic: 'Agua o comida', details: 'Cuéntanos más (opcional)', phone: 'Tu teléfono', send: 'Pedir ayuda', done: 'Guardamos tu pedido' },
@@ -71,6 +79,16 @@ test.describe('borradores privados en este navegador', () => {
       expect(enviado).toMatchObject({ kind: form.kind, details: `${PRIVADO.detalle} editado`, phone: PRIVADO.telefono });
       expect(enviado.photos).toHaveLength(1);
       expect(enviados).toHaveLength(1);
+      expect(enviado.consent.version).toBe(LOPDP_CONSENT_VERSION);
+      const mostrar = nueva.getByRole('button', { name: 'Mostrar mi clave' });
+      if (form.kind === 'ayuda') {
+        await mostrar.click();
+        const clave = await nueva.getByLabel('Clave privada para anotar').inputValue();
+        await abrir('seguimiento', nueva);
+        await comprobarConsulta(nueva, enviado.id, clave);
+      } else {
+        await expect(mostrar).toHaveCount(0);
+      }
       await abrir('', nueva);
       await abrir(form.hash, nueva);
       await expect(borrador(nueva).getByRole('button', { name: 'Continuar borrador' })).toHaveCount(0);
@@ -156,30 +174,55 @@ test.describe('borradores privados en este navegador', () => {
   });
 });
 
-test('SIN-23 · Dos pestañas envían el mismo borrador sin duplicarlo', async ({ page, context, app, abrir }) => {
+async function abrirEnDosPestanas(page: Page, abrir: (hash: string, page?: Page) => Promise<void>) {
   await abrir('ayuda');
   await llenarPedido(page, PRIVADO.detalle);
   await page.getByRole('button', { name: 'Guardar borrador' }).click();
   await expect(borrador(page)).toContainText('Tienes un borrador guardado');
-  const otra = await context.newPage();
+  const otra = await page.context().newPage();
   await abrir('ayuda', otra);
   for (const vista of [page, otra]) {
     await borrador(vista).getByRole('button', { name: 'Continuar borrador' }).click();
     await expect(vista.getByLabel('Cuéntanos más (opcional)')).toHaveValue(PRIVADO.detalle);
     await consentimiento(vista).check();
   }
+  return otra;
+}
 
+test('SIN-23 · Dos pestañas envían el mismo borrador sin duplicarlo', async ({ page, context, app, abrir }) => {
+  const otra = await abrirEnDosPestanas(page, abrir);
   await context.setOffline(true);
   await page.getByRole('button', { name: 'Pedir ayuda' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Lo guardamos en tu teléfono' })).toBeVisible();
+  await page.getByRole('button', { name: 'Mostrar mi clave' }).click();
+  const clave = await page.getByLabel('Clave privada para anotar').inputValue();
   await otra.getByRole('button', { name: 'Guardar borrador' }).click();
   await expect(borrador(otra)).toContainText('El borrador guardado cambió en otra pestaña.');
   await otra.getByRole('button', { name: 'Pedir ayuda' }).click();
   await expect(otra.getByRole('heading', { level: 1, name: 'Lo guardamos en tu teléfono' })).toBeVisible();
+  await expect(otra.getByRole('button', { name: 'Mostrar mi clave' })).toHaveCount(0);
   await expect(otra.getByRole('region', { name: 'Lo que enviaste' }).getByRole('button', { name: 'Enviar ahora' })).toHaveCount(1);
   expect(await pedidos(app)).toHaveLength(0);
   await page.close();
   await context.setOffline(false);
   await expect(otra.getByRole('heading', { level: 1, name: 'Listo, ya lo recibimos' })).toBeVisible();
+  const recibidos = await pedidos(app);
+  expect(recibidos).toHaveLength(1);
+  await expect(otra.getByRole('button', { name: 'Mostrar mi clave' })).toHaveCount(0);
+  await abrir('seguimiento', otra);
+  await comprobarConsulta(otra, recibidos[0].id, clave);
+});
+
+test('SIN-24 · Un borrador ya enviado en otra pestaña no ofrece una segunda clave', async ({ page, context, app, abrir }) => {
+  const otra = await abrirEnDosPestanas(page, abrir);
+  await page.getByRole('button', { name: 'Pedir ayuda' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Guardamos tu pedido' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Mostrar mi clave' })).toBeVisible();
+  await context.setOffline(true);
+  await otra.getByRole('button', { name: 'Pedir ayuda' }).click();
+  await expect(otra.getByText(/Este borrador se envió, se borró o cambió/)).toBeVisible();
+  await expect(otra.getByRole('button', { name: 'Mostrar mi clave' })).toHaveCount(0);
+  await expect(otra.getByRole('region', { name: 'Lo que enviaste' })).toBeHidden();
+  await context.setOffline(false);
   expect(await pedidos(app)).toHaveLength(1);
 });

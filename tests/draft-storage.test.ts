@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import { deleteDraft, getDraftInfo, readDraft, writeDraft, type DraftContent, type DraftInfo } from '../src/public/draftStorage';
 import { removePending, savePending, sendPending } from '../src/public/pending';
-import { DRAFT_SENT, insertPending, pendingSnapshot, readPendingRecord, type SealedPending, type StoredPending } from '../src/public/pendingStorage';
+import { cleanupSentDraft, DRAFT_SENT, insertPending, pendingSnapshot, readPendingRecord, submitHelpDraft, type SealedPending, type StoredPending } from '../src/public/pendingStorage';
 import type { QuickReportKind } from '../src/types/quickReports';
 import { memoryDatabase } from './memory-database';
 
-const descriptors = new Map(['indexedDB', 'crypto', 'window', 'XMLHttpRequest'].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+const descriptors = new Map(['indexedDB', 'crypto', 'window', 'XMLHttpRequest', 'navigator'].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
 const fixed = Date.parse('2026-12-23T12:00:00Z');
 const saved_at = new Date(fixed).toISOString();
 const draftDatabase = 'ayudaec-borradores';
@@ -226,25 +226,105 @@ test('los borradores quedan fuera de la cola y se conserva el formato de los env
   assert.equal(rows(db).length, 2);
 });
 
+test('si otra pestaña ya entregó el pedido, la copia abierta no crea un pendiente con otra clave', async () => {
+  memoryDatabase();
+  const { token } = await writeDraft('ayuda', draft('Pedido entregado'), null);
+  const key = 'entregado';
+  const body = { kind: 'ayuda', idempotency_key: key, tracking_hash: 'a'.repeat(64) };
+  const deliver = mock.fn(async () => { await deleteDraft('ayuda', token); });
+  await submitHelpDraft(token, key, body, deliver);
+  await assert.rejects(submitHelpDraft(token, key, { ...body, tracking_hash: 'b'.repeat(64) }, deliver), /otra pestaña/);
+  assert.equal(deliver.mock.callCount(), 1);
+  assert.equal((await pendingSnapshot()).items.length, 0);
+});
+
+test('sin Web Locks, solo una pestaña puede enviar el borrador mientras la otra pierde la señal', async () => {
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {} });
+  const db = memoryDatabase();
+  const { token } = await writeDraft('ayuda', draft('En curso'), null);
+  const key = 'simultaneo';
+  const body = { kind: 'ayuda', idempotency_key: key, tracking_hash: 'a'.repeat(64) };
+  const other = { ...body, tracking_hash: 'b'.repeat(64) };
+  await submitHelpDraft(token, key, body, async () => {
+    await assert.rejects(submitHelpDraft(token, key, other, async () => {
+      await insertPending('ayuda', key, other, token);
+    }), /enviando este borrador en otra pestaña/);
+    await cleanupSentDraft('ayuda', key, token);
+  });
+  assert.equal(db.rows().length, 0);
+  assert.equal(await getDraftInfo('ayuda'), null);
+});
+
+test('sin Web Locks, un fallo permite reintentar y el cierre inesperado no bloquea el borrador para siempre', async () => {
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {} });
+  memoryDatabase();
+  const { token } = await writeDraft('ayuda', draft('Reintento'), null);
+  const body = { kind: 'ayuda', idempotency_key: 'reintento' };
+  await assert.rejects(submitHelpDraft(token, 'reintento', body, async () => { throw new Error('Error de envío'); }), /Error de envío/);
+  await submitHelpDraft(token, 'reintento', body, async () => {
+    mock.timers.tick(181_000);
+    await submitHelpDraft(token, 'reintento', body, async () => { await cleanupSentDraft('ayuda', 'reintento', token); });
+  });
+  assert.equal(await getDraftInfo('ayuda'), null);
+});
+
+test('al volver la señal, una segunda pestaña respeta el pedido pendiente de la primera', async () => {
+  memoryDatabase();
+  const { token } = await writeDraft('ayuda', draft('Pedido en espera'), null);
+  const key = 'en-espera';
+  const body = { kind: 'ayuda', idempotency_key: key, tracking_hash: 'a'.repeat(64) };
+  await savePending('ayuda', key, body, token);
+  await pendingSnapshot();
+  const requests = network();
+  const result = await submitHelpDraft(token, key, { ...body, tracking_hash: 'b'.repeat(64) }, async () => {
+    assert.fail('La segunda pestaña no debe enviar otra huella');
+  });
+  assert.equal(result, 'existing');
+  await sendPending();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].tracking_hash, body.tracking_hash);
+});
+
 test('dos pestañas que envían la misma versión sin señal comparten un solo pendiente', async () => {
   const db = memoryDatabase();
   const { token } = await writeDraft('ayuda', draft('Prueba'), null);
   const key = 'borrador-compartido';
-  const body = { kind: 'ayuda', idempotency_key: key, details: 'Prueba', lopdp_consent_accepted: true };
-  await savePending('ayuda', key, body, token);
-  await deleteDraft('ayuda', token);
-  await assert.rejects(writeDraft('ayuda', draft('Prueba'), token), { name: 'ConstraintError' });
-  await savePending('ayuda', key, body, token);
-  await assert.rejects(savePending('ayuda', key, { ...body, details: 'otro' }, token), { name: 'ConstraintError' });
+  const body = { kind: 'ayuda', idempotency_key: key, details: 'Prueba', lopdp_consent_accepted: true, tracking_hash: 'a'.repeat(64) };
+  const otherTab = { ...body, tracking_hash: 'b'.repeat(64) };
+  assert.equal(await savePending('ayuda', key, body, token), true);
+  assert.equal(await savePending('ayuda', key, otherTab, token), false);
+  assert.equal((await readPendingRecord(key)).payload.tracking_hash, body.tracking_hash);
   assert.equal((await pendingSnapshot()).items.length, 1);
+  assert.equal(await getDraftInfo('ayuda'), null);
+  await assert.rejects(writeDraft('ayuda', draft('Prueba'), token), { name: 'ConstraintError' });
+  assert.equal(await savePending('ayuda', key, otherTab, token), false);
+  await assert.rejects(savePending('ayuda', key, { ...otherTab, details: 'otro' }, token), { name: 'ConstraintError' });
+  await assert.rejects(savePending('ayuda', key, { ...otherTab, lopdp_consent_accepted: false }, token), { name: 'ConstraintError' });
+  await assert.rejects(savePending('ayuda', key, { ...otherTab, phone: '0991234567' }, token), { name: 'ConstraintError' });
+  await assert.rejects(savePending('reporte', key, { ...otherTab, kind: 'reporte' }, token), { name: 'ConstraintError' });
+  await assert.rejects(savePending('ayuda', key, otherTab), { name: 'ConstraintError' });
   const requests = network();
   await sendPending();
-  await savePending('ayuda', key, body, token);
+  assert.equal(await savePending('ayuda', key, otherTab, token), false);
   await sendPending();
   assert.equal(requests.length, 1);
   assert.equal(requests[0].details, 'Prueba');
+  assert.equal(requests[0].tracking_hash, body.tracking_hash);
+  assert.equal(requests[0].lopdp_consent_accepted, true);
   assert.ok(!('draftToken' in requests[0]));
   assert.equal(db.rows()[0].sent?.id, 'AE-123');
+  assert.ok(!db.rows()[0].sealed && !db.rows()[0].draftToken);
+  assert.deepEqual((await pendingSnapshot()).items, [{ key, kind: 'ayuda', saved_at, sent: { id: 'AE-123', no_photos: false } }]);
+});
+
+test('la diferencia de seguimiento no se omite para un borrador de reporte', async () => {
+  memoryDatabase();
+  const { token } = await writeDraft('reporte', draft('Prueba'), null);
+  const body = { kind: 'reporte', idempotency_key: 'reporte-con-seguimiento', details: 'Prueba', tracking_hash: 'a'.repeat(64) };
+  assert.equal(await insertPending('reporte', body.idempotency_key, body, token), true);
+  assert.equal(await insertPending('reporte', body.idempotency_key, body, token), false);
+  await assert.rejects(insertPending('reporte', body.idempotency_key, { ...body, tracking_hash: 'b'.repeat(64) }, token), { name: 'ConstraintError' });
+  assert.equal((await readPendingRecord(body.idempotency_key)).payload.tracking_hash, body.tracking_hash);
 });
 
 test('sin más espacio solo se reconoce un pendiente ya guardado con los mismos datos', async () => {
@@ -301,6 +381,41 @@ function blockDraftStorage() {
     return open(name, version);
   });
 }
+
+test('si el almacenamiento deja de estar disponible, el pedido abierto aún se puede enviar con señal', async () => {
+  memoryDatabase();
+  const { token } = await writeDraft('ayuda', draft('Listo para enviar'), null);
+  const blocked = blockDraftStorage();
+  const deliver = mock.fn(async () => {});
+  try {
+    await submitHelpDraft(token, 'unico', { kind: 'ayuda', idempotency_key: 'unico' }, deliver);
+  } finally {
+    blocked.mock.restore();
+  }
+  assert.equal(deliver.mock.callCount(), 1);
+});
+
+test('si falla la limpieza tras la entrega en línea, una segunda pestaña no ofrece otra clave', async () => {
+  const db = memoryDatabase();
+  const { token } = await writeDraft('ayuda', draft('Entrega confirmada'), null);
+  const blocked = blockDraftStorage();
+  try {
+    assert.equal(await cleanupSentDraft('ayuda', 'confirmado', token), false);
+    assert.equal(db.rows().length, 1);
+    assert.ok(db.rows()[0].cleanupOnly && !db.rows()[0].sealed && !db.rows()[0].payload);
+  } finally {
+    blocked.mock.restore();
+  }
+  const body = { kind: 'ayuda', idempotency_key: 'confirmado', tracking_hash: 'b'.repeat(64) };
+  await assert.rejects(submitHelpDraft(token, 'confirmado', body, async () => {
+    assert.fail('El pedido confirmado no debe volver a enviarse');
+  }), /otra pestaña/);
+  const requests = network();
+  await sendPending();
+  assert.equal(requests.length, 0);
+  assert.equal(db.rows().length, 0);
+  assert.equal(await getDraftInfo('ayuda'), null);
+});
 
 test('si el borrado falla al entregar, se reintenta sin reenviar y se avisa al formulario', async () => {
   const db = memoryDatabase();

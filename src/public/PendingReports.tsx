@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Check, Clock, TriangleAlert } from 'lucide-react';
+import { LOPDP_CONSENT_VERSION } from '../types/consent';
 import { Button, Notice } from './design/ui';
 import PendingCopy from './PendingCopy';
-import { saveDraft } from './views/ReportForm';
+import { saveDraft, type Draft } from './views/ReportForm';
 import { readPending, removePending, sendPending, usePending, type PendingReport } from './pending';
 
 const when = new Intl.DateTimeFormat('es-EC', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -17,9 +18,10 @@ function Item({ item, sending }: { item: PendingReport; sending: boolean }) {
     const p = await readPending(item.key).catch((): Record<string, unknown> => ({}));
     const text = (k: string) => (typeof p[k] === 'string' ? p[k] as string : '');
     const at = typeof p.latitude === 'number' && typeof p.longitude === 'number' ? { lat: p.latitude, lng: p.longitude, accuracy: 0 } : null;
-    const draft = {
+    const draft: Draft = {
       topic: text('topic'), province: text('province'), place: text('place'), details: text('details'), phone: text('phone'), at,
-      consent: p.lopdp_consent_accepted === true, fixes: item.key,
+      consent: p.lopdp_consent_accepted === true && p.lopdp_consent_version === LOPDP_CONSENT_VERSION ? LOPDP_CONSENT_VERSION : null,
+      fixes: item.key,
     };
     if (!draft.topic || !saveDraft(item.kind, draft)) {
       setFailure('No pudimos abrirlo para corregirlo. La copia sigue en este teléfono.');
@@ -33,6 +35,9 @@ function Item({ item, sending }: { item: PendingReport; sending: boolean }) {
     return (
       <Notice tone="success" icon={Check} title={`Tu ${name} ya llegó`} live="status">
         <p>Tu código: <strong>{item.sent.id}</strong>. Anótalo.</p>
+        {item.sent.tracking_enabled && (
+          <p>Para consultar tu pedido desde el inicio también necesitas la clave privada que se mostró al pedir ayuda.</p>
+        )}
         {item.sent.no_photos && <p>Las fotos no se guardaron. Lo que escribiste sí llegó.</p>}
         <div><Button variant="quiet" compact onClick={forget}>Ya lo anoté</Button></div>
       </Notice>
