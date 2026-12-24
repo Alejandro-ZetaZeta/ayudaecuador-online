@@ -106,7 +106,7 @@ import { SEAL_DELAY_MS, sealPersisted } from './server/persistence.ts';
 import { privateFiles } from './server/privateFiles.ts';
 import { adminRightsRouter, publicRightsRouter, RIGHTS_DAYS } from './server/rightsRequests.ts';
 import { RIGHTS } from './src/types/rightsRequests.ts';
-import { createQuickReportsRouter } from './server/quickReports.ts';
+import { createQuickReportStatusRouter, createQuickReportsRouter } from './server/quickReports.ts';
 import { createRelayRouter } from './server/relay.ts';
 
 import { oneLine } from './server/plainText.ts';
@@ -372,6 +372,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   next();
 });
 
+app.use('/api/v1/quick-reports/status', createQuickReportStatusRouter(createRateLimiter('quick_report_status', 30, 60_000)));
 app.use(compressPublicContent());
 
 app.use('/api/v2/reunification/tips', express.json({ limit: '2kb' }));

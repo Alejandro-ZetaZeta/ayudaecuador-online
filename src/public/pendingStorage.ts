@@ -5,7 +5,7 @@ export interface PendingReport {
   key: string;
   kind: QuickReportKind;
   saved_at: string;
-  sent?: { id: string; no_photos: boolean };
+  sent?: { id: string; no_photos: boolean; tracking_enabled?: boolean };
   error?: string;
   /** La copia cifrada no se pudo abrir. Se conserva y se vuelve a intentar. */
   unreadable?: boolean;
@@ -152,7 +152,10 @@ const validDate = (value: unknown) => typeof value === 'string' && Number.isFini
 export function pendingMetadata(item: StoredPending): PendingReport {
   return {
     key: item.key, kind: item.kind, saved_at: validDate(item.saved_at) ?? new Date().toISOString(),
-    ...(item.sent ? { sent: { id: item.sent.id, no_photos: item.sent.no_photos } } : {}),
+    ...(item.sent ? { sent: {
+      id: item.sent.id, no_photos: item.sent.no_photos,
+      ...(item.sent.tracking_enabled === true && { tracking_enabled: true }),
+    } } : {}),
     ...(item.error ? { error: item.error === TOO_BIG ? TOO_BIG : REJECTED } : {}),
     ...(item.unreadable ? { unreadable: true } : {}),
   };

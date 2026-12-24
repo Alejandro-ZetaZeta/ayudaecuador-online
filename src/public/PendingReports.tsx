@@ -48,6 +48,9 @@ function Item({ item, sending }: { item: PendingReport; sending: boolean }) {
     return (
       <Notice tone="success" icon={Check} title={`Tu ${name} ya llegó`} live="status">
         <p>Tu código: <strong>{item.sent.id}</strong>. Anótalo.</p>
+        {item.sent.tracking_enabled && (
+          <p>Para consultar tu pedido desde el inicio también necesitas la clave privada que se mostró al pedir ayuda.</p>
+        )}
         {item.sent.no_photos && <p>Las fotos no se guardaron. Lo que escribiste sí llegó.</p>}
         <div><Button variant="quiet" compact onClick={forget}>Ya lo anoté</Button></div>
       </Notice>

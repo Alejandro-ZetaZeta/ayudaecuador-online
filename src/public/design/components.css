@@ -226,6 +226,9 @@ ol.pub-notes { gap: var(--pub-s4); padding-left: 1.5rem; list-style: decimal; }
 .pub-relay-qr { display: block; width: 100%; max-width: 30rem; border-radius: var(--pub-r-control); background: #fff; }
 
 .pub-code { font-size: 2.25rem; line-height: 1.1; font-weight: 800; letter-spacing: 0.02em; user-select: all; }
+.pub-tracking { max-width: 38rem; min-width: 0; }
+.pub-tracking__result { border-top: 1px solid var(--pub-line); padding-top: var(--pub-s5); }
+.pub-tracking-key { min-width: 0; font-family: ui-monospace, monospace; font-size: var(--pub-t-meta); }
 
 /* Vistas */
 .pub-home { display: grid; gap: var(--pub-s5); }

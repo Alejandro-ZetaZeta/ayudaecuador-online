@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -45,7 +46,7 @@ describe('relevo: pedidos que trae otra persona', { timeout: 60000 }, () => {
   const post = (route: string, body: unknown) =>
     jsonFetch(`${server.baseUrl}${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const deliver = (packet: unknown) => post('/api/v1/relevo', { packet });
-  const direct = (r: RelayRequest) => post('/api/v1/quick-reports', { kind: 'ayuda', ...r });
+  const direct = (r: RelayRequest & { tracking_hash?: string }) => post('/api/v1/quick-reports', { kind: 'ayuda', ...r });
   const inbox = async () => (await jsonFetch(`${server.baseUrl}/api/v1/quick-reports`, { headers: curatorTokenHeader(TEST_ADMIN_TOKEN) })).body.reports as Array<Record<string, any>>;
   const stored = async (key: string) => (await inbox()).filter((r) => r.idempotency_key === key);
   const readKey = async () => String((await jsonFetch(`${server.baseUrl}/api/v1/relevo`)).body.key);
@@ -150,6 +151,19 @@ describe('relevo: pedidos que trae otra persona', { timeout: 60000 }, () => {
     // Otra persona que lo llevaba llega tarde: no debe recortar lo que ya está completo.
     assert.equal((await deliver(sealed.packet)).res.status, 200);
     await check();
+  });
+
+  it('al llegar el teléfono original, la persona ya puede consultar su pedido con su clave', async () => {
+    const tracking_key = '0123456789abcdef'.repeat(2);
+    const r = { ...request('consultar'), tracking_hash: crypto.createHash('sha256').update(tracking_key).digest('hex') };
+    assert.equal((await deliver((await sealRequest(serverKey, r)).packet)).res.status, 200);
+    const [{ id }] = await stored('consultar');
+    const status = () => post('/api/v1/quick-reports/status', { id, tracking_key });
+    assert.equal((await status()).res.status, 404, 'la clave no viaja en el código');
+    // Lo repite porque se cortó la respuesta.
+    for (let i = 0; i < 2; i++) assert.deepEqual((await direct(r)).body, { id, photos_saved: 0, tracking_enabled: true });
+    assert.equal((await status()).body.status, 'nuevo');
+    assert.equal(JSON.stringify(await inbox()).includes(r.tracking_hash), false, 'el equipo no ve la huella de la clave');
   });
 
   it('si el original y el relevo llegan a la vez, no se pierden las fotos', async () => {

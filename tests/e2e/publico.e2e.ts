@@ -3,7 +3,7 @@ import { expect, test } from './soporte/base.ts';
 import { CENTRO, crearCentro, llenarPedido, NOMBRE_CENTRO, pedidos, PRIVADO, publicarAyuda, subirFoto } from './soporte/datos.ts';
 
 const PAGINAS = {
-  '': '¿Qué necesitas?', ayuda: 'Necesito ayuda', 'donde-hay-ayuda': 'Dónde hay ayuda', donar: 'Quiero donar', reportar: 'Reportar', mapa: 'Mapa de la emergencia', datos: 'Datos de la emergencia',
+  '': '¿Qué necesitas?', ayuda: 'Necesito ayuda', seguimiento: 'Consultar mi pedido', 'donde-hay-ayuda': 'Dónde hay ayuda', donar: 'Quiero donar', reportar: 'Reportar', mapa: 'Mapa de la emergencia', datos: 'Datos de la emergencia',
   vias: 'Mapa de la emergencia', albergues: 'Mapa de la emergencia', alertas: 'Mapa de la emergencia', necesidades: 'Mapa de la emergencia',
   provincias: 'Tu provincia', 'ya-ayude': 'Ya ayudé', muro: 'Así estamos ayudando', 'quienes-somos': /./, terminos: 'Términos de uso', privacidad: 'Política de privacidad',
 } as const;
@@ -15,6 +15,7 @@ test('PUB-01 · Portada', async ({ page, abrir }) => {
     [opciones.getByRole('link', { name: /^Necesito ayuda/ }), 'Necesito ayuda'],
     [opciones.getByRole('link', { name: /^Quiero donar/ }), 'Quiero donar'],
     [opciones.getByRole('link', { name: /^Reportar/ }), 'Reportar'],
+    [page.getByRole('main').getByRole('link', { name: /^Consultar mi pedido/ }), 'Consultar mi pedido'],
     [page.getByRole('main').getByRole('link', { name: /^Dónde hay ayuda/ }), 'Dónde hay ayuda'],
     [page.getByRole('main').getByRole('link', { name: /^Ver el mapa de la emergencia/ }), 'Mapa de la emergencia'],
   ] as const) {
@@ -431,6 +432,57 @@ test('PUB-17 · Saber cómo funciona «Dónde hay ayuda»', async ({ page, app, 
   await agregar.getByRole('link', { name: 'Registrar mi centro' }).click();
   await expect(page.getByRole('heading', { name: 'Registrar un centro' })).toBeVisible();
   await expect(page.getByLabel('Nombre del centro')).toBeVisible();
+});
+
+test('PUB-20 · Consultar mi pedido en privado', async ({ page, abrir, context, vigilante }) => {
+  await abrir('ayuda');
+  await llenarPedido(page, PRIVADO.detalle);
+  await page.getByRole('button', { name: 'Pedir ayuda' }).click();
+  const codigo = (await page.locator('.pub-code').innerText()).trim();
+  await page.getByRole('button', { name: 'Mostrar mi clave' }).click();
+  const clave = await page.getByLabel('Clave privada para anotar').inputValue();
+  await page.getByRole('link', { name: 'Consultar mi pedido' }).click();
+  await expect(page).toHaveURL(/\/#seguimiento$/);
+
+  const campo = page.getByLabel('Clave privada', { exact: true });
+  const identificador = page.getByLabel('Código del pedido', { exact: true });
+  const consultar = page.getByRole('button', { name: 'Consultar estado' });
+  const estado = page.getByRole('region', { name: 'Estado del pedido' });
+  await identificador.fill(codigo);
+  await campo.fill((clave[0] === '0' ? '1' : '0') + clave.slice(1));
+  vigilante.permitir(/^404 POST \/api\/v1\/quick-reports\/status$/);
+  await consultar.click();
+  await expect(page.getByRole('alert')).toContainText('No encontramos');
+  await expect(estado).toBeHidden();
+
+  await campo.fill(clave);
+  await consultar.click();
+  await expect(estado).toContainText('Recibido');
+  await expect(estado.locator('time').first()).toBeVisible();
+  for (const dato of [PRIVADO.telefono, PRIVADO.lugar, PRIVADO.detalle]) await expect(page.locator('body')).not.toContainText(dato);
+  await estado.getByRole('button', { name: /Guardar este estado/ }).click();
+  const borrar = page.getByRole('button', { name: 'Borrar copia guardada' });
+  await expect(borrar).toBeVisible();
+  await borrar.click();
+  await expect(page.getByText('Copia borrada de este dispositivo.')).toBeVisible();
+  await estado.getByRole('button', { name: /Guardar este estado/ }).click();
+  await expect(borrar).toBeVisible();
+  await expect(page.getByText(/No pudimos borrar/)).toBeHidden();
+  await page.getByRole('button', { name: 'Limpiar consulta' }).click();
+  await expect(campo).toHaveValue('');
+  await expect(identificador).toHaveValue('');
+  await expect(estado).toBeHidden();
+
+  await context.setOffline(true);
+  await identificador.fill(codigo);
+  await campo.fill(clave);
+  await consultar.click();
+  await expect(estado).toContainText('Copia guardada');
+  await expect(estado).toContainText('Recibido');
+  await borrar.click();
+  await expect(estado).toBeHidden();
+  await expect(borrar).toBeHidden();
+  await context.setOffline(false);
 });
 
 test('PUB-18 · Ver la carretera de una vía', async ({ page, abrir }, info) => {
