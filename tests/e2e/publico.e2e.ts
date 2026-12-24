@@ -404,3 +404,36 @@ test('PUB-17 · Saber cómo funciona «Dónde hay ayuda»', async ({ page, app, 
   await expect(page.getByRole('heading', { name: 'Registrar un centro' })).toBeVisible();
   await expect(page.getByLabel('Nombre del centro')).toBeVisible();
 });
+
+test('PUB-18 · Ver la carretera de una vía', async ({ page, abrir }, info) => {
+  const pedidas: string[] = [];
+  page.on('request', (r) => { if (r.url().includes('/geo/rutas/')) pedidas.push(r.url().split('/').at(-1)!); });
+  const elegir = async () => {
+    await page.getByLabel('Provincia', { exact: true }).selectOption('Esmeraldas');
+    const lista = page.getByRole('region', { name: 'Vías afectadas en Esmeraldas' });
+    await lista.getByRole('button', { name: /Esmeraldas.+Quinindé \(E20\)/ }).click();
+    await expect(lista.locator('p', { hasText: 'Carretera:' })).toHaveText('Carretera: E20');
+    if (info.project.name === 'celular') await page.getByRole('button', { name: /^Ver (el )?mapa/ }).click();
+    await expect(page.locator('.leaflet-container')).toBeVisible();
+  };
+  const troncal = page.locator('.leaflet-rutas-pane path');
+  const leyenda = page.getByText('Carretera E20 (OpenStreetMap)');
+
+  // Sin el archivo de la provincia, la vía sigue en la lista con su número, y nada falla
+  await page.route('**/geo/rutas/**', (route) => route.abort());
+  await abrir('vias');
+  await elegir();
+  await expect.poll(() => pedidas.length).toBeGreaterThan(0);
+  await expect(leyenda).toHaveCount(0);
+  await expect(troncal).toHaveCount(0);
+
+  // Con señal, se baja solo la provincia de la vía y la carretera se dibuja con su leyenda
+  await page.unroute('**/geo/rutas/**');
+  pedidas.length = 0;
+  await abrir('vias');
+  await elegir();
+  await expect(leyenda).toBeVisible();
+  await expect(troncal).toHaveCount(1);
+  expect([...new Set(pedidas)]).toEqual(['08.geojson']);
+  await expect(page.getByText('Dice qué carretera es. El tramo afectado está en la lista.')).toBeVisible();
+});
