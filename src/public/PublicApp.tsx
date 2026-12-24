@@ -10,6 +10,7 @@ import PendingReports from './PendingReports';
 import CarriedRequests from './CarriedRequests';
 import { useRelay, useRelayDelivery } from './relay';
 import { MapBoundary } from './MapPanel';
+import DondeHayAyuda from './views/DondeHayAyuda';
 import Donar from './views/Donar';
 import Home from './views/Home';
 import About from './views/About';
@@ -28,6 +29,7 @@ const Privacidad = lazy(() => import('./views/Privacidad'));
 export const PUBLIC_VIEWS = {
   '': 'Pide ayuda, dona o reporta',
   ayuda: 'Necesito ayuda',
+  'donde-hay-ayuda': 'Dónde hay ayuda',
   donar: 'Quiero donar',
   reportar: 'Reportar',
   mapa: 'Mapa',
@@ -129,6 +131,7 @@ export default function PublicApp({ view, packet }: { view: PublicView; packet?:
               {view === '' && <Home />}
               {view === 'ayuda' && <ReportForm key="ayuda" kind="ayuda" />}
               {view === 'reportar' && <ReportForm key="reporte" kind="reporte" />}
+              {view === 'donde-hay-ayuda' && <DondeHayAyuda near={near} />}
               {view === 'donar' && <Donar near={near} />}
               {LAYER_OF[view] && <Mapa key={view} near={near} initial={LAYER_OF[view]} />}
               {view === 'provincias' && <Suspense fallback={<p role="status">Cargando…</p>}><Provincia /></Suspense>}

@@ -548,3 +548,59 @@ test('OPE-17 · Validar una emergencia', async ({ page, abrir, entrar, otraPerso
   await visitante.reload();
   await expect(main(visitante)).toContainText(nombre);
 });
+
+test('OPE-18 · Publicar dónde se entrega ayuda', async ({ page, app, abrir, entrar, otraPersona, vigilante }) => {
+  vigilante.permitir(new RegExp(`^422 PATCH /api/v1/centers/`));
+  const slug = await crearCentro(app);
+  const visitante = await otraPersona();
+  const enPublico = async (sale: boolean) => {
+    await abrir('donde-hay-ayuda', visitante);
+    await visitante.waitForLoadState('networkidle');
+    await expect(main(visitante).getByRole('listitem').filter({ hasText: NOMBRE_CENTRO })).toHaveCount(sale ? 1 : 0);
+  };
+  await enPublico(false);
+
+  await abrir('panel');
+  await entrar('coordinator');
+  const abrirCentro = async () => {
+    await abrir('solicitudes');
+    await page.getByRole('button', { name: 'Actualizar un centro' }).click();
+    await page.getByLabel('Centro', { exact: true }).selectOption(slug);
+  };
+  await abrirCentro();
+  await expect(page.getByText('Este centro no sale como lugar para recibir ayuda.')).toBeVisible();
+  const publicar = page.getByRole('button', { name: 'Publicar', exact: true });
+  await expect(publicar).toBeDisabled();
+  await page.getByRole('group', { name: 'Aquí se entrega' }).getByRole('checkbox', { name: 'Agua' }).check();
+  await page.getByLabel('A qué hora se entrega').fill('De 9:00 a 13:00');
+  await page.getByLabel('Qué hay que saber (opcional)').fill(`Pregunta al ${PRIVADO.telefono}`);
+  await publicar.click();
+  await expect(page.getByText('Quita los teléfonos y correos: este texto lo ve cualquiera.')).toBeVisible();
+  await enPublico(false);
+  await page.getByLabel('Qué hay que saber (opcional)').fill('Lleva tu botellón');
+  await publicar.click();
+  await expect(page.getByText('Publicado: ya sale en «Dónde hay ayuda».')).toBeVisible();
+  await expect(page.getByText('Se ve en público', { exact: true })).toBeVisible();
+  await enPublico(true);
+
+  // Como si hubieran pasado dos días sin que nadie lo confirme.
+  const { help } = (await app.api('GET', `/api/v1/centers/${slug}/help`, { rol: 'coordinator' })).body;
+  const vencida = { ...help, current: false, confirmed_at: new Date(Date.now() - 48 * 3_600_000).toISOString() };
+  await page.route(`**/api/v1/centers/${slug}/help`, (route) => route.fulfill({ json: { help: vencida } }));
+  await abrirCentro();
+  await expect(page.getByText('No se ve en público', { exact: true })).toBeVisible();
+  await page.unroute(`**/api/v1/centers/${slug}/help`);
+  await page.getByRole('button', { name: 'Sigue igual' }).click();
+  await expect(page.getByText('Confirmado: vuelve a salir en «Dónde hay ayuda».')).toBeVisible();
+  await expect(page.getByText('Se ve en público', { exact: true })).toBeVisible();
+
+  await page.getByRole('group', { name: 'Estado del centro' }).getByRole('button', { name: 'Cerrado por ahora' }).click();
+  await expect(page.getByText(/El centro está cerrado: vuelve a salir cuando lo abras\./)).toBeVisible();
+  await enPublico(false);
+  await page.getByRole('group', { name: 'Estado del centro' }).getByRole('button', { name: 'Activo' }).click();
+  await expect(page.getByText('Guardado: activo.')).toBeVisible();
+  await enPublico(true);
+  await page.getByRole('button', { name: 'Ya no se entrega' }).click();
+  await expect(page.getByText('Listo: ya no sale en «Dónde hay ayuda».')).toBeVisible();
+  await enPublico(false);
+});

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from './soporte/base.ts';
 import { pedidos, PRIVADO } from './soporte/datos.ts';
 
-const PUBLICAS = ['', 'ayuda', 'donar', 'reportar', 'mapa', 'datos', 'vias', 'albergues', 'alertas', 'necesidades', 'provincias', 'ya-ayude', 'muro', 'relevo', 'quienes-somos', 'terminos', 'privacidad'];
+const PUBLICAS = ['', 'ayuda', 'donde-hay-ayuda', 'donar', 'reportar', 'mapa', 'datos', 'vias', 'albergues', 'alertas', 'necesidades', 'provincias', 'ya-ayude', 'muro', 'relevo', 'quienes-somos', 'terminos', 'privacidad'];
 const PANEL = ['panel', 'reportes', 'timeline', 'centros', 'solicitudes', 'danos', 'noticias', 'entidades', 'donaciones', 'voluntarios', 'verificacion', 'paquidermus', 'mesh', 'federado', 'ontologia', 'personas', 'informes', 'stack', 'api'];
 
 /** El mapa carga después que la página: sin esperarlo, sus puntos se quedan sin revisar. */
@@ -119,7 +119,7 @@ test('ACC-03 · Ventanas y pestañas con teclado', async ({ page, abrir }) => {
 
 test('ACC-04 · Botones cómodos en el celular', async ({ page, abrir }) => {
   await page.setViewportSize({ width: 360, height: 740 });
-  for (const hash of ['', 'ayuda']) {
+  for (const hash of ['', 'ayuda', 'donde-hay-ayuda']) {
     await abrir(hash);
     const chicos = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(
       'header a, nav[aria-label="Qué quieres hacer"] a, main button, main a.pub-btn, main select, main input:not([type="radio"]):not([type="checkbox"]):not([type="file"]), main textarea, main label:has(input[type="radio"])',

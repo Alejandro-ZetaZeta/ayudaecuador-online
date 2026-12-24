@@ -15,6 +15,7 @@ Plataforma cívica abierta para pedir, dar y coordinar ayuda en emergencias en E
 | Cualquier persona | El equipo, con su cuenta |
 |---|---|
 | Pedir ayuda o reportar un daño | Atender pedidos y revisar reportes |
+| Saber dónde hay agua, comida, salud o techo | Publicar qué entrega cada centro y confirmarlo cada día |
 | Ver centros, albergues, vías y alertas en el mapa | Registrar donaciones y confirmar su llegada con QR |
 | Saber qué piden los centros y dónde llevarlo | Verificar noticias y publicar alertas |
 | Contar que ya ayudó, con una foto | Coordinar voluntarios y entidades |
@@ -127,7 +128,7 @@ portable/          Paquetes para llevar a otro servidor
 ## Limitaciones conocidas
 
 - Los datos viven en archivos, no en una base de datos: usa **un solo servidor** por carpeta de datos.
-- La mensajería, las donaciones, los reportes, las cargas en custodia, la ontología y las fuentes RSS agregadas se conservan al reiniciar. Las ideas de la comunidad, los reportes de agentes (A2A), las apps y sus claves, y las credenciales sin conexión (UCAN) siguen en memoria.
+- La mensajería, las donaciones, los reportes, las cargas en custodia, la ontología, las fuentes RSS agregadas y las apps de Paquidermus con sus claves se conservan al reiniciar. Las ideas de la comunidad, los reportes de agentes (A2A) y las credenciales sin conexión (UCAN) siguen en memoria.
 - La app no envía correos. Los pedidos nuevos se avisan dentro del panel: alguien de coordinación debe tenerlo abierto.
 - Quien pide ayuda recibe un código, pero todavía no puede consultar el estado.
 - Sin conexión se puede consultar lo ya cargado. Un pedido enviado sin señal espera en el teléfono y sale al volver la conexión, pero la persona debe tener la página abierta o volver a abrirla. Con el relevo activado, otra persona puede llevarlo en su teléfono; en el QR no caben las fotos ni los textos muy largos.
