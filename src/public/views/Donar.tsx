@@ -27,7 +27,7 @@ export default function Donar({ near }: { near: Near }) {
   );
 
   const map = (
-    <MapPanel mode={mode} items={found} fit={near.at ? 5 : undefined} from={near.at} selected={selected} onSelect={setSelected} label="Mapa de centros de donación" />
+    <MapPanel mode={mode} items={found} fit={near.at ? 5 : undefined} province={province} from={near.at} selected={selected} onSelect={setSelected} label="Mapa de centros de donación" />
   );
 
   return (

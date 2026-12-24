@@ -81,6 +81,9 @@ const httpsOnly = (url: unknown): string | null =>
 export type LayerId = 'centros' | 'albergues' | 'vias' | 'alertas' | 'necesidades';
 export interface Point { lat: number; lng: number }
 
+/** Zona que nombra una alerta: sus provincias y el texto libre con los cantones. */
+export interface Zone { provinces: string[]; text: string }
+
 export interface Item {
   id: string;
   title: string;
@@ -89,6 +92,8 @@ export interface Item {
   provinces: string[];
   /** Solo existe si la fuente trae coordenadas. Nunca se adivina a partir de una dirección. */
   point: Point | null;
+  /** Solo en alertas que nombran al menos una provincia. */
+  zone?: Zone;
   /** Folio de una vía con tramo dibujado (src/data/roadStretches.ts). */
   stretch?: string;
   state?: { tone: 'danger' | 'warn'; label: string };
@@ -310,6 +315,7 @@ const readAlerts = (body: any): Item[] =>
       sub: `${e.issuing_org}. ${formatWhen(e.updated_at ?? e.created_at)}`,
       provinces: e.provinces ?? [],
       point: null,
+      zone: e.provinces?.length ? { provinces: e.provinces, text: e.cantons ?? '' } : undefined,
       text: e.summary,
       facts: e.provinces?.length ? [['Provincias', e.provinces.join(', ')]] : [],
       at: e.updated_at ?? e.created_at,
@@ -322,6 +328,7 @@ const readBulletins = (body: any): Item[] =>
   (body.bulletins as OfficialBulletinItem[])
     .map((b) => ({
       id: b.id,
+      zone: b.media_tier === 'nacional' ? undefined : { provinces: [b.scope_label.split(', ').at(-1)!], text: b.scope_label.split(', ').slice(0, -1).join(', ') },
       title: b.title,
       sub: `${b.organization}. ${b.scope_label}. ${formatWhen(b.published_at)}`,
       provinces: b.media_tier === 'nacional' ? [] : [b.scope_label.split(', ').at(-1)!],

@@ -12,10 +12,10 @@ import { ECUADOR_PROVINCES } from '../../types/sitedeck';
 const NO_POINT = 'No tenemos su punto exacto en el mapa. Búscalos por ciudad y provincia.';
 const LAYERS: { id: LayerId; label: string; note: string; empty: string }[] = [
   { id: 'centros', label: 'Centros de donación', note: '', empty: 'No tenemos centros en esta provincia.' },
-  { id: 'albergues', label: 'Albergues', note: `${NO_POINT} No sabemos si todavía hay espacio.`, empty: 'No tenemos albergues confirmados aquí.' },
+  { id: 'albergues', label: 'Albergues', note: 'No sabemos si todavía hay espacio.', empty: 'No tenemos albergues confirmados aquí.' },
   { id: 'vias', label: 'Vías afectadas', note: 'Una vía puede abrirse o cerrarse en cualquier momento. Confirma antes de viajar.', empty: 'No tenemos vías cerradas registradas aquí. Confirma antes de viajar.' },
-  { id: 'alertas', label: 'Alertas', note: 'Cubren zonas amplias, por eso no tienen un punto en el mapa.', empty: 'No tenemos alertas registradas aquí.' },
-  { id: 'necesidades', label: 'Lo que se necesita', note: NO_POINT, empty: 'No tenemos pedidos registrados aquí.' },
+  { id: 'alertas', label: 'Alertas', note: 'Cubren zonas amplias, no un punto exacto.', empty: 'No tenemos alertas registradas aquí.' },
+  { id: 'necesidades', label: 'Lo que se necesita', note: '', empty: 'No tenemos pedidos registrados aquí.' },
 ];
 
 export default function Mapa({ near, initial }: { near: Near; initial: LayerId }) {
@@ -50,6 +50,7 @@ export default function Mapa({ near, initial }: { near: Near; initial: LayerId }
       mode={mode}
       items={sorted ?? []}
       fit={near.at ? 5 : undefined}
+      province={province}
       from={near.at}
       selected={selected}
       onSelect={setSelected}
@@ -109,12 +110,15 @@ export default function Mapa({ near, initial }: { near: Near; initial: LayerId }
             <p><strong>{[closed && `${closed} ${closed === 1 ? 'cerrada' : 'cerradas'}`, rest && `${rest} con problemas`].filter(Boolean).join(', ')}.</strong></p>
           )}
           {spec.note && !!sorted?.length && <p className="pub-item__meta pub-prose">{spec.note}</p>}
+          {(active === 'albergues' || active === 'necesidades') && !!sorted?.length && !hasPoints && <p className="pub-item__meta pub-prose">{NO_POINT}</p>}
           {mode !== 'none' && hasPoints && (
             <p className="pub-item__meta">
               {active === 'vias' ? 'La línea marca el tramo que nombra la fuente, no el punto exacto del daño. ' : 'Al llegar, confirma con la dirección escrita. '}
               {offMap > 0 && `${offMap} ${offMap === 1 ? 'lugar no tiene' : 'lugares no tienen'} punto exacto: ${offMap === 1 ? 'está' : 'están'} solo en la lista.`}
             </p>
           )}
+          {mode !== 'none' && active === 'alertas' && sorted?.some((i) => i.zone) && <p className="pub-item__meta">Elige una alerta para ver su zona en el mapa.</p>}
+          {mode !== 'none' && province && <p className="pub-item__meta">Toca el mapa para saber en qué cantón y parroquia está un lugar.</p>}
           {near.at && hasPoints && <p className="pub-item__meta">Distancia en línea recta. Por carretera puede ser más.</p>}
           {near.at && !hasPoints && !!sorted?.length && <p className="pub-item__meta">No podemos ordenarlos por cercanía. Elige tu provincia.</p>}
         </div>
