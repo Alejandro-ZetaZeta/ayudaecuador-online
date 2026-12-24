@@ -34,7 +34,7 @@ Los nombres van en mayúsculas, como en la fuente. Ningún archivo trae otros ca
 
 ## Casos especiales
 
-- **Sevilla Don Bosco (1413)** es el cantón 222, creado por ley en el Registro Oficial n.º 676 del 5 de noviembre de 2024. El buscador de ciudades (`src/data/ecuadorCities.ts`) todavía no lo tiene.
+- **Sevilla Don Bosco (1413)** es el cantón 222, creado por ley en el Registro Oficial n.º 676 del 5 de noviembre de 2024. El buscador de ciudades (`src/data/ecuadorCities.ts`) ya lo tiene, con su cabecera.
 - **Juval (900651)** es una zona en estudio entre Cañar y Chimborazo. No pertenece a ningún cantón, así que sus campos de cantón y provincia van en `null`. Aparece en los archivos `03` y `06`: quien junte varias provincias la reconoce por su `dpa_parroquia`.
 - **Sinaí-Cuchaentza (140190)** es una zona en estudio entre dos parroquias de Morona, y por eso sí forma parte del cantón Morona.
 - **Islotes sin parroquia.** La capa oficial agrupa 46 islotes de la costa bajo «ISLA», sin código (11 km² en total; por ejemplo, la isla de La Plata). No es una parroquia y no se incluye.
