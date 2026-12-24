@@ -114,7 +114,7 @@ test('lo pendiente de la versión anterior se cifra y se envía solo, con su cla
   }
 });
 
-test('lo que falta enviar no vence nunca; el código vence 48 horas después de la entrega', async () => {
+test('lo que falta enviar no vence, y el código queda hasta que la persona lo borra', async () => {
   const db = memoryDatabase([legacy('vieja'), { key: 'recibo', kind: 'ayuda', saved_at, sent: { id: 'AE-1', no_photos: false } }]);
   await insertPending('ayuda', 'nueva', payload('nueva'));
   for (const days of [1, 2, 30, 400]) {
@@ -127,12 +127,32 @@ test('lo que falta enviar no vence nunca; el código vence 48 horas después de 
   }
   network();
   await sendPending();
-  // Llegó 400 días después: el código se ve 48 horas desde ese momento, no desde que se guardó.
-  after(400 * DAY + 2 * DAY - 1);
-  assert.deepEqual((await pendingSnapshot()).items.map((item) => item.sent?.id), ['AE-123', 'AE-123']);
-  after(400 * DAY + 2 * DAY);
-  assert.deepEqual((await pendingSnapshot()).items, []);
+  after(800 * DAY);
+  assert.deepEqual((await pendingSnapshot()).items.map((item) => item.sent?.id).sort(), ['AE-1', 'AE-123', 'AE-123']);
+  for (const key of ['vieja', 'nueva', 'recibo']) await removePending(key);
   assert.deepEqual(db.rows(), []);
+});
+
+test('un reloj cinco días atrasado que se corrige no borra el código antes de que la persona lo vea', async () => {
+  const db = memoryDatabase();
+  after(-5 * DAY);
+  await savePending('ayuda', 'reloj', payload('reloj'));
+  network();
+  await sendPending();
+  after(0);
+  assert.equal((await pendingSnapshot()).items[0]?.sent?.id, 'AE-123');
+  assert.equal(db.rows().length, 1);
+});
+
+test('de un envío que ya llegó solo queda el código', async () => {
+  const sent = { id: 'AE-1', no_photos: false };
+  const metadata = { kind: 'ayuda' as const, saved_at, sent };
+  const db = memoryDatabase([
+    { ...metadata, key: 'claro', payload: payload('claro') },
+    { ...metadata, key: 'cifrado', sealed: await sealPending(payload('cifrado'), { key: 'cifrado', kind: 'ayuda', saved_at }) },
+  ]);
+  await pendingSnapshot();
+  assert.deepEqual(db.rows().map(({ token: _token, ...row }) => row), [{ ...metadata, key: 'claro' }, { ...metadata, key: 'cifrado' }]);
 });
 
 test('si se cancela durante el cifrado no reaparece el envío', async () => {
@@ -186,7 +206,7 @@ test('una copia que no abre se avisa, no se borra sola y se envía si vuelve a a
   assert.equal(sent?.sent?.id, 'AE-123');
   assert.equal(sent?.unreadable, undefined);
   await deletePending('roto');
-  assert.deepEqual((await pendingSnapshot()).items.map(({ key }) => key), []);
+  assert.deepEqual((await pendingSnapshot()).items.map(({ key }) => key), ['sano']);
 });
 
 test('almacenamiento bloqueado falla pronto y cierra una apertura que llegue tarde', async () => {
@@ -285,6 +305,16 @@ test('un rechazo conserva el contenido para corregir y solo persiste un aviso ne
   assert.equal(item.error, 'No se pudo enviar. Revisa los datos antes de volver a intentarlo.');
   assert.equal(db.rows()[0].error?.includes('0991234567'), false);
   assert.equal((await readPendingRecord('rechazado')).payload.phone, '0991234567');
+});
+
+test('un rechazo por el peso de las fotos lo dice, sin repetir el texto del servidor', async () => {
+  const db = memoryDatabase();
+  await savePending('ayuda', 'pesado', payload('pesado'));
+  network((xhr) => xhr.respond(413, { error: 'eco privado del servidor' }));
+  await sendPending();
+  assert.equal((await pendingSnapshot()).items[0].error, 'Las fotos pesan demasiado.');
+  assert.equal(JSON.stringify(db.rows()).includes('eco privado'), false);
+  assert.deepEqual((await readPendingRecord('pesado')).payload, payload('pesado'));
 });
 
 test('cancelar mientras hay una petición en curso no restaura el registro al llegar la respuesta', async () => {

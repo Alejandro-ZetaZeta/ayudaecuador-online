@@ -60,7 +60,7 @@ test('SIN-02 · No se duplican pedidos', async ({ page, app, abrir }) => {
   await abrir('ayuda');
   // El servidor lo recibe, pero la respuesta se pierde en el camino
   let perdidas = 0;
-  const enviados: { idempotency_key: string; written_at: string }[] = [];
+  const enviados: { idempotency_key: string; written_at?: string }[] = [];
   await page.route(ENVIOS, async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
     enviados.push(route.request().postDataJSON());
@@ -82,9 +82,11 @@ test('SIN-02 · No se duplican pedidos', async ({ page, app, abrir }) => {
   expect(await pedidos(app)).toHaveLength(1);
   expect(enviados.length).toBeGreaterThanOrEqual(2);
   expect(enviados[0].idempotency_key).toBeTruthy();
-  expect(enviados[0].written_at).toBeTruthy();
+  // Solo la copia guardada lleva la hora del teléfono: lo que llega enseguida no debe parecer atrasado.
+  expect(enviados[0].written_at).toBeUndefined();
+  expect(enviados[1].written_at).toBeTruthy();
   for (const enviado of enviados.slice(1)) {
-    expect(enviado).toMatchObject({ idempotency_key: enviados[0].idempotency_key, written_at: enviados[0].written_at });
+    expect(enviado).toMatchObject({ idempotency_key: enviados[0].idempotency_key, written_at: enviados[1].written_at });
   }
   await espera(page).getByRole('button', { name: 'Ya lo anoté' }).click();
 
@@ -197,6 +199,24 @@ test('SIN-17 · Corregir un pedido rechazado', async ({ page, context, app, abri
   expect((await pedidos(app)).map((p) => p.details)).toEqual(['Pedido inventado y corregido']);
 });
 
+test('SIN-18 · Un pedido con señal no parece atrasado', async ({ page, app, abrir, entrar, otraPersona }) => {
+  // El reloj del teléfono va dos días atrasado.
+  await page.clock.install({ time: Date.now() - 2 * 86_400_000 });
+  await abrir('ayuda');
+  await llenarPedido(page, PRIVADO.detalle);
+  await page.getByRole('button', { name: 'Pedir ayuda' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Guardamos tu pedido' })).toBeVisible();
+  const [pedido] = await pedidos(app);
+  expect(pedido.written_at).toBeUndefined();
+
+  const equipo = await otraPersona();
+  await entrar('coordinator', equipo);
+  await abrir('reportes', equipo);
+  const fila = equipo.getByRole('list', { name: 'Pedidos y reportes' }).getByRole('listitem').first();
+  await expect(fila).toContainText(PRIVADO.detalle);
+  await expect(fila).not.toContainText(/escrito el|Se escribió el/);
+});
+
 test.describe('con la app instalada en el teléfono', () => {
   test.use({ serviceWorkers: 'allow' });
 
@@ -235,6 +255,10 @@ test.describe('con la app instalada en el teléfono', () => {
     expect(pedido).toMatchObject({ details: PRIVADO.detalle, phone: PRIVADO.telefono });
     expect(Math.abs(Date.parse(pedido.written_at) - escrito)).toBeLessThan(120_000);
     expect(await enElTelefono(nueva), 'del contenido no queda copia').toMatchObject([{ cifrado: false, enClaro: false, codigo: pedido.id }]);
+    // El código sigue ahí tres días después, hasta que la persona lo anota.
+    await context.clock.setSystemTime(Date.now() + 3 * 86_400_000);
+    await abrir('', nueva);
+    await expect(espera(nueva)).toContainText(pedido.id);
     await espera(nueva).getByRole('button', { name: 'Ya lo anoté' }).click();
     await expect(espera(nueva)).toBeHidden();
     expect(await enElTelefono(nueva)).toEqual([]);

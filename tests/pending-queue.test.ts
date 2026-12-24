@@ -87,6 +87,8 @@ describe('cola de envíos contra el servidor real', { timeout: 120_000 }, () => 
       const kept = new Map<string, Payload>();
       const erasedByPerson = new Set<string>();
       const erasedByTeam = new Set<string>();
+      /** Códigos que ya están a la vista. */
+      const shown = new Set<string>();
       /** Códigos que dio el servidor para cada clave. Más de uno es un duplicado. */
       const codes = new Map<string, Set<string>>();
       const sentAfterDelete: string[] = [];
@@ -133,7 +135,10 @@ describe('cola de envíos contra el servidor real', { timeout: 120_000 }, () => 
         kept.set(payload.idempotency_key, payload);
         return { key: payload.idempotency_key, kind: 'ayuda', saved_at: payload.written_at, payload };
       });
-      if (random() < 0.3) old.push({ key: 'recibo', kind: 'ayuda', saved_at: new Date(now).toISOString(), payload: null, sent: { id: 'AY-0', no_photos: false } });
+      if (random() < 0.3) {
+        shown.add('recibo');
+        old.push({ key: 'recibo', kind: 'ayuda', saved_at: new Date(now).toISOString(), payload: null, sent: { id: 'AY-0', no_photos: false } });
+      }
       const db = memoryDatabase(old);
       const phone = [await openTab(), await openTab()];
 
@@ -149,17 +154,20 @@ describe('cola de envíos contra el servidor real', { timeout: 120_000 }, () => 
           if (row?.sent) {
             assert.ok(codes.has(key), `${key} dice que llegó y no llegó. ${where()}`);
             kept.delete(key);
+            shown.add(key);
             continue;
           }
           assert.ok(row?.payload || row?.sealed, `se perdió ${key}. ${where()}`);
           const content = row.payload ?? await openPending(row.sealed!, row);
           assert.deepEqual({ ...content }, payload, `cambió ${key}. ${where()}`);
         }
+        for (const key of shown) assert.ok(rows.get(key)?.sent, `desaparece el código de ${key}. ${where()}`);
         Object.defineProperty(globalThis, 'crypto', crypto);
       };
       const save = async (tab: Tab, payload: Payload) => {
         const key = payload.idempotency_key;
-        const saved = await tab.savePending('ayuda', key, payload).then(() => true, () => false);
+        // La hora la pone la cola al guardar.
+        const saved = await tab.savePending('ayuda', key, { ...payload, written_at: undefined }).then(() => true, () => false);
         // Si la pestaña murió al guardar, cuenta lo que quedó en el teléfono: el formulario nunca dijo que se guardó.
         if (saved || db.rows().some((row) => row.key === key)) kept.set(key, payload);
         return saved;
@@ -178,8 +186,9 @@ describe('cola de envíos contra el servidor real', { timeout: 120_000 }, () => 
           if (net === 'respuesta perdida') await new Promise<void>((resolve) => {
             const xhr = new XMLHttpRequest();
             xhr.onerror = () => resolve();
-            xhr.send(JSON.stringify(payload));
+            xhr.send(JSON.stringify({ ...payload, written_at: undefined }));
           });
+          if (codes.has(payload.idempotency_key)) seen('primer intento sin respuesta');
           await save(pick(phone), payload);
         },
         async señal() { net = pick(['ok', 'ok', 'sin señal', 'respuesta perdida', 'ocupado'] as const); log.push(net); },
@@ -272,12 +281,13 @@ describe('cola de envíos contra el servidor real', { timeout: 120_000 }, () => 
           seen('entregado días después');
         }
       }
-      now += 2 * DAY;
+      now += 30 * DAY;
       mock.timers.setTime(now);
-      assert.deepEqual((await pendingSnapshot()).items.filter((i) => i.sent), [], `los códigos no vencen. ${where()}`);
+      await pendingSnapshot();
+      await check();
     }
     // El generador sí llegó a cada caso que importa.
-    for (const what of ['entregado', 'entregado días después', 'rechazado y conservado', 'se cierra a media escritura', 'corregido', 'borrar mientras envía']) {
+    for (const what of ['entregado', 'entregado días después', 'primer intento sin respuesta', 'rechazado y conservado', 'se cierra a media escritura', 'corregido', 'borrar mientras envía']) {
       assert.ok((tally[what] ?? 0) >= 5, `caso sin probar: ${what} (${JSON.stringify(tally)})`);
     }
     console.log(`casos: ${JSON.stringify(tally)}`);
