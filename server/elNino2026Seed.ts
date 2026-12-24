@@ -451,6 +451,19 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     published_at: '2026-12-22T10:48:00-05:00', is_public: true,
   },
 
+  // Acopios de Manabí (Polimétrica, 22 dic). Los oficiales del MTDH y la Asamblea ya están en src/data.
+  {
+    id: 'a-38', category: 'acopio', title: 'Centro de acopio del Patronato Municipal de Manta',
+    summary: 'Recibe cientos de donaciones al día. Lo que más falta es agua, pañales para niños y ropa para adultos.',
+    province: 'Manabí', city: 'Manta', address_or_ref: 'Patronato Municipal, avenida de la Cultura',
+    public_contact: null, operating_hours: null, items_or_capacity: 'Agua, pañales para niños y ropa para adultos',
+    confidence: 'media', verification_status: 'por_confirmar', needs_verification: false,
+    verification_note: null, alternate_route: null, operational_status: 'activo',
+    latitude: -0.95473, longitude: -80.72477, location_precision: 'lugar', dpa_canton: '1308', dpa_parroquia: '130850',
+    source_name: 'Polimétrica', source_uri: 'https://www.facebook.com/104871979256027/posts/1106224705777630',
+    published_at: '2026-12-22T12:43:00-05:00', is_public: true,
+  },
+
   // ── Necesidades ───────────────────────────────────────────────────────
   {
     id: 'n-01', category: 'necesidad', title: 'Botas y artículos de higiene en Manta',
