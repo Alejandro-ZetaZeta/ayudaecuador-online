@@ -3,12 +3,13 @@ import { Check, ChevronDown, LocateFixed, Phone, TriangleAlert } from 'lucide-re
 import { MAX_PHOTOS, QUICK_TOPICS, type QuickReportKind } from '../../types/quickReports';
 import { ECUADOR_PROVINCES } from '../../types/sitedeck';
 import type { HelpType } from '../../types/centerHelp';
-import { askPosition, inEcuador, type Coords } from '../data';
+import { askPosition, inEcuador, useReviewed, type Coords } from '../data';
 import {
   Button, ButtonLink, Call911, ChoiceGroup, ConsentCheck, Field, FieldError, Notice, PhotoPicker, Skeleton,
 } from '../design/ui';
 import { pickHelp, useHelp } from '../help';
 import { ItemList } from '../ItemList';
+import { ReviewedStatus } from '../ReviewedStatus';
 import { savePending, usePending } from '../pending';
 import { newKey, SendError, sendReport, shrinkPhoto } from '../submit';
 import LegalLine from '../LegalLine';
@@ -99,20 +100,30 @@ const NEARBY: Record<string, { want: HelpType[]; title: string; what: string }> 
 function Nearby({ topic, province, at }: Pick<Draft, 'topic' | 'province' | 'at'>) {
   const { want, title, what } = NEARBY[topic];
   const { items, failed } = useHelp();
+  const reviewed = useReviewed();
   const [open, setOpen] = useState<string | null>(null);
   if (!items) return <Skeleton rows={1} />;
   const found = pickHelp(items, want, province, at);
+  const shelters = topic === 'albergue' && !!reviewed.data;
+  const status = shelters && <ReviewedStatus {...reviewed} available what="albergues" />;
   if (!found.length) {
+    const where = province ? ` en ${province}` : '';
     return (
-      <p>
-        {failed ? 'No pudimos revisar si hay lugares a donde puedas ir.' : `No tenemos ${what}${province ? ` en ${province}` : ''}.`} Envía tu pedido igual.
-      </p>
+      <div className="pub-stack">
+        {status}
+        <p>
+          {failed ? 'No pudimos revisar si hay lugares a donde puedas ir.'
+            : shelters && reviewed.fromCache ? `La copia disponible no tiene albergues registrados${where}. Puede haber registros nuevos que aún no descargaste.`
+              : `No tenemos ${what}${where}.`} Envía tu pedido igual.
+        </p>
+      </div>
     );
   }
   return (
     <section className="pub-stack" aria-labelledby="ayuda-cerca">
       <h2 className="pub-label" id="ayuda-cerca">{title}</h2>
       <p className="pub-hint">No sabemos si queda espacio o si alcanza para todos. Envía tu pedido también.</p>
+      {status}
       <ItemList items={found} from={at} page={3} selected={open} onSelect={setOpen} />
     </section>
   );
