@@ -291,18 +291,19 @@ test('PUB-15 · Saber dónde hay ayuda', async ({ page, context, app, abrir }, i
   await crearCentro(app, 'Centro Inventado que solo recibe');
 
   await abrir('donde-hay-ayuda');
+  const elegir = (que: string) => page.getByRole('group', { name: 'Qué necesitas' }).locator('label', { hasText: que }).click();
   const lista = (nombre: string | RegExp) => page.getByRole('region', { name: nombre }).getByRole('listitem');
   await expect(lista('Lugares a donde puedes ir').filter({ hasText: NOMBRE_CENTRO })).toHaveCount(1);
   await expect(page.getByRole('main')).not.toContainText('Centro Inventado que solo recibe');
 
-  await page.getByRole('radio', { name: 'Agua' }).check({ force: true });
+  await elegir('Agua');
   await expect(lista('Dónde hay agua')).toHaveCount(1);
   await lista('Dónde hay agua').getByRole('button').click();
   const lugar = lista('Dónde hay agua').first();
   for (const texto of ['Agua y comida', 'Calle Inventada 13', 'Todos los días, de 9:00 a 13:00', 'Lleva tu botellón inventado.', 'hace menos de 1 hora']) await expect(lugar).toContainText(texto);
   await expect(lugar.getByRole('link', { name: /^Cómo llegar/ })).toHaveAttribute('href', /google\.com\/maps\/dir/);
 
-  await page.getByRole('radio', { name: 'Todo' }).check({ force: true });
+  await elegir('Todo');
   await page.getByRole('button', { name: 'Cerca de mí' }).click();
   await expect(lista(/cerca de ti$/).first()).toContainText('Quito');
   if (info.project.name === 'celular') await page.getByRole('button', { name: 'Ver mapa' }).click();
@@ -313,7 +314,7 @@ test('PUB-15 · Saber dónde hay ayuda', async ({ page, context, app, abrir }, i
   for (const texto of ['Agua y comida', 'Todos los días, de 9:00 a 13:00']) await expect(elegido).toContainText(texto);
 
   await page.getByLabel('Provincia', { exact: true }).selectOption('Loja');
-  await page.getByRole('radio', { name: 'Salud' }).check({ force: true });
+  await elegir('Salud');
   await expect(page.getByText('Todavía no tenemos lugares confirmados con atención de salud en Loja.')).toBeVisible();
   await page.getByRole('main').getByRole('link', { name: 'Pedir ayuda' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Necesito ayuda' })).toBeVisible();
@@ -337,4 +338,19 @@ test('PUB-16 · Ver lugares antes de pedir ayuda', async ({ page, app, abrir }) 
   await page.getByRole('button', { name: 'Pedir ayuda' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Guardamos tu pedido' })).toBeVisible();
   expect((await pedidos(app))[0]).toMatchObject({ topic: 'medicina', province: 'Loja' });
+});
+
+test('PUB-17 · Saber cómo funciona «Dónde hay ayuda»', async ({ page, app, abrir }) => {
+  await publicarAyuda(app, await crearCentro(app));
+  await abrir('donde-hay-ayuda');
+  const explica = page.getByRole('region', { name: 'Cómo funciona esta lista' });
+  await expect(explica).toContainText('No los publica cualquiera');
+  await expect(explica).toContainText('36 horas');
+  const agregar = page.getByRole('region', { name: '¿Tu centro entrega ayuda?' });
+  await expect(agregar.getByRole('listitem')).toHaveCount(3);
+  // El paso 3 se llama igual en el panel.
+  await expect(agregar).toContainText('Qué entrega a la gente');
+  await agregar.getByRole('link', { name: 'Registrar mi centro' }).click();
+  await expect(page.getByRole('heading', { name: 'Registrar un centro' })).toBeVisible();
+  await expect(page.getByLabel('Nombre del centro')).toBeVisible();
 });

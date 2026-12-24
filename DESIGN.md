@@ -20,7 +20,7 @@ La idea visual son las **señales de carretera**: amarillo con negro para pedir 
 |---|---|
 | `#` | Elegir: ayuda, donar o reportar. Más abajo: qué donar, situación, cómo funciona y peligro |
 | `#ayuda`, `#reportar` | Formularios privados con fotos (van a `/api/v1/quick-reports`) |
-| `#donde-hay-ayuda` | A dónde ir a recibir agua, comida, salud o techo. Solo lo confirmado y vigente. Lo que se dona va en `#donar` |
+| `#donde-hay-ayuda` | A dónde ir a recibir agua, comida, salud o techo. Solo lo confirmado y vigente. Al final explica cómo funciona la lista y cómo agregar un centro. Lo que se dona va en `#donar` |
 | `#donar` | Qué llevar y a dónde |
 | `#mapa` | Dónde está cada cosa: centros, albergues, vías, alertas y necesidades |
 | `#datos` | Los mismos registros para medios e instituciones: resumen, descarga, cómo citar y API |

@@ -106,3 +106,9 @@ Nada de esto pide una cuenta. Cómo se usan: [README](README.md).
 - **Rol:** visitante
 - **Pasos:** en «Necesito ayuda», elegir «Agua o comida» y la provincia. Abrir el lugar que sale. Cambiar a una provincia sin lugares y enviar el pedido.
 - **Resultado esperado:** los lugares cambian con lo que se elige y con la provincia. Haya o no lugares, el pedido se envía igual.
+
+## PUB-17 · Saber cómo funciona «Dónde hay ayuda»
+
+- **Rol:** visitante
+- **Pasos:** al final de «Dónde hay ayuda», leer cómo funciona la lista y cómo agregar un centro. Pulsar «Registrar mi centro».
+- **Resultado esperado:** dice quién publica los lugares, cuándo dejan de salir y los pasos para agregar uno. El enlace abre el formulario para registrar un centro.

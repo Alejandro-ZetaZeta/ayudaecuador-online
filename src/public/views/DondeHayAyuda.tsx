@@ -5,7 +5,7 @@ import { ItemList } from '../ItemList';
 import { MapPanel, useMapMode } from '../MapPanel';
 import { PlaceFilter } from '../PlaceFilter';
 import type { Near } from '../PublicApp';
-import { HELP_TYPES, type HelpType } from '../../types/centerHelp';
+import { HELP_HOURS, HELP_TYPES, type HelpType } from '../../types/centerHelp';
 import { ECUADOR_PROVINCES } from '../../types/sitedeck';
 
 const OPTIONS: { id: HelpType | ''; label: string; title: string; none: string }[] = [
@@ -81,30 +81,51 @@ export default function DondeHayAyuda({ near }: { near: Near }) {
       {/* En el teléfono el botón del mapa va antes de la lista; en pantalla grande, el orden del teclado es lista y luego mapa. */}
       {mode === 'tap' && map}
 
-      <section className="pub-stack" aria-labelledby="ayuda-lista">
-        <h2 className="pub-h2" id="ayuda-lista" aria-live="polite">
-          {option.title}{province ? ` en ${province}` : near.at && hasPoints ? ' cerca de ti' : ''}
-        </h2>
-        {!!found?.length && (
-          <p className="pub-item__meta pub-prose">
-            No sabemos si queda espacio o si alcanza para todos. Antes de salir, mira las <a href="#vias">vías cerradas</a>.
-          </p>
-        )}
-        {near.at && hasPoints && <p className="pub-item__meta">Distancia en línea recta. Por carretera puede ser más.</p>}
-        {near.at && !hasPoints && !!found?.length && <p className="pub-item__meta">No podemos ordenarlos por cercanía. Elige tu provincia.</p>}
-        {failed && <LoadError what="todos los lugares" onRetry={retry} />}
-        {!found && !failed && <Skeleton rows={3} />}
-        {!!found?.length && (
-          <ItemList key={type + province} items={found} from={near.at} page={10} selected={selected} onSelect={setSelected} follow={beside} />
-        )}
-        {found?.length === 0 && !failed && <p>Todavía no tenemos lugares confirmados{option.none}{province ? ` en ${province}` : ''}.</p>}
-        {found && (
-          <div className="pub-stack">
-            <p>{found.length ? '¿No encuentras lo que necesitas? ' : ''}Dinos qué te falta y dónde estás. Lo lee una persona del equipo.</p>
-            <div><ButtonLink href="#ayuda">Pedir ayuda</ButtonLink></div>
-          </div>
-        )}
-      </section>
+      <div className="pub-stack pub-stack--loose">
+        <section className="pub-stack" aria-labelledby="ayuda-lista">
+          <h2 className="pub-h2" id="ayuda-lista" aria-live="polite">
+            {option.title}{province ? ` en ${province}` : near.at && hasPoints ? ' cerca de ti' : ''}
+          </h2>
+          {!!found?.length && (
+            <p className="pub-item__meta pub-prose">
+              No sabemos si queda espacio o si alcanza para todos. Antes de salir, mira las <a href="#vias">vías cerradas</a>.
+            </p>
+          )}
+          {near.at && hasPoints && <p className="pub-item__meta">Distancia en línea recta. Por carretera puede ser más.</p>}
+          {near.at && !hasPoints && !!found?.length && <p className="pub-item__meta">No podemos ordenarlos por cercanía. Elige tu provincia.</p>}
+          {failed && <LoadError what="todos los lugares" onRetry={retry} />}
+          {!found && !failed && <Skeleton rows={3} />}
+          {!!found?.length && (
+            <ItemList key={type + province} items={found} from={near.at} page={10} selected={selected} onSelect={setSelected} follow={beside} />
+          )}
+          {found?.length === 0 && !failed && <p>Todavía no tenemos lugares confirmados{option.none}{province ? ` en ${province}` : ''}.</p>}
+          {found && (
+            <div className="pub-stack">
+              <p>{found.length ? '¿No encuentras lo que necesitas? ' : ''}Dinos qué te falta y dónde estás. Lo lee una persona del equipo.</p>
+              <div><ButtonLink href="#ayuda">Pedir ayuda</ButtonLink></div>
+            </div>
+          )}
+        </section>
+
+        <section className="pub-stack" aria-labelledby="ayuda-como">
+          <h2 className="pub-h2" id="ayuda-como">Cómo funciona esta lista</h2>
+          <ul className="pub-notes">
+            <li><strong>No los publica cualquiera.</strong> Lo hace el encargado de un centro ya aprobado, o el equipo.</li>
+            <li><strong>Hay que confirmarlos cada día.</strong> Si pasan {HELP_HOURS} horas sin que nadie lo haga, el lugar deja de salir.</li>
+            <li><strong>Los albergues son aparte.</strong> Vienen de lo que publican instituciones y medios. Mira de cuándo es el dato.</li>
+            <li><strong>Aquí se recibe ayuda.</strong> Para llevarla, ve a <a href="#donar">Quiero donar</a>.</li>
+          </ul>
+        </section>
+        <section className="pub-stack" aria-labelledby="ayuda-agregar">
+          <h2 className="pub-h2" id="ayuda-agregar">¿Tu centro entrega ayuda?</h2>
+          <ol className="pub-notes">
+            <li><strong>Regístralo</strong> con su dirección y su punto en el mapa.</li>
+            <li><strong>El equipo lo comprueba</strong> y lo aprueba.</li>
+            <li><strong>Cuando te asignen el centro,</strong> entra al panel y llena «Qué entrega a la gente». Sale aquí al momento, en la lista y en el mapa.</li>
+          </ol>
+          <div><ButtonLink variant="quiet" href="#solicitudes">Registrar mi centro</ButtonLink></div>
+        </section>
+      </div>
 
       {beside && map}
     </div>
