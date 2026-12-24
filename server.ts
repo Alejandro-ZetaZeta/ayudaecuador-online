@@ -5789,6 +5789,10 @@ app.post('/api/v1/a2a/reports', (req, res) => {
     verification_note: typeof body.verification_note === 'string' ? body.verification_note : null,
     authenticated_by_token: Boolean(tokenApp && tokenApp.scopes.includes('a2a:research')),
   });
+  if (record === 'not_saved') {
+    res.status(503).json({ error: 'No se pudo guardar el reporte, así que no se recibió. Vuelve a intentarlo.' });
+    return;
+  }
 
   res.status(201).json({
     report: record,
