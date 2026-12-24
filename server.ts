@@ -3594,6 +3594,10 @@ app.post('/api/v1/community/ideas', (req, res) => {
     category: String(req.body?.category || ''),
     author_label: typeof req.body?.author_label === 'string' ? req.body.author_label : undefined,
   });
+  if (result === 'not_saved') {
+    res.status(503).json({ error: 'No se pudo guardar tu propuesta. Vuelve a intentarlo.' });
+    return;
+  }
   if ('error' in result) {
     res.status(422).json(result);
     return;
@@ -3613,6 +3617,10 @@ app.post('/api/v1/community/ideas', (req, res) => {
 
 app.post('/api/v1/community/ideas/:id/vote', (req, res) => {
   const vote = voteCommunityIdea(req.params.id, req.ip ?? '', req.get('user-agent') ?? '');
+  if (vote === 'not_saved') {
+    res.status(503).json({ error: 'No se pudo guardar tu apoyo. Vuelve a intentarlo.' });
+    return;
+  }
   if (!vote) {
     res.status(404).json({ error: 'Propuesta no encontrada o descartada.' });
     return;
@@ -5782,6 +5790,10 @@ app.post('/api/v1/a2a/reports', (req, res) => {
     verification_note: typeof body.verification_note === 'string' ? body.verification_note : null,
     authenticated_by_token: Boolean(tokenApp && tokenApp.scopes.includes('a2a:research')),
   });
+  if (record === 'not_saved') {
+    res.status(503).json({ error: 'No se pudo guardar el reporte, así que no se recibió. Vuelve a intentarlo.' });
+    return;
+  }
 
   res.status(201).json({
     report: record,
