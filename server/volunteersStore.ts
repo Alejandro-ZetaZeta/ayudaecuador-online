@@ -677,6 +677,15 @@ export function logVolunteerActivity(input: {
   return { activity: record, deduplicated: false };
 }
 
+/** La clave de reintento es como una contraseña: con ella se vuelve a leer el registro. No sale en ninguna respuesta. */
+export function toPublicActivity(activity: VolunteerActivityRecord, team: boolean): VolunteerActivityRecord {
+  const clean = { ...activity, idempotency_key: null };
+  // El folio se puede adivinar: el texto sin revisar solo lo ve el equipo.
+  return team || activity.status === 'verificado'
+    ? clean
+    : { ...clean, summary: '', volunteer_display_name: 'Por validar', verified_note: null };
+}
+
 export function listPublicActivities(filters?: {
   province?: string;
   status?: string;
