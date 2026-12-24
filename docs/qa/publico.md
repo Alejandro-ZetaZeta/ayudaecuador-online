@@ -52,8 +52,8 @@ Nada de esto pide una cuenta. Cómo se usan: [README](README.md).
 
 - **Rol:** visitante
 - **Cubre:** `#mapa`, `#vias`, `#albergues`, `#alertas`, `#necesidades`
-- **Pasos:** abrir cada dirección. Cambiar de capa y filtrar por provincia. En el celular, mostrar y ocultar el mapa.
-- **Resultado esperado:** cada dirección abre con su capa marcada. La lista cambia con la capa. El mapa es de OpenStreetMap.
+- **Pasos:** abrir cada dirección. Cambiar de capa y filtrar por provincia. En el celular, mostrar y ocultar el mapa. Con una provincia elegida, tocar el mapa. Volver a «Todo el país». En «Alertas», elegir una.
+- **Resultado esperado:** cada dirección abre con su capa marcada. La lista cambia con la capa. El mapa es de OpenStreetMap. Al elegir una provincia, el mapa se acerca y dibuja sus cantones, y al tocarlo dice el cantón y la parroquia. En «Todo el país» no hay límites. Solo se descarga la provincia elegida. Al elegir una alerta, su zona se pinta y el mapa dice qué cantón o provincia es.
 
 ## PUB-09 · Contar que ayudé
 

@@ -285,7 +285,7 @@ function seedFromPublicElNino(): IntakeItem[] {
       last_confirmed_at: rec.published_at,
       ttl_hours: TTL_BY_CATEGORY[cat] || getDefaultTtl(cat),
       operational_status: mapSeedOperationalStatus(rec),
-      curation_state: rec.needs_verification ? 'por_confirmar' : 'aprobado',
+      curation_state: rec.merged_into ? 'descartado' : rec.needs_verification ? 'por_confirmar' : 'aprobado',
       verification_tier: mapSeedTier(rec),
       relocation_history: [],
       possible_duplicate_of: null,
@@ -417,7 +417,7 @@ export function listIntakeItems(filters?: {
 
   const filtered = allEnriched
     .filter((i) => {
-      if (!includeDiscarded && i.curation_state === 'descartado') return false;
+      if (!includeDiscarded && state !== 'descartado' && i.curation_state === 'descartado') return false;
       if (flow && i.flow !== flow) return false;
       if (state && i.curation_state !== state) return false;
       if (prov && i.province.toLowerCase() !== prov) return false;

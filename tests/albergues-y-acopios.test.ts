@@ -101,7 +101,7 @@ describe('albergues y acopios de «Dónde hay ayuda»', { timeout: 60000 }, () =
     const cantones = await geo('cantones.geojson');
     const parroquias = new Map<string, Feature[]>();
     const conPunto = LUGARES.filter((r) => r.latitude !== undefined);
-    assert.equal(conPunto.length, 18);
+    assert.equal(conPunto.length, 19);
     for (const r of conPunto) {
       assert.ok(Number.isFinite(r.longitude) && r.location_precision && r.dpa_canton && r.dpa_parroquia, r.id);
       const p: [number, number] = [r.longitude!, r.latitude!];
@@ -116,7 +116,7 @@ describe('albergues y acopios de «Dónde hay ayuda»', { timeout: 60000 }, () =
 
   it('lo que solo tiene el centro de la ciudad sale en la lista, sin punto en el mapa', async () => {
     const ciudad = LUGARES.filter((r) => r.location_precision === 'ciudad').map((r) => r.id).sort();
-    assert.deepEqual(ciudad, ['a-18', 'a-23', 'a-28', 'a-29', 'a-33', 'a-39', 'a-40', 'a-41']);
+    assert.deepEqual(ciudad, ['a-23']);
     const server = await startTestServer();
     try {
       const { body } = await jsonFetch(`${server.baseUrl}/api/v1/intake?curation_state=aprobado`);
@@ -128,8 +128,28 @@ describe('albergues y acopios de «Dónde hay ayuda»', { timeout: 60000 }, () =
         assert.equal(item.longitude, null, id);
         assert.ok(item.address_or_ref, id);
       }
-      for (const r of LUGARES.filter((l) => l.latitude !== undefined && l.location_precision !== 'ciudad')) {
+      for (const r of LUGARES.filter((l) => l.latitude !== undefined && l.location_precision !== 'ciudad' && !l.merged_into)) {
         assert.equal(publicos.get(`in_seed_${r.id}`)?.latitude, r.latitude, r.id);
+      }
+    } finally {
+      await server.stop();
+    }
+  });
+
+  it('un lugar repetido queda en el historial del equipo y no sale dos veces en público', async () => {
+    const repetidos = LUGARES.filter((r) => r.merged_into);
+    assert.deepEqual(repetidos.map((r) => r.id), ['a-30']);
+    const server = await startTestServer();
+    try {
+      const publicos = (await jsonFetch(`${server.baseUrl}/api/v1/intake?curation_state=aprobado`)).body.items as any[];
+      const equipo = (await jsonFetch(`${server.baseUrl}/api/v1/intake?curation_state=descartado`, { headers: curatorTokenHeader(TEST_CURATOR_TOKEN) })).body.items as any[];
+      const sinSesion = (await jsonFetch(`${server.baseUrl}/api/v1/intake?curation_state=descartado`)).body.items as any[];
+      assert.ok(sinSesion.every((i) => i.curation_state === 'aprobado'), 'sin sesión no se ve lo descartado');
+      for (const r of repetidos) {
+        const queda = publicos.find((i) => i.id === `in_seed_${r.merged_into}`);
+        assert.ok(queda.sources.some((s: { url: string }) => s.url === r.source_uri), 'conserva la fuente del repetido');
+        assert.ok(!publicos.some((i) => i.id === `in_seed_${r.id}`));
+        assert.equal(equipo.find((i) => i.id === `in_seed_${r.id}`)?.curation_state, 'descartado');
       }
     } finally {
       await server.stop();

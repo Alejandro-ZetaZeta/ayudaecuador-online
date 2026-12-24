@@ -604,3 +604,30 @@ test('OPE-18 · Publicar dónde se entrega ayuda', async ({ page, app, abrir, en
   await expect(page.getByText('Listo: ya no sale en «Dónde hay ayuda».')).toBeVisible();
   await enPublico(false);
 });
+
+test('OPE-19 · Pedidos por cantón', async ({ page, app, abrir, entrar }) => {
+  await crearPedido(app, { province: '', place: '', latitude: -0.95, longitude: -80.72 });
+  await crearPedido(app, { topic: 'rescate', province: 'Manabí', place: 'Esquina inventada', latitude: -2.19, longitude: -79.89 });
+  await crearPedido(app, { topic: 'medicina' });
+  const fuera: string[] = [];
+  page.on('request', (r) => { if (/80\.72|79\.89/.test(r.url() + (r.postData() ?? ''))) fuera.push(r.url()); });
+  await entrar('coordinator');
+  await abrir('reportes');
+
+  const zona = page.getByLabel('Cantón', { exact: true });
+  await expect(zona.getByRole('option')).toHaveText(['Todos (3)', 'Guayaquil, Guayas (1)', 'Manta, Manabí (1)', 'Sin cantón conocido (1)']);
+  await zona.selectOption({ label: 'Manta, Manabí (1)' });
+  await expect(bandeja(page).getByRole('listitem').filter({ hasText: 'Pide ayuda' })).toHaveCount(1);
+  const deManta = await abrirFila(page, 'Pedidos y reportes', /Agua o comida/);
+  await expect(deManta).toContainText('Cantón Manta, Manabí');
+  await deManta.getByRole('button', { name: 'Resuelto' }).click();
+  await expect(page.getByText('No hay pedidos pendientes en esta zona')).toBeVisible();
+
+  await zona.selectOption({ label: 'Guayaquil, Guayas (1)' });
+  const deGuayaquil = await abrirFila(page, 'Pedidos y reportes', /Rescate/);
+  await expect(deGuayaquil).toContainText('Escribió Manabí, pero el punto del mapa cae en Guayas');
+  await zona.selectOption({ label: 'Sin cantón conocido (1)' });
+  await expect(await abrirFila(page, 'Pedidos y reportes', /Medicinas/)).not.toContainText('Zona según el mapa');
+  // La ubicación de una familia no sale del panel
+  expect(fuera).toEqual([]);
+});
