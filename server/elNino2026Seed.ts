@@ -49,6 +49,11 @@ export interface CuratedTimelineRecord {
   longitude?: number;
   /** Qué marca el punto: el lugar mismo, la esquina que nombra la fuente, su cuadra o barrio, su recinto o el centro de la ciudad. */
   location_precision?: 'lugar' | 'esquina' | 'sector' | 'recinto' | 'ciudad';
+  /**
+   * Número de la troncal (E15, E20…) cuando la fuente lo nombra y es la vía afectada, no una referencia.
+   * Tiene que estar en public/geo/rutas de su provincia. Nunca se deduce del nombre de los pueblos.
+   */
+  route_ref?: string;
   /** Cantón (4 dígitos) y parroquia (6 dígitos) del DPA, los mismos de public/geo. */
   dpa_canton?: string;
   dpa_parroquia?: string;
@@ -863,7 +868,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
   {
     id: 'v-05', category: 'via', title: 'Vía cerrada: E15 San Vicente – Canoa (Briceño)',
     summary: 'Cerrada por el desbordamiento del río Napo sobre el puente Charco y deslaves en Rancho Rojo y Alcatraz.',
-    province: 'Manabí', city: 'Briceño', address_or_ref: 'E15 San Vicente – Canoa',
+    province: 'Manabí', city: 'Briceño', address_or_ref: 'E15 San Vicente – Canoa', route_ref: 'E15',
     public_contact: null, operating_hours: null, items_or_capacity: 'Cerrada',
     confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
     verification_note: null, alternate_route: 'E15 Canoa – Jama; E383 San Vicente – San Antonio, con precaución por deslaves', operational_status: 'cerrada_total',
@@ -947,7 +952,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
   {
     id: 'v-13', category: 'via', title: 'Paso habilitado: E15 sector Cinco Cerros',
     summary: 'MIT confirmó circulación rehabilitada entre Manabí y Santa Elena.',
-    province: 'Manabí', city: 'Cinco Cerros', address_or_ref: 'E15 Manabí – Santa Elena',
+    province: 'Manabí', city: 'Cinco Cerros', address_or_ref: 'E15 Manabí – Santa Elena', route_ref: 'E15',
     public_contact: null, operating_hours: null, items_or_capacity: 'Habilitada',
     confidence: 'media', verification_status: 'reportado_medio', needs_verification: false, verification_note: null,
     alternate_route: null, source_name: 'Ecuador en Directo', source_uri: 'https://x.com/EcEnDirecto/status/2135367001551798688',
@@ -965,7 +970,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
   {
     id: 'v-15', category: 'via', title: 'Vía cerrada: Cuenca – Molleturo – Naranjal',
     summary: 'Cerrada en los km 96 y 103 de la E582.',
-    province: 'Azuay', city: 'Molleturo', address_or_ref: 'E582 Cuenca – Molleturo – Naranjal, km 96 y 103',
+    province: 'Azuay', city: 'Molleturo', address_or_ref: 'E582 Cuenca – Molleturo – Naranjal, km 96 y 103', route_ref: 'E582',
     public_contact: null, operating_hours: null, items_or_capacity: 'Cerrada',
     confidence: 'alta', verification_status: 'verificado_oficial', needs_verification: false,
     verification_note: null, alternate_route: 'El Triunfo (Manuel J. Calle) – La Troncal – Cochancay', operational_status: 'cerrada_total',
@@ -1035,7 +1040,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
   {
     id: 'v-22', category: 'via', title: 'Esmeraldas – Quinindé (E20): paso parcial',
     summary: 'Socavones y hundimientos entre San Mateo y Viche: Winchele, Chinca y el cementerio de Viche. Más adelante, taludes caídos en El Roto y El Mirador.',
-    province: 'Esmeraldas', city: 'Viche', address_or_ref: 'E20 Esmeraldas – Quinindé',
+    province: 'Esmeraldas', city: 'Viche', address_or_ref: 'E20 Esmeraldas – Quinindé', route_ref: 'E20',
     public_contact: null, operating_hours: null, items_or_capacity: null,
     confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
     verification_note: null, alternate_route: null, operational_status: 'paso_parcial',

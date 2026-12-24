@@ -74,6 +74,16 @@ export default defineConfig(() => {
               },
             },
             {
+              // Troncales de la provincia de una vía que alguien ya eligió: sirven sin señal
+              urlPattern: /\/geo\/rutas\/\d{2}\.geojson$/,
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'ayudaec-rutas',
+                expiration: { maxEntries: 24 },
+                cacheableResponse: { statuses: [200] },
+              },
+            },
+            {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
               options: {
