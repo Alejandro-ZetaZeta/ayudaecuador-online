@@ -2,11 +2,11 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Check, ChevronDown, TriangleAlert } from 'lucide-react';
 import { ECUADOR_PROVINCES } from '../../types/sitedeck';
 import { WALL_KINDS, WALL_MAX_PHOTOS, type WallKind } from '../../types/wall';
-import { Button, ButtonLink, ChoiceGroup, Field, FieldError, Notice, PhotoPicker } from '../design/ui';
+import { Button, ButtonLink, ChoiceGroup, ConsentCheck, Field, FieldError, Notice, PhotoPicker } from '../design/ui';
 import { newKey, sendReport, shrinkPhoto } from '../submit';
 import LegalLine from '../LegalLine';
 
-type Errors = Partial<Record<'kind' | 'text' | 'province' | 'photos' | 'name' | 'consent', string>>;
+type Errors = Partial<Record<'kind' | 'text' | 'province' | 'photos' | 'name' | 'photoConsent' | 'consent', string>>;
 
 function Done({ published }: { published: boolean }) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -35,7 +35,8 @@ export default function YaAyude() {
   const [place, setPlace] = useState('');
   const [show, setShow] = useState<'anonimo' | 'nombre' | 'equipo'>('anonimo');
   const [name, setName] = useState('');
-  const [consent, setConsent] = useState(false);
+  const [photoConsent, setPhotoConsent] = useState(false);
+  const [lopdpConsent, setLopdpConsent] = useState(false);
   const [photos, setPhotos] = useState<string[]>([]);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoError, setPhotoError] = useState<string>();
@@ -75,7 +76,8 @@ export default function YaAyude() {
     if (text.trim().length < 3) found.text = cheer ? 'Escribe tu mensaje.' : 'Cuenta qué entregaste.';
     if (!cheer && !province) found.province = 'Elige la provincia.';
     if (!cheer && !photos.length) found.photos = 'Sube al menos una foto de la entrega.';
-    if (photos.length && !consent) found.consent = 'Marca esta casilla para poder enviar las fotos.';
+    if (photos.length && !photoConsent) found.photoConsent = 'Marca esta casilla para poder enviar las fotos.';
+    if (!lopdpConsent) found.consent = 'Marca que aceptas el uso de tus datos para enviar tu publicación.';
     if (show === 'nombre' && name.trim().length < 2) found.name = 'Escribe el nombre que quieres mostrar.';
     setErrors(found);
     setFailure(null);
@@ -87,7 +89,10 @@ export default function YaAyude() {
       });
       return;
     }
-    const post = { kind, text, province, place, name: show === 'nombre' ? name : '', may_publish: show !== 'equipo', consent, photos };
+    const post = {
+      kind, text, province, place, name: show === 'nombre' ? name : '', may_publish: show !== 'equipo',
+      consent: photoConsent, lopdp_consent_accepted: lopdpConsent, photos,
+    };
     const body = JSON.stringify(post);
     if (attempt.current.body !== body) attempt.current = { body, key: newKey() };
     setProgress(0);
@@ -181,10 +186,10 @@ export default function YaAyude() {
           {photos.length > 0 && (
             <div className="pub-field">
               <label className="pub-choice">
-                <input type="checkbox" checked={consent} aria-invalid={errors.consent ? true : undefined} onChange={(e) => { setConsent(e.target.checked); clear('consent'); }} />
+                <input type="checkbox" checked={photoConsent} aria-invalid={errors.photoConsent ? true : undefined} onChange={(e) => { setPhotoConsent(e.target.checked); clear('photoConsent'); }} />
                 Las personas que salen están de acuerdo y no se reconoce a ningún niño
               </label>
-              <FieldError id="muro-consent">{errors.consent}</FieldError>
+              <FieldError id="muro-photo-consent">{errors.photoConsent}</FieldError>
             </div>
           )}
         </div>
@@ -210,6 +215,7 @@ export default function YaAyude() {
 
         <div className="pub-stack">
           {failure && <Notice tone="danger" icon={TriangleAlert} title={failure} live="alert"><p>No perdiste nada: tus datos siguen aquí.</p></Notice>}
+          <ConsentCheck use="mostrar cómo se está ayudando" checked={lopdpConsent} onChange={setLopdpConsent} error={errors.consent} />
           <LegalLine />
           <Button type="submit" wide busy={progress !== null || photoBusy}>
             {progress !== null ? (progress < 100 && photos.length ? `Enviando… ${progress} %` : 'Enviando…') : failure ? 'Intentar otra vez' : 'Enviar'}

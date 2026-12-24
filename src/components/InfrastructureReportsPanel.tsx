@@ -10,6 +10,7 @@ import {
 import { curatorAuthHeaders } from '../lib/curatorSession';
 import { roadStaleNotice } from '../lib/situation';
 import LegalLine from '../public/LegalLine';
+import ConsentCheck from './ui/ConsentCheck';
 
 export type InfraCategory =
   | 'dano_estructural'
@@ -110,6 +111,7 @@ export default function InfrastructureReportsPanel({
   const [lat, setLat] = useState('');
   const [lng, setLng] = useState('');
   const [evidenceUrl, setEvidenceUrl] = useState('');
+  const [consent, setConsent] = useState(false);
 
   const canManage = MODERATOR_ROLES.has(activeRole);
 
@@ -208,6 +210,7 @@ export default function InfrastructureReportsPanel({
       evidence_url: evidenceUrl.trim() || undefined,
       source_mode: isOnline ? 'online' : 'offline_sync',
       idempotency_key: idempotencyKey,
+      lopdp_consent_accepted: consent,
     };
 
     if (!isOnline) {
@@ -216,6 +219,7 @@ export default function InfrastructureReportsPanel({
       setQueue(next);
       setTitle('');
       setDescription('');
+      setConsent(false);
       setFormOpen(false);
       setNotice({ ok: true, text: 'Sin señal: el reporte quedó guardado en este equipo y se enviará al volver la conexión.' });
       return;
@@ -235,6 +239,7 @@ export default function InfrastructureReportsPanel({
       setTitle('');
       setDescription('');
       setEvidenceUrl('');
+      setConsent(false);
       setFormOpen(false);
       setNotice({ ok: true, text: `Reporte ${d.report?.folio} recibido. Saldrá en el mapa cuando el equipo lo revise.` });
       void loadReports();
@@ -242,6 +247,7 @@ export default function InfrastructureReportsPanel({
       const next = [...readQueue(), { idempotency_key: idempotencyKey, payload }];
       saveQueue(next);
       setQueue(next);
+      setConsent(false);
       setFormOpen(false);
       setNotice({ ok: true, text: 'El servidor no respondió: el reporte quedó guardado en este equipo y se enviará después.' });
     }
@@ -340,6 +346,7 @@ export default function InfrastructureReportsPanel({
             <div className="adm-wide"><TextField label="Enlace a una foto o noticia (opcional)" type="url" value={evidenceUrl} onChange={(e) => setEvidenceUrl(e.target.value)} placeholder="https://" /></div>
           </Fields>
           {formNotice && <Notice tone="danger" title={formNotice} live="alert" />}
+          <ConsentCheck use="revisar este reporte y avisar a la gente" checked={consent} onChange={setConsent} />
           <LegalLine />
           <Actions><Button type="submit">{isOnline ? 'Publicar reporte' : 'Guardar sin conexión'}</Button></Actions>
         </form>

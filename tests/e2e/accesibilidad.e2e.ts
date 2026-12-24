@@ -86,6 +86,9 @@ test('ACC-02 · Usar la web con teclado', async ({ page, app, abrir }) => {
   await page.keyboard.type(PRIVADO.lugar);
   await tabHasta('input[type="tel"]');
   await page.keyboard.type(PRIVADO.telefono);
+  await tabHasta('input[type="checkbox"]');
+  await page.keyboard.press('Space');
+  await page.getByRole('button', { name: 'Pedir ayuda' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Guardamos tu pedido' })).toBeFocused();
   expect((await pedidos(app))[0]).toMatchObject({ place: PRIVADO.lugar, phone: PRIVADO.telefono, province: 'Manabí' });
