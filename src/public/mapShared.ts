@@ -26,7 +26,6 @@ function toPixels(p: Point, zoom: number) {
   return { x: ((p.lng + 180) / 360) * size, y: (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * size };
 }
 
-/** Junta los puntos que se taparían entre sí a este nivel de acercamiento. El elegido siempre va solo. */
 /** Lo que dice un grupo al pasar el puntero o al lector de pantalla: cuántos son y cuáles. */
 export function groupTitle(members: Pick<MapPoint, 'title'>[]): string {
   const names = members.map((m) => m.title);
@@ -35,6 +34,7 @@ export function groupTitle(members: Pick<MapPoint, 'title'>[]): string {
   return `${members.length} lugares: ${list}. Toca para acercar.`;
 }
 
+/** Junta los puntos que se taparían entre sí a este nivel de acercamiento. El elegido siempre va solo. */
 export function group(points: MapPoint[], zoom: number, selected?: string | null): MapPoint[][] {
   const groups: { x: number; y: number; points: MapPoint[] }[] = [];
   const alone: MapPoint[][] = [];
