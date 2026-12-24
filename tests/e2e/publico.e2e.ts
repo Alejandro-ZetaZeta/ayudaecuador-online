@@ -378,11 +378,13 @@ test('PUB-15 · Saber dónde hay ayuda', async ({ page, context, app, abrir }, i
   if (info.project.name === 'celular') await page.getByRole('button', { name: 'Ver mapa' }).click();
   const mapa = page.getByRole('region', { name: 'Mapa: dónde hay ayuda' });
   // Hay albergues reales en Manta: el centro de prueba puede salir dentro de un grupo, que se toca para acercar.
+  // Otro grupo cercano puede quedar encima según el orden de la lista, que cambia con la hora; el toque se
+  // entrega al grupo del centro aunque esté tapado, y se sigue comprobando que acerca hasta su punto.
   const pin = mapa.getByTitle(NOMBRE_CENTRO, { exact: true });
   const grupo = mapa.getByTitle(new RegExp(`^\\d+ lugares: .*${NOMBRE_CENTRO}`));
   for (let i = 0; i < 3 && !(await pin.isVisible()); i++) {
     await expect(pin.or(grupo)).toBeVisible();
-    if (await grupo.isVisible()) await grupo.click();
+    if (await grupo.isVisible()) await grupo.dispatchEvent('click');
   }
   await pin.click();
   // En el celular lo dice la tarjeta del mapa; en la computadora se abre su fila, al lado.

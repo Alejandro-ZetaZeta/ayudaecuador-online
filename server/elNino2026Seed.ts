@@ -298,7 +298,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     source_name: 'Ministerio de Ambiente y Energía', source_uri: 'https://x.com/EcuadorMAE/status/2135808198829609155',
     published_at: '2026-12-23T13:42:10-05:00',
     latitude: -0.6, longitude: -80.425, location_precision: 'ciudad', dpa_canton: '1314', dpa_parroquia: '131450',
-    earlier: [{ title: 'Albergue en la Universidad Católica, campus Bahía de Caráquez: 117 personas', source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2134823623643087113', published_at: '2026-12-20T20:29:00-05:00' }], reviewed_at: '2026-12-23T20:00:00-05:00', is_public: true,
+    earlier: [{ title: 'Albergue en la Universidad Católica, campus Bahía de Caráquez: 117 personas', source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2134823623643087113', published_at: '2026-12-20T20:29:00-05:00' }, { title: 'Un medio informó que el refugio de la PUCE tiene capacidad para 120 familias', source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2135065259874332699', published_at: '2026-12-21T12:30:00-05:00' }], reviewed_at: '2026-12-23T23:30:00-05:00', is_public: true,
   },
   {
     id: 'a-24', category: 'acopio', title: 'Acopios de Machala para Manabí',
@@ -509,6 +509,18 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     latitude: 0.81372, longitude: -77.71694, location_precision: 'esquina', dpa_canton: '0401', dpa_parroquia: '040150',
     source_name: 'Polimétrica', source_uri: 'https://www.facebook.com/1218929911552658/posts/1846749117460519',
     published_at: '2026-12-17T15:40:00-05:00', reviewed_at: '2026-12-23T22:05:00-05:00', is_public: true,
+  },
+  {
+    id: 'a-42', category: 'albergue', title: 'Albergue en la Universidad Laica Eloy Alfaro, extensión Bahía de Caráquez',
+    summary: 'Alojamiento temporal para unas 80 personas evacuadas desde San Vicente.',
+    province: 'Manabí', city: 'Bahía de Caráquez', address_or_ref: 'Universidad Laica Eloy Alfaro de Manabí, extensión Bahía de Caráquez',
+    public_contact: null, operating_hours: null, items_or_capacity: 'Capacidad para unas 80 personas',
+    confidence: 'media', verification_status: 'reportado_medio', needs_verification: false,
+    verification_note: 'El punto del mapa es el campus.', alternate_route: null, operational_status: 'activo',
+    latitude: -0.6248, longitude: -80.42521, location_precision: 'lugar', dpa_canton: '1314', dpa_parroquia: '131450',
+    help_types: ['techo'],
+    source_name: 'Polimétrica', source_uri: 'https://quenoticias.com/noticias/ayudas-gobierno-el-nino-santa-elena-manabi-guayas/',
+    published_at: '2026-12-22T12:52:00-05:00', is_public: true,
   },
 
   // ── Necesidades ───────────────────────────────────────────────────────

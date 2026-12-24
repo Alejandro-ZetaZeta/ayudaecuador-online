@@ -39,7 +39,7 @@ const textos = (r: CuratedTimelineRecord) => [r.title, r.summary, r.address_or_r
 
 describe('albergues y acopios de «Dónde hay ayuda»', { timeout: 60000 }, () => {
   it('suma los lugares nuevos con fuente, fecha y estado', () => {
-    assert.equal(NUESTROS.filter((r) => r.category === 'albergue').length, 12);
+    assert.equal(NUESTROS.filter((r) => r.category === 'albergue').length, 13);
     assert.equal(NUESTROS.filter((r) => r.category === 'acopio').length, 4);
     for (const r of NUESTROS) {
       assert.match(r.source_uri, /^https:\/\//, r.id);
@@ -101,7 +101,7 @@ describe('albergues y acopios de «Dónde hay ayuda»', { timeout: 60000 }, () =
     const cantones = await geo('cantones.geojson');
     const parroquias = new Map<string, Feature[]>();
     const conPunto = LUGARES.filter((r) => r.latitude !== undefined);
-    assert.equal(conPunto.length, 19);
+    assert.equal(conPunto.length, 20);
     for (const r of conPunto) {
       assert.ok(Number.isFinite(r.longitude) && r.location_precision && r.dpa_canton && r.dpa_parroquia, r.id);
       const p: [number, number] = [r.longitude!, r.latitude!];
