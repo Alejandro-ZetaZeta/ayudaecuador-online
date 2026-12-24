@@ -276,9 +276,21 @@ test.describe('con la app instalada en el teléfono', () => {
     await publicarAyuda(app, await crearCentro(app));
     await abrir();
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    const centros = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/public/centers/help' && response.ok());
+    const revisados = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/public/reviewed' && response.ok());
     await abrir('donde-hay-ayuda');
     const lugar = page.getByRole('main').getByRole('listitem').filter({ hasText: NOMBRE_CENTRO });
+    await Promise.all([centros, revisados]);
     await expect(lugar).toBeVisible();
+    await expect(page.getByText(/^Última descarga de albergues: /)).toBeVisible();
+    await expect.poll(() => page.evaluate(() => {
+      const raw = localStorage.getItem('ayudaecuador:public-reviewed:v1');
+      if (!raw) return null;
+      try {
+        const copy = JSON.parse(raw);
+        return copy?.version === 1 && Array.isArray(copy.albergues) && Array.isArray(copy.necesidades) ? copy : null;
+      } catch { return null; }
+    })).not.toBeNull();
     await context.setOffline(true);
     await page.reload();
     await expect(page.getByText('Sin conexión. Ves lo último que se guardó.')).toBeVisible();
