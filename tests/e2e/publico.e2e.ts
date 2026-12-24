@@ -68,7 +68,7 @@ test('PUB-03 · Errores del formulario de ayuda', async ({ page, app, abrir }) =
   expect(await pedidos(app)).toHaveLength(0);
 
   await page.getByLabel('Tu teléfono', { exact: true }).fill(PRIVADO.telefono);
-  await page.getByRole('checkbox', { name: /^Acepto que usen mis datos para coordinar la ayuda/ }).check();
+  await page.getByRole('checkbox', { name: /^Acepto que usen mis datos para coordinar la ayuda y contactarme,/ }).check();
   await enviar.click();
   await expect(page.getByRole('heading', { level: 1, name: 'Guardamos tu pedido' })).toBeVisible();
   expect(await pedidos(app)).toHaveLength(1);
@@ -238,6 +238,7 @@ test('PUB-09 · Contar que ayudé', async ({ page, app, abrir }) => {
   await expect(page.getByText('Marca esta casilla para poder enviar las fotos.')).toBeVisible();
   await page.getByRole('checkbox', { name: /Las personas que salen están de acuerdo/ }).check();
   await page.getByRole('checkbox', { name: /^Acepto que usen mis datos para mostrar cómo se está ayudando/ }).check();
+  await expect(page.getByText('Marca que aceptas el uso de tus datos para enviar tu publicación.')).toBeHidden();
   await enviar.click();
   await expect(page.getByRole('heading', { level: 1, name: 'Gracias por ayudar' })).toBeVisible();
 
