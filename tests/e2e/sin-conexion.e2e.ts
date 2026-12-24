@@ -54,6 +54,13 @@ test('SIN-01 · Un pedido sin señal espera y sale solo', async ({ page, context
   expect(Math.abs(Date.parse(pedido.written_at) - escrito), 'el equipo ve cuándo se escribió').toBeLessThan(60_000);
   await espera(page).getByRole('button', { name: 'Ya lo anoté' }).click();
   await expect(espera(page)).toBeHidden();
+  await page.getByRole('button', { name: 'Mostrar mi clave' }).click();
+  const clave = await page.getByLabel('Clave privada para anotar').inputValue();
+  await page.getByRole('link', { name: 'Consultar mi pedido' }).click();
+  await page.getByLabel('Código del pedido', { exact: true }).fill(pedido.id);
+  await page.getByLabel('Clave privada', { exact: true }).fill(clave);
+  await page.getByRole('button', { name: 'Consultar estado' }).click();
+  await expect(page.getByRole('region', { name: 'Estado del pedido' })).toContainText('Recibido');
 });
 
 test('SIN-02 · No se duplican pedidos', async ({ page, app, abrir }) => {
@@ -76,7 +83,9 @@ test('SIN-02 · No se duplican pedidos', async ({ page, app, abrir }) => {
   const ahora = espera(page).getByRole('button', { name: 'Enviar ahora' });
   const llego = espera(page).getByText('Tu pedido de ayuda ya llegó');
   await expect(ahora.or(llego)).toBeVisible();
-  if (await ahora.isVisible()) await ahora.click();
+  // El botón puede desaparecer justo antes del toque, si el envío automático se adelanta. Entonces no hay
+  // nada que tocar y el pedido tiene que llegar solo: eso lo comprueba la línea siguiente.
+  await ahora.click({ timeout: 2_000 }).catch(() => {});
   await expect(llego).toBeVisible();
   expect(perdidas).toBe(1);
   expect(await pedidos(app)).toHaveLength(1);
@@ -279,6 +288,15 @@ test.describe('con la app instalada en el teléfono', () => {
     await abrir('donde-hay-ayuda');
     const lugar = page.getByRole('main').getByRole('listitem').filter({ hasText: NOMBRE_CENTRO });
     await expect(lugar).toBeVisible();
+    await expect(page.getByText(/^Última descarga de albergues: /)).toBeVisible();
+    await expect.poll(() => page.evaluate(() => {
+      const raw = localStorage.getItem('ayudaecuador:public-reviewed:v1');
+      if (!raw) return null;
+      try {
+        const copy = JSON.parse(raw);
+        return copy?.version === 1 && Array.isArray(copy.albergues) && Array.isArray(copy.necesidades) ? copy : null;
+      } catch { return null; }
+    })).not.toBeNull();
     await context.setOffline(true);
     await page.reload();
     await expect(page.getByText('Sin conexión. Ves lo último que se guardó.')).toBeVisible();

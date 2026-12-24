@@ -357,3 +357,20 @@ test('la confirmación que llega días después guarda el código, salvo que la 
     }
   }
 });
+
+test('el envío cifrado conserva la huella y el recibo solo indica si hay seguimiento', async () => {
+  const db = memoryDatabase();
+  const key = 'consulta';
+  const hash = 'ab'.repeat(32);
+  await savePending('ayuda', key, { ...payload(key), tracking_hash: hash });
+  assert.equal(JSON.stringify(db.rows()).includes(hash), false);
+  assert.equal((await readPendingRecord(key)).payload.tracking_hash, hash);
+
+  const requests = network((xhr) => xhr.respond(201, { id: 'AY-1234ABCD', photos_saved: 1, tracking_enabled: true }));
+  await sendPending();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].tracking_hash, hash);
+  const sent = { id: 'AY-1234ABCD', no_photos: false, tracking_enabled: true };
+  assert.deepEqual((await pendingSnapshot()).items, [{ key, kind: 'ayuda', saved_at, sent }]);
+  assert.deepEqual(db.rows().map(({ token: _, ...item }) => item), [{ key, kind: 'ayuda', saved_at, sent }]);
+});

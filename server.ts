@@ -106,9 +106,10 @@ import { SEAL_DELAY_MS, sealPersisted } from './server/persistence.ts';
 import { privateFiles } from './server/privateFiles.ts';
 import { adminRightsRouter, publicRightsRouter, RIGHTS_DAYS } from './server/rightsRequests.ts';
 import { RIGHTS } from './src/types/rightsRequests.ts';
-import { createQuickReportsRouter } from './server/quickReports.ts';
+import { createQuickReportStatusRouter, createQuickReportsRouter } from './server/quickReports.ts';
 
-import { oneLine } from './server/plainText.ts';
+import { asNumber, asText, oneLine } from './server/plainText.ts';
+import { catchAsyncErrors, finalErrorHandler } from './server/requestErrors.ts';
 import { createCentersRouter, isNeedCategory, OTHER_CENTER } from './server/centersRouter.ts';
 import { CENTER_ENTITY_TYPES, centersOf, publicCenters as PUBLIC_ALL_CENTERS, rebuildCenters, sectorOf, worksAtCenter } from './server/centersStore.ts';
 import {
@@ -153,6 +154,7 @@ import {
   isValidAvailability,
   isValidWorkerKind,
   listPublicActivities,
+  toPublicActivity,
   listPublicVolunteers,
   listWorkerTasks,
   logVolunteerActivity,
@@ -285,6 +287,7 @@ import {
   createVerifiedIdentitySession,
   flagOrBlockThread,
   listThreadsForActor,
+  looksLikeStaff,
   resolveSessionFromAuthHeader,
 } from './server/messagingStore.ts';
 import { confirmDonationByQr } from './server/donationsStore.ts';
@@ -322,6 +325,7 @@ const __dirname = path.dirname(__filename);
 const LOPDP_HMAC_KEY =
   process.env.LOPDP_HMAC_KEY?.trim() || crypto.randomBytes(32).toString('hex');
 
+catchAsyncErrors();
 const app = express();
 app.disable('x-powered-by');
 // Solo se cree la IP que reenvía un proxy de la red privada (Caddy, Docker). Si alguien llega directo,
@@ -347,6 +351,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",
+      "frame-ancestors 'self'",
     ].join('; ')
   );
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -371,6 +376,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   next();
 });
 
+app.use('/api/v1/quick-reports/status', createQuickReportStatusRouter(createRateLimiter('quick_report_status', 30, 60_000)));
 app.use(compressPublicContent());
 
 app.use('/api/v2/reunification/tips', express.json({ limit: '2kb' }));
@@ -1166,7 +1172,8 @@ app.post('/api/public/validate-ecuador-id', async (req, res) => {
             sri_mcp_connected: true,
             local_validation: local,
             sri_status: sriData.estado ?? sriData.status ?? null,
-            taxpayer_name: sriData.razon_social ?? sriData.name ?? null,
+            // El nombre de una persona a partir de su cédula solo lo ve el equipo
+            taxpayer_name: hasRole(req, CENTER_TEAM) ? sriData.razon_social ?? sriData.name ?? null : null,
           });
           return;
         }
@@ -1803,9 +1810,20 @@ app.get('/api/v1/short-links', (req, res) => {
       ? rawKind
       : undefined;
   const origin = resolvePublicOrigin(req);
+  const team = hasRole(req, CENTER_TEAM);
+  // El nombre del enlace cuenta de qué trata: lo que falta revisar solo lo ve el equipo
+  const reviewed = (link: ReturnType<typeof listShortLinks>[number]) => {
+    if (link.kind === 'center') return true;
+    if (link.kind === 'donation_lot') {
+      const lot = getPublicDonationLot(link.target_key);
+      return Boolean(lot && lot.status !== 'comprometido');
+    }
+    const status = getSourceByCodeOrId(link.target_key)?.verification_status;
+    return status === 'verificada' || status === 'revocada';
+  };
   res.json({
     origin,
-    links: listShortLinks(kind).map((l) => ({
+    links: listShortLinks(kind).filter((l) => team || reviewed(l)).map((l) => ({
       ...l,
       internal_url: `${origin}/r/${l.code}`,
       canonical_url: `${origin}${l.canonical_path}`,
@@ -2019,7 +2037,11 @@ app.get('/api/integrations/redir/center-qr/:slug', async (req, res) => {
   }
 
   const center = PUBLIC_ALL_CENTERS.find((c) => c.slug === rawSlug);
-  const centerName = center?.name || rawSlug;
+  if (!center) {
+    res.status(404).json({ error: 'Centro no encontrado.' });
+    return;
+  }
+  const centerName = center.name;
   const origin = resolvePublicOrigin(req);
   const canonicalPath = `/#centro-${encodeURIComponent(rawSlug)}`;
   const targetUrl = `${origin}${canonicalPath}`;
@@ -2357,7 +2379,7 @@ app.post('/api/integrations/paquidermus/search', async (req, res) => {
   const cfg = resolvePaquidermusConfig();
   const query = typeof req.body?.query === 'string' ? req.body.query.trim().slice(0, 240) : '';
   const mode = req.body?.mode === 'context' || req.body?.mode === 'recall' ? req.body.mode : 'search';
-  const rawLimit = Number(req.body?.limit);
+  const rawLimit = asNumber(req.body?.limit);
   const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(20, Math.floor(rawLimit))) : 8;
 
   if (query.length < 2) {
@@ -2465,7 +2487,7 @@ const VALID_EMERGENCY_IDS = new Set<EmergencyTypeId>([
 
 app.post('/api/v1/donations/match', async (req, res) => {
   const category = req.body?.category ? normalizeCategory(req.body.category) : '';
-  if (category && category !== String(req.body.category).trim().toLowerCase()) {
+  if (category && category !== asText(req.body.category).trim().toLowerCase()) {
     res.status(422).json({ error: 'Categoría de donación no reconocida.' });
     return;
   }
@@ -2474,7 +2496,7 @@ app.post('/api/v1/donations/match', async (req, res) => {
   const emergencyType = VALID_EMERGENCY_IDS.has(rawEm as EmergencyTypeId)
     ? (rawEm as EmergencyTypeId)
     : '';
-  const rawLimit = Number(req.body?.limit);
+  const rawLimit = asNumber(req.body?.limit);
   const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(20, Math.floor(rawLimit))) : 8;
 
   const balances = await readDonationBalances(PUBLIC_ALL_CENTERS, category);
@@ -2775,7 +2797,17 @@ app.get('/api/v1/donations/:folio/qr', async (req, res) => {
       short_code: shortLink.code,
       source,
       phase2_excluded: true,
-      donation: lot,
+      // Sin confirmar, el folio se puede adivinar: sale lo que va en la etiqueta, no lo que escribió quien dona
+      donation: lot.status !== 'comprometido' || worksAtCenter(resolveActor(req), lot.target_center_slug)
+        ? lot
+        : {
+            folio: lot.folio,
+            status: lot.status,
+            category: lot.category,
+            quantity: lot.quantity,
+            target_center_name: lot.target_center_name,
+            target_province: lot.target_province,
+          },
       qr_svg: qrSvg,
       barcode_svg: barcodeSvg,
     });
@@ -2946,7 +2978,7 @@ app.post('/api/v1/emergencies', async (req, res) => {
   const category = body.category;
   const alertLevel = body.alert_level;
   const provinces = Array.isArray(body.provinces)
-    ? body.provinces.map((p: unknown) => String(p).trim()).filter(Boolean).slice(0, 24)
+    ? body.provinces.map((p: unknown) => asText(p).trim()).filter(Boolean).slice(0, 24)
     : [];
   const cantons = typeof body.cantons === 'string' ? body.cantons.trim().slice(0, 200) : '';
   const issuingOrg = typeof body.issuing_org === 'string' ? body.issuing_org.trim() : '';
@@ -3174,6 +3206,22 @@ app.post('/api/v1/factcheck/analyze', async (req, res) => {
   }
 });
 
+/** El análisis vuelve desde el navegador: solo se guardan sus campos conocidos, y cortos. */
+function readAiAnalysis(raw: unknown): FactCheckAiAnalysis | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const data = raw as Record<string, unknown>;
+  const list = (value: unknown) =>
+    Array.isArray(value) ? value.slice(0, 12).map((v) => asText(v).trim().slice(0, 400)).filter(Boolean) : [];
+  return {
+    risk_signal: data.risk_signal === 'bajo' || data.risk_signal === 'alto' ? data.risk_signal : 'medio',
+    observed_cues: list(data.observed_cues),
+    recommended_verdict: isValidVerdict(data.recommended_verdict) ? data.recommended_verdict : 'en_revision',
+    verification_questions: list(data.verification_questions),
+    summary: asText(data.summary).trim().slice(0, 1500),
+    latency_ms: Math.max(0, asNumber(data.latency_ms) || 0),
+  };
+}
+
 app.post('/api/v1/factcheck', async (req, res) => {
   const body = req.body ?? {};
   const headline = typeof body.headline === 'string' ? body.headline.trim() : '';
@@ -3248,7 +3296,7 @@ app.post('/api/v1/factcheck', async (req, res) => {
 
   const canPublish = EDITORIAL_ROLES.has(actorRole);
   const aiAnalysis: FactCheckAiAnalysis | null =
-    body.ai_analysis && typeof body.ai_analysis === 'object' ? (body.ai_analysis as FactCheckAiAnalysis) : null;
+    readAiAnalysis(body.ai_analysis);
 
   const created = createFactCheck({
     headline,
@@ -3633,11 +3681,6 @@ app.post('/api/v1/community/ideas/:id/vote', createRateLimiter('community_votes'
 });
 
 // Outbound RSS 2.0 public feeds (strictly zero PII, never Phase 2)
-function getPublicOrigin(req: Request): string {
-  const proto = (req.headers['x-forwarded-proto'] as string)?.split(',')[0]?.trim() || req.protocol || 'https';
-  const host = (req.headers['x-forwarded-host'] as string)?.split(',')[0]?.trim() || req.get('host') || 'app.ayudaecuador.online';
-  return `${proto}://${host}`;
-}
 
 function buildEmergencyRssItems(origin: string): OutboundRssItem[] {
   return getActiveValidatedEmergencies().map((em) => ({
@@ -3683,7 +3726,7 @@ function buildNeedsRssItems(origin: string): OutboundRssItem[] {
 }
 
 app.get('/api/v1/feeds/emergencies.rss', (req, res) => {
-  const origin = getPublicOrigin(req);
+  const origin = resolvePublicOrigin(req);
   res.setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=60');
   res.send(
@@ -3698,7 +3741,7 @@ app.get('/api/v1/feeds/emergencies.rss', (req, res) => {
 });
 
 app.get('/api/v1/feeds/factcheck.rss', (req, res) => {
-  const origin = getPublicOrigin(req);
+  const origin = resolvePublicOrigin(req);
   res.setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=60');
   res.send(
@@ -3713,7 +3756,7 @@ app.get('/api/v1/feeds/factcheck.rss', (req, res) => {
 });
 
 app.get('/api/v1/feeds/needs.rss', (req, res) => {
-  const origin = getPublicOrigin(req);
+  const origin = resolvePublicOrigin(req);
   res.setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=60');
   res.send(
@@ -3728,7 +3771,7 @@ app.get('/api/v1/feeds/needs.rss', (req, res) => {
 });
 
 app.get('/api/v1/feeds/all.rss', (req, res) => {
-  const origin = getPublicOrigin(req);
+  const origin = resolvePublicOrigin(req);
   const combined = [
     ...buildEmergencyRssItems(origin),
     ...buildFactCheckRssItems(origin),
@@ -3749,7 +3792,7 @@ app.get('/api/v1/feeds/all.rss', (req, res) => {
 
 // Machine-readable Offline Sync & Integration Manifest
 app.get('/api/v1/sync/manifest.json', (req, res) => {
-  const origin = getPublicOrigin(req);
+  const origin = resolvePublicOrigin(req);
   res.json({
     platform: 'ayudaecuador.online',
     version: '2026.2',
@@ -3818,7 +3861,7 @@ app.post('/api/v1/volunteers', (req, res) => {
   const fullName = typeof body.full_name === 'string' ? body.full_name.trim() : '';
   const province = typeof body.province === 'string' ? body.province.trim() : '';
   const canton = typeof body.canton === 'string' ? body.canton.trim() : '';
-  const skills = Array.isArray(body.skills) ? body.skills.map(String) : [];
+  const skills = Array.isArray(body.skills) ? body.skills.map(asText) : [];
   const availability = isValidAvailability(body.availability) ? body.availability : 'inmediata';
   const organization = typeof body.organization === 'string' ? body.organization.trim() : 'Independiente';
   const privateContact = typeof body.private_contact === 'string' ? body.private_contact.trim() : '';
@@ -3896,7 +3939,7 @@ app.get('/api/v1/volunteers/activities', (req, res) => {
   res.json({
     count: activities.length,
     summary: getVolunteerSummaryStats(),
-    activities,
+    activities: activities.map((a) => toPublicActivity(a, true)),
   });
 });
 
@@ -3946,7 +3989,7 @@ app.post('/api/v1/volunteers/activities', (req, res) => {
   });
 
   res.status(deduplicated ? 200 : 201).json({
-    activity,
+    activity: toPublicActivity(activity, !deduplicated || hasRole(req, CENTER_TEAM)),
     deduplicated,
     message: deduplicated
       ? `Actividad ya sincronizada (${activity.folio}).`
@@ -3962,20 +4005,21 @@ app.get('/api/v1/volunteers/activities/:folio/receipt', (req, res) => {
     res.status(404).json({ error: 'Folio o actividad no encontrada.' });
     return;
   }
-  // El folio se puede adivinar: el texto sin revisar no sale por aquí tampoco
-  if (receipt.activity.status !== 'verificado' && !hasRole(req, CENTER_TEAM)) {
-    res.json({ ...receipt, activity: { ...receipt.activity, summary: '', volunteer_display_name: 'Por validar', verified_note: null } });
-    return;
-  }
-  res.json(receipt);
+  res.json({ ...receipt, activity: toPublicActivity(receipt.activity, hasRole(req, CENTER_TEAM)) });
 });
 
 app.get('/api/v1/volunteers/chain/verify', (_req, res) => {
   res.json(verifyActivityChain());
 });
 
-app.get('/api/v1/volunteers/worker-tasks', (_req, res) => {
-  const tasks = listWorkerTasks();
+app.get('/api/v1/volunteers/worker-tasks', (req, res) => {
+  const team = hasRole(req, CENTER_TEAM);
+  const tasks = listWorkerTasks().map((task) => team ? task : {
+    ...task,
+    title: 'Fuente por contrastar',
+    description: 'Entra con tu cuenta del equipo para ver de qué trata.',
+    claimed_by_code: null,
+  });
   res.json({
     count: tasks.length,
     human_gate_required: true,
@@ -4050,6 +4094,7 @@ app.post('/api/v1/volunteers/worker-tasks/:taskId/submit', (req, res) => {
 
   res.status(submitted.deduplicated ? 200 : 201).json({
     ...submitted,
+    activity: toPublicActivity(submitted.activity, true),
     message: `Resultado registrado con recibo sellado ${submitted.activity.folio} (#${submitted.activity.chain_index}). Pasa a revisión humana.`,
   });
 });
@@ -4070,10 +4115,22 @@ app.patch('/api/v1/volunteers/activities/:id/verify', (req, res) => {
     res.status(404).json({ error: 'Actividad no encontrada.' });
     return;
   }
-  res.json({ activity: updated });
+  res.json({ activity: toPublicActivity(updated, true) });
 });
 
 // Pure TypeScript fast HTML/text extractor (zero-browser, SSRF-guarded, auto-redacts PII)
+/** Lee solo el comienzo: una página enorme no debe llenar la memoria. */
+async function readBounded(upstream: globalThis.Response, maxBytes: number): Promise<string> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of upstream.body ?? []) {
+    chunks.push(chunk);
+    size += chunk.length;
+    if (size >= maxBytes) break;
+  }
+  return Buffer.concat(chunks).subarray(0, maxBytes).toString('utf8');
+}
+
 app.post('/api/v1/extract/clean', async (req, res) => {
   const rawContent = typeof req.body?.content === 'string' ? req.body.content.trim() : '';
   const rawUrl = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
@@ -4114,8 +4171,7 @@ app.post('/api/v1/extract/clean', async (req, res) => {
         res.status(415).json({ error: 'Solo se admiten páginas HTML o texto plano.' });
         return;
       }
-      const text = await upstream.text();
-      sourceToExtract = text.slice(0, 120_000);
+      sourceToExtract = (await readBounded(upstream, 1_000_000)).slice(0, 120_000);
       fetchedUrl = rawUrl;
     } catch {
       res.status(502).json({
@@ -4193,7 +4249,8 @@ app.get('/api/v1/public/feeds-manifest.json', (req, res) => {
 
 // Safe official proxy to Datos Abiertos Ecuador CKAN API (never fabricates datasets)
 app.get('/api/v1/datos-abiertos/search', async (req, res) => {
-  const rawQuery = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 120) : 'emergencia';
+  // Al recortar, un emoji puede quedar por la mitad y ya no se puede poner en una dirección
+  const rawQuery = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 120).replace(/[\uD800-\uDFFF]/gu, '') : 'emergencia';
   const q = rawQuery || 'emergencia';
   const officialPortalUrl = `https://www.datosabiertos.gob.ec/dataset/?q=${encodeURIComponent(q)}`;
   const ckanUrl = `https://www.datosabiertos.gob.ec/api/3/action/package_search?q=${encodeURIComponent(q)}&rows=8`;
@@ -4582,7 +4639,7 @@ app.post('/api/v1/infrastructure', (req, res) => {
     });
   }
 
-  res.status(deduplicated ? 200 : 201).json({ report, deduplicated });
+  res.status(deduplicated ? 200 : 201).json({ report: { ...report, idempotency_key: null }, deduplicated });
 });
 
 app.patch('/api/v1/infrastructure/:id', (req, res) => {
@@ -4634,6 +4691,11 @@ app.post('/api/v1/identity/session', createRateLimiter('identity_session', 20, 6
     res.status(422).json({
       error: 'Para escribir a una entidad debes identificarte con tu nombre y cédula/RUC (se almacena solo su hash cifrado).',
     });
+    return;
+  }
+
+  if (looksLikeStaff(fullName, organization)) {
+    res.status(422).json({ error: 'Escribe tu nombre y tu organización reales. No uses nombres del equipo de la plataforma.' });
     return;
   }
 
@@ -4733,7 +4795,7 @@ app.post('/api/v1/messages/threads/:id/reply', (req, res) => {
   }
 
   const result = appendMessageToThread({
-    thread_id: req.params.id,
+    thread_id: target?.id ?? req.params.id,
     session,
     moderator_role: isModerator ? actorRole : null,
     body: bodyText,
@@ -4776,7 +4838,7 @@ app.patch('/api/v1/messages/threads/:id/flag', (req, res) => {
     return;
   }
   const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : 'Posible uso indebido / fraude';
-  const updated = visible && flagOrBlockThread({ thread_id: req.params.id, status: nextStatus, reason });
+  const updated = visible && flagOrBlockThread({ thread_id: visible.id, status: nextStatus, reason });
   if (!updated) {
     res.status(404).json({ error: 'Conversación no encontrada.' });
     return;
@@ -6034,6 +6096,8 @@ app.get('/api/public/reviewed', (_req, res) => {
           alternate_route: publicListText(i.alternate_route),
           sources: source ? [{ url: source.url }] : [],
           help_types: i.help_types ?? null,
+          // El número de la troncal, para dibujar la carretera de la vía en el mapa.
+          route_ref: i.route_ref ?? null,
         };
       }),
   });
@@ -6172,8 +6236,8 @@ app.post('/api/v1/intake/:id/action', (req, res) => {
     return;
   }
 
-  const privilegedCuration = new Set(['approve', 'merge_into', 'discard', 'edit_fields', 'update_status', 'transition_state']);
-  if (privilegedCuration.has(action) && (!actor.authenticated || !INTAKE_CURATOR_ROLES.has(actorRole))) {
+  // Todas cambian lo publicado o devuelven el reporte completo, con su contacto
+  if (!actor.authenticated || !INTAKE_CURATOR_ROLES.has(actorRole)) {
     res.status(actor.authenticated ? 403 : 401).json({
       error: 'Se requiere credencial de curación válida para esta acción. El rol declarado por el cliente no autoriza.',
     });
@@ -6234,7 +6298,7 @@ app.post('/api/v1/intake/:id/action', (req, res) => {
     ...(coords.provided ? { latitude: coords.latitude, longitude: coords.longitude } : {}),
   });
 
-  if (outcome.error) {
+  if (outcome.error !== undefined) {
     res.status(outcome.requires_double_confirm ? 409 : 422).json({
       error: outcome.error,
       requires_double_confirm: Boolean(outcome.requires_double_confirm),
@@ -6243,6 +6307,16 @@ app.post('/api/v1/intake/:id/action', (req, res) => {
     return;
   }
 
+  appendAuditLog({
+    actor_role: actorRole,
+    actor_label: actorLabel(actor),
+    ip: req.ip,
+    user_agent: req.get('user-agent'),
+    action: `intake.${action}`,
+    target_type: 'intake',
+    target_id: outcome.item.code,
+    note: `Reporte: ${outcome.item.curation_state}, ${outcome.item.operational_status}.`,
+  });
   res.json(outcome);
 });
 
@@ -7186,7 +7260,7 @@ app.post('/api/v1/federated/custody/:lotId/transition', (req, res) => {
 });
 
 app.get('/api/v1/federated/blueprints/:name', async (req, res) => {
-  const entry = FEDERATED_BLUEPRINTS[req.params.name];
+  const entry = Object.hasOwn(FEDERATED_BLUEPRINTS, req.params.name) ? FEDERATED_BLUEPRINTS[req.params.name] : undefined;
   if (!entry) {
     res.status(404).json({ error: 'Blueprint no encontrado.' });
     return;
@@ -7206,6 +7280,8 @@ app.get('/api/v1/federated/blueprints/:name', async (req, res) => {
     res.status(404).json({ error: 'Archivo blueprint no disponible.' });
   }
 });
+
+app.use(finalErrorHandler);
 
 async function startServer() {
   const port = resolveServerPort();

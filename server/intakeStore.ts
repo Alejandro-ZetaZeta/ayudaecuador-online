@@ -14,6 +14,7 @@ import {
 import { verifyOntologyEdgesAgainstData } from './graphVerify.ts';
 import { redactSensitiveData } from './sourcesStore.ts';
 import { loadPersisted, mergeSavedWithSeeds, refreshUntouched, savePersisted } from './persistence.ts';
+import { BANK_ACCOUNT, ID_CARD } from './plainText.ts';
 
 export type IntakeFlow = 'centros' | 'necesidades' | 'vias_alertas';
 
@@ -67,6 +68,8 @@ export interface IntakeItem {
   /** Lo que el lugar entrega a la gente («Dónde hay ayuda»). */
   help_types?: HelpType[];
   alternate_route: string | null;
+  /** Número de la troncal que nombra la fuente (E20): el mapa público dibuja su trazado. */
+  route_ref?: string;
   flyer_image_data_url: string | null;
   ocr_text: string | null;
   text_incomplete: boolean;
@@ -235,8 +238,8 @@ function detectProvinceFromText(text: string): { province: string; city: string 
 function sanitizeOperationalContact(raw: string | null | undefined): string | null {
   if (!raw) return null;
   const cleaned = raw
-    .replace(/(cuenta\s*(?:de\s*)?(?:ahorros?|corriente)?\s*[:#-]?\s*)(\d[\d\s-]{6,18}\d)/gi, '[CUENTA OMITIDA]')
-    .replace(/(c\.?\s?i\.?\s*[:#-]?\s*)(\d{10})/gi, '[C.I. OMITIDA]')
+    .replace(BANK_ACCOUNT, '[CUENTA OMITIDA]')
+    .replace(ID_CARD, '[C.I. OMITIDA]')
     .trim();
   return cleaned ? cleaned.slice(0, 120) : null;
 }
@@ -268,6 +271,7 @@ function seedFromPublicElNino(): IntakeItem[] {
       items_or_capacity: rec.items_or_capacity,
       ...(rec.help_types ? { help_types: rec.help_types } : {}),
       alternate_route: rec.alternate_route,
+      ...(rec.route_ref ? { route_ref: rec.route_ref } : {}),
       flyer_image_data_url: null,
       ocr_text: null,
       text_incomplete: false,
@@ -307,7 +311,10 @@ function persistIntakeState(): void {
 const savedIntake = loadPersisted<IntakeItem[]>('intake');
 if (Array.isArray(savedIntake) && savedIntake.length > 0) {
   const validSaved = savedIntake.filter((item) => item && typeof item.id === 'string');
-  const merged = mergeSavedWithSeeds(intakeStore, refreshUntouched(intakeStore, validSaved));
+  // El número de la troncal sale del código, como la ubicación de las vías: llega aunque el registro ya esté guardado.
+  const routes = new Map(intakeStore.flatMap((i) => (i.route_ref ? [[i.id, i.route_ref] as const] : [])));
+  const withRoutes = refreshUntouched(intakeStore, validSaved).map((item) => (routes.has(item.id) ? { ...item, route_ref: routes.get(item.id) } : item));
+  const merged = mergeSavedWithSeeds(intakeStore, withRoutes);
   intakeStore.splice(0, intakeStore.length, ...merged);
 }
 

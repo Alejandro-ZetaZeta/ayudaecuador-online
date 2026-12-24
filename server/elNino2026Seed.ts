@@ -49,6 +49,11 @@ export interface CuratedTimelineRecord {
   longitude?: number;
   /** Qué marca el punto: el lugar mismo, la esquina que nombra la fuente, su cuadra o barrio, su recinto o el centro de la ciudad. */
   location_precision?: 'lugar' | 'esquina' | 'sector' | 'recinto' | 'ciudad';
+  /**
+   * Número de la troncal (E15, E20…) cuando la fuente lo nombra y es la vía afectada, no una referencia.
+   * Tiene que estar en public/geo/rutas de su provincia. Nunca se deduce del nombre de los pueblos.
+   */
+  route_ref?: string;
   /** Cantón (4 dígitos) y parroquia (6 dígitos) del DPA, los mismos de public/geo. */
   dpa_canton?: string;
   dpa_parroquia?: string;
@@ -298,7 +303,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     source_name: 'Ministerio de Ambiente y Energía', source_uri: 'https://x.com/EcuadorMAE/status/2135808198829609155',
     published_at: '2026-12-23T13:42:10-05:00',
     latitude: -0.6, longitude: -80.425, location_precision: 'ciudad', dpa_canton: '1314', dpa_parroquia: '131450',
-    earlier: [{ title: 'Albergue en la Universidad Católica, campus Bahía de Caráquez: 117 personas', source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2134823623643087113', published_at: '2026-12-20T20:29:00-05:00' }], reviewed_at: '2026-12-23T20:00:00-05:00', is_public: true,
+    earlier: [{ title: 'Albergue en la Universidad Católica, campus Bahía de Caráquez: 117 personas', source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2134823623643087113', published_at: '2026-12-20T20:29:00-05:00' }, { title: 'Un medio informó que el refugio de la PUCE tiene capacidad para 120 familias', source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2135065259874332699', published_at: '2026-12-21T12:30:00-05:00' }], reviewed_at: '2026-12-23T23:30:00-05:00', is_public: true,
   },
   {
     id: 'a-24', category: 'acopio', title: 'Acopios de Machala para Manabí',
@@ -509,6 +514,18 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     latitude: 0.81372, longitude: -77.71694, location_precision: 'esquina', dpa_canton: '0401', dpa_parroquia: '040150',
     source_name: 'Polimétrica', source_uri: 'https://www.facebook.com/1218929911552658/posts/1846749117460519',
     published_at: '2026-12-17T15:40:00-05:00', reviewed_at: '2026-12-23T22:05:00-05:00', is_public: true,
+  },
+  {
+    id: 'a-42', category: 'albergue', title: 'Albergue en la Universidad Laica Eloy Alfaro, extensión Bahía de Caráquez',
+    summary: 'Alojamiento temporal para unas 80 personas evacuadas desde San Vicente.',
+    province: 'Manabí', city: 'Bahía de Caráquez', address_or_ref: 'Universidad Laica Eloy Alfaro de Manabí, extensión Bahía de Caráquez',
+    public_contact: null, operating_hours: null, items_or_capacity: 'Capacidad para unas 80 personas',
+    confidence: 'media', verification_status: 'reportado_medio', needs_verification: false,
+    verification_note: 'El punto del mapa es el campus.', alternate_route: null, operational_status: 'activo',
+    latitude: -0.6248, longitude: -80.42521, location_precision: 'lugar', dpa_canton: '1314', dpa_parroquia: '131450',
+    help_types: ['techo'],
+    source_name: 'Polimétrica', source_uri: 'https://quenoticias.com/noticias/ayudas-gobierno-el-nino-santa-elena-manabi-guayas/',
+    published_at: '2026-12-22T12:52:00-05:00', is_public: true,
   },
 
   // ── Necesidades ───────────────────────────────────────────────────────
@@ -827,15 +844,18 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     published_at: '2026-12-21T21:26:00-05:00', is_public: true,
   },
   {
-    id: 'v-03', category: 'via', title: 'Vía cerrada: Alóag – Santo Domingo km 82 y 83',
-    summary: 'Cerrada por deslizamientos. El MIT prevé habilitarla el 25 de diciembre.',
+    id: 'v-03', category: 'via', title: 'Alóag – Santo Domingo, km 82 y 83: paso con horario',
+    summary: 'Pasan solo vehículos livianos y buses, por turnos en el km 83. La carga pesada tiene anunciado su paso desde el 25 de diciembre, de 06:00 a 12:00. Si llueve, la vía puede volver a cerrarse.',
     province: 'Santo Domingo de los Tsáchilas', city: 'km 83', address_or_ref: 'Alóag – Santo Domingo, km 82 y 83',
-    public_contact: 'ECU 911', operating_hours: null, items_or_capacity: 'Cerrada',
-    confidence: 'alta', verification_status: 'verificado_oficial', needs_verification: false,
-    verification_note: null, alternate_route: 'Santo Domingo – Las Mercedes – Los Bancos', operational_status: 'cerrada_total',
-    source_name: 'Ministerio de Infraestructura (MIT)', source_uri: 'https://x.com/MIT_Ecuador/status/2135763581136253407',
-    published_at: '2026-12-23T10:44:52-05:00', is_public: true,
-    earlier: [{ title: 'Vía cerrada: Alóag – Santo Domingo km 83', source_name: 'ECU 911 Portoviejo', source_uri: 'https://x.com/ECU911PVO/status/2135340700812099884', published_at: '2026-12-22T06:44:00-05:00' }],
+    public_contact: 'ECU 911', operating_hours: 'Livianos y buses: 06:00 a 18:00', items_or_capacity: 'Solo livianos y buses, por turnos',
+    confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
+    verification_note: 'Antes de viajar, confirma con el ECU 911 que siga abierta.', alternate_route: 'Santo Domingo – Las Mercedes – Los Bancos', operational_status: 'paso_parcial',
+    source_name: 'Polimétrica', source_uri: 'https://www.metroecuador.com.ec/noticias/2026/12/24/estado-de-las-vias-en-ecuador-este-24-de-diciembre-revisa-los-cierres-y-restricciones-antes-de-viajar/',
+    published_at: '2026-12-24T07:41:16-05:00', is_public: true,
+    earlier: [
+      { title: 'Vía cerrada: Alóag – Santo Domingo km 82 y 83', source_name: 'Ministerio de Infraestructura (MIT)', source_uri: 'https://x.com/MIT_Ecuador/status/2135763581136253407', published_at: '2026-12-23T10:44:52-05:00' },
+      { title: 'Vía cerrada: Alóag – Santo Domingo km 83', source_name: 'ECU 911 Portoviejo', source_uri: 'https://x.com/ECU911PVO/status/2135340700812099884', published_at: '2026-12-22T06:44:00-05:00' },
+    ],
   },
   {
     id: 'v-04', category: 'via', title: 'Vías con paso parcial en Manabí',
@@ -851,7 +871,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
   {
     id: 'v-05', category: 'via', title: 'Vía cerrada: E15 San Vicente – Canoa (Briceño)',
     summary: 'Cerrada por el desbordamiento del río Napo sobre el puente Charco y deslaves en Rancho Rojo y Alcatraz.',
-    province: 'Manabí', city: 'Briceño', address_or_ref: 'E15 San Vicente – Canoa',
+    province: 'Manabí', city: 'Briceño', address_or_ref: 'E15 San Vicente – Canoa', route_ref: 'E15',
     public_contact: null, operating_hours: null, items_or_capacity: 'Cerrada',
     confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
     verification_note: null, alternate_route: 'E15 Canoa – Jama; E383 San Vicente – San Antonio, con precaución por deslaves', operational_status: 'cerrada_total',
@@ -935,7 +955,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
   {
     id: 'v-13', category: 'via', title: 'Paso habilitado: E15 sector Cinco Cerros',
     summary: 'MIT confirmó circulación rehabilitada entre Manabí y Santa Elena.',
-    province: 'Manabí', city: 'Cinco Cerros', address_or_ref: 'E15 Manabí – Santa Elena',
+    province: 'Manabí', city: 'Cinco Cerros', address_or_ref: 'E15 Manabí – Santa Elena', route_ref: 'E15',
     public_contact: null, operating_hours: null, items_or_capacity: 'Habilitada',
     confidence: 'media', verification_status: 'reportado_medio', needs_verification: false, verification_note: null,
     alternate_route: null, source_name: 'Ecuador en Directo', source_uri: 'https://x.com/EcEnDirecto/status/2135367001551798688',
@@ -953,7 +973,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
   {
     id: 'v-15', category: 'via', title: 'Vía cerrada: Cuenca – Molleturo – Naranjal',
     summary: 'Cerrada en los km 96 y 103 de la E582.',
-    province: 'Azuay', city: 'Molleturo', address_or_ref: 'E582 Cuenca – Molleturo – Naranjal, km 96 y 103',
+    province: 'Azuay', city: 'Molleturo', address_or_ref: 'E582 Cuenca – Molleturo – Naranjal, km 96 y 103', route_ref: 'E582',
     public_contact: null, operating_hours: null, items_or_capacity: 'Cerrada',
     confidence: 'alta', verification_status: 'verificado_oficial', needs_verification: false,
     verification_note: null, alternate_route: 'El Triunfo (Manuel J. Calle) – La Troncal – Cochancay', operational_status: 'cerrada_total',
@@ -981,14 +1001,15 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     published_at: '2026-12-23T12:01:00-05:00', is_public: true,
   },
   {
-    id: 'v-18', category: 'via', title: 'Rumisitana – Las Antenas (Nanegalito)',
-    summary: 'Un aviso atribuido al ECU 911 Quito la da por cerrada por un deslizamiento.',
+    id: 'v-18', category: 'via', title: 'Vía cerrada: Rumisitana – Las Antenas (Nanegalito)',
+    summary: 'Cerrada por un deslizamiento de tierra.',
     province: 'Pichincha', city: 'Quito', address_or_ref: 'Nanegalito, vía Rumisitana – Las Antenas',
-    public_contact: null, operating_hours: null, items_or_capacity: null,
-    confidence: 'media', verification_status: 'por_confirmar', needs_verification: true,
-    verification_note: 'No se pudo abrir la publicación y no figura en el reporte nacional del 23-12. Confirmar antes de publicar.', alternate_route: null, operational_status: 'en_evaluacion',
-    source_name: 'ECU 911 Quito', source_uri: 'https://x.com/ECU911Quito/status/2135713350780674316',
-    published_at: '2026-12-23T07:25:17-05:00', is_public: true,
+    public_contact: null, operating_hours: null, items_or_capacity: 'Cerrada',
+    confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
+    verification_note: null, alternate_route: null, operational_status: 'cerrada_total',
+    source_name: 'Polimétrica', source_uri: 'https://www.eluniverso.com/comunidad/quito/estado-de-las-vias-en-pichincha-este-24-de-diciembre-de-2026-cierres-y-carreteras-habilitadas-nota/',
+    published_at: '2026-12-24T10:25:49-05:00', is_public: true,
+    earlier: [{ title: 'Rumisitana – Las Antenas (Nanegalito)', source_name: 'ECU 911 Quito', source_uri: 'https://x.com/ECU911Quito/status/2135713350780674316', published_at: '2026-12-23T07:25:17-05:00' }],
   },
   {
     id: 'v-19', category: 'via', title: 'Socavón en el redondel de Vuelta Larga',
@@ -1023,7 +1044,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
   {
     id: 'v-22', category: 'via', title: 'Esmeraldas – Quinindé (E20): paso parcial',
     summary: 'Socavones y hundimientos entre San Mateo y Viche: Winchele, Chinca y el cementerio de Viche. Más adelante, taludes caídos en El Roto y El Mirador.',
-    province: 'Esmeraldas', city: 'Viche', address_or_ref: 'E20 Esmeraldas – Quinindé',
+    province: 'Esmeraldas', city: 'Viche', address_or_ref: 'E20 Esmeraldas – Quinindé', route_ref: 'E20',
     public_contact: null, operating_hours: null, items_or_capacity: null,
     confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
     verification_note: null, alternate_route: null, operational_status: 'paso_parcial',
@@ -1105,6 +1126,17 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     location_precision: 'ciudad', dpa_canton: '0701', dpa_parroquia: '070152',
     source_name: 'Polimétrica', source_uri: 'https://www.facebook.com/103967952497199/posts/1195342236680785',
     published_at: '2026-12-23T11:24:16-05:00', is_public: true,
+  },
+  {
+    id: 'v-35', category: 'via', title: 'Vía cerrada: Balsapamba – Chimbo, por El Torneado',
+    summary: 'No hay paso entre Balsapamba y Chimbo por El Torneado.',
+    province: 'Bolívar', city: 'Balsapamba / Chimbo', address_or_ref: 'Balsapamba – Chimbo, por El Torneado',
+    public_contact: null, operating_hours: null, items_or_capacity: 'Cerrada',
+    confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
+    verification_note: null, alternate_route: 'E491; Chimbo – Guaranda; recinto El Tejar', operational_status: 'cerrada_total',
+    location_precision: 'ciudad',
+    source_name: 'Polimétrica', source_uri: 'https://www.teleamazonas.com/actualidad/noticias/ecuador/cierres-viales-ecuador-24-diciembre-ecu-136848/',
+    published_at: '2026-12-24T07:47:24-05:00', is_public: true,
   },
   {
     id: 'v-26', category: 'alerta', title: 'Calles con agua en Guayaquil por lluvias y pleamar',

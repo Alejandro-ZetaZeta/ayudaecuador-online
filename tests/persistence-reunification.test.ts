@@ -93,7 +93,9 @@ test('persiste casos, claims, matches, auditoría y contadores de reunificación
     // 5. Comprobar el snapshot en disco y su privacidad.
     const snapshotPath = path.join(dataDir, 'reunification.json');
     assert.ok(fs.existsSync(snapshotPath), 'debe existir reunification.json');
-    assert.equal(fs.statSync(snapshotPath).mode & 0o777, 0o600, 'el snapshot debe tener permisos 0600');
+    if (process.platform !== 'win32') {
+      assert.equal(fs.statSync(snapshotPath).mode & 0o777, 0o600, 'el snapshot debe tener permisos 0600');
+    }
     const rawSnapshot = fs.readFileSync(snapshotPath, 'utf8');
     const snapshot = JSON.parse(rawSnapshot) as { version: number; data: Record<string, any> };
     assert.equal(snapshot.version, 1);

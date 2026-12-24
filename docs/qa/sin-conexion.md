@@ -5,8 +5,8 @@ Con un teléfono que pierde la señal. Cómo se usan: [README](README.md).
 ## SIN-01 · Un pedido sin señal espera y sale solo
 
 - **Rol:** visitante
-- **Pasos:** abrir «Necesito ayuda», cortar la conexión, llenar y enviar. Recuperar la señal.
-- **Resultado esperado:** se guarda solo, sin pedir permiso aparte. Sale «Lo guardamos en tu teléfono». El resultado y el aviso dicen que una copia quedó en este teléfono, que se enviará al volver la señal y que cualquiera que use este navegador puede abrirla, con «Borrar» al lado. Al volver la señal se envía solo y muestra su código. El equipo recibe un pedido, con la hora en que se guardó.
+- **Pasos:** abrir «Necesito ayuda», cortar la conexión, llenar y enviar. Recuperar la señal. Anotar el código, cerrar el aviso, mostrar la clave y consultar el pedido.
+- **Resultado esperado:** se guarda solo, sin pedir permiso aparte. Sale «Lo guardamos en tu teléfono». El resultado y el aviso dicen que una copia quedó en este teléfono, que se enviará al volver la señal y que cualquiera que use este navegador puede abrirla, con «Borrar» al lado. Al volver la señal se envía solo y muestra su código. El equipo recibe un pedido, con la hora en que se guardó. La clave sigue disponible en la pantalla del envío y la consulta muestra «Recibido».
 
 ## SIN-02 · No se duplican pedidos
 
