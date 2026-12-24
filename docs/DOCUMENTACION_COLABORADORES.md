@@ -202,6 +202,8 @@ npm start
 
 Todas las rutas viven bajo `/api/` y devuelven JSON salvo los feeds `.lnd`, `LICENSE` y `DOCUMENTACION_COLABORADORES.md`.
 
+Límites por persona y por minuto: 120 en toda la API; 10 en `POST /api/v1/muro` y `POST /api/v1/community/ideas`; 30 en `POST /api/v1/community/ideas/:id/vote`; 20 en `POST /api/v1/a2a/reports` y `POST /api/v1/quick-reports`. Al pasarlo, la respuesta es 429 con `Retry-After`.
+
 ### 6.1 Salud, contratos y documentación
 - `GET /api/health` — estado básico del servicio.
 - `GET /api/v1/openapi.json` — contrato OpenAPI 3.1 autodescubrible.
