@@ -55,13 +55,20 @@ test('SIN-01 · Un pedido sin señal espera y sale solo', async ({ page, context
   expect(Math.abs(Date.parse(pedido.written_at) - escrito), 'el equipo ve cuándo se escribió').toBeLessThan(60_000);
   await espera(page).getByRole('button', { name: 'Ya lo anoté' }).click();
   await expect(espera(page)).toBeHidden();
+  await page.getByRole('button', { name: 'Mostrar mi clave' }).click();
+  const clave = await page.getByLabel('Clave privada para anotar').inputValue();
+  await page.getByRole('link', { name: 'Consultar mi pedido' }).click();
+  await page.getByLabel('Código del pedido', { exact: true }).fill(pedido.id);
+  await page.getByLabel('Clave privada', { exact: true }).fill(clave);
+  await page.getByRole('button', { name: 'Consultar estado' }).click();
+  await expect(page.getByRole('region', { name: 'Estado del pedido' })).toContainText('Recibido');
 });
 
 test('SIN-02 · No se duplican pedidos', async ({ page, app, abrir }) => {
   await abrir('ayuda');
   // El servidor lo recibe, pero la respuesta se pierde en el camino
   let perdidas = 0;
-  const enviados: { idempotency_key: string; written_at?: string }[] = [];
+  const enviados: { idempotency_key: string; written_at?: string; tracking_hash?: string }[] = [];
   await page.route(ENVIOS, async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
     enviados.push(route.request().postDataJSON());
@@ -83,8 +90,11 @@ test('SIN-02 · No se duplican pedidos', async ({ page, app, abrir }) => {
   expect(await pedidos(app)).toHaveLength(1);
   expect(enviados.length).toBeGreaterThanOrEqual(2);
   expect(enviados[0].idempotency_key).toBeTruthy();
+  expect(enviados[0].tracking_hash).toMatch(/^[a-f0-9]{64}$/);
   for (const envio of enviados) {
-    expect(envio).toMatchObject({ lopdp_consent_accepted: true, lopdp_consent_version: LOPDP_CONSENT_VERSION });
+    expect(envio).toMatchObject({
+      tracking_hash: enviados[0].tracking_hash, lopdp_consent_accepted: true, lopdp_consent_version: LOPDP_CONSENT_VERSION,
+    });
   }
   // Solo la copia guardada lleva la hora del teléfono: lo que llega enseguida no debe parecer atrasado.
   expect(enviados[0].written_at).toBeUndefined();

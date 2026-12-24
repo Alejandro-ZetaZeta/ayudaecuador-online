@@ -154,7 +154,7 @@ describe('reportes rápidos privados', { timeout: 60000 }, () => {
     assert.equal(original?.consent?.version, 'lopdp-ec-2026.2');
     assert.equal(original?.written_at, written_at);
     assert.ok(Date.parse(original.consent.accepted_at) > Date.parse(written_at));
-    const retry = await post({ ...pedido, lopdp_consent_version: 'lopdp-ec-2026.3' });
+    const retry = await post({ ...pedido, lopdp_consent_version: 'lopdp-ec-2026.5' });
     assert.equal(retry.res.status, 200);
     assert.equal(retry.body.id, first.body.id);
     assert.deepEqual((await stored())?.consent, original.consent);
@@ -167,7 +167,7 @@ describe('reportes rápidos privados', { timeout: 60000 }, () => {
     };
     const cases = [
       [{}, 'desconocida'],
-      [{ lopdp_consent_version: 'lopdp-ec-2099.1' }, 'desconocida'],
+      [{ lopdp_consent_version: 'lopdp-ec-2026.4' }, 'desconocida'],
       [{ lopdp_consent_version: ['lopdp-ec-2026.2'] }, 'desconocida'],
       [{ lopdp_consent_version: 'lopdp-ec-2026.3' }, 'lopdp-ec-2026.3'],
       [{ lopdp_consent_accepted: false, lopdp_consent_version: 'lopdp-ec-2026.2' }, undefined],

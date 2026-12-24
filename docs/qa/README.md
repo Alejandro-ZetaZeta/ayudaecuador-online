@@ -26,6 +26,8 @@ npm run qa:guiones                       # solo comprueba que guiones y pruebas 
 
 Usan el Chrome de tu computadora. Si no lo tienes: `npx playwright install chromium` y agrega `BROWSER_CHANNEL=chromium` delante del comando.
 
+Corren en Linux, macOS y Windows. En Windows no hace falta abrir la terminal como administrador.
+
 Cada prueba levanta su propio servidor, en un puerto libre y con una carpeta temporal que borra al terminar. No leen tu `.env`, no tocan tus datos y no salen a internet: los mapas, las noticias y el inicio de sesión están simulados. Todos los datos son inventados.
 
 Si una falla, la captura y la traza quedan en `.e2e/resultados/`. Para ver la traza paso a paso: `npx playwright show-trace <archivo trace.zip>`.

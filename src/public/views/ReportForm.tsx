@@ -11,8 +11,10 @@ import {
 import { pickHelp, useHelp } from '../help';
 import { ItemList } from '../ItemList';
 import { ReviewedStatus } from '../ReviewedStatus';
-import { savePending, usePending } from '../pending';
+import { savePending, usePending, type PendingReport } from '../pending';
 import { newKey, SendError, sendReport, shrinkPhoto } from '../submit';
+import { createTracking } from '../tracking';
+import { TrackingKey } from '../TrackingKey';
 import LegalLine from '../LegalLine';
 import PendingCopy, { forget } from '../PendingCopy';
 
@@ -131,7 +133,7 @@ function Nearby({ topic, province, at }: Pick<Draft, 'topic' | 'province' | 'at'
   );
 }
 
-function Done({ kind, id, noPhotos }: { kind: QuickReportKind; id: string; noPhotos: boolean }) {
+function Done({ kind, id, noPhotos, secret }: { kind: QuickReportKind; id: string; noPhotos: boolean; secret?: string }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -144,6 +146,9 @@ function Done({ kind, id, noPhotos }: { kind: QuickReportKind; id: string; noPho
         <p className="pub-code">{id}</p>
         <p>Anótalo o toma una captura de pantalla.</p>
       </Notice>
+      {kind === 'ayuda' && (secret
+        ? <TrackingKey secret={secret} />
+        : <p>Tu pedido llegó, pero no se pudo activar la consulta privada. Conserva el código para hablar con el equipo.</p>)}
       {noPhotos && (
         <Notice tone="warn" title="Las fotos no se guardaron">
           <p>Estamos recibiendo demasiadas. Lo que escribiste sí llegó.</p>
@@ -163,17 +168,23 @@ function Done({ kind, id, noPhotos }: { kind: QuickReportKind; id: string; noPho
 }
 
 /** El aviso de arriba (PendingReports) dice si ya se envió y da el código. */
-function Waiting({ id }: { id: string }) {
+function Waiting({ id, secret }: { id: string; secret?: string }) {
   const { items, loaded, storageError } = usePending();
   const item = items.find((i) => i.key === id);
+  const sent = item?.sent;
+  const [receipt, setReceipt] = useState<PendingReport['sent']>();
+  useEffect(() => {
+    if (sent?.tracking_enabled) setReceipt(sent);
+  }, [sent]);
+  const arrived = sent ?? receipt;
   const title = !loaded || storageError ? 'Estado de tu envío'
-    : item?.sent ? 'Listo, ya lo recibimos'
+    : arrived ? 'Listo, ya lo recibimos'
     : !item ? 'Este envío ya no está guardado'
     : item.unreadable || item.error ? 'Tu envío necesita atención'
     : 'Lo guardamos en tu teléfono';
   const message = storageError ? 'No pudimos consultar el estado. Vuelve a intentarlo antes de enviar un pedido nuevo.'
     : !loaded ? 'Estamos consultando el estado de tu envío.'
-    : item?.sent ? 'Una persona del equipo tiene que leerlo. No sabemos cuánto va a tardar.'
+    : arrived ? 'Una persona del equipo tiene que leerlo. No sabemos cuánto va a tardar.'
     : !item ? 'Se borró de este dispositivo. Si no anotaste un código, no podemos confirmar si llegó.'
     : item.unreadable || item.error ? 'El aviso de arriba dice qué pasó y qué puedes hacer.'
     : 'Todavía no confirmamos que llegó. Una copia quedó en este teléfono y se enviará cuando vuelva la señal. Deja esta página abierta, o vuelve a abrirla con señal en este navegador. Arriba verás tu código cuando llegue.';
@@ -185,6 +196,11 @@ function Waiting({ id }: { id: string }) {
   return (
     <div className="pub-stack pub-stack--loose pub-prose">
       <h1 className="pub-h1" tabIndex={-1} ref={heading}>{title}</h1>
+      {loaded && !storageError && (item?.kind === 'ayuda' || (arrived && secret)) && !item?.error && !item?.unreadable && (
+        secret && (!arrived || arrived.tracking_enabled)
+          ? <TrackingKey secret={secret} pending={!arrived} />
+          : <p>La consulta privada no está disponible para este pedido.</p>
+      )}
       <div className="pub-stack">
         <p>{message}</p>
         {item && !item.sent && <PendingCopy id={id} />}
@@ -209,9 +225,9 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
   const [errors, setErrors] = useState<Errors>({});
   const [progress, setProgress] = useState<number | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [done, setDone] = useState<{ id: string; noPhotos: boolean } | null>(null);
+  const [done, setDone] = useState<{ id: string; noPhotos: boolean; secret?: string } | null>(null);
   const [waiting, setWaiting] = useState(false);
-  const attempt = useRef({ body: '', key: '' });
+  const attempt = useRef<{ body: string; key: string; tracking: Awaited<ReturnType<typeof createTracking>> } | null>(null);
   const busy = useRef(false);
   const completed = useRef(false);
   const form = useRef<HTMLFormElement>(null);
@@ -294,13 +310,17 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
     };
     // Reintentar lo mismo usa la misma clave (no se duplica); si la persona corrigió algo, es un envío nuevo.
     const body = JSON.stringify(report);
-    if (attempt.current.body !== body) attempt.current = { body, key: newKey() };
-    const { key } = attempt.current;
-    // Sin hora del teléfono: solo la copia guardada la lleva. Con un reloj atrasado, un pedido de ahora parecería viejo.
-    const payload = { ...report, idempotency_key: key };
     busy.current = true;
     setProgress(0);
     try {
+      if (attempt.current?.body !== body) {
+        attempt.current = { body, key: newKey(), tracking: kind === 'ayuda' ? await createTracking() : null };
+      }
+      const { key, tracking } = attempt.current;
+      // Sin hora del teléfono: solo la copia guardada la lleva. Con un reloj atrasado, un pedido de ahora parecería viejo.
+      const payload = {
+        ...report, idempotency_key: key, ...(tracking && { tracking_hash: tracking.hash }),
+      };
       const sent = await sendReport(payload, setProgress).catch(async (err) => {
         if (!(err instanceof SendError) || !err.retry) throw err;
         await savePending(kind, key, payload).catch(() => {
@@ -310,7 +330,10 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
       completed.current = true;
       saveDraft(kind, null);
       if (fixes) forget(fixes);
-      if (sent) setDone({ id: sent.id, noPhotos: photos.length > 0 && sent.photos_saved === 0 });
+      if (sent) setDone({
+        id: sent.id, noPhotos: photos.length > 0 && sent.photos_saved === 0,
+        secret: sent.tracking_enabled ? tracking?.key : undefined,
+      });
       else setWaiting(true);
     } catch (err) {
       setFailure((err as Error).message);
@@ -320,7 +343,7 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
     }
   };
 
-  if (waiting) return <Waiting id={attempt.current.key} />;
+  if (waiting && attempt.current) return <Waiting id={attempt.current.key} secret={attempt.current.tracking?.key} />;
   if (done) return <Done kind={kind} {...done} />;
 
   return (
