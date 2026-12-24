@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { setAsideDiscarded } from './discardedRecords.ts';
 import { loadPersisted, savePersisted } from './persistence.ts';
 import { redactSensitiveData } from './sourcesStore.ts';
+import { BANK_ACCOUNT, ID_CARD } from './plainText.ts';
 
 export interface A2AResearchSubmission {
   id: string;
@@ -167,8 +168,8 @@ export function submitA2AReport(input: {
   // Keep public operational contact untouched if flagged as bank/CI; redact bank/CI patterns
   const cleanContact = input.public_contact
     ? input.public_contact
-        .replace(/(cuenta\s*(?:de\s*)?(?:ahorros?|corriente)?\s*[:#-]?\s*)(\d[\d\s-]{6,18}\d)/gi, '[CUENTA OMITIDA]')
-        .replace(/(c\.?\s?i\.?\s*[:#-]?\s*)(\d{10})/gi, '[C.I. OMITIDA]')
+        .replace(BANK_ACCOUNT, '[CUENTA OMITIDA]')
+        .replace(ID_CARD, '[C.I. OMITIDA]')
         .trim()
         .slice(0, 120)
     : null;

@@ -20,7 +20,7 @@ async function filesIn(dir: string): Promise<{ name: string; body: Buffer }[]> {
   const entries = await fs.readdir(dir, { recursive: true, withFileTypes: true });
   return Promise.all(entries.filter((e) => e.isFile()).map(async (e) => {
     const file = path.join(e.parentPath, e.name);
-    return { name: path.relative(dir, file), body: await fs.readFile(file) };
+    return { name: path.relative(dir, file).replaceAll(path.sep, '/'), body: await fs.readFile(file) };
   }));
 }
 
