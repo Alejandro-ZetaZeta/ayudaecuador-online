@@ -464,6 +464,41 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     published_at: '2026-12-22T12:43:00-05:00', is_public: true,
   },
 
+  // Acopios del resto de provincias (Polimétrica, 17 dic).
+  {
+    id: 'a-39', category: 'acopio', title: 'Centro de acopio en el Restaurante Privilegio (San Gabriel)',
+    summary: 'Punto de la campaña de Rotaract para las familias de San Vicente (Manabí).',
+    province: 'Carchi', city: 'San Gabriel', address_or_ref: 'Restaurante Privilegio, calles García Moreno y avenida Los Andes',
+    public_contact: null, operating_hours: null, items_or_capacity: 'Agua embotellada, alimentos no perecibles, ropa, pañales, fórmula infantil, medicinas selladas y comida para mascotas',
+    confidence: 'media', verification_status: 'por_confirmar', needs_verification: false,
+    verification_note: 'El punto del mapa es el centro de San Gabriel: la fuente no da la dirección exacta.', alternate_route: null, operational_status: 'activo',
+    latitude: 0.5928, longitude: -77.8289, location_precision: 'ciudad', dpa_canton: '0405', dpa_parroquia: '040550',
+    source_name: 'Polimétrica', source_uri: 'https://www.facebook.com/1218929911552658/posts/1846749117460519',
+    published_at: '2026-12-17T15:40:00-05:00', is_public: true,
+  },
+  {
+    id: 'a-40', category: 'acopio', title: 'Centro de acopio en Comercial Martínez (Huaca)',
+    summary: 'Punto de la campaña de Rotaract para las familias de San Vicente (Manabí).',
+    province: 'Carchi', city: 'Huaca', address_or_ref: 'Comercial Martínez (ferretería), en la Panamericana',
+    public_contact: null, operating_hours: null, items_or_capacity: 'Agua embotellada, alimentos no perecibles, ropa, pañales, fórmula infantil, medicinas selladas y comida para mascotas',
+    confidence: 'media', verification_status: 'por_confirmar', needs_verification: false,
+    verification_note: 'El punto del mapa es el centro de Huaca: la fuente no da la dirección exacta.', alternate_route: null, operational_status: 'activo',
+    latitude: 0.64415, longitude: -77.71459, location_precision: 'ciudad', dpa_canton: '0406', dpa_parroquia: '040650',
+    source_name: 'Polimétrica', source_uri: 'https://www.facebook.com/1218929911552658/posts/1846749117460519',
+    published_at: '2026-12-17T15:40:00-05:00', is_public: true,
+  },
+  {
+    id: 'a-41', category: 'acopio', title: 'Centro de acopio en Paola Boutique (Tulcán)',
+    summary: 'Punto de la campaña de Rotaract para las familias de San Vicente (Manabí).',
+    province: 'Carchi', city: 'Tulcán', address_or_ref: 'Paola Boutique, esquina de las calles Bolívar y Junín',
+    public_contact: null, operating_hours: null, items_or_capacity: 'Agua embotellada, alimentos no perecibles, ropa, pañales, fórmula infantil, medicinas selladas y comida para mascotas',
+    confidence: 'media', verification_status: 'por_confirmar', needs_verification: false,
+    verification_note: 'El punto del mapa es el centro de Tulcán: la fuente no da la dirección exacta.', alternate_route: null, operational_status: 'activo',
+    latitude: 0.8117, longitude: -77.7186, location_precision: 'ciudad', dpa_canton: '0401', dpa_parroquia: '040150',
+    source_name: 'Polimétrica', source_uri: 'https://www.facebook.com/1218929911552658/posts/1846749117460519',
+    published_at: '2026-12-17T15:40:00-05:00', is_public: true,
+  },
+
   // ── Necesidades ───────────────────────────────────────────────────────
   {
     id: 'n-01', category: 'necesidad', title: 'Botas y artículos de higiene en Manta',
