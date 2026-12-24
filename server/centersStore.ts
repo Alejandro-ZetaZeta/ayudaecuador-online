@@ -4,6 +4,7 @@ import { OFFICIAL_MTDH_CENTERS } from '../src/data/officialMtdhCenters.ts';
 import {
   NEED_CATEGORY_LABEL, sortCentersByHierarchy, type CenterOperationalStatus, type EntitySector, type NeedCategory, type OfficialBulletinItem, type PreviewCenter, type PreviewNeed,
 } from '../src/types/sitedeck.ts';
+import { helpExpiresAt, helpWords, isHelpCurrent, type CenterHelp, type HelpPlace } from '../src/types/centerHelp.ts';
 import { parseCuratorTokenBindings, sharedAccount, type ResolvedActor } from './auth/actor.ts';
 import { listPublicEntityApplications, type PublicEntityApplication } from './governanceStore.ts';
 import { loadPersisted, savePersisted } from './persistence.ts';
@@ -15,7 +16,7 @@ import { loadPersisted, savePersisted } from './persistence.ts';
 interface CenterChange {
   at: string;
   slug: string;
-  kind: 'estado' | 'necesidad' | 'cubierta' | 'recibe' | 'gestor';
+  kind: 'estado' | 'necesidad' | 'cubierta' | 'recibe' | 'entrega' | 'gestor';
   /** Lo que puede leer cualquiera. Nunca lleva el nombre de quien hizo el cambio. */
   message: string;
   from?: string;
@@ -26,6 +27,7 @@ interface CentersState {
   status: Record<string, CenterOperationalStatus>;
   needs: Record<string, PreviewNeed[]>;
   accepts: Record<string, NeedCategory[]>;
+  gives: Record<string, CenterHelp>;
   managers: Record<string, { name: string; centers: string[] }>;
   bulletins: (OfficialBulletinItem & { by: string; withdrawn_at?: string; withdrawn_by?: string })[];
   history: CenterChange[];
@@ -37,7 +39,7 @@ const MAX_NEEDS = 60;
 const PUBLIC_UPDATES = 10;
 
 let state: CentersState = {
-  status: {}, needs: {}, accepts: {}, managers: {}, bulletins: [], history: [],
+  status: {}, needs: {}, accepts: {}, gives: {}, managers: {}, bulletins: [], history: [],
   ...loadPersisted<Partial<CentersState>>('centers'),
 };
 
@@ -77,6 +79,9 @@ function approvedCenter(app: PublicEntityApplication): PreviewCenter | null {
   };
 }
 
+/** Lo que sale en la ficha de donaciones. Quién gestiona es privado y lo que se entrega va por su lado. */
+const isDonationChange = (h: CenterChange) => h.kind !== 'gestor' && h.kind !== 'entrega';
+
 export function rebuildCenters(): void {
   const base = [
     ...OFFICIAL_MTDH_CENTERS,
@@ -84,7 +89,7 @@ export function rebuildCenters(): void {
     ...listPublicEntityApplications('verificado').map(approvedCenter).filter((c) => c !== null),
   ];
   const centers = base.map((c) => {
-    const changes = state.history.filter((h) => h.slug === c.slug && h.kind !== 'gestor').slice(-PUBLIC_UPDATES).reverse();
+    const changes = state.history.filter((h) => h.slug === c.slug && isDonationChange(h)).slice(-PUBLIC_UPDATES).reverse();
     if (!changes.length) return c;
     return {
       ...c,
@@ -165,6 +170,52 @@ export function coverCenterNeed(center: PreviewCenter, need: Pick<PreviewNeed, '
     history: [...state.history, change(center.slug, by, { kind: 'cubierta', message: `Ya no necesita ${found.item_name}`, from: found.urgency })],
   });
   return true;
+}
+
+/* ---------- Dónde hay ayuda: lo que el centro entrega a la gente ---------- */
+
+/** Para quien gestiona: también lo vencido, así lo confirma sin escribirlo de nuevo. */
+export function centerHelp(slug: string): (CenterHelp & { expires_at: string; current: boolean }) | null {
+  const help = Object.hasOwn(state.gives, slug) ? state.gives[slug] : null;
+  return help && { ...help, expires_at: helpExpiresAt(help.confirmed_at), current: isHelpCurrent(help.confirmed_at) };
+}
+
+/** Publicar lo mismo otra vez es confirmarlo: empieza de nuevo el plazo. */
+export function setCenterHelp(center: PreviewCenter, help: Omit<CenterHelp, 'confirmed_at'>, by: string): void {
+  const before = centerHelp(center.slug);
+  commit({
+    ...state,
+    gives: { ...state.gives, [center.slug]: { ...help, confirmed_at: new Date().toISOString() } },
+    history: [...state.history, change(center.slug, by, { kind: 'entrega', message: `Aquí se entrega: ${helpWords(help.types)}`, from: before ? helpWords(before.types) : undefined })],
+  });
+}
+
+export function withdrawCenterHelp(center: PreviewCenter, by: string): boolean {
+  const before = centerHelp(center.slug);
+  if (!before) return false;
+  const { [center.slug]: _gone, ...gives } = state.gives;
+  commit({
+    ...state,
+    gives,
+    history: [...state.history, change(center.slug, by, { kind: 'entrega', message: 'Ya no se entrega ayuda aquí', from: helpWords(before.types) })],
+  });
+  return true;
+}
+
+/**
+ * Solo lo vigente de centros publicados y abiertos. Un centro «lleno» sí sale: eso dice que ya no le caben
+ * donaciones, no que dejó de entregar.
+ */
+export function listHelpPlaces(): HelpPlace[] {
+  return publicCenters.flatMap((c) => {
+    const help = centerHelp(c.slug);
+    if (!help?.current || c.operational_status === 'cerrado_temporal') return [];
+    const { current: _current, ...rest } = help;
+    return [{
+      slug: c.slug, name: c.name, province: c.province, canton: c.canton, address_line: c.address_line,
+      latitude: c.latitude, longitude: c.longitude, location_precision: c.location_precision, ...rest,
+    }];
+  });
 }
 
 /* ---------- Gestores: cada cuenta, solo sus centros ---------- */

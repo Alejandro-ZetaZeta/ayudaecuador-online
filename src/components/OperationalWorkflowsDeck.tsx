@@ -3,6 +3,7 @@ import type { TacticalRoleId } from '../data/tacticalCatalog';
 import { curatorAuthHeaders, readCuratorSession } from '../lib/curatorSession';
 import { formatStamp } from '../lib/situation';
 import { DONATION_GOODS, ECUADOR_PROVINCES, NEED_CATEGORIES, NEED_CATEGORY_LABEL, type OfficialBulletinItem, type PreviewCenter, type PreviewNeed } from '../types/sitedeck';
+import CenterHelpForm from './CenterHelpForm';
 import { CENTER_STATUS, ORGANIZERS, URGENCY_WORDS } from './centerWords';
 import RegisterCenter from './RegisterCenter';
 import {
@@ -144,6 +145,7 @@ export default function OperationalWorkflowsDeck({ activeRole, centers, onChange
       <More summary="Datos abiertos de los centros">
         <Actions>
           <OutLink href="/api/public/centers">JSON</OutLink>
+          <OutLink href="/api/public/centers/help">Dónde hay ayuda (JSON)</OutLink>
           <OutLink href="/api/v1/public/centers.geojson">GeoJSON</OutLink>
           <OutLink href="/api/v1/public/centers.lnd">.lnd</OutLink>
           <OutLink href="/api/v1/openapi.json">OpenAPI</OutLink>
@@ -348,6 +350,10 @@ function CenterEditor({ centers, isManager, assigns, busy, run }: { centers: Pre
 
       <AcceptsForm key={`${center.slug} ${center.accepted_types.join()}`} center={center} busy={busy}
         save={(accepted_types) => void run(() => patch({ accepted_types }), 'Guardado: ya se ve en público lo que recibe.')} />
+
+      <CenterHelpForm key={center.slug} busy={busy} closed={center.operational_status === 'cerrado_temporal'}
+        load={() => send('GET', `/api/v1/centers/${encodeURIComponent(center.slug)}/help`).then((d) => d.help)}
+        save={(gives, done) => run(() => patch({ gives }), done)} />
 
       {assigns && (
         <Section title="Quién lo gestiona" hint="Un gestor solo puede cambiar los centros que le asignes, y recibir sus donaciones.">

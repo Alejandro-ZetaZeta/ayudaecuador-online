@@ -323,6 +323,7 @@ test('OPE-11 · Vías y daños', async ({ page, app, abrir, entrar, otraPersona 
   await dialogo.getByLabel('Provincia').selectOption('Manabí');
   await dialogo.getByLabel('Latitud').fill('-0.95');
   await dialogo.getByLabel('Longitud').fill('-80.72');
+  await dialogo.getByRole('checkbox', { name: /^Acepto que usen mis datos/ }).check();
   await dialogo.getByRole('button', { name: 'Publicar reporte' }).click();
   await expect(page.getByText(/^Reporte .+ recibido\. Saldrá en el mapa cuando el equipo lo revise\.$/)).toBeVisible();
   const publicas = async () => (await app.api('GET', '/api/v1/infrastructure')).texto;
@@ -547,4 +548,119 @@ test('OPE-17 · Validar una emergencia', async ({ page, abrir, entrar, otraPerso
   await expect(medio.getByRole('button', { name: 'Validar como activa' })).toHaveCount(0);
   await visitante.reload();
   await expect(main(visitante)).toContainText(nombre);
+});
+
+test('OPE-18 · Publicar dónde se entrega ayuda', async ({ page, app, abrir, entrar, otraPersona, vigilante }) => {
+  vigilante.permitir(new RegExp(`^422 PATCH /api/v1/centers/`));
+  const slug = await crearCentro(app);
+  const visitante = await otraPersona();
+  const enPublico = async (sale: boolean) => {
+    await abrir('donde-hay-ayuda', visitante);
+    await visitante.waitForLoadState('networkidle');
+    await expect(main(visitante).getByRole('listitem').filter({ hasText: NOMBRE_CENTRO })).toHaveCount(sale ? 1 : 0);
+  };
+  await enPublico(false);
+
+  await abrir('panel');
+  await entrar('coordinator');
+  const abrirCentro = async () => {
+    await abrir('solicitudes');
+    await page.getByRole('button', { name: 'Actualizar un centro' }).click();
+    await page.getByLabel('Centro', { exact: true }).selectOption(slug);
+  };
+  await abrirCentro();
+  await expect(page.getByText('Este centro no sale como lugar para recibir ayuda.')).toBeVisible();
+  const publicar = page.getByRole('button', { name: 'Publicar', exact: true });
+  await expect(publicar).toBeDisabled();
+  await page.getByRole('group', { name: 'Aquí se entrega' }).getByRole('checkbox', { name: 'Agua' }).check();
+  await page.getByLabel('A qué hora se entrega').fill('De 9:00 a 13:00');
+  await page.getByLabel('Qué hay que saber (opcional)').fill(`Pregunta al ${PRIVADO.telefono}`);
+  await publicar.click();
+  await expect(page.getByText('Quita los teléfonos y correos: este texto lo ve cualquiera.')).toBeVisible();
+  await enPublico(false);
+  await page.getByLabel('Qué hay que saber (opcional)').fill('Lleva tu botellón');
+  await publicar.click();
+  await expect(page.getByText('Publicado: ya sale en «Dónde hay ayuda».')).toBeVisible();
+  await expect(page.getByText('Se ve en público', { exact: true })).toBeVisible();
+  await enPublico(true);
+
+  // Como si hubieran pasado dos días sin que nadie lo confirme.
+  const { help } = (await app.api('GET', `/api/v1/centers/${slug}/help`, { rol: 'coordinator' })).body;
+  const vencida = { ...help, current: false, confirmed_at: new Date(Date.now() - 48 * 3_600_000).toISOString() };
+  await page.route(`**/api/v1/centers/${slug}/help`, (route) => route.fulfill({ json: { help: vencida } }));
+  await abrirCentro();
+  await expect(page.getByText('No se ve en público', { exact: true })).toBeVisible();
+  await page.unroute(`**/api/v1/centers/${slug}/help`);
+  await page.getByRole('button', { name: 'Sigue igual' }).click();
+  await expect(page.getByText('Confirmado: vuelve a salir en «Dónde hay ayuda».')).toBeVisible();
+  await expect(page.getByText('Se ve en público', { exact: true })).toBeVisible();
+
+  await page.getByRole('group', { name: 'Estado del centro' }).getByRole('button', { name: 'Cerrado por ahora' }).click();
+  await expect(page.getByText(/El centro está cerrado: vuelve a salir cuando lo abras\./)).toBeVisible();
+  await enPublico(false);
+  await page.getByRole('group', { name: 'Estado del centro' }).getByRole('button', { name: 'Activo' }).click();
+  await expect(page.getByText('Guardado: activo.')).toBeVisible();
+  await enPublico(true);
+  await page.getByRole('button', { name: 'Ya no se entrega' }).click();
+  await expect(page.getByText('Listo: ya no sale en «Dónde hay ayuda».')).toBeVisible();
+  await enPublico(false);
+});
+
+test('OPE-19 · Pedidos por cantón', async ({ page, app, abrir, entrar }) => {
+  await crearPedido(app, { province: '', place: '', latitude: -0.95, longitude: -80.72 });
+  await crearPedido(app, { topic: 'rescate', province: 'Manabí', place: 'Esquina inventada', latitude: -2.19, longitude: -79.89 });
+  await crearPedido(app, { topic: 'medicina' });
+  const fuera: string[] = [];
+  page.on('request', (r) => { if (/80\.72|79\.89/.test(r.url() + (r.postData() ?? ''))) fuera.push(r.url()); });
+  await entrar('coordinator');
+  await abrir('reportes');
+
+  const zona = page.getByLabel('Cantón', { exact: true });
+  await expect(zona.getByRole('option')).toHaveText(['Todos (3)', 'Guayaquil, Guayas (1)', 'Manta, Manabí (1)', 'Sin cantón conocido (1)']);
+  await zona.selectOption({ label: 'Manta, Manabí (1)' });
+  await expect(bandeja(page).getByRole('listitem').filter({ hasText: 'Pide ayuda' })).toHaveCount(1);
+  const deManta = await abrirFila(page, 'Pedidos y reportes', /Agua o comida/);
+  await expect(deManta).toContainText('Cantón Manta, Manabí');
+  await deManta.getByRole('button', { name: 'Resuelto' }).click();
+  await expect(page.getByText('No hay pedidos pendientes en esta zona')).toBeVisible();
+
+  await zona.selectOption({ label: 'Guayaquil, Guayas (1)' });
+  const deGuayaquil = await abrirFila(page, 'Pedidos y reportes', /Rescate/);
+  await expect(deGuayaquil).toContainText('Escribió Manabí, pero el punto del mapa cae en Guayas');
+  await zona.selectOption({ label: 'Sin cantón conocido (1)' });
+  await expect(await abrirFila(page, 'Pedidos y reportes', /Medicinas/)).not.toContainText('Zona según el mapa');
+  // La ubicación de una familia no sale del panel
+  expect(fuera).toEqual([]);
+});
+
+test('OPE-20 · Ver y quitar el punto antes de aprobar', async ({ page, app, abrir, entrar }) => {
+  const titulo = 'Acopio inventado con punto en Manta';
+  const created = await app.api('POST', '/api/v1/intake', {
+    body: {
+      raw_input: titulo, category: 'acopio', province: 'Pichincha', city: 'Quito',
+      address_or_ref: 'Calle Inventada 13', source_url: 'https://example.org/acopio-punto-en-manta',
+      latitude: -0.95, longitude: -80.73,
+    },
+  });
+  expect(created.status, created.texto).toBe(201);
+  const codigo = created.body.item.code as string;
+  await entrar('coordinator');
+  await abrir('reportes');
+  await page.getByRole('tab', { name: /^Por revisar/ }).click();
+  const fila = await abrirFila(page, 'Información por revisar', titulo);
+  await expect(fila.getByText('Punto en el mapa', { exact: true })).toBeVisible();
+  await expect(fila.getByRole('link', { name: /Ver el punto en el mapa/ })).toHaveAttribute(
+    'href',
+    'https://www.google.com/maps/search/?api=1&query=-0.95,-80.73',
+  );
+  await expect(fila.getByRole('button', { name: 'Aprobar y publicar' })).toBeVisible();
+
+  await fila.getByRole('button', { name: 'Quitar punto' }).click();
+  await expect(page.getByText(`Quitamos el punto de ${codigo}.`)).toBeVisible();
+  const despues = await abrirFila(page, 'Información por revisar', titulo);
+  await expect(despues.getByText('Punto en el mapa', { exact: true })).toHaveCount(0);
+  await expect(despues.getByRole('link', { name: /Ver el punto en el mapa/ })).toHaveCount(0);
+  const { body } = await app.api('GET', '/api/v1/intake?curation_state=en_cola', { rol: 'coordinator' });
+  const item = body.items.find((i: { id: string }) => i.id === created.body.item.id);
+  expect([item.latitude, item.longitude]).toEqual([null, null]);
 });

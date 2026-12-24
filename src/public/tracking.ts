@@ -167,6 +167,11 @@ export async function lookupTracking(id: string, key: string, signal?: AbortSign
   const cancel = () => controller.abort();
   signal?.addEventListener('abort', cancel, { once: true });
   const timer = setTimeout(cancel, TIMEOUT);
+  const offline = async (): Promise<Lookup> => {
+    if (signal?.aborted) return { kind: 'unavailable' };
+    const saved = await readCopy(credentials.id, credentials.key);
+    return saved && !signal?.aborted ? { kind: 'saved', state: saved.state } : { kind: 'unavailable' };
+  };
   try {
     let response: Response;
     try {
@@ -176,13 +181,11 @@ export async function lookupTracking(id: string, key: string, signal?: AbortSign
         body: JSON.stringify({ id: credentials.id, tracking_key: credentials.key }), signal: controller.signal,
       });
     } catch {
-      if (signal?.aborted) return { kind: 'unavailable' };
-      const saved = await readCopy(credentials.id, credentials.key);
-      return saved ? { kind: 'saved', state: saved.state } : { kind: 'unavailable' };
+      return offline();
     }
     if (signal?.aborted) return { kind: 'unavailable' };
     if (response.status === 429) return { kind: 'limited' };
-    if (response.status >= 400 && response.status < 500) {
+    if ([400, 401, 403, 404, 410, 422].includes(response.status)) {
       await discardCopy(credentials.id, credentials.key);
       return { kind: response.status === 404 ? 'missing' : 'unavailable' };
     }
@@ -190,7 +193,8 @@ export async function lookupTracking(id: string, key: string, signal?: AbortSign
     let body: unknown;
     try {
       body = await response.json();
-    } catch {
+    } catch (error) {
+      if (error instanceof TypeError || controller.signal.aborted) return offline();
       return { kind: 'unavailable' };
     }
     if (signal?.aborted || !status(body)) return { kind: 'unavailable' };

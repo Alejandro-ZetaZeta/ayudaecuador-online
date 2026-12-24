@@ -2,16 +2,20 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Check, ChevronDown, LocateFixed, Phone, TriangleAlert } from 'lucide-react';
 import { MAX_PHOTOS, QUICK_TOPICS, type QuickReportKind } from '../../types/quickReports';
 import { ECUADOR_PROVINCES } from '../../types/sitedeck';
+import type { HelpType } from '../../types/centerHelp';
 import { askPosition, inEcuador, useReviewed, type Coords } from '../data';
 import {
-  Button, ButtonLink, Call911, ChoiceGroup, Field, FieldError, LoadError, Notice, PhotoPicker, Skeleton,
+  Button, ButtonLink, Call911, ChoiceGroup, ConsentCheck, Field, FieldError, Notice, PhotoPicker, Skeleton,
 } from '../design/ui';
+import { pickHelp, useHelp } from '../help';
 import { ItemList } from '../ItemList';
-import { savePending, usePending } from '../pending';
+import { ReviewedStatus } from '../ReviewedStatus';
+import { savePending, usePending, type PendingReport } from '../pending';
 import { newKey, SendError, sendReport, shrinkPhoto } from '../submit';
 import { createTracking } from '../tracking';
 import { TrackingKey } from '../TrackingKey';
 import LegalLine from '../LegalLine';
+import PendingCopy, { forget } from '../PendingCopy';
 
 const COPY = {
   ayuda: {
@@ -42,10 +46,14 @@ const COPY = {
   },
 } satisfies Record<QuickReportKind, Record<string, string>>;
 
-export interface Draft { topic: string; province: string; place: string; details: string; phone: string; at: Coords | null }
-type ErrorKey = 'topic' | 'province' | 'place' | 'details' | 'phone';
+export interface Draft {
+  topic: string; province: string; place: string; details: string; phone: string; at: Coords | null; consent: boolean;
+  /** Clave de la copia rechazada que este borrador corrige. Se borra cuando la corregida ya se envió o se guardó. */
+  fixes?: string;
+}
+type ErrorKey = 'topic' | 'province' | 'place' | 'details' | 'phone' | 'consent';
 type Errors = Partial<Record<ErrorKey, string>>;
-const EMPTY: Draft = { topic: '', province: '', place: '', details: '', phone: '', at: null };
+const EMPTY: Draft = { topic: '', province: '', place: '', details: '', phone: '', at: null, consent: false };
 
 /** Android puede cerrar la pestaña al abrir la cámara: el texto se guarda mientras dure la pestaña. */
 const draftKey = (kind: QuickReportKind) => `ayudaec_borrador_${kind}`;
@@ -60,8 +68,10 @@ export function saveDraft(kind: QuickReportKind, draft: Draft | null) {
   try {
     if (draft) sessionStorage.setItem(draftKey(kind), JSON.stringify(draft));
     else sessionStorage.removeItem(draftKey(kind));
+    return true;
   } catch {
     /* sin almacenamiento, el formulario funciona igual */
+    return false;
   }
 }
 
@@ -73,23 +83,51 @@ function check(kind: QuickReportKind, d: Draft, photos: number): Errors {
     if (d.place.trim().length < 3) errors.place = 'Escribe el barrio, la calle o un lugar conocido.';
   }
   if (kind === 'reporte' && !d.details.trim() && !photos) errors.details = 'Escribe qué pasa o sube una foto.';
+  if (!d.consent) errors.consent = kind === 'reporte'
+    ? 'Marca que aceptas el uso de tus datos para enviar el reporte.'
+    : 'Marca que aceptas el uso de tus datos para pedir ayuda.';
   const digits = d.phone.replace(/\D/g, '').length;
   if (kind === 'ayuda' && !d.phone.trim()) errors.phone = 'Escribe un teléfono para poder comunicarnos.';
   else if (d.phone.trim() && (digits < 7 || digits > 13)) errors.phone = 'Revisa el número: le faltan o le sobran dígitos.';
   return errors;
 }
 
-function Shelters() {
-  const { data, failed, retry } = useReviewed();
-  if (failed) return <LoadError what="los albergues" onRetry={retry} />;
-  if (!data) return <Skeleton rows={1} />;
-  if (!data.albergues.length) return <p>No tenemos albergues confirmados para mostrarte. Envía tu pedido igual.</p>;
+/** Lo que se puede ir a recibir según lo que la persona eligió. Un rescate no espera: ahí solo se pide llamar al 911. */
+const NEARBY: Record<string, { want: HelpType[]; title: string; what: string }> = {
+  agua_comida: { want: ['agua', 'comida'], title: 'Dónde hay agua o comida', what: 'lugares confirmados con agua o comida' },
+  medicina: { want: ['salud'], title: 'Dónde hay atención de salud', what: 'lugares confirmados con atención de salud' },
+  albergue: { want: ['techo'], title: 'Albergues que conocemos', what: 'albergues confirmados' },
+};
+
+function Nearby({ topic, province, at }: Pick<Draft, 'topic' | 'province' | 'at'>) {
+  const { want, title, what } = NEARBY[topic];
+  const { items, failed } = useHelp();
+  const reviewed = useReviewed();
+  const [open, setOpen] = useState<string | null>(null);
+  if (!items) return <Skeleton rows={1} />;
+  const found = pickHelp(items, want, province, at);
+  const shelters = topic === 'albergue' && !!reviewed.data;
+  const status = shelters && <ReviewedStatus {...reviewed} available what="albergues" />;
+  if (!found.length) {
+    const where = province ? ` en ${province}` : '';
+    return (
+      <div className="pub-stack">
+        {status}
+        <p>
+          {failed ? 'No pudimos revisar si hay lugares a donde puedas ir.'
+            : shelters && reviewed.fromCache ? `La copia disponible no tiene albergues registrados${where}. Puede haber registros nuevos que aún no descargaste.`
+              : `No tenemos ${what}${where}.`} Envía tu pedido igual.
+        </p>
+      </div>
+    );
+  }
   return (
-    <div className="pub-stack">
-      <h2 className="pub-label">Albergues que conocemos</h2>
-      <p className="pub-hint">No sabemos si todavía hay espacio. Envía tu pedido también.</p>
-      <ItemList items={data.albergues} page={5} />
-    </div>
+    <section className="pub-stack" aria-labelledby="ayuda-cerca">
+      <h2 className="pub-label" id="ayuda-cerca">{title}</h2>
+      <p className="pub-hint">No sabemos si queda espacio o si alcanza para todos. Envía tu pedido también.</p>
+      {status}
+      <ItemList items={found} from={at} page={3} selected={open} onSelect={setOpen} />
+    </section>
   );
 }
 
@@ -129,16 +167,25 @@ function Done({ kind, id, noPhotos, secret }: { kind: QuickReportKind; id: strin
 
 /** El aviso de arriba (PendingReports) dice si ya se envió y da el código. */
 function Waiting({ id, secret }: { id: string; secret?: string }) {
-  const { items, loaded } = usePending();
+  const { items, loaded, storageError } = usePending();
   const item = items.find((i) => i.key === id);
-  // «Ya lo anoté» retira el aviso de la bandeja. La clave sigue disponible hasta salir de esta pantalla.
   const sent = item?.sent;
-  const [receipt, setReceipt] = useState<typeof sent>();
+  const [receipt, setReceipt] = useState<PendingReport['sent']>();
   useEffect(() => {
     if (sent?.tracking_enabled) setReceipt(sent);
   }, [sent]);
   const arrived = sent ?? receipt;
-  const removed = loaded && !item && !arrived;
+  const title = !loaded || storageError ? 'Estado de tu envío'
+    : arrived ? 'Listo, ya lo recibimos'
+    : !item ? 'Este envío ya no está guardado'
+    : item.unreadable || item.error ? 'Tu envío necesita atención'
+    : 'Lo guardamos en tu teléfono';
+  const message = storageError ? 'No pudimos consultar el estado. Vuelve a intentarlo antes de enviar un pedido nuevo.'
+    : !loaded ? 'Estamos consultando el estado de tu envío.'
+    : arrived ? 'Una persona del equipo tiene que leerlo. No sabemos cuánto va a tardar.'
+    : !item ? 'Se borró de este dispositivo. Si no anotaste un código, no podemos confirmar si llegó.'
+    : item.unreadable || item.error ? 'El aviso de arriba dice qué pasó y qué puedes hacer.'
+    : 'Todavía no confirmamos que llegó. Una copia quedó en este teléfono y se enviará cuando vuelva la señal. Deja esta página abierta, o vuelve a abrirla con señal en este navegador. Arriba verás tu código cuando llegue.';
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -146,21 +193,15 @@ function Waiting({ id, secret }: { id: string; secret?: string }) {
   }, []);
   return (
     <div className="pub-stack pub-stack--loose pub-prose">
-      <h1 className="pub-h1" tabIndex={-1} ref={heading}>
-        {removed ? 'Este envío ya no está guardado' : arrived ? 'Listo, ya lo recibimos' : 'Lo guardamos en tu teléfono'}
-      </h1>
-      {!item && receipt && <p>Tu código es <strong>{receipt.id}</strong>.</p>}
-      {(item?.kind === 'ayuda' || receipt) && !item?.error && (
+      <h1 className="pub-h1" tabIndex={-1} ref={heading}>{title}</h1>
+      {loaded && !storageError && (item?.kind === 'ayuda' || (arrived && secret)) && !item?.error && !item?.unreadable && (
         secret && (!arrived || arrived.tracking_enabled)
           ? <TrackingKey secret={secret} pending={!arrived} />
           : <p>La consulta privada no está disponible para este pedido.</p>
       )}
       <div className="pub-stack">
-        <p>
-          {removed ? 'Si no anotaste un código, no podemos confirmar si llegó.' : arrived
-            ? 'Una persona del equipo tiene que leerlo. No sabemos cuánto va a tardar.'
-            : 'Deja esta página abierta, o vuelve a abrirla cuando tengas señal. Arriba verás tu código cuando llegue.'}
-        </p>
+        <p>{message}</p>
+        {item && !item.sent && <PendingCopy id={id} />}
         <p><strong>Esto no avisa al ECU 911.</strong> Si hay peligro, llama ahora. La llamada puede funcionar aunque no tengas internet.</p>
       </div>
       <div className="pub-pair">
@@ -185,9 +226,12 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
   const [done, setDone] = useState<{ id: string; noPhotos: boolean; secret?: string } | null>(null);
   const [waiting, setWaiting] = useState(false);
   const attempt = useRef<{ body: string; key: string; tracking: Awaited<ReturnType<typeof createTracking>> } | null>(null);
+  const busy = useRef(false);
+  const completed = useRef(false);
   const form = useRef<HTMLFormElement>(null);
 
   const set = (patch: Partial<Draft>) => {
+    if (busy.current || completed.current) return;
     const next = { ...draft, ...patch };
     setDraft(next);
     saveDraft(kind, next);
@@ -202,7 +246,7 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
   setRef.current = set;
 
   const locate = async () => {
-    if (locating) return;
+    if (locating || busy.current || completed.current) return;
     setLocating(true);
     setGeoError(undefined);
     try {
@@ -217,7 +261,7 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
   };
 
   const addPhotos = async (files: File[]) => {
-    if (!files.length) return;
+    if (!files.length || photoBusy || busy.current || completed.current) return;
     setPhotoBusy(true);
     setPhotoError(undefined);
     const room = MAX_PHOTOS - photos.length;
@@ -245,7 +289,7 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (progress !== null || photoBusy) return;
+    if (busy.current || completed.current || photoBusy) return;
     const found = check(kind, draft, photos.length);
     setErrors(found);
     setFailure(null);
@@ -257,34 +301,41 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
       });
       return;
     }
-    const { at, ...text } = draft;
+    const { at, consent, fixes, ...text } = draft;
     const report = {
       kind, ...text, province: at ? '' : text.province, photos, ...(at && { latitude: at.lat, longitude: at.lng }),
     };
     // Reintentar lo mismo usa la misma clave (no se duplica); si la persona corrigió algo, es un envío nuevo.
     const body = JSON.stringify(report);
+    busy.current = true;
     setProgress(0);
-    if (attempt.current?.body !== body) {
-      attempt.current = { body, key: newKey(), tracking: kind === 'ayuda' ? await createTracking() : null };
-    }
-    const { key, tracking } = attempt.current;
-    const payload = {
-      ...report, lopdp_consent_accepted: true, idempotency_key: key, ...(tracking && { tracking_hash: tracking.hash }),
-    };
     try {
-      const sent = await sendReport(payload, setProgress);
-      saveDraft(kind, null);
-      setDone({ id: sent.id, noPhotos: photos.length > 0 && sent.photos_saved === 0, secret: sent.tracking_enabled ? tracking?.key : undefined });
-    } catch (err) {
-      const saved = err instanceof SendError && err.retry
-        && await savePending(kind, key, payload).then(() => true, () => false);
-      if (saved) {
-        saveDraft(kind, null);
-        setWaiting(true);
-      } else {
-        setFailure((err as Error).message);
+      if (attempt.current?.body !== body) {
+        attempt.current = { body, key: newKey(), tracking: kind === 'ayuda' ? await createTracking() : null };
       }
+      const { key, tracking } = attempt.current;
+      // Sin hora del teléfono: solo la copia guardada la lleva. Con un reloj atrasado, un pedido de ahora parecería viejo.
+      const payload = {
+        ...report, lopdp_consent_accepted: consent, idempotency_key: key, ...(tracking && { tracking_hash: tracking.hash }),
+      };
+      const sent = await sendReport(payload, setProgress).catch(async (err) => {
+        if (!(err instanceof SendError) || !err.retry) throw err;
+        await savePending(kind, key, payload).catch(() => {
+          throw new Error('No se pudo enviar, y este teléfono no pudo guardar una copia. No cierres esta página e inténtalo otra vez.');
+        });
+      });
+      completed.current = true;
+      saveDraft(kind, null);
+      if (fixes) forget(fixes);
+      if (sent) setDone({
+        id: sent.id, noPhotos: photos.length > 0 && sent.photos_saved === 0,
+        secret: sent.tracking_enabled ? tracking?.key : undefined,
+      });
+      else setWaiting(true);
+    } catch (err) {
+      setFailure((err as Error).message);
     } finally {
+      busy.current = false;
       setProgress(null);
     }
   };
@@ -325,7 +376,7 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
               <Call911 variant="inverse" wide />
             </Notice>
           )}
-          {draft.topic === 'albergue' && <Shelters />}
+          {kind === 'ayuda' && NEARBY[draft.topic] && <Nearby key={draft.topic} topic={draft.topic} province={draft.at ? '' : draft.province} at={draft.at} />}
         </div>
 
         <fieldset className="pub-stack">
@@ -373,6 +424,7 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
           busy={photoBusy}
           onAdd={addPhotos}
           onRemove={(i) => {
+            if (busy.current || completed.current) return;
             setPhotos((old) => old.filter((_, n) => n !== i));
             setPhotoError(undefined);
             requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[data-photo-button]')?.focus());
@@ -403,7 +455,13 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
 
         <div className="pub-stack">
           <p className="pub-hint">{copy.privacy}</p>
-          <LegalLine sending="Al enviar, aceptas que el equipo use estos datos para atenderte y contactarte." />
+          <ConsentCheck
+            use={kind === 'reporte' ? 'confirmar el daño y avisar a la gente' : 'coordinar la ayuda y contactarme'}
+            checked={draft.consent}
+            onChange={(consent) => set({ consent })}
+            error={errors.consent}
+          />
+          <LegalLine />
           {failure && (
             <Notice tone="danger" icon={TriangleAlert} title={failure} live="alert">
               <p>No perdiste nada: tus datos siguen aquí.</p>

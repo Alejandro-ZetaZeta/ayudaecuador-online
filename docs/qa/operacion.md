@@ -103,3 +103,21 @@ Cómo se usan: [README](README.md).
 - **Rol:** visitante y medio verificado
 - **Pasos:** el visitante registra una emergencia con fuente. El medio verificado la valida.
 - **Resultado esperado:** no sale en las alertas públicas hasta que la validan.
+
+## OPE-18 · Publicar dónde se entrega ayuda
+
+- **Rol:** coordinación y visitante
+- **Pasos:** en «Actualizar un centro», marcar que se entrega agua, con un teléfono en el texto. Quitarlo y publicar. Volver cuando ya venció y pulsar «Sigue igual». Cerrar el centro y abrirlo. Pulsar «Ya no se entrega».
+- **Resultado esperado:** con un teléfono no se publica. El visitante ve el lugar solo mientras está publicado y el centro abierto. Lo vencido no se borra: se confirma con un toque.
+
+## OPE-19 · Pedidos por cantón
+
+- **Rol:** coordinación
+- **Pasos:** con pedidos de varios lugares, elegir uno en «Cantón». Resolverlo. Elegir «Sin cantón conocido».
+- **Resultado esperado:** el filtro cuenta los pedidos de cada cantón. Cada pedido con ubicación dice su cantón y parroquia, y avisa si no coincide con la provincia escrita. La ubicación no sale del panel.
+
+## OPE-20 · Ver y quitar el punto antes de aprobar
+
+- **Rol:** coordinación
+- **Pasos:** enviar a la cola un registro con provincia escrita y un punto en el mapa. Abrirlo en «Por revisar» y pulsar «Quitar punto».
+- **Resultado esperado:** antes de aprobar se ve «Punto en el mapa» con un enlace al lugar. Al quitar el punto desaparece de la ficha y del registro en el servidor.

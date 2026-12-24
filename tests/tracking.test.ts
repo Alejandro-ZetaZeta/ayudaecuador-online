@@ -152,6 +152,7 @@ test('el límite, los errores del servidor y respuestas inválidas no se disfraz
   const cases: Array<[() => Response, string]> = [
     [() => Response.redirect('https://example.invalid/login', 302), 'unavailable'],
     [() => Response.redirect('https://example.invalid/login', 307), 'unavailable'],
+    [() => new Response(null, { status: 408 }), 'unavailable'],
     [() => new Response(null, { status: 429 }), 'limited'],
     [() => new Response(null, { status: 503 }), 'unavailable'],
     [() => new Response('<html>'), 'unavailable'],
@@ -282,4 +283,13 @@ test('no envía la clave desde una página sin conexión segura', async t => {
   t.after(() => { Reflect.deleteProperty(globalThis, 'isSecureContext'); });
   assert.deepEqual(await lookupTracking(ID, KEY), { kind: 'unavailable' });
   assert.equal(env.request.mock.callCount(), 0);
+});
+
+test('si se pierde la conexión durante la descarga, la copia sigue disponible', async t => {
+  const env = setup(t);
+  await saveTracking(ID, KEY, state());
+  env.respond(async () => new Response(new ReadableStream({
+    start(controller) { controller.error(new TypeError('Descarga interrumpida')); },
+  })));
+  assert.deepEqual(await lookupTracking(ID, KEY), { kind: 'saved', state: state() });
 });

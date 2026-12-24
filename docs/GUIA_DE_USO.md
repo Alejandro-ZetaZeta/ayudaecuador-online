@@ -10,6 +10,7 @@ Qué puede hacer cada persona y dónde está en la app. Para temas técnicos, le
 |---|---|
 | Pedir agua, comida, medicinas o techo | **Necesito ayuda** |
 | Revisar el estado de un pedido de ayuda | **Consultar mi pedido** |
+| Saber a dónde ir por agua, comida, salud o un lugar donde dormir | **Dónde hay ayuda**. También sale al elegir qué necesitas en **Necesito ayuda** |
 | Saber qué llevar y a dónde | **Quiero donar**. En la portada, **Lo que piden los centros** |
 | Avisar de una vía cerrada, una inundación o un daño | **Reportar** |
 | Ver vías, albergues, alertas y centros | **Ver el mapa de la emergencia** |
@@ -19,7 +20,10 @@ Qué puede hacer cada persona y dónde está en la app. Para temas técnicos, le
 
 - Los pedidos de ayuda son privados: solo los ven coordinación y administración.
 - El código del pedido sirve para identificarlo si hablas con el equipo. Guarda la clave privada por separado y nunca la compartas.
-- Si no hay conexión, el pedido queda guardado en el teléfono. Se envía al volver la señal, **con la página abierta**. Mientras tanto verás «todavía no se envió».
+- Si pierdes la señal al enviar, una copia del pedido y sus fotos queda cifrada en tu teléfono. No tienes que hacer nada para guardarla. Verás «Falta confirmar la entrega».
+- Se envía al volver la señal, **con la página abierta**. Si la cierras, vuelve a abrirla en el mismo navegador, aunque hayan pasado días: lo que falta enviar no vence. No borres los datos del navegador, porque también borras esa copia.
+- Cualquiera que use ese navegador puede abrir la copia. Si compartes el teléfono, puedes borrarla en el mismo aviso.
+- Pulsa **Borrar** y confirma para detener los reintentos. Si aparece un código, el equipo ya recibió el envío. Anótalo. Queda a la vista hasta que pulses **Ya lo anoté**.
 
 ### Consultar mi pedido
 
@@ -48,6 +52,7 @@ En el panel, pulsa **Entrar**. Usa tu cuenta o la credencial que te dio administ
 | Recibir donaciones con QR | Sí | Sus centros | Sí | Sí | Sí |
 | Revisar información que llega | Sí | | Sí | Sí | Sí |
 | Cambiar estado y pedidos de un centro | | Sus centros | Todos | Todos | Todos |
+| Publicar qué ayuda entrega un centro | | Sus centros | Todos | Todos | Todos |
 | Aprobar centros y publicar avisos | | | Sí | Sí | Sí |
 | Validar emergencias y noticias | | | Sí | | Sí |
 | Revisar casos de personas y mascotas | | | Sí, menos los de menores | | Sí |
@@ -62,10 +67,11 @@ El servidor comprueba estos permisos. En el código los roles se llaman `field_r
 
 1. Entra una vez con tu cuenta y avisa a coordinación. Tu nombre aparece en su lista solo después de entrar.
 2. Cuando te asignen tu centro, abre **Centros y mapa → Mi centro**.
-3. Mantén al día tres cosas:
+3. Mantén al día cuatro cosas:
    - **Cómo está ahora**: abierto, lleno o cerrado.
    - **Qué recibe**: se ve en «Quiero donar».
    - **Lo que necesita**: se ve en la portada. Marca lo que ya se cubrió para que no llegue de más.
+   - **Qué entrega a la gente**: se ve en «Dónde hay ayuda». Pulsa **Sigue igual** cada día. A las 36 horas sin confirmar deja de salir, pero no se borra. Si ya no se entrega, retíralo enseguida: alguien puede estar en camino.
 4. Cuando llegue una donación, confírmala en **Donaciones → Confirmar recepción**.
 
 La portada se actualiza cada dos minutos.
@@ -78,7 +84,8 @@ La portada se actualiza cada dos minutos.
    - Los falsos o repetidos se **archivan**: salen de la bandeja, pero se conservan y se pueden recuperar.
 4. Para aprobar un centro, abre **Centros y mapa → Por aprobar**, llama al contacto y comprueba el punto en el mapa. Si dice ser una institución pública, llama a su número oficial.
 5. Para asignar un gestor, abre **Actualizar un centro**, elige el centro y busca **Quién lo gestiona**.
-6. Un aviso publicado sale en la portada hasta que alguien lo retire.
+6. En **Actualizar un centro → Qué entrega a la gente** publicas a dónde puede ir quien necesita agua, comida, salud o techo. Antes de publicarlo, confirma con el lugar qué da y a qué hora. No escribas teléfonos ni nombres.
+7. Un aviso publicado sale en la portada hasta que alguien lo retire.
 
 ## Medio verificado
 

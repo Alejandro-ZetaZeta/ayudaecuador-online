@@ -58,6 +58,14 @@ export async function crearCentro(app: Servidor, nombre = NOMBRE_CENTRO): Promis
   return body.centers.find((c: { name: string }) => c.name === nombre).slug;
 }
 
+/** El centro empieza a salir en «Dónde hay ayuda». */
+export async function publicarAyuda(app: Servidor, slug: string, cambios: object = {}) {
+  const { status, texto } = await app.api('PATCH', `/api/v1/centers/${slug}`, {
+    rol: 'coordinator', body: { gives: { types: ['agua', 'comida'], hours: 'Todos los días, de 9:00 a 13:00', notes: 'Lleva tu botellón inventado.', ...cambios } },
+  });
+  expect(status, texto).toBe(200);
+}
+
 export const crearDonacion = async (app: Servidor, cambios: object = {}): Promise<string> => (await crear(app, '/api/v1/donations', {
   actor_type: 'persona', donor_contact: PRIVADO.contactoDonante, intent: 'donar_insumos', category: 'agua', item_description: 'Agua embotellada inventada',
   quantity: '12 cajas', origin_province: 'Pichincha', target_center_slug: CENTRO, lopdp_consent_accepted: true, ...cambios,
@@ -96,4 +104,5 @@ export async function llenarPedido(page: Page, detalle = '') {
   await page.getByLabel('Lugar', { exact: true }).fill(PRIVADO.lugar);
   if (detalle) await page.getByLabel('Cuéntanos más (opcional)').fill(detalle);
   await page.getByLabel('Tu teléfono', { exact: true }).fill(PRIVADO.telefono);
+  await page.getByRole('checkbox', { name: /^Acepto que usen mis datos/ }).check();
 }

@@ -193,7 +193,7 @@ npm start
 | `PAQUIDERMUS_BASE_URL` | Servidor | URL opcional de la instancia Paquidermus Index (ej. `https://index.ayudaecuador.online`). |
 | `PAQUIDERMUS_API_KEY` | Servidor | Clave de acceso al índice Paquidermus (solo Fase 1). |
 | `LOPDP_DPO_EMAIL` | Servidor | Correo de contacto del delegado/canal de derechos ARCO+. |
-| `PERSISTENCE_DIR` | Servidor | Directorio de instantáneas JSON atómicas para donaciones, reportes, editorial, vías, enlaces cortos, fuentes, voluntarios, gobernanza, mensajería, operaciones federadas, ontología, fuentes RSS y Fase 2. Debe ser privado y escribible. |
+| `PERSISTENCE_DIR` | Servidor | Directorio de instantáneas JSON atómicas para donaciones, reportes, editorial, vías, enlaces cortos, fuentes, voluntarios, gobernanza, mensajería, operaciones federadas, ontología, fuentes RSS, apps y claves de Paquidermus y Fase 2. Debe ser privado y escribible. |
 | `PERSISTENCE_DISABLED` | Servidor | `1` desactiva la persistencia local y deja los almacenes solo en memoria. |
 
 ---
@@ -201,6 +201,8 @@ npm start
 ## 6. Referencia de API pública, editorial y MCP
 
 Todas las rutas viven bajo `/api/` y devuelven JSON salvo los feeds `.lnd`, `LICENSE` y `DOCUMENTACION_COLABORADORES.md`.
+
+Límites por persona y por minuto: 120 en toda la API; 10 en `POST /api/v1/muro` y `POST /api/v1/community/ideas`; 30 en `POST /api/v1/community/ideas/:id/vote`; 20 en `POST /api/v1/a2a/reports` y `POST /api/v1/quick-reports`. Al pasarlo, la respuesta es 429 con `Retry-After`.
 
 ### 6.1 Salud, contratos y documentación
 - `GET /api/health` — estado básico del servicio.
@@ -211,6 +213,8 @@ Todas las rutas viven bajo `/api/` y devuelven JSON salvo los feeds `.lnd`, `LIC
 
 ### 6.2 Directorio abierto, GeoJSON y LANDDY (`.lnd`)
 - `GET /api/public/centers` — centros verificados sin PII (filtro opcional `?province=`).
+- `GET /api/public/centers/help` — lugares donde la gente puede recibir ayuda (`agua`, `comida`, `salud`, `techo`). Solo lo que se confirmó hace menos de 36 horas (`expires_at`), de centros aprobados y no cerrados. Se publica con `PATCH /api/v1/centers/:slug` y `{ "gives": { "types", "hours", "notes" } }`; `{ "gives": null }` lo retira. Repetir el mismo `gives` lo confirma de nuevo.
+- `GET /api/v1/centers/:slug/help` — lo que ese centro publicó, aunque haya vencido. Solo para quien puede editarlo.
 - `GET /api/v1/public/centers.geojson` — capa RFC 7946 lista para QGIS / ArcGIS / My Maps.
 - `GET /api/v1/public/centers.lnd` — exportación compacta LANDDY `.lnd 1.1` para indexación verificable.
 - `GET /api/public/lopdp/policy` — marco de privacidad LOPDP (`lopdp-ec-2026.1`).
@@ -331,7 +335,7 @@ Si las pruebas no pasan, el cambio no se aprueba. No se saltan ni se debilitan: 
 ### Ideas prioritarias donde buscamos ayuda
 
 - **Base de datos**: pasar los archivos JSON a una base de datos manteniendo la misma interfaz de cada módulo.
-- **Modo sin conexión (PWA)**: la consulta funciona con lo cargado antes y los pedidos esperan en el teléfono. Falta enviarlos aunque la página esté cerrada.
+- **Modo sin conexión (PWA)**: la consulta funciona con lo cargado antes. Los pedidos y reportes sin confirmar se guardan cifrados en IndexedDB y no vencen: solo se borran al confirmar la entrega o si la persona los borra. Los reintentos requieren la página abierta. El código de un envío entregado queda hasta que la persona pulsa «Ya lo anoté». El servidor reconoce la clave de cada envío sin límite de tiempo, también si el pedido ya se borró. Los registros de la versión anterior (base `ayudaec-pendientes`, versión 1) se cifran al abrir y se envían igual.
 - **Accesibilidad y lenguas del Ecuador**: mejora continua con lectores de pantalla y futuras traducciones comunitarias (ej. kichwa).
 - **Conectores comunitarios**: plantillas listas para importar en n8n, Telegram bots informativos de solo lectura y capas GIS cantonales.
 - **Pruebas automatizadas**: más guiones para las herramientas técnicas del panel (IA, permisos sin conexión, red entre entidades) y para otros navegadores.
@@ -344,4 +348,5 @@ Si las pruebas no pasan, el cambio no se aprueba. No se saltan ni se debilitan: 
 - Trata con respeto a ciudadanos, voluntarios, periodistas y desarrolladores; critica ideas y código, nunca personas.
 - Nunca subas fotos de menores, víctimas ni documentos de identidad reales a entornos de prueba o repositorios públicos.
 - Para consultas, alianzas con medios/universidades, reportes de seguridad o solicitudes ARCO+: **`info@ayudaecuador.online`**.
+- Las vulnerabilidades se reportan en privado, como dice la [política de seguridad](../SECURITY.md), nunca en un issue público.
 - Proyecto impulsado y compartido por **[entusideas.com](https://entusideas.com)** bajo licencia **[MIT + NO CLAUDE License (MITNC-1.0)](https://github.com/the-shop/mitnc)**.

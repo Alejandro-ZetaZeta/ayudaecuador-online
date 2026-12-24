@@ -8,6 +8,7 @@ import { askPosition, type Coords, type LayerId } from './data';
 import { Call911 } from './design/ui';
 import PendingReports from './PendingReports';
 import { MapBoundary } from './MapPanel';
+import DondeHayAyuda from './views/DondeHayAyuda';
 import Donar from './views/Donar';
 import Home from './views/Home';
 import About from './views/About';
@@ -27,6 +28,7 @@ export const PUBLIC_VIEWS = {
   '': 'Pide ayuda, dona o reporta',
   ayuda: 'Necesito ayuda',
   seguimiento: 'Consultar mi pedido',
+  'donde-hay-ayuda': 'Dónde hay ayuda',
   donar: 'Quiero donar',
   reportar: 'Reportar',
   mapa: 'Mapa',
@@ -125,6 +127,7 @@ export default function PublicApp({ view }: { view: PublicView }) {
               {view === 'ayuda' && <ReportForm key="ayuda" kind="ayuda" />}
               {view === 'seguimiento' && <Seguimiento />}
               {view === 'reportar' && <ReportForm key="reporte" kind="reporte" />}
+              {view === 'donde-hay-ayuda' && <DondeHayAyuda near={near} />}
               {view === 'donar' && <Donar near={near} />}
               {LAYER_OF[view] && <Mapa key={view} near={near} initial={LAYER_OF[view]} />}
               {view === 'provincias' && <Suspense fallback={<p role="status">Cargando…</p>}><Provincia /></Suspense>}

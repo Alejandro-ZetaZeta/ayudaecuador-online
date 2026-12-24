@@ -5,6 +5,7 @@ Si no usas Easypanel, puedes desplegar la misma pila con los archivos de la raí
 - `Dockerfile`: imagen multi-etapa Node 22 Alpine, usuario no root `node`, empaqueta `server.ts` a `dist/server.mjs` y verifica `/api/v1/health`. Crea `/var/lib/ayudaecuador/data` para la persistencia local.
 - `docker-compose.yml`: levanta `backend` (3000) con volumen `ayudaecuador_data` en `/var/lib/ayudaecuador/data`, `instatic` (3001) con volumen `/app/storage` y perfil opcional `proxy` con Caddy HTTPS automático.
 - `Caddyfile.example` — configuración base de proxy inverso.
+- El servidor ya comprime la web y las listas públicas (`server/fastDelivery.ts`), así que llegan ligeras aunque el proxy no comprima.
 
 ## Comprobar la imagen local
 
@@ -34,7 +35,7 @@ docker compose --profile proxy up -d --build
 
 ## Persistencia y respaldos
 
-La app guarda donaciones, reportes ciudadanos, emergencias, vías, verificaciones, enlaces cortos, fuentes, voluntarios, gobernanza, mensajería, operaciones federadas, ontología, fuentes RSS y Fase 2 en snapshots JSON dentro de `PERSISTENCE_DIR`. En Docker Compose la ruta es `/var/lib/ayudaecuador/data` y está montada en el volumen `ayudaecuador_data`.
+La app guarda donaciones, reportes ciudadanos, emergencias, vías, verificaciones, enlaces cortos, fuentes, voluntarios, gobernanza, mensajería, operaciones federadas, ontología, fuentes RSS, apps y claves de Paquidermus y Fase 2 en snapshots JSON dentro de `PERSISTENCE_DIR`. En Docker Compose la ruta es `/var/lib/ayudaecuador/data` y está montada en el volumen `ayudaecuador_data`.
 
 - No uses `docker compose down -v` en producción: borra el volumen y con él los datos.
 - Las fotos y los pedidos de ayuda van aparte, en `UPLOADS_DIR` (volumen `private_uploads`). Respalda las dos carpetas con regularidad:

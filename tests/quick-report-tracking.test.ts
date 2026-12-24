@@ -101,8 +101,10 @@ describe('seguimiento privado de pedidos de ayuda', { timeout: 60000 }, () => {
     assert.equal((await jsonFetch(url)).res.status, 401);
     assert.equal((await patch(id, { archived: true })).res.status, 200);
     await rejected(id);
+    assert.deepEqual((await post(draft)).body, { id, photos_saved: 0 });
     assert.equal((await patch(id, { archived: false })).res.status, 200);
     assert.equal((await lookup(id)).res.status, 200);
+    assert.deepEqual((await post(draft)).body, a.body);
     await patch(id, { archived: true });
     assert.equal((await fetch(`${url}/${id}`, { method: 'DELETE', ...coordinator })).status, 403);
     assert.equal((await fetch(`${url}/${id}`, { method: 'DELETE', ...admin })).status, 204);
