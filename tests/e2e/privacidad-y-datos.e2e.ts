@@ -89,7 +89,7 @@ test('PRI-02 · Nada privado en las páginas públicas', async ({ page, app, abr
   test.slow();
   await aprobar(app, await llenar(app));
   for (const hash of [
-    '', 'ayuda', 'donar', 'reportar', 'mapa', 'datos', 'vias', 'albergues', 'alertas', 'necesidades', 'provincias', 'ya-ayude', 'muro',
+    '', 'ayuda', 'donde-hay-ayuda', 'donar', 'reportar', 'mapa', 'datos', 'vias', 'albergues', 'alertas', 'necesidades', 'provincias', 'ya-ayude', 'muro',
     'panel', 'reportes', 'timeline', 'centros', 'solicitudes', 'danos', 'noticias', 'entidades', 'donaciones', 'voluntarios', 'verificacion', 'personas', 'federado', 'ontologia',
   ]) {
     await abrir(hash);

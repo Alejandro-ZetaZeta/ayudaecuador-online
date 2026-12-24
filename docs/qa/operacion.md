@@ -103,3 +103,9 @@ Cómo se usan: [README](README.md).
 - **Rol:** visitante y medio verificado
 - **Pasos:** el visitante registra una emergencia con fuente. El medio verificado la valida.
 - **Resultado esperado:** no sale en las alertas públicas hasta que la validan.
+
+## OPE-18 · Publicar dónde se entrega ayuda
+
+- **Rol:** coordinación y visitante
+- **Pasos:** en «Actualizar un centro», marcar que se entrega agua, con un teléfono en el texto. Quitarlo y publicar. Volver cuando ya venció y pulsar «Sigue igual». Cerrar el centro y abrirlo. Pulsar «Ya no se entrega».
+- **Resultado esperado:** con un teléfono no se publica. El visitante ve el lugar solo mientras está publicado y el centro abierto. Lo vencido no se borra: se confirma con un toque.
