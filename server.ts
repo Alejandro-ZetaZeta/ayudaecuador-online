@@ -3593,6 +3593,10 @@ app.post('/api/v1/community/ideas', (req, res) => {
     category: String(req.body?.category || ''),
     author_label: typeof req.body?.author_label === 'string' ? req.body.author_label : undefined,
   });
+  if (result === 'not_saved') {
+    res.status(503).json({ error: 'No se pudo guardar tu propuesta. Vuelve a intentarlo.' });
+    return;
+  }
   if ('error' in result) {
     res.status(422).json(result);
     return;
@@ -3612,6 +3616,10 @@ app.post('/api/v1/community/ideas', (req, res) => {
 
 app.post('/api/v1/community/ideas/:id/vote', (req, res) => {
   const vote = voteCommunityIdea(req.params.id, req.ip ?? '', req.get('user-agent') ?? '');
+  if (vote === 'not_saved') {
+    res.status(503).json({ error: 'No se pudo guardar tu apoyo. Vuelve a intentarlo.' });
+    return;
+  }
   if (!vote) {
     res.status(404).json({ error: 'Propuesta no encontrada o descartada.' });
     return;
