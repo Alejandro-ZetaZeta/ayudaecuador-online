@@ -63,6 +63,8 @@ La zona en estudio Juval no se dibuja ni se asigna a ninguna provincia.
 
 `readZone` busca en el texto de la alerta los cantones y parroquias rurales que nombra, solo dentro de sus provincias y por su nombre completo. Lo que va entre paréntesis no cuenta. Si un nombre no se reconoce o puede ser de dos lugares, no se pinta. Si no reconoce ninguno, se pintan las provincias enteras.
 
+Las alertas que salen de los registros revisados usan como texto su ciudad, dentro de su provincia (`src/public/alertZone.ts`). Si la ciudad nombra varios lugares y alguno no es un cantón o cabecera de esa provincia, la alerta no lleva zona: pintar una parte haría ver la mitad del aviso como si fuera todo.
+
 ## En los pedidos de ayuda
 
 La bandeja de coordinación dice en qué cantón y parroquia cae cada pedido con ubicación, y deja filtrar por cantón. Lo calcula `locate` en el navegador de quien atiende: el punto no se envía a ningún lado y el resultado no se guarda. Un pedido sin ubicación sale como «Sin cantón conocido»: no se adivina por el texto. Como la costa está simplificada, un punto hasta 300 m fuera toma el cantón más cercano.
