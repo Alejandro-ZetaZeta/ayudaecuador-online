@@ -12,7 +12,8 @@ Estos son los registros de `server/elNino2026Seed.ts` con fuente «Polimétrica�
 ## Dónde está cada uno
 
 - `city` es el nombre oficial del cantón, el mismo de `public/geo`, y `dpa_canton` y `dpa_parroquia` son sus códigos del DPA.
-- Solo llevan punto los que tienen un lugar que se pudo ubicar en OpenStreetMap (© colaboradores de OpenStreetMap, licencia ODbL): la comunidad (`recinto`) o la zona comercial (`sector`). La prueba comprueba que cada punto cae en su parroquia.
+- Solo llevan punto las dos vías, en su comunidad (`recinto`), ubicada en OpenStreetMap (© colaboradores de OpenStreetMap, licencia ODbL). La prueba comprueba que cada punto cae en su parroquia.
+- Lo que sale como alerta no lleva punto: en el mapa, las alertas se ven por su zona.
 - Lo que solo nombra la ciudad (`ciudad`) no guarda punto: sale en la lista, no en el mapa.
 
 ## Sin datos personales

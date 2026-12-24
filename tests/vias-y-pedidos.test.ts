@@ -84,16 +84,21 @@ describe('vías cerradas y pedidos de Manabí, Guayas y Santa Elena', { timeout:
       const painted = readZone({ provinces: [r.province], text: r.city }, [{ province: r.province, parishes }]);
       assert.equal(painted.whole, false, `${r.id}: «${r.city}» no es un cantón de ${r.province}`);
       assert.ok(painted.areas[0].parishes.some((p) => p.properties.dpa_parroquia === r.dpa_parroquia), `${r.id}: ${r.dpa_parroquia} no es de ${r.city}`);
-      if (r.location_precision === 'ciudad') {
-        assert.equal(r.latitude, undefined, `${r.id}: lo que solo tiene la ciudad no lleva punto`);
-        continue;
-      }
+      if (r.location_precision === 'ciudad') assert.equal(r.latitude, undefined, `${r.id}: lo que solo tiene la ciudad no lleva punto`);
+      if (r.latitude === undefined) continue;
       const parroquia = parishes.find((p) => p.properties.dpa_parroquia === r.dpa_parroquia)!;
       assert.ok(placeAt([parroquia], { lat: r.latitude!, lng: r.longitude! }), `${r.id} fuera de ${r.dpa_parroquia}`);
     }
   });
 
-  it('sale en la lista pública, y lo que solo tiene la ciudad, sin punto', async () => {
+  it('lo que sale como alerta no lleva punto: el mapa pinta su zona', () => {
+    // Solo n-17 pide cosas que se pueden donar; el resto de necesidades sale como alerta.
+    const alertas = nuevos.filter((r) => r.category === 'necesidad' && r.id !== 'n-17');
+    assert.equal(alertas.length, 9);
+    for (const r of alertas) assert.equal(r.latitude, undefined, r.id);
+  });
+
+  it('sale en la lista pública, y lo que no tiene punto exacto, sin punto', async () => {
     const server = await startTestServer();
     try {
       const { body } = await jsonFetch(`${server.baseUrl}/api/v1/intake?curation_state=aprobado`);
@@ -102,7 +107,7 @@ describe('vías cerradas y pedidos de Manabí, Guayas y Santa Elena', { timeout:
         const item = publicos.get(`in_seed_${r.id}`);
         assert.ok(item, `${r.id} no sale en la lista pública`);
         assert.equal(item.operational_status, r.operational_status, r.id);
-        assert.equal(item.latitude, r.location_precision === 'ciudad' ? null : r.latitude, r.id);
+        assert.equal(item.latitude, r.latitude ?? null, r.id);
       }
     } finally {
       await server.stop();
