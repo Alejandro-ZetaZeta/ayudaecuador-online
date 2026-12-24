@@ -3,14 +3,12 @@ import type { Point } from './data';
 
 export interface MapPoint extends Point { id: string; title: string; kind: 'center' | 'closed' | 'trouble'; stretch?: string }
 
-/** Lo mismo para los dos mapas: el de Google y el de OpenStreetMap. */
 export interface PublicMapProps {
   points: MapPoint[];
   from: Point | null;
   fit?: number;
   selected?: string | null;
   onSelect: (id: string) => void;
-  onFail: () => void;
   wheelZoom: boolean;
 }
 

@@ -7,6 +7,7 @@ import { GoogleGenAI } from '@google/genai';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
+import { compressPublicContent, serveWebFiles } from './server/fastDelivery.ts';
 import { tipRoutes } from './server/reunificationTips.ts';
 import {
   addRssSource,
@@ -326,15 +327,11 @@ app.disable('x-powered-by');
 // no puede inventar X-Forwarded-For para saltarse los límites. TRUST_PROXY permite sumar otros rangos.
 app.set('trust proxy', process.env.TRUST_PROXY?.trim() || 'loopback, linklocal, uniquelocal');
 
-// Defensive HTTP security headers (Cilo preview + Google Maps Platform compatible)
+// Defensive HTTP security headers
 app.use((req: Request, res: Response, next: NextFunction) => {
   const isProd = process.env.NODE_ENV === 'production';
-  const scriptSrc = isProd
-    ? "'self' 'unsafe-inline' https://maps.googleapis.com https://maps.gstatic.com https://*.googleapis.com"
-    : "'self' 'unsafe-inline' 'unsafe-eval' https://maps.googleapis.com https://maps.gstatic.com https://*.googleapis.com";
-  const connectSrc = isProd
-    ? "'self' https://maps.googleapis.com https://routes.googleapis.com https://places.googleapis.com https://*.googleapis.com https://*.gstatic.com https://*.google.com"
-    : "'self' ws: wss: https://maps.googleapis.com https://routes.googleapis.com https://places.googleapis.com https://*.googleapis.com https://*.gstatic.com https://*.google.com";
+  const scriptSrc = isProd ? "'self' 'unsafe-inline'" : "'self' 'unsafe-inline' 'unsafe-eval'";
+  const connectSrc = isProd ? "'self'" : "'self' ws: wss:";
 
   res.setHeader(
     'Content-Security-Policy',
@@ -342,7 +339,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
       "default-src 'self'",
       `script-src ${scriptSrc}`,
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-      "img-src 'self' data: blob: https://maps.googleapis.com https://maps.gstatic.com https://*.googleapis.com https://*.gstatic.com https://*.google.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org",
+      "img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org",
       "font-src 'self' data: https://fonts.gstatic.com",
       "worker-src 'self' blob:",
       `connect-src ${connectSrc}`,
@@ -372,6 +369,8 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 
   next();
 });
+
+app.use(compressPublicContent());
 
 app.use('/api/v2/reunification/tips', express.json({ limit: '2kb' }));
 
@@ -814,6 +813,14 @@ app.get('/api/v1/openapi.json', (req, res) => {
             { name: 'needs', in: 'query', description: 'Solo centros con pedidos abiertos', schema: { type: 'string', enum: ['abiertas'] } },
           ],
           responses: { '200': { description: 'Lista de centros verificados' } },
+        },
+      },
+      '/api/public/centers/help': {
+        get: {
+          summary: 'Lugares donde la gente puede ir a recibir agua, comida, salud o techo',
+          description: 'Solo lo que el centro o el equipo confirmó y sigue vigente (`expires_at`). Es distinto de `accepted_types`, que es lo que un centro recibe como donación.',
+          security: [],
+          responses: { '200': { description: 'Lista de lugares vigentes. Puede venir vacía.' } },
         },
       },
       '/api/v1/public/centers.geojson': {
@@ -7080,7 +7087,7 @@ async function startServer() {
 
   if (process.env.NODE_ENV === 'production') {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
+    app.use(serveWebFiles(distDir));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });

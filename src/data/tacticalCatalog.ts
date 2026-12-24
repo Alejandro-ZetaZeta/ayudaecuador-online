@@ -489,7 +489,7 @@ export const AGENTIC_WORKFLOWS: AgenticWorkflowChain[] = [
     title: 'Actualización Táctica de Inventario (WhatsApp / Radio / ERP)',
     trigger: 'Nota de voz/texto en campo o sincronización programada desde Google Sheets / ERP',
     primaryRoles: ['coordinator', 'ai_copilot', 'partner_api', 'center_admin'],
-    slaTarget: 'Propagación a Google Maps, GeoJSON y .lnd < 45s',
+    slaTarget: 'Propagación al mapa, GeoJSON y .lnd < 45s',
     steps: [
       {
         step: 1,
@@ -511,7 +511,7 @@ export const AGENTIC_WORKFLOWS: AgenticWorkflowChain[] = [
         step: 3,
         actor: 'center_admin',
         mode: 'automatic',
-        action: 'Caché APCu/Redis se invalida, pin de Google Maps cambia de prioridad, se recalcula hash .lnd y salen webhooks HMAC.',
+        action: 'Caché APCu/Redis se invalida, punto del mapa cambia de prioridad, se recalcula hash .lnd y salen webhooks HMAC.',
         endpointOrService: 'POST /api/integrations/test-hmac',
         output: 'Notificación X-AyudaEC-Signature + cita .lnd actualizada',
       },

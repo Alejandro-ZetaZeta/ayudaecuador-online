@@ -1,7 +1,6 @@
 import FederatedPhoto from './FederatedPhoto';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpDown } from 'lucide-react';
-import HumanitarianMapDeck from './HumanitarianMapDeck';
 import IntelligenceReportsSection from './IntelligenceReportsSection';
 import { acceptedText, CENTER_STATUS, openNeeds, URGENCY_WORDS } from './centerWords';
 import MapDetailModal, { type MapModalSubject } from './MapDetailModal';
@@ -27,8 +26,9 @@ import {
 import { curatorAuthHeaders } from '../lib/curatorSession';
 import { directionsUrl } from '../lib/situation';
 
+const OsmFallbackMap = lazy(() => import('./OsmFallbackMap'));
+
 interface SiteDeckPreviewProps {
-  quotaExceeded: boolean;
   selectedProvince: string;
   onSelectProvince: (province: string) => void;
   activeRole: TacticalRoleId;
@@ -55,7 +55,6 @@ const CATEGORIES: { id: string; label: string }[] = [
 ];
 
 export default function SiteDeckPreview({
-  quotaExceeded,
   selectedProvince,
   onSelectProvince,
   activeRole,
@@ -90,7 +89,6 @@ export default function SiteDeckPreview({
   const [selectedCenter, setSelectedCenter] = useState<PreviewCenter | null>(null);
   const [modalSubject, setModalSubject] = useState<MapModalSubject | null>(null);
   const [qrPosterCenter, setQrPosterCenter] = useState<PreviewCenter | null>(null);
-  const [hoveredSlug, setHoveredSlug] = useState<string | null>(null);
 
   // Live Gemini Citizen Matcher
   const [donorQuery, setDonorQuery] = useState(
@@ -251,16 +249,16 @@ export default function SiteDeckPreview({
   };
 
   const map = (
-    <HumanitarianMapDeck
-      centers={filteredCenters}
-      infrastructureReports={filteredInfra}
-      selectedCenter={selectedCenter}
-      hoveredSlug={hoveredSlug}
-      quotaExceeded={quotaExceeded}
-      onSelectCenter={(c) => setSelectedCenter(c)}
-      onOpenDrawer={openCard}
-      onOpenInfraReport={(r) => setModalSubject({ kind: 'infra', report: r })}
-    />
+    <Suspense fallback={<p role="status">Cargando el mapa…</p>}>
+      <OsmFallbackMap
+        centers={filteredCenters}
+        infrastructureReports={filteredInfra}
+        selectedCenter={selectedCenter}
+        onSelectCenter={setSelectedCenter}
+        onOpenDrawer={openCard}
+        onOpenInfraReport={(r) => setModalSubject({ kind: 'infra', report: r })}
+      />
+    </Suspense>
   );
 
   const list = (

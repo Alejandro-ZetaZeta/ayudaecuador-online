@@ -10,7 +10,7 @@ Tabla limpia y agnóstica: **solo herramientas realmente activas**, sin dependen
 | Estilos | Tailwind CSS | 4.3.3 | MIT | https://tailwindcss.com |
 | Iconografía | Lucide React | 0.546.0 | ISC | https://lucide.dev |
 | PWA Offline | vite-plugin-pwa | 2.0.0 | MIT | https://vite-pwa-org.netlify.app |
-| Mapas | @vis.gl/react-google-maps | 1.10.2 | MIT | https://visgl.github.io/react-google-maps |
+| Mapas | Leaflet (datos de OpenStreetMap) | 1.9.4 | BSD-2-Clause | https://leafletjs.com |
 | Backend API | Express | 4.21.2 | MIT | https://expressjs.com |
 | IA / Extracción | @google/genai | 2.4.0 | Apache-2.0 | https://github.com/googleapis/js-genai |
 | Códigos QR | qrcode | 1.5.4 | MIT | https://github.com/soldair/node-qrcode |

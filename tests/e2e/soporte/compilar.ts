@@ -15,8 +15,7 @@ export default function compilar() {
   const dir = fs.mkdtempSync(path.join(base, 'app-'));
   const borrar = () => fs.rmSync(dir, { recursive: true, force: true });
   try {
-    // Vacía a propósito: la clave de Google de un .env no puede quedar en la compilación, y el mapa usa OpenStreetMap.
-    const env = { ...process.env, NODE_ENV: 'production', VITE_GOOGLE_MAPS_API_KEY: '' };
+    const env = { ...process.env, NODE_ENV: 'production' };
     const run = (name: string, args: string[]) => execFileSync(bin(name), args, { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
     run('vite', ['build', '--outDir', path.join(dir, 'dist'), '--logLevel', 'error']);
     run('esbuild', ['server.ts', '--bundle', '--platform=node', '--format=esm', '--packages=external', `--outfile=${path.join(dir, 'server.mjs')}`]);

@@ -92,7 +92,6 @@ export function verifyAyudaEcSignature(rawBody: string, headerSig: string, secre
 | Variable | Dónde se usa | Descripción |
 | :--- | :--- | :--- |
 | `GEMINI_API_KEY` | Express + Laravel `AiController` | Clave Gemini server-side (nunca en cliente) |
-| `VITE_GOOGLE_MAPS_API_KEY` | Frontend React (`APIProvider`) | Google Maps Platform + Routes API (restringida por HTTP Referrer) |
 | `SRI_MCP_URL` / `SRI_MCP_TOKEN` | Backend validación RUC/Cédula | Servidor MCP externo para consulta en vivo al SRI |
 | `PAQUIDERMUS_BASE_URL` / `PAQUIDERMUS_NAMESPACE` / `PAQUIDERMUS_MCP_URL` / `PAQUIDERMUS_MCP_TOKEN` / `PAQUIDERMUS_READ_TOKEN` | Express + Laravel `PaquidermusMcpClient` | Instancia self-hosted `index.ayudaecuador.online` (`v0.5.1`, `PUT /ingest/{ns}/centers.lnd`, `POST /mcp/{ns}` JSON-RPC). **Solo Fase 1** |
 | `REDIR_API_URL` / `REDIR_API_KEY` | Backend `RedirPageClient.php` + Express | Instancia `redir.page` por API Key Bearer (**solo Fase 1**) |

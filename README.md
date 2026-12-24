@@ -15,6 +15,7 @@ Plataforma cívica abierta para pedir, dar y coordinar ayuda en emergencias en E
 | Cualquier persona | El equipo, con su cuenta |
 |---|---|
 | Pedir ayuda o reportar un daño | Atender pedidos y revisar reportes |
+| Saber dónde hay agua, comida, salud o techo | Publicar qué entrega cada centro y confirmarlo cada día |
 | Ver centros, albergues, vías y alertas en el mapa | Registrar donaciones y confirmar su llegada con QR |
 | Saber qué piden los centros y dónde llevarlo | Verificar noticias y publicar alertas |
 | Contar que ya ayudó, con una foto | Coordinar voluntarios y entidades |
@@ -35,7 +36,7 @@ npm run dev
 
 Abre http://localhost:3000. El sitio público está en la raíz y el panel del equipo en `/#panel`.
 
-No hace falta ninguna clave para probarlo. Sin clave de Google, el mapa usa OpenStreetMap.
+No hace falta ninguna clave para probarlo. El mapa usa OpenStreetMap, que es gratis.
 
 ### Entrar al panel en tu máquina
 
