@@ -1,5 +1,5 @@
 import { ROAD_STRETCHES } from '../data/roadStretches';
-import type { Point } from './data';
+import type { Point, Zone } from './data';
 
 export interface MapPoint extends Point { id: string; title: string; kind: 'center' | 'closed' | 'trouble'; stretch?: string }
 
@@ -7,6 +7,10 @@ export interface PublicMapProps {
   points: MapPoint[];
   from: Point | null;
   fit?: number;
+  /** Provincia elegida: se encuadra y se dibujan sus cantones y parroquias. */
+  province?: string;
+  /** Zona de la alerta elegida: se pinta y se encuadra. */
+  zone?: Zone;
   selected?: string | null;
   onSelect: (id: string) => void;
   wheelZoom: boolean;

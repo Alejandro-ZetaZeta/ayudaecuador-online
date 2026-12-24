@@ -109,3 +109,9 @@ Cómo se usan: [README](README.md).
 - **Rol:** coordinación y visitante
 - **Pasos:** en «Actualizar un centro», marcar que se entrega agua, con un teléfono en el texto. Quitarlo y publicar. Volver cuando ya venció y pulsar «Sigue igual». Cerrar el centro y abrirlo. Pulsar «Ya no se entrega».
 - **Resultado esperado:** con un teléfono no se publica. El visitante ve el lugar solo mientras está publicado y el centro abierto. Lo vencido no se borra: se confirma con un toque.
+
+## OPE-19 · Pedidos por cantón
+
+- **Rol:** coordinación
+- **Pasos:** con pedidos de varios lugares, elegir uno en «Cantón». Resolverlo. Elegir «Sin cantón conocido».
+- **Resultado esperado:** el filtro cuenta los pedidos de cada cantón. Cada pedido con ubicación dice su cantón y parroquia, y avisa si no coincide con la provincia escrita. La ubicación no sale del panel.

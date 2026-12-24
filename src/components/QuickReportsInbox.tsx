@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { MapPin, Phone } from 'lucide-react';
 import { curatorAuthHeaders } from '../lib/curatorSession';
-import { Actions, Button, Choices, Empty, Facts, List, LoadError, Row, Section, Skeleton, Status, type Tone } from './ui/admin';
+import { Actions, Button, Choices, Empty, Facts, List, LoadError, Row, Section, SelectField, Skeleton, Status, type Tone } from './ui/admin';
 import { HELP_ARRIVED, HELP_CHANGED } from './HelpAlerts';
 import { UnreadableNotice } from './RightsInbox';
+import { locate, type Located } from '../public/boundaries';
 import { topicLabel, type QuickReport, type QuickReportStatus } from '../types/quickReports';
 
 const API = '/api/v1/quick-reports';
@@ -73,9 +74,36 @@ function PrivatePhoto({ id, index }: { id: string; index: number }) {
   );
 }
 
+const pointKey = (r: QuickReport) => (r.latitude === null || r.longitude === null ? null : `${r.latitude},${r.longitude}`);
+const cantonOf = (place: Located | null | undefined) => (place ? `${place.canton.replace(/^Cantón /, '')}, ${place.province}` : '');
+
+/** Cantón de cada pedido con ubicación. Sale de este navegador: no se guarda ni se envía. Lo que falla se reintenta al actualizar. */
+function usePlaces(reports: QuickReport[] | null) {
+  const [places, setPlaces] = useState<ReadonlyMap<string, Located | null>>(new Map());
+  const known = useRef(places);
+  useEffect(() => {
+    let alive = true;
+    const missing = new Map<string, { lat: number; lng: number }>();
+    for (const r of reports ?? []) {
+      const key = pointKey(r);
+      if (key && !known.current.has(key)) missing.set(key, { lat: r.latitude!, lng: r.longitude! });
+    }
+    if (!missing.size) return;
+    void Promise.all([...missing].map(([key, at]) => locate(at).then((place) => [key, place] as const, () => null))).then((found) => {
+      if (!alive) return;
+      known.current = new Map([...known.current, ...found.filter((f) => f !== null)]);
+      setPlaces(known.current);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [reports]);
+  return (r: QuickReport) => places.get(pointKey(r) ?? '');
+}
+
 function ReportItem({
-  report: r, onChange, onDeleted, defaultOpen, canErase,
-}: { report: QuickReport; canErase: boolean; defaultOpen?: boolean; onChange: (r: QuickReport) => void; onDeleted: () => void }) {
+  report: r, place, onChange, onDeleted, defaultOpen, canErase,
+}: { report: QuickReport; place: Located | null | undefined; canErase: boolean; defaultOpen?: boolean; onChange: (r: QuickReport) => void; onDeleted: () => void }) {
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -104,11 +132,14 @@ function ReportItem({
   return (
     <Row
       title={topicLabel(r.kind, r.topic)}
-      meta={`${r.kind === 'ayuda' ? 'Pide ayuda' : 'Reporta'} · ${where || 'Ubicación del teléfono'} · ${when.format(new Date(r.created_at))}`}
+      meta={`${r.kind === 'ayuda' ? 'Pide ayuda' : 'Reporta'} · ${(!r.place && cantonOf(place)) || where || 'Ubicación del teléfono'} · ${when.format(new Date(r.created_at))}`}
       aside={<Status tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</Status>}
       defaultOpen={defaultOpen}
     >
       {r.written_at && <p className="pub-hint">Se escribió el {when.format(new Date(r.written_at))}, sin señal. Llegó después: confirma si todavía hace falta.</p>}
+      {place && r.province && place.province !== r.province && (
+        <p className="pub-hint">Escribió {r.province}, pero el punto del mapa cae en {place.province}. Confirma el lugar al llamar.</p>
+      )}
       {r.details && <p className="pub-prose whitespace-pre-wrap">{r.details}</p>}
 
       <Actions>
@@ -133,7 +164,7 @@ function ReportItem({
         </div>
       )}
 
-      <Facts items={[['Código', r.id], ['Revisión pública', r.kind === 'reporte' && r.published_code ? r.published_code : null]]} />
+      <Facts items={[['Zona según el mapa', place ? `${place.canton}, ${place.province}. ${place.parish}` : null], ['Código', r.id], ['Revisión pública', r.kind === 'reporte' && r.published_code ? r.published_code : null]]} />
 
       {r.history && r.history.length > 0 && (
         <div className="pub-field">
@@ -208,13 +239,17 @@ const EMPTY: Record<Filter, string> = {
   pendientes: 'No hay pedidos pendientes', resueltos: 'Todavía no hay pedidos resueltos', archivados: 'No hay pedidos archivados',
 };
 
+const NO_CANTON = 'sin';
+
 function Inbox({ canErase }: { canErase: boolean }) {
   const [reports, setReports] = useState<QuickReport[] | null>(null);
   const [unreadable, setUnreadable] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState<Filter>('pendientes');
+  const [canton, setCanton] = useState('');
   const [limit, setLimit] = useState(PAGE);
+  const placeOf = usePlaces(reports);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -246,7 +281,16 @@ function Inbox({ canErase }: { canErase: boolean }) {
   }, [reports]);
 
   const inFilter = (f: typeof filter) => reports?.filter((r) => shelf(r) === f) ?? [];
-  const visible = inFilter(filter);
+  const shelved = inFilter(filter);
+  const zones = new Map<string, number>();
+  for (const r of shelved) {
+    const zone = cantonOf(placeOf(r)) || NO_CANTON;
+    zones.set(zone, (zones.get(zone) ?? 0) + 1);
+  }
+  // El cantón elegido sigue en la lista aunque ya no le queden pedidos
+  if (canton && !zones.has(canton)) zones.set(canton, 0);
+  const cantons = [...zones].filter(([zone]) => zone !== NO_CANTON).sort(([a, n], [b, m]) => m - n || a.localeCompare(b, 'es'));
+  const visible = canton ? shelved.filter((r) => (cantonOf(placeOf(r)) || NO_CANTON) === canton) : shelved;
   const label = (f: typeof filter, name: string) => (reports ? `${name} (${inFilter(f).length})` : name);
 
   return (
@@ -263,11 +307,26 @@ function Inbox({ canErase }: { canErase: boolean }) {
           setLimit(PAGE);
         }}
       />
+      {cantons.length > 0 && (
+        <SelectField
+          label="Cantón"
+          hint="Según la ubicación que envió cada persona. Cerca de un límite es aproximado."
+          value={canton}
+          onChange={(e) => {
+            setCanton(e.target.value);
+            setLimit(PAGE);
+          }}
+        >
+          <option value="">Todos ({shelved.length})</option>
+          {cantons.map(([zone, n]) => <option key={zone} value={zone}>{zone} ({n})</option>)}
+          {zones.has(NO_CANTON) && <option value={NO_CANTON}>Sin cantón conocido ({zones.get(NO_CANTON)})</option>}
+        </SelectField>
+      )}
       <UnreadableNotice count={unreadable} />
       {error && (reports ? <p role="alert" className="pub-error">{error}</p> : <LoadError what="los pedidos" onRetry={() => void load()} />)}
       {!reports && !error && <Skeleton />}
       {reports && !visible.length && (
-        <Empty title={EMPTY[filter]} />
+        <Empty title={canton ? `${EMPTY[filter]} en esta zona` : EMPTY[filter]} />
       )}
       {visible.length > 0 && (
         <List label="Pedidos y reportes">
@@ -275,6 +334,7 @@ function Inbox({ canErase }: { canErase: boolean }) {
             <ReportItem
               key={r.id}
               report={r}
+              place={placeOf(r)}
               canErase={canErase}
               defaultOpen={i === 0 && filter === 'pendientes'}
               onChange={(next) => setReports((old) => old?.map((x) => (x.id === next.id ? next : x)) ?? null)}

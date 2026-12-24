@@ -35,7 +35,7 @@ export default function DondeHayAyuda({ near }: { near: Near }) {
   const beside = mode === 'side' && !!items?.some((i) => i.point);
 
   const map = (
-    <MapPanel mode={mode} items={found ?? []} fit={near.at ? 5 : undefined} from={near.at} selected={selected} onSelect={setSelected} label="Mapa: dónde hay ayuda" />
+    <MapPanel mode={mode} items={found ?? []} fit={near.at ? 5 : undefined} province={province} from={near.at} selected={selected} onSelect={setSelected} label="Mapa: dónde hay ayuda" />
   );
 
   return (
