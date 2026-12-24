@@ -9,7 +9,6 @@ export interface StackDependencyEntry {
 
 export type EnvGroup =
   | 'Core'
-  | 'Mapas'
   | 'IA y Cuotas'
   | 'Seguridad / LOPDP'
   | 'Fase 2 Protegida'
@@ -47,7 +46,7 @@ export const ACTIVE_STACK_TABLE: StackDependencyEntry[] = [
   { layer: 'Estilos', name: 'Tailwind CSS', version: '4.3.3', license: 'MIT', url: 'https://tailwindcss.com', purpose: 'Tokens Paper/Sepia/Charcoal y diseño responsivo.' },
   { layer: 'Iconografía', name: 'Lucide React', version: '0.546.0', license: 'ISC', url: 'https://lucide.dev', purpose: 'Iconos vectoriales ligeros con trazo uniforme.' },
   { layer: 'PWA Offline', name: 'vite-plugin-pwa', version: '2.0.0', license: 'MIT', url: 'https://vite-pwa-org.netlify.app', purpose: 'Service worker, caché de datos y operación sin señal.' },
-  { layer: 'Mapas', name: '@vis.gl/react-google-maps', version: '1.10.2', license: 'MIT', url: 'https://visgl.github.io/react-google-maps', purpose: 'Mapa interactivo y marcadores de centros verificados.' },
+  { layer: 'Mapas', name: 'Leaflet', version: '1.9.4', license: 'BSD-2-Clause', url: 'https://leafletjs.com', purpose: 'Mapa interactivo con datos de OpenStreetMap, sin clave ni costo.' },
   { layer: 'Backend API', name: 'Express', version: '4.21.2', license: 'MIT', url: 'https://expressjs.com', purpose: 'API REST, feeds públicos (.lnd, CSV, JSON Feed, GeoJSON), ontología y A2A.' },
   { layer: 'IA / Autogestión', name: '@google/genai', version: '2.4.0', license: 'Apache-2.0', url: 'https://github.com/googleapis/js-genai', purpose: 'Triaje asistido y planificación dinámica de reportes basados en ontología (nunca auto-aprueba).' },
   { layer: 'Códigos QR', name: 'qrcode', version: '1.5.4', license: 'MIT', url: 'https://github.com/soldair/node-qrcode', purpose: 'Generación SVG local de etiquetas imprimibles de lotes y centros.' },
@@ -122,7 +121,7 @@ export const ENV_VARIABLES_CATALOG: EnvVariableDoc[] = [
   {
     name: 'PERSISTENCE_DIR',
     group: 'Persistencia',
-    service: 'Almacenes en memoria (Fase 1 y Fase 2: donaciones, intake, editorial, vías, enlaces cortos, fuentes, voluntarios, gobernanza, mensajería, operaciones federadas, ontología, fuentes RSS y reunificación)',
+    service: 'Almacenes en memoria (Fase 1 y Fase 2: donaciones, intake, editorial, vías, enlaces cortos, fuentes, voluntarios, gobernanza, mensajería, operaciones federadas, ontología, fuentes RSS, apps y claves de Paquidermus y reunificación)',
     required: 'Opcional',
     scope: 'Servidor',
     phase2Policy: 'Transversal',
@@ -183,21 +182,6 @@ export const ENV_VARIABLES_CATALOG: EnvVariableDoc[] = [
     description: 'Desactiva WebSocket de Hot Module Replacement detrás de proxies o iframes.',
     manual: 'En entornos cloud o preview donde WebSocket se cierra sin abrir, define `DISABLE_HMR=true`. En producción no afecta.',
     testHint: 'No deben aparecer errores de WebSocket en consola del navegador.',
-  },
-
-  // --- Mapas ---
-  {
-    name: 'VITE_GOOGLE_MAPS_API_KEY',
-    group: 'Mapas',
-    service: 'Google Maps Platform',
-    required: 'Recomendada',
-    scope: 'Cliente (VITE_)',
-    phase2Policy: 'Bloqueado (solo Fase 1)',
-    defaultValue: '(sin mapa interactivo)',
-    example: 'AIza...restringida_por_dominio',
-    description: 'Clave pública del navegador para renderizar el mapa de centros verificados.',
-    manual: 'Activa Maps JavaScript API en Google Cloud, restringe por HTTP Referrer a tu dominio exacto (`https://app.ayudaecuador.online/*`) y pon límite diario de cuota. Como empieza con `VITE_`, se incrusta al compilar `vite build`.',
-    testHint: 'Abre "Centros y mapa" y verifica los pines sin errores en consola.',
   },
 
   // --- IA y Cuotas ---

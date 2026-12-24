@@ -14,9 +14,7 @@ FROM node:22-alpine AS builder
 WORKDIR /app
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY . .
-# Clave pública del navegador (restringida por dominio). Sin ella el mapa usa OpenStreetMap.
-ARG VITE_GOOGLE_MAPS_API_KEY=""
-RUN VITE_GOOGLE_MAPS_API_KEY="$VITE_GOOGLE_MAPS_API_KEY" npm run build
+RUN npm run build
 
 # Mantener el servidor fuera de los archivos públicos de la etapa builder.
 FROM builder AS server

@@ -511,7 +511,6 @@ export default function App() {
 
           {activeView === 'centers' && (
             <SiteDeckPreview
-              quotaExceeded={false}
               selectedProvince={selectedProvince}
               onSelectProvince={setSelectedProvince}
               activeRole={activeRole}

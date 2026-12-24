@@ -6,7 +6,7 @@ Nada de esto pide una cuenta. Cómo se usan: [README](README.md).
 
 - **Rol:** visitante
 - **Cubre:** `#`
-- **Pasos:** abrir la web. Tocar cada una de las tres opciones y el mapa, y volver al inicio cada vez.
+- **Pasos:** abrir la web. Tocar cada una de las tres opciones, «Dónde hay ayuda» y el mapa, y volver al inicio cada vez.
 - **Resultado esperado:** se ve «¿Qué necesitas?» con «Necesito ayuda», «Quiero donar» y «Reportar». Cada opción abre su página. El 911 está siempre a la vista. La situación del país carga al bajar.
 
 ## PUB-02 · Pedir ayuda
@@ -53,7 +53,7 @@ Nada de esto pide una cuenta. Cómo se usan: [README](README.md).
 - **Rol:** visitante
 - **Cubre:** `#mapa`, `#vias`, `#albergues`, `#alertas`, `#necesidades`
 - **Pasos:** abrir cada dirección. Cambiar de capa y filtrar por provincia. En el celular, mostrar y ocultar el mapa.
-- **Resultado esperado:** cada dirección abre con su capa marcada. La lista cambia con la capa. El mapa carga sin clave de Google.
+- **Resultado esperado:** cada dirección abre con su capa marcada. La lista cambia con la capa. El mapa es de OpenStreetMap.
 
 ## PUB-09 · Contar que ayudé
 
@@ -79,8 +79,8 @@ Nada de esto pide una cuenta. Cómo se usan: [README](README.md).
 
 - **Rol:** visitante
 - **Cubre:** `#provincias`, `#datos`, `#quienes-somos`
-- **Pasos:** elegir una provincia en «Tu provincia». En «Datos», descargar la hoja. Abrir «Quiénes somos».
-- **Resultado esperado:** la provincia elegida cambia el resumen. Se descarga un CSV con filas. Las tres páginas abren.
+- **Pasos:** elegir una provincia en «Tu provincia» y, en el celular, pulsar «Ver en el mapa». En «Datos», descargar la hoja. Abrir «Quiénes somos».
+- **Resultado esperado:** la provincia elegida cambia el resumen. En el celular las alertas salen antes que el mapa, y el enlace lleva a él. Se descarga un CSV con filas. Las tres páginas abren.
 
 ## PUB-13 · Pedir mis datos personales
 
@@ -93,3 +93,22 @@ Nada de esto pide una cuenta. Cómo se usan: [README](README.md).
 - **Rol:** visitante
 - **Pasos:** escribir un pedido a medias, ir al inicio y volver.
 - **Resultado esperado:** lo escrito sigue ahí. Después de enviarlo, el formulario queda limpio.
+
+## PUB-15 · Saber dónde hay ayuda
+
+- **Rol:** visitante
+- **Cubre:** `#donde-hay-ayuda`
+- **Pasos:** abrir «Dónde hay ayuda». Elegir «Agua» y abrir un lugar. Volver a «Todo», pulsar «Cerca de mí» y tocar un punto del mapa. Elegir una provincia sin lugares.
+- **Resultado esperado:** solo salen lugares donde alguien confirmó que se entrega ayuda; un centro que solo recibe donaciones no sale. Cada uno dice qué da, a qué hora, qué hay que saber, de cuándo es el dato y cómo llegar. Al tocar un punto del mapa se ve qué hay ahí y a qué hora. Si no hay ninguno, lo dice y ofrece pedir ayuda.
+
+## PUB-16 · Ver lugares antes de pedir ayuda
+
+- **Rol:** visitante
+- **Pasos:** en «Necesito ayuda», elegir «Agua o comida» y la provincia. Abrir el lugar que sale. Cambiar a una provincia sin lugares y enviar el pedido.
+- **Resultado esperado:** los lugares cambian con lo que se elige y con la provincia. Haya o no lugares, el pedido se envía igual.
+
+## PUB-17 · Saber cómo funciona «Dónde hay ayuda»
+
+- **Rol:** visitante
+- **Pasos:** al final de «Dónde hay ayuda», leer cómo funciona la lista y cómo agregar un centro. Pulsar «Registrar mi centro».
+- **Resultado esperado:** dice quién publica los lugares, cuándo dejan de salir y los pasos para agregar uno. El enlace abre el formulario para registrar un centro.
