@@ -298,7 +298,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     source_name: 'Ministerio de Ambiente y Energía', source_uri: 'https://x.com/EcuadorMAE/status/2135808198829609155',
     published_at: '2026-12-23T13:42:10-05:00',
     latitude: -0.6, longitude: -80.425, location_precision: 'ciudad', dpa_canton: '1314', dpa_parroquia: '131450',
-    earlier: [{ title: 'Albergue en la Universidad Católica, campus Bahía de Caráquez: 117 personas', source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2134823623643087113', published_at: '2026-12-20T20:29:00-05:00' }], reviewed_at: '2026-12-23T20:00:00-05:00', is_public: true,
+    earlier: [{ title: 'Albergue en la Universidad Católica, campus Bahía de Caráquez: 117 personas', source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2134823623643087113', published_at: '2026-12-20T20:29:00-05:00' }, { title: 'Un medio informó que el refugio de la PUCE tiene capacidad para 120 familias', source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2135065259874332699', published_at: '2026-12-21T12:30:00-05:00' }], reviewed_at: '2026-12-23T23:30:00-05:00', is_public: true,
   },
   {
     id: 'a-24', category: 'acopio', title: 'Acopios de Machala para Manabí',
