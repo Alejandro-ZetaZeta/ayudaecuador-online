@@ -70,7 +70,8 @@ describe('Permisos y respuestas', () => {
   before(async () => { server = await startTestServer(); });
   after(async () => { await server.stop(); });
 
-  const call = (method: string, path: string, body?: unknown, headers: Record<string, string> = json) =>
+  type Reply = { res: Response; body: Record<string, any> };
+  const call = (method: string, path: string, body?: unknown, headers: Record<string, string> = json): Promise<Reply> =>
     jsonFetch(`${server.baseUrl}${path}`, { method, headers, ...(body !== undefined && { body: JSON.stringify(body) }) });
 
   it('una solicitud mal formada recibe un error y el servidor sigue en pie', async () => {
