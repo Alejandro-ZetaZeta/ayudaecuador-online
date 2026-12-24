@@ -85,6 +85,9 @@ export interface Point { lat: number; lng: number }
 /** Zona que nombra una alerta: sus provincias y el texto libre con los cantones. */
 export interface Zone { provinces: string[]; text: string }
 
+/** Parte de una alerta con contorno propio, tal como la publicó la fuente. */
+export interface Area { name: string; severity: 'Minor' | 'Moderate' | 'Severe' | 'Extreme'; polygons: [lat: number, lng: number][][] }
+
 export interface Item {
   id: string;
   title: string;
@@ -95,6 +98,8 @@ export interface Item {
   point: Point | null;
   /** Solo en alertas que nombran al menos una provincia. */
   zone?: Zone;
+  /** Contornos que trae la propia alerta. Van de la menos a la más grave. */
+  area?: Area[];
   /** Folio de una vía con tramo dibujado (src/data/roadStretches.ts). */
   stretch?: string;
   /** Número de la troncal que nombra la fuente (E20). El mapa dibuja su trazado en la provincia (src/public/routes.ts). */
@@ -328,6 +333,38 @@ const readAlerts = (body: any): Item[] =>
       source: httpsOnly(e.sources?.[0]?.url),
     }));
 
+export const SEVERITY: Record<Area['severity'], string> = { Minor: 'Leve', Moderate: 'Moderada', Severe: 'Severa', Extreme: 'Extrema' };
+
+/** Alertas que el INAMHI publica con su zona y su vencimiento. Una vencida no se muestra, aunque venga de una copia guardada. */
+const readInamhi = (body: any): Item[] =>
+  (body.notices as any[])
+    .filter((n) => Date.parse(n.expires_at) > Date.now())
+    .map((n) => {
+      const area = n.zones as Area[];
+      const levels = (Object.keys(SEVERITY) as Area['severity'][]).reverse();
+      return {
+        id: n.id,
+        title: n.title,
+        sub: `INAMHI. Vigente hasta: ${formatWhen(n.expires_at)}`,
+        provinces: n.provinces,
+        point: null,
+        area,
+        state: { tone: n.severity === 'Extreme' ? 'danger' as const : 'warn' as const, label: `Severidad ${SEVERITY[n.severity as Area['severity']].toLowerCase()}` },
+        text: n.description,
+        facts: [
+          ...levels.flatMap((level): [string, string][] => {
+            const names = [...new Set(area.filter((a) => a.severity === level).map((a) => a.name))];
+            return names.length ? [[`Severidad ${SEVERITY[level].toLowerCase()}`, names.join('; ')]] : [];
+          }),
+          ...(n.instruction ? [['Indicaciones del INAMHI', n.instruction] as [string, string]] : []),
+        ],
+        at: n.sent_at,
+        // Vale hasta que vence: antes de eso no es un dato viejo
+        freshHours: (Date.parse(n.expires_at) - Date.parse(n.sent_at)) / 3_600_000,
+        source: httpsOnly(n.url),
+      };
+    });
+
 /** Avisos que escribe el equipo. Los urgentes van primero. */
 const readBulletins = (body: any): Item[] =>
   (body.bulletins as OfficialBulletinItem[])
@@ -491,6 +528,7 @@ export function useSituation(): Record<Exclude<LayerId, 'centros'>, Layer> {
   const alerts = useApi('/api/v1/emergencies', readAlerts);
   const reviewed = useReviewed();
   const bulletins = useApi('/api/public/bulletins', readBulletins).data;
+  const inamhi = useApi('/api/public/inamhi', readInamhi).data;
   return useMemo(() => {
     const only = (key: 'albergues' | 'necesidades'): Layer => ({
       items: reviewed.data && [...reviewed.data[key]].sort(byPlace), failed: reviewed.failed, retry: reviewed.retry,
@@ -502,12 +540,12 @@ export function useSituation(): Record<Exclude<LayerId, 'centros'>, Layer> {
       albergues: only('albergues'),
       // Las cerradas siempre primero, tengan o no un punto en el mapa.
       vias: { ...ways, items: ways.items && [...ways.items].sort((a, b) => Number(b.state === CLOSED) - Number(a.state === CLOSED)) },
-      alertas: { ...news, items: news.items && [...(bulletins ?? []), ...news.items] },
+      alertas: { ...news, items: news.items && [...(bulletins ?? []), ...(inamhi ?? []), ...news.items] },
       necesidades: only('necesidades'),
     };
     // Cada carga cambia estos valores y solo estos.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roads.data, roads.failed, alerts.data, alerts.failed, reviewed.data, reviewed.failed, reviewed.savedAt, reviewed.fromCache, reviewed.storageFailed, reviewed.refreshing, bulletins]);
+  }, [roads.data, roads.failed, alerts.data, alerts.failed, reviewed.data, reviewed.failed, reviewed.savedAt, reviewed.fromCache, reviewed.storageFailed, reviewed.refreshing, bulletins, inamhi]);
 }
 
 export function useLayers(): Record<LayerId, Layer> {
