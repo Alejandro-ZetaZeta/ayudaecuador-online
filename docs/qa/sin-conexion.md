@@ -43,3 +43,15 @@ Con un teléfono que pierde la señal. Cómo se usan: [README](README.md).
 - **Rol:** visitante
 - **Pasos:** con señal, abrir «Albergues» y esperar a que aparezca la lista y la web quede disponible sin conexión. Cortar la conexión, recargar normalmente y elegir «Lo que se necesita».
 - **Resultado esperado:** aparece el aviso de falta de conexión. La copia conserva los albergues con su ubicación, fecha y advertencia de antigüedad, y permite consultar las necesidades. Las filas sin más contenido no tienen un botón para abrir un detalle vacío.
+
+## SIN-13 · Ver los albergues guardados en «Dónde hay ayuda»
+
+- **Rol:** visitante
+- **Pasos:** con señal, abrir «Dónde hay ayuda» y elegir «Dónde dormir». Cortar la conexión, recargar y volver a elegirlo. Pulsar «Cerca de mí». Abrir «Necesito ayuda» y elegir «Un lugar donde dormir». Recuperar la señal.
+- **Resultado esperado:** salen los mismos albergues, cada uno con su fecha, y un aviso dice que es la última lista disponible. No hay botones que abran un detalle vacío, enlaces que no funcionen sin señal, un mapa vacío ni distancias. Al volver la señal, la lista se actualiza sola.
+
+## SIN-14 · No mostrar albergues de una copia vencida
+
+- **Rol:** visitante
+- **Pasos:** con señal, abrir «Dónde hay ayuda». Cortar la conexión y esperar más de 72 horas. Recargar la página. Recuperar la señal.
+- **Resultado esperado:** los albergues dejan de salir, también con la página abierta. Avisa que no se pudieron cargar todos los lugares y permite pedir ayuda. Al volver la señal salen de nuevo.

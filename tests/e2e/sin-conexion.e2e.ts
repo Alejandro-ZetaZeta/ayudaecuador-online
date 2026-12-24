@@ -115,8 +115,90 @@ test.describe('con la app instalada en el teléfono', () => {
     await expect(page.getByText('Sin conexión. Ves lo último que se guardó.')).toBeVisible();
     await lugar.getByRole('button').click();
     await expect(lugar).toContainText('Todos los días, de 9:00 a 13:00');
+    await expect(lugar.getByRole('link', { name: /^Cómo llegar/ })).toBeVisible();
     // Los albergues también se guardan en el teléfono: la lista está completa.
+    await expect(page.getByText('Ves la última lista disponible')).toBeVisible();
     await expect(page.getByText('No pudimos cargar todos los lugares')).toBeHidden();
+  });
+
+  test('SIN-13 · Ver los albergues guardados en «Dónde hay ayuda»', async ({ page, context, app, abrir }) => {
+    await context.grantPermissions(['geolocation']);
+    await context.setGeolocation({ latitude: -0.95, longitude: -80.72, accuracy: 20 });
+    await publicarAyuda(app, await crearCentro(app));
+    await abrir();
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    await abrir('donde-hay-ayuda');
+    const elegir = (que: string) => page.getByRole('group', { name: 'Qué necesitas' }).locator('label', { hasText: que }).click();
+    const albergues = page.getByRole('region', { name: 'Dónde dormir' }).getByRole('listitem');
+    const aviso = page.getByText('Ves la última lista disponible');
+    await elegir('Dónde dormir');
+    await expect(albergues.first()).toBeVisible();
+    const cuantos = await albergues.count();
+    await albergues.first().getByRole('button').click();
+    await expect(albergues.first().getByRole('link', { name: /^Buscar en Google Maps/ })).toBeVisible();
+    await expect(aviso).toBeHidden();
+
+    // Se corta la señal con la página abierta: se quitan los enlaces que ya no abren.
+    await context.setOffline(true);
+    await expect(aviso).toBeVisible();
+    await expect(albergues.first().getByRole('link')).toHaveCount(0);
+
+    await page.reload();
+    await expect(page.getByText('Sin conexión. Ves lo último que se guardó.')).toBeVisible();
+    await elegir('Dónde dormir');
+    await expect(albergues).toHaveCount(cuantos);
+    await expect(albergues.locator('time')).toHaveCount(cuantos);
+    await expect(albergues.getByRole('button')).toHaveCount(0);
+    await expect(aviso).toBeVisible();
+    await expect(page.getByText(/^Última descarga de albergues: Hoy, /)).toBeVisible();
+    await expect(page.getByText('No pudimos cargar todos los lugares')).toBeHidden();
+    // La copia no trae puntos: ni mapa vacío ni distancias inventadas.
+    await expect(page.getByRole('button', { name: 'Ver mapa' })).toBeHidden();
+    await expect(page.getByRole('region', { name: 'Mapa: dónde hay ayuda' })).toBeHidden();
+    await page.getByRole('button', { name: 'Cerca de mí' }).click();
+    await expect(page.getByText('No podemos ordenarlos por cercanía. Elige tu provincia.')).toBeVisible();
+    await elegir('Todo');
+    const todos = page.getByRole('region', { name: 'Lugares a donde puedes ir cerca de ti' });
+    await expect(todos.getByRole('listitem').first()).toContainText(NOMBRE_CENTRO);
+    await expect(todos).toContainText('Los que no muestran distancia van al final: no tenemos su punto exacto.');
+
+    await page.getByRole('main').getByRole('link', { name: 'Pedir ayuda' }).click();
+    await page.getByRole('radio', { name: 'Un lugar donde dormir' }).check({ force: true });
+    const cerca = page.getByRole('region', { name: 'Albergues que conocemos' });
+    await expect(cerca.getByRole('listitem').first()).toBeVisible();
+    await expect(cerca.getByRole('listitem').getByRole('button')).toHaveCount(0);
+    await expect(cerca).toContainText('Ves la última lista disponible');
+
+    await context.setOffline(false);
+    await expect(cerca.getByRole('listitem').first().getByRole('button')).toBeVisible();
+    await expect(aviso).toBeHidden();
+  });
+
+  test('SIN-14 · No mostrar albergues de una copia vencida', async ({ page, context, abrir }) => {
+    await page.clock.install();
+    await abrir();
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    await abrir('donde-hay-ayuda');
+    const lugares = page.getByRole('region', { name: 'Lugares a donde puedes ir' }).getByRole('listitem');
+    const faltan = page.getByText('No pudimos cargar todos los lugares');
+    await expect(lugares.first()).toBeVisible();
+    await context.setOffline(true);
+    await expect(page.getByText('Ves la última lista disponible')).toBeVisible();
+
+    // Pasan más de 72 horas, primero con la página abierta y después al volver a abrirla.
+    await page.clock.fastForward(73 * 3_600_000);
+    for (const abierta of [true, false]) {
+      if (!abierta) await page.reload();
+      await expect(faltan).toBeVisible();
+      await expect(lugares).toHaveCount(0);
+      await expect(page.getByText('Ves la última lista disponible')).toBeHidden();
+      await expect(page.getByText('Todavía no tenemos lugares confirmados')).toBeHidden();
+      await expect(page.getByRole('main').getByRole('link', { name: 'Pedir ayuda' })).toBeVisible();
+    }
+
+    await context.setOffline(false);
+    await expect(lugares.first()).toBeVisible();
+    await expect(faltan).toBeHidden();
   });
 
   test('SIN-12 · Consultar albergues y necesidades sin señal', async ({ page, context, abrir }) => {
