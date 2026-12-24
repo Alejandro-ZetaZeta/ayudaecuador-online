@@ -83,7 +83,9 @@ test('SIN-02 · No se duplican pedidos', async ({ page, app, abrir }) => {
   const ahora = espera(page).getByRole('button', { name: 'Enviar ahora' });
   const llego = espera(page).getByText('Tu pedido de ayuda ya llegó');
   await expect(ahora.or(llego)).toBeVisible();
-  if (await ahora.isVisible()) await ahora.click();
+  // El botón puede desaparecer justo antes del toque, si el envío automático se adelanta. Entonces no hay
+  // nada que tocar y el pedido tiene que llegar solo: eso lo comprueba la línea siguiente.
+  await ahora.click({ timeout: 2_000 }).catch(() => {});
   await expect(llego).toBeVisible();
   expect(perdidas).toBe(1);
   expect(await pedidos(app)).toHaveLength(1);
