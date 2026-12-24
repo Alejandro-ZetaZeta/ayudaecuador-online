@@ -56,13 +56,71 @@ function decodeHtmlEntities(input: string): string {
     });
 }
 
-function readMetaContent(html: string, patterns: RegExp[]): string | null {
-  for (const re of patterns) {
-    const match = html.match(re);
-    if (match?.[1]) {
-      const cleaned = decodeHtmlEntities(match[1]).replace(/\s+/g, ' ').trim();
-      if (cleaned) return cleaned.slice(0, 320);
+/*
+ * El HTML viene de cualquiera. Todo se lee en una sola pasada: ninguna búsqueda vuelve a empezar desde
+ * cada etiqueta abierta, porque una página hecha a propósito dejaría el servidor detenido.
+ */
+type Attributes = Record<string, string>;
+
+function readTags(html: string, tag: string): Attributes[] {
+  const tags: Attributes[] = [];
+  for (const [, raw] of html.matchAll(new RegExp(`<${tag}\\b([^<>]*)>`, 'gi'))) {
+    const attributes: Attributes = {};
+    for (const [, name, quoted, single] of raw.slice(0, 2000).matchAll(/([a-z:-]{1,30})=(?:"([^"]*)"|'([^']*)')/gi)) {
+      attributes[name.toLowerCase()] ??= quoted ?? single;
     }
+    tags.push(attributes);
+    if (tags.length === 300) break;
+  }
+  return tags;
+}
+
+/** Lo que hay entre la primera etiqueta de apertura y su cierre. */
+function readElement(html: string, tag: string): string | null {
+  const open = new RegExp(`<${tag}\\b[^<>]*>`, 'i').exec(html);
+  if (!open) return null;
+  const rest = html.slice(open.index + open[0].length);
+  const end = rest.search(new RegExp(`</${tag}>`, 'i'));
+  return end < 0 ? null : rest.slice(0, end);
+}
+
+function dropComments(html: string): string {
+  let out = '';
+  let from = 0;
+  for (;;) {
+    const start = html.indexOf('<!--', from);
+    const end = start < 0 ? -1 : html.indexOf('-->', start + 4);
+    if (end < 0) return out + html.slice(from);
+    out += `${html.slice(from, start)} `;
+    from = end + 3;
+  }
+}
+
+function dropElements(html: string, tags: string[]): string {
+  const open = new RegExp(`<(${tags.join('|')})\\b[^<>]*>`, 'gi');
+  const unclosed = new Set<string>();
+  let out = '';
+  let from = 0;
+  for (let match = open.exec(html); match; match = open.exec(html)) {
+    const tag = match[1].toLowerCase();
+    if (unclosed.has(tag)) continue;
+    const close = new RegExp(`</${tag}>`, 'gi');
+    close.lastIndex = open.lastIndex;
+    if (!close.exec(html)) {
+      unclosed.add(tag);
+      continue;
+    }
+    out += `${html.slice(from, match.index)} `;
+    from = close.lastIndex;
+    open.lastIndex = from;
+  }
+  return out + html.slice(from);
+}
+
+function firstText(candidates: Array<string | null | undefined>): string | null {
+  for (const raw of candidates) {
+    const cleaned = raw ? decodeHtmlEntities(raw).replace(/\s+/g, ' ').trim() : '';
+    if (cleaned) return cleaned.slice(0, 320);
   }
   return null;
 }
@@ -83,64 +141,43 @@ export function extractCleanDocument(rawInput: string, sourceUrl?: string | null
   const input = rawInput.slice(0, 120_000);
   const looksLikeHtml = /<(html|head|body|article|main|p|div|h1|h2|meta|title)\b/i.test(input);
 
+  const metas = looksLikeHtml ? readTags(input, 'meta') : [];
+  const meta = (key: string) =>
+    metas.find((m) => (m.property ?? m.name)?.toLowerCase() === key && m.content)?.content;
+
   const rawTitle = looksLikeHtml
-    ? readMetaContent(input, [
-        /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i,
-        /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:title["']/i,
-        /<title[^>]*>([\s\S]*?)<\/title>/i,
-        /<h1[^>]*>([\s\S]*?)<\/h1>/i,
-      ])
+    ? firstText([meta('og:title'), readElement(input, 'title'), readElement(input, 'h1')])
     : null;
-
-  const rawDesc = looksLikeHtml
-    ? readMetaContent(input, [
-        /<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']+)["']/i,
-        /<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i,
-        /<meta[^>]+content=["']([^"']+)["'][^>]+name=["']description["']/i,
-      ])
-    : null;
-
-  const author = looksLikeHtml
-    ? readMetaContent(input, [
-        /<meta[^>]+name=["']author["'][^>]+content=["']([^"']+)["']/i,
-        /<meta[^>]+property=["']article:author["'][^>]+content=["']([^"']+)["']/i,
-      ])
-    : null;
-
+  const rawDesc = firstText([meta('og:description'), meta('description')]);
+  const author = firstText([meta('author'), meta('article:author')]);
   const publishedAt = looksLikeHtml
-    ? readMetaContent(input, [
-        /<meta[^>]+property=["']article:published_time["'][^>]+content=["']([^"']+)["']/i,
-        /<meta[^>]+name=["']pubdate["'][^>]+content=["']([^"']+)["']/i,
-        /<time[^>]+datetime=["']([^"']+)["']/i,
+    ? firstText([
+        meta('article:published_time'),
+        meta('pubdate'),
+        readTags(input, 'time').find((t) => t.datetime)?.datetime,
       ])
     : null;
-
-  const canonicalUrl = looksLikeHtml
-    ? readMetaContent(input, [
-        /<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)["']/i,
-        /<meta[^>]+property=["']og:url["'][^>]+content=["']([^"']+)["']/i,
-      ]) || (sourceUrl?.trim() || null)
-    : (sourceUrl?.trim() || null);
-
-  const language = looksLikeHtml
-    ? readMetaContent(input, [/<html[^>]+lang=["']([^"']+)["']/i])
-    : 'es';
+  const canonicalUrl =
+    (looksLikeHtml &&
+      firstText([
+        readTags(input, 'link').find((l) => l.rel?.toLowerCase() === 'canonical')?.href,
+        meta('og:url'),
+      ])) ||
+    sourceUrl?.trim() ||
+    null;
+  const language = looksLikeHtml ? firstText([readTags(input, 'html')[0]?.lang]) : 'es';
 
   let bodyText = input;
   if (looksLikeHtml) {
     // Prefer <article> or <main> if present and substantial
-    const mainMatch =
-      input.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i) ||
-      input.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i);
-    if (mainMatch?.[1] && mainMatch[1].length > 120) {
-      bodyText = mainMatch[1];
-    }
+    const main = readElement(input, 'article') ?? readElement(input, 'main');
+    if (main && main.length > 120) bodyText = main;
 
-    bodyText = bodyText
-      .replace(/<!--[\s\S]*?-->/g, ' ')
-      .replace(/<(script|style|noscript|svg|iframe|form|nav|header|footer|aside)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
-      .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section|\/blockquote)\b[^>]*>/gi, '\n')
-      .replace(/<[^>]+>/g, ' ');
+    bodyText = dropElements(dropComments(bodyText), [
+      'script', 'style', 'noscript', 'svg', 'iframe', 'form', 'nav', 'header', 'footer', 'aside',
+    ])
+      .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section|\/blockquote)\b[^<>]*>/gi, '\n')
+      .replace(/<[^<>]+>/g, ' ');
     bodyText = decodeHtmlEntities(bodyText);
   }
 
@@ -172,7 +209,7 @@ export function extractCleanDocument(rawInput: string, sourceUrl?: string | null
   }
 
   const cleanTitle = redactSensitiveData(
-    (rawTitle || dedupBlocks[0] || 'Documento extraído').replace(/<[^>]+>/g, '').slice(0, 140)
+    (rawTitle || dedupBlocks[0] || 'Documento extraído').replace(/<[^<>]+>/g, '').slice(0, 140)
   );
   cleanTitle.flags.forEach((f) => allFlags.add(f));
 

@@ -262,6 +262,24 @@ export function resolveSessionFromAuthHeader(authHeader: string | undefined): Ve
   return sessionsByTokenHash.get(hashToken(token)) || null;
 }
 
+/** Dos conversaciones con el mismo folio dejarían responder en la ajena. */
+function newFolio(): string {
+  for (let bytes = 2; ; bytes = Math.min(bytes + 1, 8)) {
+    const folio = `MSG-EC-${crypto.randomBytes(bytes).toString('hex').toUpperCase()}`;
+    if (!threadsStore.some((t) => t.folio === folio)) return folio;
+  }
+}
+
+/** ¿El nombre o la organización harían pasar a esa persona por alguien del equipo? */
+export function looksLikeStaff(name: string, organization: string): boolean {
+  const plain = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+  // Letras de otros alfabetos que se ven iguales a las nuestras, o caracteres que no se ven
+  const disguised = /[^\p{Script=Latin}\p{Script=Common}]|\p{Cf}/u;
+  return [plain(name), plain(organization)].some((text) => disguised.test(text) || /verificad|ayuda\s*ecuador/.test(text))
+    || /gestor|coordinador|moderador|administrador|equipo|super.?admin/.test(plain(name))
+    || /^\s*(?:gestor|moderador|administrador|super.?admin)/.test(plain(organization));
+}
+
 export function createMessageThread(input: {
   session: VerifiedSenderSession;
   target_slug: string;
@@ -272,7 +290,7 @@ export function createMessageThread(input: {
   const now = new Date().toISOString();
   const thread: InternalMessageThread = {
     id: `thr_${crypto.randomBytes(6).toString('hex')}`,
-    folio: `MSG-EC-${crypto.randomBytes(2).toString('hex').toUpperCase()}`,
+    folio: newFolio(),
     target_slug: input.target_slug.trim().slice(0, 90),
     target_name: input.target_name.trim().slice(0, 140),
     subject: input.subject.trim().slice(0, 120),
