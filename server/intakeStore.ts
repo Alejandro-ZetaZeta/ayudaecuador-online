@@ -247,6 +247,8 @@ function seedFromPublicElNino(): IntakeItem[] {
     // STRICTLY exclude Phase 2 protected records
     if (!rec.is_public || rec.category === 'protegido_fase_2') continue;
     const cat = rec.category as IntakeCategory;
+    // El centro de la ciudad no es el lugar: sin punto propio, sale solo en la lista.
+    const exact = rec.location_precision !== 'ciudad';
     out.push({
       id: `in_seed_${rec.id}`,
       code: `REC-${rec.id.toUpperCase()}`,
@@ -259,8 +261,8 @@ function seedFromPublicElNino(): IntakeItem[] {
       province: rec.province || 'Por confirmar',
       city: rec.city && rec.city !== 'No indicada' ? rec.city : 'Por confirmar',
       address_or_ref: rec.address_or_ref,
-      latitude: rec.latitude ?? null,
-      longitude: rec.longitude ?? null,
+      latitude: exact ? rec.latitude ?? null : null,
+      longitude: exact ? rec.longitude ?? null : null,
       public_contact: rec.public_contact,
       operating_hours: rec.operating_hours,
       items_or_capacity: rec.items_or_capacity,

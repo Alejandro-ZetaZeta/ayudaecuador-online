@@ -11,7 +11,7 @@ Estos son los lugares de `server/elNino2026Seed.ts` con fuente «Polimétrica»:
   - `sector`: el barrio (1).
   - `recinto`: el centro del recinto (1).
   - Estos 10 puntos salen de OpenStreetMap (© colaboradores de OpenStreetMap, licencia ODbL).
-  - `ciudad`: el centro de la ciudad, cuando la publicación no da la dirección. La nota del registro lo dice.
+  - `ciudad`: la publicación no da la dirección (8). El registro guarda el centro de la ciudad solo para comprobar el cantón y la parroquia: no sale en el mapa ni en «Cerca de mí». El lugar va en la lista, con su dirección.
 - **Cantón y parroquia.** Los códigos del DPA (`dpa_canton`, `dpa_parroquia`) son los de `public/geo`, y la prueba comprueba que cada punto cae dentro de ellos.
 - **Sin datos personales.** No hay teléfonos, correos, cuentas ni nombres de personas.
 

@@ -114,6 +114,28 @@ describe('albergues y acopios de «Dónde hay ayuda»', { timeout: 60000 }, () =
     }
   });
 
+  it('lo que solo tiene el centro de la ciudad sale en la lista, sin punto en el mapa', async () => {
+    const ciudad = LUGARES.filter((r) => r.location_precision === 'ciudad').map((r) => r.id).sort();
+    assert.deepEqual(ciudad, ['a-18', 'a-23', 'a-28', 'a-29', 'a-33', 'a-39', 'a-40', 'a-41']);
+    const server = await startTestServer();
+    try {
+      const { body } = await jsonFetch(`${server.baseUrl}/api/v1/intake?curation_state=aprobado`);
+      const publicos = new Map((body.items as any[]).map((i) => [i.id, i]));
+      for (const id of ciudad) {
+        const item = publicos.get(`in_seed_${id}`);
+        assert.ok(item, `${id} no sale en la lista pública`);
+        assert.equal(item.latitude, null, id);
+        assert.equal(item.longitude, null, id);
+        assert.ok(item.address_or_ref, id);
+      }
+      for (const r of LUGARES.filter((l) => l.latitude !== undefined && l.location_precision !== 'ciudad')) {
+        assert.equal(publicos.get(`in_seed_${r.id}`)?.latitude, r.latitude, r.id);
+      }
+    } finally {
+      await server.stop();
+    }
+  });
+
   it('el punto llega al servidor y un registro completado reemplaza lo guardado que nadie tocó', async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'ayudaec-'));
     const env = { PERSISTENCE_DIR: dir, UPLOADS_DIR: path.join(dir, 'u') };
