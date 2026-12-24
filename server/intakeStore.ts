@@ -256,8 +256,8 @@ function seedFromPublicElNino(): IntakeItem[] {
       province: rec.province || 'Por confirmar',
       city: rec.city && rec.city !== 'No indicada' ? rec.city : 'Por confirmar',
       address_or_ref: rec.address_or_ref,
-      latitude: null,
-      longitude: null,
+      latitude: rec.latitude ?? null,
+      longitude: rec.longitude ?? null,
       public_contact: rec.public_contact,
       operating_hours: rec.operating_hours,
       items_or_capacity: rec.items_or_capacity,
@@ -285,8 +285,8 @@ function seedFromPublicElNino(): IntakeItem[] {
       possible_duplicate_of: null,
       merged_from_ids: [],
       curator_note: rec.verification_note,
-      created_at: rec.published_at,
-      updated_at: rec.published_at,
+      created_at: rec.reviewed_at ?? rec.published_at,
+      updated_at: rec.reviewed_at ?? rec.published_at,
     });
   }
   return out;

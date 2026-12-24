@@ -42,6 +42,16 @@ export interface CuratedTimelineRecord {
   operational_status?: string;
   /** Lo que decía este registro antes de actualizarlo. No se borra: queda en el historial. */
   earlier?: { title: string; source_name: string; source_uri: string; published_at: string }[];
+  /** Punto en el mapa (WGS84). Sin él, el lugar sale en la lista y no en el mapa. */
+  latitude?: number;
+  longitude?: number;
+  /** Qué marca el punto: el lugar mismo, su barrio, su recinto o el centro de la ciudad. */
+  location_precision?: 'lugar' | 'sector' | 'recinto' | 'ciudad';
+  /** Cantón (4 dígitos) y parroquia (6 dígitos) del DPA, los mismos de public/geo. */
+  dpa_canton?: string;
+  dpa_parroquia?: string;
+  /** Cuándo se completó el registro sin una fuente nueva. Lo guardado que nadie del equipo tocó toma esta versión. */
+  reviewed_at?: string;
   is_public: boolean;
 }
 
@@ -223,17 +233,19 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     public_contact: null, operating_hours: null, items_or_capacity: '92 familias (429 personas)',
     confidence: 'media', verification_status: 'reportado_medio', needs_verification: false, verification_note: null,
     alternate_route: null, source_name: 'Visionarias', source_uri: 'https://x.com/visionariasec/status/2135381473460896146',
-    published_at: '2026-12-22T09:26:00-05:00', is_public: true,
+    published_at: '2026-12-22T09:26:00-05:00',
+    latitude: -0.591, longitude: -80.4094, location_precision: 'ciudad', dpa_canton: '1322', dpa_parroquia: '132250',
+    earlier: [{ title: 'Albergue en el Mercado Central de San Vicente: 603 personas de 172 familias', source_name: 'Polimétrica', source_uri: 'https://www.facebook.com/184215368305850/posts/2581146617375020', published_at: '2026-12-21T15:34:00-05:00' }], reviewed_at: '2026-12-23T20:00:00-05:00', is_public: true,
   },
   {
-    id: 'a-19', category: 'albergue', title: 'Albergues activos de Manta',
-    summary: 'Exgeriátrico y Casa de la Mujer activos; 817 fichas EVIN en Nuevo Tarqui y próximo albergue en Réplica Manta para 100 familias.',
-    province: 'Manabí', city: 'Manta', address_or_ref: 'Exgeriátrico, Casa de la Mujer y próximo en Réplica Manta',
-    public_contact: null, operating_hours: null, items_or_capacity: '817 fichas EVIN; +100 familias próximas',
+    id: 'a-19', category: 'albergue', title: 'Albergue en la Casa de la Mujer (Manta)',
+    summary: 'Albergue activo. En Nuevo Tarqui se llenaron 817 fichas EVIN.',
+    province: 'Manabí', city: 'Manta', address_or_ref: 'Casa de la Mujer',
+    public_contact: null, operating_hours: null, items_or_capacity: '817 fichas EVIN',
     confidence: 'media', verification_status: 'reportado_medio', needs_verification: true,
-    verification_note: 'Faltan direcciones exactas de los albergues.',
+    verification_note: 'Falta la dirección exacta de la Casa de la Mujer.',
     alternate_route: null, source_name: 'Conectados593', source_uri: 'https://x.com/Conectados593/status/2135377128925298961',
-    published_at: '2026-12-22T09:09:00-05:00', is_public: true,
+    published_at: '2026-12-22T09:09:00-05:00', reviewed_at: '2026-12-23T20:00:00-05:00', is_public: true,
   },
   {
     id: 'a-20', category: 'albergue', title: 'Alojamiento temporal La Alborada 2',
@@ -268,12 +280,14 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
   {
     id: 'a-23', category: 'albergue', title: 'Albergue en la PUCE, extensión Manabí',
     summary: 'El Ministerio de Ambiente y Energía visitó el albergue, donde se entregaron 500 kits.',
-    province: 'Manabí', city: 'San Vicente', address_or_ref: 'PUCE, extensión Manabí',
-    public_contact: null, operating_hours: null, items_or_capacity: null,
-    confidence: 'alta', verification_status: 'por_confirmar', needs_verification: true,
-    verification_note: 'Confirmar la dirección y el cantón de la sede antes de publicar.', alternate_route: null, operational_status: 'activo',
+    province: 'Manabí', city: 'Bahía de Caráquez', address_or_ref: 'Universidad Católica, campus Bahía de Caráquez',
+    public_contact: null, operating_hours: null, items_or_capacity: '117 personas el 20 de diciembre',
+    confidence: 'alta', verification_status: 'por_confirmar', needs_verification: false,
+    verification_note: 'El punto del mapa es el centro de Bahía de Caráquez: la fuente no da la dirección exacta.', alternate_route: null, operational_status: 'activo',
     source_name: 'Ministerio de Ambiente y Energía', source_uri: 'https://x.com/EcuadorMAE/status/2135808198829609155',
-    published_at: '2026-12-23T13:42:10-05:00', is_public: true,
+    published_at: '2026-12-23T13:42:10-05:00',
+    latitude: -0.6, longitude: -80.425, location_precision: 'ciudad', dpa_canton: '1314', dpa_parroquia: '131450',
+    earlier: [{ title: 'Albergue en la Universidad Católica, campus Bahía de Caráquez: 117 personas', source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2134823623643087113', published_at: '2026-12-20T20:29:00-05:00' }], reviewed_at: '2026-12-23T20:00:00-05:00', is_public: true,
   },
   {
     id: 'a-24', category: 'acopio', title: 'Acopios de Machala para Manabí',
@@ -294,6 +308,66 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     verification_note: 'Faltan direcciones y horarios de cada punto.', alternate_route: null, operational_status: 'activo',
     source_name: 'Radio Ecuantena', source_uri: 'https://x.com/ecuantena/status/2135475271155290611',
     published_at: '2026-12-22T15:39:14-05:00', is_public: true,
+  },
+
+  // Albergues de Manabí (Polimétrica, 17-22 dic): cada uno leído contra su publicación.
+  {
+    id: 'a-26', category: 'albergue', title: 'Albergue en el Centro Médico Integral de Urbirríos (Manta)',
+    summary: 'Albergue de la Alcaldía de Manta. También recibe donaciones para las familias damnificadas.',
+    province: 'Manabí', city: 'Manta', address_or_ref: 'Centro Médico Integral de Urbirríos',
+    public_contact: null, operating_hours: null, items_or_capacity: null,
+    confidence: 'baja', verification_status: 'por_confirmar', needs_verification: false,
+    verification_note: 'El punto del mapa es el barrio; falta el número exacto.', alternate_route: null, operational_status: 'activo',
+    latitude: -0.98255, longitude: -80.72264, location_precision: 'sector', dpa_canton: '1308', dpa_parroquia: '130850',
+    source_name: 'Polimétrica', source_uri: 'https://www.facebook.com/104871979256027/posts/1106224705777630',
+    published_at: '2026-12-22T12:43:00-05:00',
+    earlier: [{ title: 'Albergue en el Centro Médico Integral de Urbirríos (Manta)', source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2134041392007557459', published_at: '2026-12-18T16:41:00-05:00' }], is_public: true,
+  },
+  {
+    id: 'a-27', category: 'albergue', title: 'Albergue en la Unidad Educativa Réplica Manta',
+    summary: 'Segundo albergue temporal de Manta, con capacidad para 200 personas. El 21 de diciembre alojaba a 15 familias y recibía agua potable en tanqueros.',
+    province: 'Manabí', city: 'Manta', address_or_ref: 'Unidad Educativa Réplica Manta',
+    public_contact: null, operating_hours: null, items_or_capacity: 'Capacidad para 200 personas',
+    confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
+    verification_note: null, alternate_route: null, operational_status: 'activo',
+    latitude: -0.98134, longitude: -80.71969, location_precision: 'lugar', dpa_canton: '1308', dpa_parroquia: '130850',
+    source_name: 'Polimétrica', source_uri: 'https://www.facebook.com/314626305292220/posts/1495668669348123',
+    published_at: '2026-12-21T15:10:00-05:00',
+    earlier: [{ title: 'Albergue en la Unidad Educativa Réplica Manta', source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2134137241257816540', published_at: '2026-12-18T23:02:00-05:00' }], is_public: true,
+  },
+  {
+    id: 'a-28', category: 'albergue', title: 'Albergue en el exgeriátrico del GAD Manta',
+    summary: 'Albergue municipal con brigadas de salud. Está lleno desde el 21 de diciembre.',
+    province: 'Manabí', city: 'Manta', address_or_ref: 'Exgeriátrico del GAD Manta',
+    public_contact: null, operating_hours: null, items_or_capacity: 'Sin cupo desde el 21 de diciembre',
+    confidence: 'media', verification_status: 'por_confirmar', needs_verification: false,
+    verification_note: 'El punto del mapa es el centro de Manta: la fuente no da la dirección exacta.', alternate_route: null, operational_status: 'saturado',
+    latitude: -0.9533, longitude: -80.7203, location_precision: 'ciudad', dpa_canton: '1308', dpa_parroquia: '130850',
+    source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2135095977438552355',
+    published_at: '2026-12-21T14:32:00-05:00',
+    earlier: [{ title: 'Albergue en el exgeriátrico del GAD Manta', source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2134761224134922566', published_at: '2026-12-20T16:21:00-05:00' }], is_public: true,
+  },
+  {
+    id: 'a-29', category: 'albergue', title: 'Albergue en el Coliseo José Saltos Sánchez (Portoviejo)',
+    summary: 'Albergue de la Alcaldía de Portoviejo, con capacidad para 250 personas. Da alimentación, kits de limpieza y atención médica, psicológica y social. El 19 de diciembre acogía a 21 personas.',
+    province: 'Manabí', city: 'Portoviejo', address_or_ref: 'Coliseo José Saltos Sánchez, Ciudad Deportiva California',
+    public_contact: null, operating_hours: null, items_or_capacity: 'Capacidad para 250 personas',
+    confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
+    verification_note: 'El punto del mapa es el centro de Portoviejo: la fuente no da la dirección exacta.', alternate_route: null, operational_status: 'activo',
+    latitude: -1.0544, longitude: -80.4544, location_precision: 'ciudad', dpa_canton: '1301', dpa_parroquia: '130150',
+    source_name: 'Polimétrica', source_uri: 'https://www.facebook.com/100930189661081/posts/1142117655525975',
+    published_at: '2026-12-19T12:28:00-05:00', is_public: true,
+  },
+  {
+    id: 'a-30', category: 'albergue', title: 'Albergue en el Coliseo de la Federación Deportiva de Manabí (Portoviejo)',
+    summary: 'Albergue temporal para familias afectadas por las lluvias. El 19 de diciembre alojaba al inicio a 46 personas.',
+    province: 'Manabí', city: 'Portoviejo', address_or_ref: 'Coliseo Mayor de la Federación Deportiva de Manabí',
+    public_contact: null, operating_hours: null, items_or_capacity: '46 personas al inicio',
+    confidence: 'alta', verification_status: 'por_confirmar', needs_verification: false,
+    verification_note: null, alternate_route: null, operational_status: 'activo',
+    latitude: -1.06154, longitude: -80.47173, location_precision: 'lugar', dpa_canton: '1301', dpa_parroquia: '130150',
+    source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2134402593095024722',
+    published_at: '2026-12-19T16:36:00-05:00', is_public: true,
   },
 
   // ── Necesidades ───────────────────────────────────────────────────────
