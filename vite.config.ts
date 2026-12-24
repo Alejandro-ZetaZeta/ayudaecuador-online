@@ -64,6 +64,16 @@ export default defineConfig(() => {
               },
             },
             {
+              // Límites de la provincia que alguien ya miró: sirven sin señal
+              urlPattern: /\/geo\/parroquias\/\d{2}\.geojson$/,
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'ayudaec-limites',
+                expiration: { maxEntries: 24 },
+                cacheableResponse: { statuses: [200] },
+              },
+            },
+            {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
               options: {

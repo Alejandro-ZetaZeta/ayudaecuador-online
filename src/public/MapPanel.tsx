@@ -53,6 +53,8 @@ interface MapPanelProps {
   items: Item[];
   /** Cuántos de los primeros puntos encuadrar (los más cercanos). */
   fit?: number;
+  /** Provincia elegida: el mapa dibuja sus límites. */
+  province?: string;
   from: Point | null;
   selected?: string | null;
   onSelect: (id: string) => void;
@@ -65,7 +67,7 @@ export const MapPanel = (props: MapPanelProps) => <MapBoundary><Panel {...props}
  * El mapa gasta datos: en el teléfono espera un toque, y una vez creado se esconde en vez de destruirse.
  */
 function Panel({
-  mode, items, from, fit, selected, onSelect, label,
+  mode, items, from, fit, province, selected, onSelect, label,
 }: MapPanelProps) {
   const [open, setOpen] = useState(false);
   const [made, setMade] = useState(false);
@@ -75,11 +77,13 @@ function Panel({
       : [])),
     [items]
   );
+  const zoned = items.some((i) => i.zone);
+  const alert = zoned ? items.find((i) => i.id === selected) : undefined;
   if (mode === 'none') return null;
   const chosen = mode === 'tap' && items.find((i) => i.id === selected && i.point);
   const visible = mode === 'side' || open;
   return (
-    <div className="pub-split__map pub-stack" hidden={mode === 'tap' && !points.length}>
+    <div className="pub-split__map pub-stack" hidden={mode === 'tap' && !points.length && !zoned}>
       {mode === 'tap' && (
         <Button
           variant="quiet"
@@ -98,10 +102,14 @@ function Panel({
         <div className="pub-map" role="region" aria-label={label} hidden={!visible}>
           <div className="pub-map__canvas">
             <Suspense fallback={null}>
-              <PublicOsmMap points={points} from={from} fit={fit} selected={selected} onSelect={onSelect} wheelZoom={mode === 'side'} />
+              <PublicOsmMap points={points} from={from} fit={fit} province={province} zone={alert?.zone} selected={selected} onSelect={onSelect} wheelZoom={mode === 'side'} />
             </Suspense>
           </div>
-          {!points.length && <p className="pub-map__note">Estos datos no tienen un punto exacto. Míralos en la lista.</p>}
+          {!points.length && !alert?.zone && (
+            <p className="pub-map__note">
+              {alert ? 'Esta alerta no nombra una provincia. Léela en la lista.' : zoned ? 'Elige una alerta de la lista para ver su zona.' : 'Estos datos no tienen un punto exacto. Míralos en la lista.'}
+            </p>
+          )}
           {chosen && (
             <div className="pub-map__card" role="status">
               <p className="pub-item__title">{chosen.title}</p>
