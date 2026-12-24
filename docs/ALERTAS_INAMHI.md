@@ -5,8 +5,8 @@ La app lee sola las alertas del INAMHI y las muestra en «Alertas» con su zona 
 ## De dónde salen
 
 - Canal público del INAMHI, en formato CAP 1.2 y de dominio público: <https://cap-sources.s3.amazonaws.com/ec-inamhi-es/rss.xml>. Es gratuito y no pide clave.
-- `server/inamhiAlerts.ts` lo lee como mucho cada 30 minutos y solo si alguien abre la app. Si falla, reintenta a los 5 minutos y sigue mostrando lo último que leyó.
-- `GET /api/public/inamhi` entrega los avisos vigentes. `checked_at` dice cuándo fue la última lectura completa.
+- `server/inamhiAlerts.ts` lo lee como mucho cada 10 minutos y solo si alguien abre la app. Si falla, reintenta a los 5 minutos y sigue mostrando lo último que leyó.
+- `GET /api/public/inamhi` entrega los avisos vigentes. Con la app abierta, la lista se vuelve a pedir cada dos minutos. `checked_at` dice cuándo fue la última lectura completa.
 
 ## Qué se muestra
 

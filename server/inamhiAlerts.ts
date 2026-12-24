@@ -10,7 +10,7 @@ const BASE = 'https://cap-sources.s3.amazonaws.com/ec-inamhi-es/';
 export const INAMHI_FEED = `${BASE}rss.xml`;
 /** Solo se piden archivos de esa carpeta: un enlace a otro lugar dentro del canal se ignora. */
 const CAP_URL = /^https:\/\/cap-sources\.s3\.amazonaws\.com\/ec-inamhi-es\/[0-9-]+\.xml$/;
-const REFRESH_MS = 30 * 60_000;
+const REFRESH_MS = 10 * 60_000;
 /** Si algo falló se vuelve a intentar antes, sin insistir en cada visita. */
 const RETRY_MS = 5 * 60_000;
 const TIMEOUT_MS = 6_000;
@@ -166,7 +166,7 @@ export function currentNotices(alerts: CapAlert[], cantons: CantonPoint[], now: 
 
 interface Options { fetch?: typeof fetch; now?: () => number; cantons?: () => CantonPoint[] }
 
-/** Lee el canal como mucho cada 30 minutos, y solo si alguien lo pide. Si falla, sigue sirviendo lo último que leyó. */
+/** Lee el canal como mucho cada 10 minutos, y solo si alguien lo pide. Si falla, sigue sirviendo lo último que leyó. */
 export function createInamhiSource({ fetch: get = (...args) => fetch(...args), now = Date.now, cantons = () => [] }: Options = {}) {
   const alerts = new Map<string, CapAlert | null>();
   let checkedAt: number | null = null;

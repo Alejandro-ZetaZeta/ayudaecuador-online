@@ -528,7 +528,7 @@ export function useSituation(): Record<Exclude<LayerId, 'centros'>, Layer> {
   const alerts = useApi('/api/v1/emergencies', readAlerts);
   const reviewed = useReviewed();
   const bulletins = useApi('/api/public/bulletins', readBulletins).data;
-  const inamhi = useApi('/api/public/inamhi', readInamhi).data;
+  const inamhi = useApi('/api/public/inamhi', readInamhi, true).data;
   return useMemo(() => {
     const only = (key: 'albergues' | 'necesidades'): Layer => ({
       items: reviewed.data && [...reviewed.data[key]].sort(byPlace), failed: reviewed.failed, retry: reviewed.retry,

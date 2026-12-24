@@ -826,7 +826,7 @@ app.get('/api/v1/openapi.json', (req, res) => {
       '/api/public/inamhi': {
         get: {
           summary: 'Alertas vigentes del INAMHI con su zona, su severidad y su vencimiento',
-          description: 'Sale del canal público del INAMHI (CAP 1.2), que se lee como mucho cada 30 minutos. `checked_at` es la última lectura completa; `null` si todavía no hubo.',
+          description: 'Sale del canal público del INAMHI (CAP 1.2), que se lee como mucho cada 10 minutos. `checked_at` es la última lectura completa; `null` si todavía no hubo.',
           security: [],
           responses: { '200': { description: 'Lista de avisos vigentes. Puede venir vacía.' } },
         },
@@ -6064,7 +6064,7 @@ function publicListText(value: string | null): string | null {
 const loadInamhi = createInamhiSource({ cantons: () => readCantons(path.join(process.cwd(), 'public/geo/cantones.geojson')) });
 /** Alertas vigentes del INAMHI con su zona. Sin conexión con el INAMHI responde la última lectura, o una lista vacía. */
 app.get('/api/public/inamhi', async (_req, res) => {
-  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.setHeader('Cache-Control', 'public, max-age=60');
   res.json(await loadInamhi());
 });
 

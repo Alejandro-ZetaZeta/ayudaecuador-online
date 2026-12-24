@@ -52,7 +52,7 @@ describe('avisos vigentes', () => {
 });
 
 describe('lectura del canal', { timeout: 60000 }, () => {
-  it('pide cada archivo una vez, espera 30 minutos y no sigue enlaces a otro lugar', async () => {
+  it('pide cada archivo una vez, espera 10 minutos y no sigue enlaces a otro lugar', async () => {
     let ahora = ANTES;
     const pedidos: string[] = [];
     const archivos = { [FEED]: rss([url(1), 'https://example.com/2026.xml', `${url(1)}?x=1`]), [url(1)]: cap() };
@@ -60,7 +60,7 @@ describe('lectura del canal', { timeout: 60000 }, () => {
     const [a, b] = await Promise.all([load(), load()]);
     assert.equal(a.notices.length, 1);
     assert.deepEqual(b, a);
-    ahora += 29 * 60_000;
+    ahora += 9 * 60_000;
     await load();
     assert.deepEqual(pedidos, [FEED, url(1)]);
     ahora += 2 * 60_000;
@@ -75,7 +75,7 @@ describe('lectura del canal', { timeout: 60000 }, () => {
     const load = createInamhiSource({ fetch: red(archivos), now: () => ahora });
     const leido = (await load()).checked_at;
     delete archivos[FEED];
-    ahora += 31 * 60_000;
+    ahora += 11 * 60_000;
     await load();
     await new Promise((r) => setTimeout(r, 20));
     const despues = await load();
