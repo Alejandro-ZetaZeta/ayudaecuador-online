@@ -26,6 +26,7 @@ import {
 import { curatorAuthHeaders } from '../lib/curatorSession';
 import { staleNotice } from '../lib/situation';
 import LegalLine from '../public/LegalLine';
+import ConsentCheck from './ui/ConsentCheck';
 
 interface FactCheckDeskProps {
   activeRole: TacticalRoleId;
@@ -139,6 +140,7 @@ export default function FactCheckDesk({
   const [refLabel, setRefLabel] = useState('');
   const [refUrl, setRefUrl] = useState('');
   const [authorName, setAuthorName] = useState('');
+  const [consent, setConsent] = useState(false);
   const [attachmentDataUrl, setAttachmentDataUrl] = useState<string | null>(null);
   const [attachmentName, setAttachmentName] = useState<string | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
@@ -279,6 +281,7 @@ export default function FactCheckDesk({
           reference_source_url: refUrl,
           submitted_by_name: authorName || (isEditor ? 'Redacción verificada' : 'Reporte ciudadano'),
           ai_analysis: aiAnalysis,
+          ...(isEditor ? {} : { lopdp_consent_accepted: consent }),
         }),
       });
       const json = await res.json();
@@ -297,6 +300,7 @@ export default function FactCheckDesk({
       setAttachmentDataUrl(null);
       setAttachmentName(null);
       setAiAnalysis(null);
+      setConsent(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
       await loadAll();
     } catch {
@@ -616,6 +620,11 @@ export default function FactCheckDesk({
                 )}
               </More>
 
+              {!isEditor && (
+                <div className="adm-wide">
+                  <ConsentCheck use="revisar este contenido y desmentir rumores" checked={consent} onChange={setConsent} />
+                </div>
+              )}
               <LegalLine />
               <div role="alert"><FieldError id="fc-error">{fcError}</FieldError></div>
               <div>

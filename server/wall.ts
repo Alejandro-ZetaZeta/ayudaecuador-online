@@ -5,6 +5,7 @@ import { WALL_KINDS, WALL_MAX_PHOTOS, type TeamWallPost, type WallKind, type Wal
 import { UnreadableFileError } from './atRest.ts';
 import { requireRole } from './auth/actor.ts';
 import { hasRole, REVIEWERS } from './auth/routeGuards.ts';
+import { readConsent, type ConsentRecord } from './consent.ts';
 import { decodePhoto, EXTENSION, privateFiles as storage, readRecord } from './privateFiles.ts';
 
 /** El muro nunca ocupa más de la mitad del espacio: el resto es para pedidos de ayuda. */
@@ -15,6 +16,7 @@ const REVIEWER_SET: ReadonlySet<string> = new Set(REVIEWERS);
 interface StoredPost extends Omit<TeamWallPost, 'photos' | 'same_photo_as'> {
   idempotency_key: string | null;
   photos: { key: string; type: string; sha256: string }[];
+  lopdp_consent?: ConsentRecord;
 }
 
 const posts = new Map<string, StoredPost>();
@@ -82,6 +84,7 @@ function parse(raw: unknown): { error: string } | Parsed {
   return {
     idempotency_key: str('idempotency_key', 80) || null,
     kind, text, province, place: str('place', 120), name: str('name', 60), may_publish: body.may_publish === true, files,
+    lopdp_consent: readConsent(body),
   };
 }
 

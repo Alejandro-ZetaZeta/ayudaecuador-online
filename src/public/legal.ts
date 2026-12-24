@@ -18,9 +18,9 @@ export const LEGAL = {
   servidorPais: POR_CONFIRMAR,
   /** Cómo se cumple la ley si los datos salen del Ecuador (país adecuado, contrato u otra garantía). */
   garantias: POR_CONFIRMAR,
-  /** Mapas de Google, Gemini, consulta de RUC y enlaces cortos se activan por configuración: di cuáles usa el sitio en vivo. */
+  /** Gemini, consulta de RUC y enlaces cortos se activan por configuración: di cuáles usa el sitio en vivo. */
   serviciosActivos: POR_CONFIRMAR,
-  version: '1.1',
+  version: '1.2',
   redactado: '23 de diciembre de 2026',
   vigencia: 'su publicación en este sitio',
 } as const;

@@ -6,7 +6,7 @@ Vale para `src/public/` y para el panel del equipo (`src/AdminApp.tsx`), que usa
 
 ## Principios
 
-1. **La portada primero pregunta.** La primera pantalla tiene tres acciones, dos entradas más discretas (mapa y panel) y el 911. Ninguna cifra. Lo demás va más abajo, para quien quiera leer.
+1. **La portada primero pregunta.** La primera pantalla tiene tres acciones, tres entradas más discretas (dónde hay ayuda, mapa y panel) y el 911. Ninguna cifra. Lo demás va más abajo, para quien quiera leer.
 2. **Una decisión a la vez.** Una pantalla, una acción principal. Los detalles se abren al tocarlos.
 3. **La letra manda.** La jerarquía sale del tamaño y del peso, no de cajas ni adornos.
 4. **Sin señal también sirve.** Todo funciona como lista. El mapa es un extra y nunca puede romper la página.
@@ -20,10 +20,12 @@ La idea visual son las **señales de carretera**: amarillo con negro para pedir 
 |---|---|
 | `#` | Elegir: ayuda, donar o reportar. Más abajo: qué donar, situación, cómo funciona y peligro |
 | `#ayuda`, `#reportar` | Formularios privados con fotos (van a `/api/v1/quick-reports`) |
+| `#donde-hay-ayuda` | A dónde ir a recibir agua, comida, salud o techo. Solo lo confirmado y vigente. Al final explica cómo funciona la lista y cómo agregar un centro. Lo que se dona va en `#donar` |
 | `#donar` | Qué llevar y a dónde |
 | `#mapa` | Dónde está cada cosa: centros, albergues, vías, alertas y necesidades |
 | `#datos` | Los mismos registros para medios e instituciones: resumen, descarga, cómo citar y API |
 | `#vias`, `#albergues`, `#alertas`, `#necesidades` | Abren `#mapa` con esa capa elegida |
+| `#provincias` | Qué pasa en una provincia: alertas, vías y puntos de donación. En el teléfono, el mapa dibujado va después de las vías |
 | `#quienes-somos` | Quiénes somos, de dónde salen los datos y contacto |
 
 Cualquier otra dirección abre el panel, que se descarga aparte. Es público: sin credencial, su inicio explica qué se puede ver y hacer; con credencial, muestra lo que está por atender.
@@ -85,12 +87,15 @@ Compartidos por Donar y Mapa:
 
 - **Una capa a la vez**, con su cantidad calculada de los datos cargados. La provincia filtra todas.
 - **Lista y mapa van juntos:** elegir en uno muestra lo mismo en el otro.
-- **Pantalla grande:** lista a la izquierda, mapa fijo a la derecha. **Teléfono:** lista, con el botón «Ver mapa» encima. El mapa no se descarga hasta tocarlo, para cuidar datos y cuota.
+- **Pantalla grande:** lista a la izquierda, mapa fijo a la derecha. **Teléfono:** lista, con el botón «Ver mapa» encima. El mapa no se descarga hasta tocarlo, para cuidar datos.
 - **Puntos:** azul, centro; rojo, vía cerrada; blanco, vía con problemas; amarillo y más grande, el elegido. Cambian también de dibujo, no solo de color.
 - **Grupos:** los puntos que se taparían se juntan con su número. Al tocar, el mapa se acerca.
 - **Manda la dirección escrita.** «Cómo llegar» usa la dirección, no las coordenadas, y se avisa que los puntos son aproximados.
+- **Límites solo con una provincia elegida:** en negro al 50 % y fino, para contrastar con el agua sin tapar los puntos. Las parroquias salen punteadas al acercar. Al tocar, dice el cantón y la parroquia. Se descarga solo esa provincia, y si falla el mapa sigue igual.
+- **Zona de una alerta:** al elegirla, se pinta en ámbar el cantón o la parroquia que nombra la fuente. Si no nombra ninguno, va la provincia entera y se dice. Siempre se avisa que lo que queda sin color también puede tener riesgo.
 - **Nunca se inventa un punto.** Lo que no tiene lugar exacto queda en la lista y se dice.
-- **Si Google falla** (sin clave, clave rechazada, cuota o red), queda la lista y desaparece el botón.
+- **El mapa es de OpenStreetMap,** sin clave ni costo. Google Maps solo se usa en enlaces, como «Cómo llegar».
+- **Si el mapa falla,** queda la lista y desaparece el botón.
 
 Para agregar una capa: `useLayers` en `src/public/data.ts` y su texto en `LAYERS`, en `src/public/views/Mapa.tsx`.
 

@@ -5,6 +5,7 @@ import type { TeamWallPost } from '../types/wall';
 import type { QuickReport } from '../types/quickReports';
 import type { RightsRequest } from '../types/rightsRequests';
 import type { IntakeTab } from './QuickIntakeHub';
+import { HELP_ARRIVED } from './HelpAlerts';
 import { deadline } from './RightsInbox';
 import { Button, Empty, Page, Section, Skeleton } from './ui/admin';
 
@@ -51,7 +52,7 @@ export default function TeamHome({
       if (!alive) return;
       const next: Task[] = [];
       if (quick.status === 'fulfilled' && quick.value) {
-        const reports = quick.value.reports as QuickReport[];
+        const reports = (quick.value.reports as QuickReport[]).filter((r) => !r.archived_at);
         const fresh = reports.filter((r) => r.status === 'nuevo');
         const help = fresh.filter((r) => r.kind === 'ayuda');
         const doing = reports.filter((r) => r.status === 'en_atencion').length;
@@ -72,7 +73,7 @@ export default function TeamHome({
         if (c.stale > 0) next.push({ title: 'Datos vencidos', meta: 'Pasó su plazo sin que nadie los confirme', count: c.stale, target: 'intake', tab: 'publicados' });
       }
       if (infra.status === 'fulfilled') {
-        const open = (infra.value.reports as { status: string; urgency: string }[]).filter((r) => !['resuelto', 'descartado', 'falso_reporte'].includes(r.status));
+        const open = (infra.value.reports as { status: string; urgency: string }[]).filter((r) => !['atendido', 'cerrado'].includes(r.status));
         const critical = open.filter((r) => r.urgency === 'critica').length;
         if (open.length > 0) next.push({ title: 'Vías y daños sin resolver', meta: critical ? `${critical} ${critical === 1 ? 'es crítico' : 'son críticos'}` : 'Ninguno es crítico', count: open.length, target: 'infra' });
       }
@@ -96,8 +97,10 @@ export default function TeamHome({
     };
     void load();
     const timer = window.setInterval(() => document.hidden || void load(), 60_000);
+    window.addEventListener(HELP_ARRIVED, load);
     return () => {
       alive = false;
+      window.removeEventListener(HELP_ARRIVED, load);
       window.clearInterval(timer);
     };
   }, [canSeePrivate, canSeeRights, nonce]);

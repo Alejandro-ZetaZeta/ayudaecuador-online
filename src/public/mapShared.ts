@@ -1,16 +1,18 @@
 import { ROAD_STRETCHES } from '../data/roadStretches';
-import type { Point } from './data';
+import type { Point, Zone } from './data';
 
 export interface MapPoint extends Point { id: string; title: string; kind: 'center' | 'closed' | 'trouble'; stretch?: string }
 
-/** Lo mismo para los dos mapas: el de Google y el de OpenStreetMap. */
 export interface PublicMapProps {
   points: MapPoint[];
   from: Point | null;
   fit?: number;
+  /** Provincia elegida: se encuadra y se dibujan sus cantones y parroquias. */
+  province?: string;
+  /** Zona de la alerta elegida: se pinta y se encuadra. */
+  zone?: Zone;
   selected?: string | null;
   onSelect: (id: string) => void;
-  onFail: () => void;
   wheelZoom: boolean;
 }
 
@@ -26,6 +28,14 @@ function toPixels(p: Point, zoom: number) {
   const size = 256 * 2 ** zoom;
   const sin = Math.sin((p.lat * Math.PI) / 180);
   return { x: ((p.lng + 180) / 360) * size, y: (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * size };
+}
+
+/** Lo que dice un grupo al pasar el puntero o al lector de pantalla: cuántos son y cuáles. */
+export function groupTitle(members: Pick<MapPoint, 'title'>[]): string {
+  const names = members.map((m) => m.title);
+  const shown = names.length > 6 ? [...names.slice(0, 5), `${names.length - 5} más`] : names;
+  const list = shown.length > 1 ? `${shown.slice(0, -1).join(', ')} y ${shown.at(-1)}` : shown[0];
+  return `${members.length} lugares: ${list}. Toca para acercar.`;
 }
 
 /** Junta los puntos que se taparían entre sí a este nivel de acercamiento. El elegido siempre va solo. */
