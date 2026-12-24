@@ -4,7 +4,7 @@ import 'leaflet/dist/leaflet.css';
 import type { LatLng } from '../data/roadStretches';
 import { loadBoundaries, loadZone, placeAt, polygonsOf, PROVINCES, readBoundaries, type Boundaries, type Painted } from './boundaries';
 import type { Point } from './data';
-import { COUNTRY, group, LINE, mean, STREET_ZOOM, stretchOf, toFrame, type PublicMapProps } from './mapShared';
+import { COUNTRY, group, groupTitle, LINE, mean, STREET_ZOOM, stretchOf, toFrame, type PublicMapProps } from './mapShared';
 
 /** Desde aquí se dibujan las parroquias: más lejos, sus líneas taparían el mapa. */
 const PARISH_ZOOM = 10;
@@ -178,7 +178,7 @@ export default function PublicOsmMap({ points, from, fit, province, zone, select
     for (const members of group(points, zoom, selected)) {
       const [first] = members;
       if (members.length > 1) {
-        L.marker(mean(members), { icon: pin(`pub-pin pub-pin--${first.kind} pub-pin--group`, String(members.length), 44), title: `${members.length} lugares. Toca para acercar.` })
+        L.marker(mean(members), { icon: pin(`pub-pin pub-pin--${first.kind} pub-pin--group`, String(members.length), 44), title: groupTitle(members) })
           .on('click', () => frame(map, members))
           .addTo(layer);
         continue;
