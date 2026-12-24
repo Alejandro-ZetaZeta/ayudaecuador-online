@@ -1,4 +1,5 @@
-import type { Item } from './data';
+import { HELP_TYPES } from '../types/centerHelp';
+import type { Item, Point } from './data';
 
 export type ReviewedData = Record<'centros' | 'albergues' | 'vias' | 'alertas' | 'necesidades', Item[]>;
 export interface ReviewedState {
@@ -18,13 +19,14 @@ const CLOCK_SKEW_MS = 60_000;
 const empty = (): ReviewedData => ({ centros: [], albergues: [], vias: [], alertas: [], necesidades: [] });
 const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 const date = (value: unknown): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value));
+const within = (value: unknown, max: number): value is number => typeof value === 'number' && Math.abs(value) <= max;
 const recent = (value: unknown): value is string => {
   if (!date(value)) return false;
   const age = Date.now() - Date.parse(value);
   return age >= -CLOCK_SKEW_MS && age < REVIEWED_CACHE_MAX_AGE_MS;
 };
 
-type SavedItem = Pick<Item, 'id' | 'title' | 'sub' | 'provinces' | 'at' | 'freshHours' | 'donatable' | 'state'>;
+type SavedItem = Pick<Item, 'id' | 'title' | 'sub' | 'provinces' | 'at' | 'freshHours' | 'donatable' | 'state' | 'gives'> & { point?: Point };
 
 function safeItem(value: unknown): SavedItem | null {
   if (!object(value) || typeof value.id !== 'string' || !value.id || typeof value.title !== 'string'
@@ -41,24 +43,34 @@ function safeItem(value: unknown): SavedItem | null {
   };
 }
 
-function project(items: unknown[]): SavedItem[] {
-  const rows = items.map(safeItem).filter((i): i is SavedItem => i !== null);
+/** El punto y lo que entrega se guardan solo de un albergue, que es un lugar público. Una necesidad puede ser de una casa. */
+function safeShelter(value: unknown): SavedItem | null {
+  const item = safeItem(value);
+  if (!item) return null;
+  const { point, gives } = value as Record<string, unknown>;
+  if (object(point) && within(point.lat, 90) && within(point.lng, 180)) item.point = { lat: point.lat, lng: point.lng };
+  if (Array.isArray(gives)) item.gives = HELP_TYPES.map((t) => t.id).filter((id) => gives.includes(id));
+  return item;
+}
+
+function project(items: unknown[], safe = safeItem): SavedItem[] {
+  const rows = items.map(safe).filter((i): i is SavedItem => i !== null);
   if (items.length && !rows.length) throw new Error('Lista inválida');
   return rows;
 }
 
 export function encodeReviewedSnapshot(data: ReviewedData, savedAt: string, generatedAt = savedAt): string {
-  return JSON.stringify({ version: 1, savedAt, generatedAt, albergues: project(data.albergues), necesidades: project(data.necesidades) });
+  return JSON.stringify({ version: 1, savedAt, generatedAt, albergues: project(data.albergues, safeShelter), necesidades: project(data.necesidades) });
 }
 
 export function decodeReviewedSnapshot(raw: string): { data: ReviewedData; savedAt: string; generatedAt: string } {
   const value: unknown = JSON.parse(raw);
   if (!object(value) || value.version !== 1 || !recent(value.savedAt) || (value.generatedAt !== undefined && !date(value.generatedAt))
     || !Array.isArray(value.albergues) || !Array.isArray(value.necesidades)) throw new Error('Copia inválida');
-  const restore = (rows: unknown[]): Item[] => project(rows).map(row => ({ ...row, point: null, facts: [], source: null }));
+  const restore = (rows: SavedItem[]): Item[] => rows.map(row => ({ point: null, ...row, facts: [], source: null }));
   const data = empty();
-  data.albergues = restore(value.albergues);
-  data.necesidades = restore(value.necesidades);
+  data.albergues = restore(project(value.albergues, safeShelter));
+  data.necesidades = restore(project(value.necesidades));
   return { data, savedAt: value.savedAt, generatedAt: value.generatedAt ?? value.savedAt };
 }
 

@@ -35,7 +35,7 @@ export default function DondeHayAyuda({ near }: { near: Near }) {
   const option = OPTIONS.find((o) => o.id === type)!;
   const hasPoints = !!found?.some((i) => i.point);
   // Sin ningún punto en todo el país, un mapa vacío solo quita sitio
-  const beside = mode === 'side' && !!items && pickHelp(items, type ? [type] : [], '', null).some((i) => i.point);
+  const beside = mode === 'side' && !!items?.some((i) => i.point);
   const shelters = (!type || type === 'techo') && !!reviewed.data;
 
   const map = (
@@ -95,12 +95,7 @@ export default function DondeHayAyuda({ near }: { near: Near }) {
               No sabemos si queda espacio o si alcanza para todos. Antes de salir, mira las <a href="#vias">vías cerradas</a>.
             </p>
           )}
-          {near.at && hasPoints && (
-            <p className="pub-item__meta">
-              Distancia en línea recta. Por carretera puede ser más.
-              {found!.some((i) => !i.point) && ' Algunos no muestran distancia porque no tenemos su punto exacto. Pueden estar más cerca.'}
-            </p>
-          )}
+          {near.at && hasPoints && <p className="pub-item__meta">Distancia en línea recta. Por carretera puede ser más.</p>}
           {near.at && !hasPoints && !!found?.length && <p className="pub-item__meta">No podemos ordenarlos por cercanía. Elige tu provincia.</p>}
           {failed && <LoadError what="todos los lugares" onRetry={retry} />}
           {shelters && <ReviewedStatus {...reviewed} available what="albergues" />}

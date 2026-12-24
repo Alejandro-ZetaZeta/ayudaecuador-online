@@ -24,7 +24,7 @@ Plataforma cívica abierta para pedir, dar y coordinar ayuda en emergencias en E
 
 ### Consultar albergues y necesidades sin conexión
 
-Con internet, abre **Mapa** y espera a que carguen **Albergues** o **Lo que se necesita**. El navegador guarda las dos listas públicas en ese dispositivo. Si pierdes la señal, vuelve a abrir el sitio en el mismo navegador. Puedes filtrar las listas por provincia sin descargar el mapa. Los albergues guardados también salen en **Dónde hay ayuda** y en **Necesito ayuda**.
+Con internet, abre **Mapa** y espera a que carguen **Albergues** o **Lo que se necesita**. El navegador guarda las dos listas públicas en ese dispositivo. Si pierdes la señal, vuelve a abrir el sitio en el mismo navegador. Puedes filtrar las listas por provincia sin descargar el mapa. Los albergues guardados también salen en **Dónde hay ayuda** y en **Necesito ayuda**, con su punto en el mapa y su distancia cuando se conocen. De las necesidades no se guarda ningún punto, porque pueden ser de una casa.
 
 Usa la recarga normal. Una recarga forzada que omite la caché necesita internet. Si el navegador bloquea el almacenamiento o se queda sin espacio, la aplicación avisa que podría perderse la copia al cerrar la página.
 

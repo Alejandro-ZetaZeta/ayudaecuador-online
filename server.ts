@@ -6021,6 +6021,7 @@ app.get('/api/public/reviewed', (_req, res) => {
           operating_hours: publicListText(i.operating_hours),
           alternate_route: publicListText(i.alternate_route),
           sources: source ? [{ url: source.url }] : [],
+          help_types: i.help_types ?? null,
         };
       }),
   });

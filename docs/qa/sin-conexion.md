@@ -47,8 +47,8 @@ Con un teléfono que pierde la señal. Cómo se usan: [README](README.md).
 ## SIN-13 · Ver los albergues guardados en «Dónde hay ayuda»
 
 - **Rol:** visitante
-- **Pasos:** con señal, abrir «Dónde hay ayuda» y elegir «Dónde dormir». Cortar la conexión, recargar y volver a elegirlo. Pulsar «Cerca de mí». Abrir «Necesito ayuda» y elegir «Un lugar donde dormir». Recuperar la señal.
-- **Resultado esperado:** salen los mismos albergues, cada uno con su fecha, y un aviso dice que es la última lista disponible. No hay botones que abran un detalle vacío, enlaces que no funcionen sin señal, un mapa vacío ni distancias. Al volver la señal, la lista se actualiza sola.
+- **Pasos:** con señal, abrir «Dónde hay ayuda» y elegir «Dónde dormir». Cortar la conexión, recargar y volver a elegirlo. Pulsar «Cerca de mí» y ver el mapa. Abrir «Necesito ayuda» y elegir «Un lugar donde dormir». Mientras tanto, el equipo marca un albergue como lleno. Recuperar la señal.
+- **Resultado esperado:** salen los mismos albergues, en el mismo orden, con su dirección, su distancia, lo que entregan y su fecha, y un aviso dice que es la última lista disponible. El mapa muestra sus puntos. No hay botones que abran un detalle vacío ni enlaces que no funcionen sin señal. Al volver la señal, la lista se actualiza sola y el albergue lleno deja de salir.
 
 ## SIN-14 · No mostrar albergues de una copia vencida
 
