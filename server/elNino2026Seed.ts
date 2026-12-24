@@ -923,6 +923,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     verification_note: null, alternate_route: null, operational_status: 'paso_parcial',
     source_name: 'El Universo', source_uri: 'https://www.eluniverso.com/comunidad/ecuador/feriado-de-navidad-estas-son-las-vias-cerradas-y-con-restricciones-en-la-costa-de-ecuador-nota/',
     published_at: '2026-12-23T11:50:38-05:00', is_public: true,
+    earlier: [{ title: 'Deslizamiento en El Vergel (km 68 de la E20) y puente destruido en Santa Elvira, Quinindé', source_name: 'Polimétrica', source_uri: 'https://www.facebook.com/161513970536994/posts/1654331133375929', published_at: '2026-12-21T16:46:00-05:00' }],
   },
   {
     id: 'v-23', category: 'alerta', title: 'Creciente de la quebrada del río Burro en Cañitas',
