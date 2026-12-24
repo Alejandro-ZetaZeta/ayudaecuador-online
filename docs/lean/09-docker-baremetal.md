@@ -5,6 +5,7 @@ Si no usas Easypanel, puedes desplegar la misma pila con los archivos de la raí
 - `Dockerfile`: imagen multi-etapa Node 22 Alpine, usuario no root `node`, empaqueta `server.ts` a `dist/server.mjs` y verifica `/api/v1/health`. Crea `/var/lib/ayudaecuador/data` para la persistencia local.
 - `docker-compose.yml`: levanta `backend` (3000) con volumen `ayudaecuador_data` en `/var/lib/ayudaecuador/data`, `instatic` (3001) con volumen `/app/storage` y perfil opcional `proxy` con Caddy HTTPS automático.
 - `Caddyfile.example` — configuración base de proxy inverso.
+- El servidor ya comprime la web y las listas públicas (`server/fastDelivery.ts`), así que llegan ligeras aunque el proxy no comprima.
 
 ## Comprobar la imagen local
 
