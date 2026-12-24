@@ -7,6 +7,7 @@ import { GoogleGenAI } from '@google/genai';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
+import { compressPublicContent, serveWebFiles } from './server/fastDelivery.ts';
 import { tipRoutes } from './server/reunificationTips.ts';
 import {
   addRssSource,
@@ -48,6 +49,7 @@ import {
   exportSourcesLnd,
   getSourceByCodeOrId,
   listSources,
+  redactSensitiveData,
   reviewSourceRecord,
   type SourceOriginKind,
   type TrustTier,
@@ -173,6 +175,7 @@ import {
 } from './server/flatFileFeeds.ts';
 import fs from 'node:fs/promises';
 import {
+  CENTERS_CONFIRMED_AT,
   EL_NINO_2026_CUTOFF,
   EL_NINO_2026_SUMMARY,
   PUBLIC_EL_NINO_RECORDS,
@@ -325,15 +328,11 @@ app.disable('x-powered-by');
 // no puede inventar X-Forwarded-For para saltarse los límites. TRUST_PROXY permite sumar otros rangos.
 app.set('trust proxy', process.env.TRUST_PROXY?.trim() || 'loopback, linklocal, uniquelocal');
 
-// Defensive HTTP security headers (Cilo preview + Google Maps Platform compatible)
+// Defensive HTTP security headers
 app.use((req: Request, res: Response, next: NextFunction) => {
   const isProd = process.env.NODE_ENV === 'production';
-  const scriptSrc = isProd
-    ? "'self' 'unsafe-inline' https://maps.googleapis.com https://maps.gstatic.com https://*.googleapis.com"
-    : "'self' 'unsafe-inline' 'unsafe-eval' https://maps.googleapis.com https://maps.gstatic.com https://*.googleapis.com";
-  const connectSrc = isProd
-    ? "'self' https://maps.googleapis.com https://routes.googleapis.com https://places.googleapis.com https://*.googleapis.com https://*.gstatic.com https://*.google.com"
-    : "'self' ws: wss: https://maps.googleapis.com https://routes.googleapis.com https://places.googleapis.com https://*.googleapis.com https://*.gstatic.com https://*.google.com";
+  const scriptSrc = isProd ? "'self' 'unsafe-inline'" : "'self' 'unsafe-inline' 'unsafe-eval'";
+  const connectSrc = isProd ? "'self'" : "'self' ws: wss:";
 
   res.setHeader(
     'Content-Security-Policy',
@@ -341,7 +340,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
       "default-src 'self'",
       `script-src ${scriptSrc}`,
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-      "img-src 'self' data: blob: https://maps.googleapis.com https://maps.gstatic.com https://*.googleapis.com https://*.gstatic.com https://*.google.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org",
+      "img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org",
       "font-src 'self' data: https://fonts.gstatic.com",
       "worker-src 'self' blob:",
       `connect-src ${connectSrc}`,
@@ -371,6 +370,8 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 
   next();
 });
+
+app.use(compressPublicContent());
 
 app.use('/api/v2/reunification/tips', express.json({ limit: '2kb' }));
 
@@ -802,7 +803,7 @@ app.get('/api/v1/openapi.json', (req, res) => {
     paths: {
       '/api/public/centers': {
         get: {
-          summary: 'Listado público de centros verificados (APCu L1 + Redis L2)',
+          summary: 'Listado público de centros verificados',
           security: [],
           parameters: [
             { name: 'province_id', in: 'query', schema: { type: 'integer' } },
@@ -813,6 +814,14 @@ app.get('/api/v1/openapi.json', (req, res) => {
             { name: 'needs', in: 'query', description: 'Solo centros con pedidos abiertos', schema: { type: 'string', enum: ['abiertas'] } },
           ],
           responses: { '200': { description: 'Lista de centros verificados' } },
+        },
+      },
+      '/api/public/centers/help': {
+        get: {
+          summary: 'Lugares donde la gente puede ir a recibir agua, comida, salud o techo',
+          description: 'Solo lo que el centro o el equipo confirmó y sigue vigente (`expires_at`). Es distinto de `accepted_types`, que es lo que un centro recibe como donación.',
+          security: [],
+          responses: { '200': { description: 'Lista de lugares vigentes. Puede venir vacía.' } },
         },
       },
       '/api/v1/public/centers.geojson': {
@@ -1076,7 +1085,7 @@ app.get('/api/public/centers', (req, res) => {
     centers: filtered.map((c) => ({
       ...c,
       public_contact: c.public_phone || null,
-      last_confirmed_at: c.updates?.[0]?.time || EL_NINO_2026_CUTOFF,
+      last_confirmed_at: c.updates?.[0]?.time || CENTERS_CONFIRMED_AT,
     })),
   });
 });
@@ -1119,7 +1128,7 @@ app.get('/api/v1/public/centers.geojson', (_req, res) => {
 });
 
 function currentCentersLndFeed(): string {
-  return buildLndCentersFeed(PUBLIC_ALL_CENTERS, EL_NINO_2026_CUTOFF);
+  return buildLndCentersFeed(PUBLIC_ALL_CENTERS, CENTERS_CONFIRMED_AT);
 }
 
 app.get('/api/v1/public/centers.lnd', (_req, res) => {
@@ -3578,13 +3587,17 @@ app.get('/api/v1/community/ideas', (req, res) => {
   res.json({ count: ideas.length, ideas });
 });
 
-app.post('/api/v1/community/ideas', (req, res) => {
+app.post('/api/v1/community/ideas', createRateLimiter('community_ideas', 10, 60_000), (req, res) => {
   const result = createCommunityIdea({
     title: String(req.body?.title || ''),
     summary: String(req.body?.summary || ''),
     category: String(req.body?.category || ''),
     author_label: typeof req.body?.author_label === 'string' ? req.body.author_label : undefined,
   });
+  if (result === 'not_saved') {
+    res.status(503).json({ error: 'No se pudo guardar tu propuesta. Vuelve a intentarlo.' });
+    return;
+  }
   if ('error' in result) {
     res.status(422).json(result);
     return;
@@ -3602,8 +3615,12 @@ app.post('/api/v1/community/ideas', (req, res) => {
   res.status(201).json({ idea: result });
 });
 
-app.post('/api/v1/community/ideas/:id/vote', (req, res) => {
+app.post('/api/v1/community/ideas/:id/vote', createRateLimiter('community_votes', 30, 60_000), (req, res) => {
   const vote = voteCommunityIdea(req.params.id, req.ip ?? '', req.get('user-agent') ?? '');
+  if (vote === 'not_saved') {
+    res.status(503).json({ error: 'No se pudo guardar tu apoyo. Vuelve a intentarlo.' });
+    return;
+  }
   if (!vote) {
     res.status(404).json({ error: 'Propuesta no encontrada o descartada.' });
     return;
@@ -3655,9 +3672,9 @@ function buildNeedsRssItems(origin: string): OutboundRssItem[] {
       items.push({
         guid: `ayudaec-need-${center.slug}-${need.category}-${need.item_name}`,
         title: `[${need.urgency.toUpperCase()}] ${need.item_name} — ${center.name} (${center.province})`,
-        description: `Centro verificado en ${center.canton}, ${center.province}. Cantidad requerida: ${need.quantity_needed}. Categoría: ${need.category}. Confirmado: ${center.last_confirmed_at || EL_NINO_2026_CUTOFF}.`,
+        description: `Centro verificado en ${center.canton}, ${center.province}. Cantidad requerida: ${need.quantity_needed}. Categoría: ${need.category}. Confirmado: ${center.last_confirmed_at || CENTERS_CONFIRMED_AT}.`,
         link: center.official_source_url || `${origin}/#centro-${center.slug}`,
-        pubDate: center.last_confirmed_at || EL_NINO_2026_CUTOFF,
+        pubDate: center.last_confirmed_at || CENTERS_CONFIRMED_AT,
         category: `necesidad/${need.category}`,
       });
     }
@@ -5632,6 +5649,10 @@ app.post('/api/v1/paquidermus/apps', (req, res) => {
     notes: typeof req.body?.notes === 'string' ? req.body.notes : '',
     created_by_role: actorRole,
   });
+  if (created === 'not_saved') {
+    res.status(503).json({ error: 'No se pudo guardar la app, así que no se creó. Vuelve a intentarlo.' });
+    return;
+  }
 
   res.status(201).json({
     ...created,
@@ -5650,6 +5671,10 @@ app.post('/api/v1/paquidermus/apps/:id/rotate', (req, res) => {
   const rotated = rotatePaquidermusAppToken(req.params.id);
   if (!rotated) {
     res.status(404).json({ error: 'App no encontrada.' });
+    return;
+  }
+  if (rotated === 'not_saved') {
+    res.status(503).json({ error: 'No se pudo guardar la clave nueva. La anterior sigue igual. Vuelve a intentarlo.' });
     return;
   }
   res.json({
@@ -5671,7 +5696,13 @@ app.post('/api/v1/paquidermus/apps/:id/revoke', (req, res) => {
     res.status(404).json({ error: 'App no encontrada.' });
     return;
   }
-  res.json({ app: revoked });
+  if (!revoked.saved) {
+    res.status(503).json({
+      error: 'La app ya no tiene acceso, pero no se pudo guardar el cambio. Quítale el acceso otra vez para que se mantenga al reiniciar.',
+    });
+    return;
+  }
+  res.json({ app: revoked.app });
 });
 
 app.post('/api/v1/paquidermus/verify-token', (req, res) => {
@@ -5709,7 +5740,7 @@ app.get('/api/v1/a2a/reports', (_req, res) => {
   res.json({ count: reports.length, reports });
 });
 
-app.post('/api/v1/a2a/reports', (req, res) => {
+app.post('/api/v1/a2a/reports', createRateLimiter('a2a_reports', 20, 60_000), (req, res) => {
   const body = req.body ?? {};
   const tokenApp = verifyPaquidermusBearerToken(req.headers.authorization);
   const category = typeof body.category === 'string' ? body.category.trim() : '';
@@ -5759,6 +5790,10 @@ app.post('/api/v1/a2a/reports', (req, res) => {
     verification_note: typeof body.verification_note === 'string' ? body.verification_note : null,
     authenticated_by_token: Boolean(tokenApp && tokenApp.scopes.includes('a2a:research')),
   });
+  if (record === 'not_saved') {
+    res.status(503).json({ error: 'No se pudo guardar el reporte, así que no se recibió. Vuelve a intentarlo.' });
+    return;
+  }
 
   res.status(201).json({
     report: record,
@@ -5943,6 +5978,67 @@ function validateFlyerDataUrl(raw: unknown): string | null {
   return trimmed;
 }
 
+function redactPublicContacts(value: string) {
+  return redactSensitiveData(value).sanitized
+    .replace(/\+\d(?:[\s().-]*\d){7,14}\b/g, '[TELÉFONO REDACTADO]')
+    .replace(/(?:\+?593[\s().-]*|\b0)(?:9(?:[\s().-]*\d){8}|[2-7](?:[\s().-]*\d){7})\b/g, '[TELÉFONO REDACTADO]')
+    .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, '[CORREO OMITIDO]');
+}
+
+function publicListText(value: string | null): string | null {
+  if (!value) return value;
+  return redactPublicContacts(value.replace(/(?:https?:\/\/|(?:www\.)?wa\.me\/)\S+/gi, '[ENLACE OMITIDO]'));
+}
+
+app.get('/api/public/reviewed', (_req, res) => {
+  const { items } = listIntakeItems({ curation_state: 'aprobado', include_discarded: false });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    generated_at: new Date().toISOString(),
+    items: items
+      .filter((i) =>
+        ((i.category === 'albergue' || i.category === 'acopio') && i.operational_status === 'activo') ||
+        (i.category === 'necesidad' && i.operational_status === 'abierta') ||
+        (i.category === 'via' && ['cerrada', 'cerrada_total', 'paso_parcial'].includes(i.operational_status))
+      )
+      .map((i) => {
+        const source = i.sources.find(({ url }) => {
+          try {
+            const parsed = new URL(url);
+            if (!['https:', 'http:'].includes(parsed.protocol) || parsed.username || parsed.password) return false;
+            if (/(^|\.)(wa\.me|whatsapp\.com)\.?$/i.test(parsed.hostname)) return false;
+            const decoded = decodeURIComponent(url);
+            const query = [...parsed.searchParams.values()].join(' ');
+            return redactPublicContacts(decoded) === decoded && redactPublicContacts(query) === query;
+          } catch {
+            return false;
+          }
+        });
+        return {
+          id: i.id,
+          category: i.category,
+          operational_status: i.operational_status,
+          curation_state: 'aprobado',
+          title: publicListText(i.title),
+          summary: publicListText(i.summary),
+          city: publicListText(i.city),
+          province: publicListText(i.province),
+          address_or_ref: publicListText(i.address_or_ref),
+          latitude: i.latitude,
+          longitude: i.longitude,
+          items_or_capacity: publicListText(i.items_or_capacity),
+          verification_tier: i.verification_tier,
+          last_confirmed_at: i.last_confirmed_at,
+          ttl_hours: i.ttl_hours,
+          operating_hours: publicListText(i.operating_hours),
+          alternate_route: publicListText(i.alternate_route),
+          sources: source ? [{ url: source.url }] : [],
+          help_types: i.help_types ?? null,
+        };
+      }),
+  });
+});
+
 app.get('/api/v1/intake', (req, res) => {
   const flow = typeof req.query.flow === 'string' ? req.query.flow : undefined;
   // Lo que nadie ha revisado puede traer teléfonos y fotos: solo lo ve el equipo
@@ -5969,6 +6065,29 @@ app.get('/api/v1/intake', (req, res) => {
   });
 });
 
+type IntakeCoordinates =
+  | { provided: false }
+  | { provided: true; latitude: number | null; longitude: number | null }
+  | { error: string };
+
+function readIntakeCoordinates(rawLat: unknown, rawLng: unknown): IntakeCoordinates {
+  const missing = (value: unknown) => value === undefined || value === null || value === '';
+  if (missing(rawLat) && missing(rawLng)) {
+    // Ambos en null quitan el punto (edit_fields); si no vienen, no se toca.
+    if (rawLat === null && rawLng === null) return { provided: true, latitude: null, longitude: null };
+    return { provided: false };
+  }
+  if (missing(rawLat) || missing(rawLng)) {
+    return { error: 'Coordenadas inválidas: envía latitud y longitud dentro de Ecuador.' };
+  }
+  const latitude = typeof rawLat === 'number' ? rawLat : Number(rawLat);
+  const longitude = typeof rawLng === 'number' ? rawLng : Number(rawLng);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || !(latitude > -5.2 && latitude < 1.8 && longitude > -92.3 && longitude < -75)) {
+    return { error: 'Coordenadas inválidas: envía latitud y longitud dentro de Ecuador.' };
+  }
+  return { provided: true, latitude, longitude };
+}
+
 app.post('/api/v1/intake', (req, res) => {
   const body = req.body ?? {};
   const rawInput = typeof body.raw_input === 'string' ? body.raw_input.trim() : '';
@@ -5989,6 +6108,12 @@ app.post('/api/v1/intake', (req, res) => {
       res.status(422).json({ error: `Enlace inválido: ${check.reason}` });
       return;
     }
+  }
+
+  const coords = readIntakeCoordinates(body.latitude, body.longitude);
+  if ('error' in coords) {
+    res.status(422).json({ error: coords.error });
+    return;
   }
 
   const idemHeader = req.get('Idempotency-Key') || (typeof body.idempotency_key === 'string' ? body.idempotency_key : '');
@@ -6017,6 +6142,7 @@ app.post('/api/v1/intake', (req, res) => {
     note_tweet: typeof body.note_tweet === 'string' ? body.note_tweet : null,
     idempotency_key: idemHeader || null,
     source_published_at: typeof body.source_published_at === 'string' ? body.source_published_at : null,
+    ...(coords.provided ? { latitude: coords.latitude, longitude: coords.longitude } : {}),
   });
 
   res.status(created.deduplicated ? 200 : 201).json(created);
@@ -6073,6 +6199,12 @@ app.post('/api/v1/intake/:id/action', (req, res) => {
     }
   }
 
+  const coords = readIntakeCoordinates(body.latitude, body.longitude);
+  if ('error' in coords) {
+    res.status(422).json({ error: coords.error });
+    return;
+  }
+
   const outcome = performIntakeAction(req.params.id, {
     action: action as
       | 'confirm_active'
@@ -6099,6 +6231,7 @@ app.post('/api/v1/intake/:id/action', (req, res) => {
     source_label: typeof body.source_label === 'string' ? body.source_label : undefined,
     target_code: typeof body.target_code === 'string' ? body.target_code : undefined,
     note: typeof body.note === 'string' ? body.note : undefined,
+    ...(coords.provided ? { latitude: coords.latitude, longitude: coords.longitude } : {}),
   });
 
   if (outcome.error) {
@@ -7079,7 +7212,7 @@ async function startServer() {
 
   if (process.env.NODE_ENV === 'production') {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
+    app.use(serveWebFiles(distDir));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });

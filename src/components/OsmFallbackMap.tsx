@@ -31,6 +31,8 @@ function makeCircleIcon(palette: CenterPinPalette, selected = false): L.DivIcon 
   const size = selected ? 40 : 24;
   const el = document.createElement('span');
   el.textContent = palette.glyph;
+  // Un lector de pantalla lee el nombre del lugar (title), no el signo.
+  el.setAttribute('aria-hidden', 'true');
   el.style.cssText = [
     'display:flex',
     'align-items:center',

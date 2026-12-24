@@ -1,12 +1,13 @@
 import { Router, type ErrorRequestHandler, type Request } from 'express';
+import { HELP_HOURS, HELP_TYPES, type CenterHelp } from '../src/types/centerHelp.ts';
 import { NEED_CATEGORIES, type NeedCategory, type PreviewNeed } from '../src/types/sitedeck.ts';
 import { actorLabel, requireRole, type ResolvedActor } from './auth/actor.ts';
 import {
-  addCenterNeeds, assignManager, coverCenterNeed, findCenter, isSettableStatus, listBulletins, listManagers, NotSavedError,
-  publishBulletin, setCenterAccepts, setCenterStatus, withdrawBulletin, worksAtCenter,
+  addCenterNeeds, assignManager, centerHelp, coverCenterNeed, findCenter, isSettableStatus, listBulletins, listHelpPlaces, listManagers, NotSavedError,
+  publishBulletin, setCenterAccepts, setCenterHelp, setCenterStatus, withdrawBulletin, withdrawCenterHelp, worksAtCenter,
 } from './centersStore.ts';
 import { appendAuditLog } from './governanceStore.ts';
-import { oneLine } from './plainText.ts';
+import { hasContact, oneLine } from './plainText.ts';
 
 const REVIEWERS = new Set(['super_admin', 'coordinator', 'official_media']);
 const OPERATORS = new Set([...REVIEWERS, 'center_admin']);
@@ -29,6 +30,19 @@ function readNeed(raw: unknown): PreviewNeed | null {
   };
 }
 
+/** Devuelve lo que se va a publicar, o qué le falta. */
+function readHelp(raw: unknown): Omit<CenterHelp, 'confirmed_at'> | string {
+  const h = (raw ?? {}) as Record<string, unknown>;
+  const asked: unknown[] = Array.isArray(h.types) ? h.types : [];
+  const types = HELP_TYPES.map((t) => t.id).filter((id) => asked.includes(id));
+  if (!types.length || asked.some((id) => !types.includes(id as never))) return 'Marca al menos una cosa que se entregue aquí.';
+  const hours = text(h.hours, 120);
+  if (hours.length < 3) return 'Escribe a qué hora se entrega.';
+  const notes = text(h.notes, 240);
+  if (hasContact(`${hours}\n${notes}`)) return 'Quita los teléfonos y correos: este texto lo ve cualquiera.';
+  return { types, hours, notes };
+}
+
 function audit(req: Request, actor: ResolvedActor, action: string, target_type: string, target_id: string, note: string): void {
   appendAuditLog({
     actor_role: actor.role, actor_label: actorLabel(actor), ip: req.ip, user_agent: req.get('user-agent'), action, target_type, target_id, note,
@@ -41,6 +55,18 @@ export const OTHER_CENTER = 'Tu cuenta no tiene asignado este centro. Pide a coo
 export function createCentersRouter(): Router {
   const router = Router();
 
+  router.get('/public/centers/help', (_req, res) => void res.json({ valid_hours: HELP_HOURS, places: listHelpPlaces() }));
+
+  router.get('/v1/centers/:slug/help', (req, res) => {
+    const actor = requireRole(req, res, OPERATORS, 'Tu credencial no puede cambiar centros.');
+    if (!actor) return;
+    const center = findCenter(req.params.slug);
+    if (!center) return void res.status(404).json({ error: 'No encontramos ese centro.' });
+    if (!worksAtCenter(actor, center.slug)) return void res.status(403).json({ error: OTHER_CENTER });
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.json({ help: centerHelp(center.slug) });
+  });
+
   router.patch('/v1/centers/:slug', (req, res) => {
     const actor = requireRole(req, res, OPERATORS, 'Tu credencial no puede cambiar centros.');
     if (!actor) return;
@@ -48,7 +74,7 @@ export function createCentersRouter(): Router {
     if (!center) return void res.status(404).json({ error: 'No encontramos ese centro.' });
     if (!worksAtCenter(actor, center.slug)) return void res.status(403).json({ error: OTHER_CENTER });
     const by = actorLabel(actor);
-    const { operational_status: status, add_needs: add, cover_need: cover, accepted_types: accepts } = req.body ?? {};
+    const { operational_status: status, add_needs: add, cover_need: cover, accepted_types: accepts, gives } = req.body ?? {};
 
     if (status !== undefined) {
       if (!isSettableStatus(status)) return void res.status(422).json({ error: 'Ese estado no existe.' });
@@ -68,6 +94,14 @@ export function createCentersRouter(): Router {
       if (!types.length || !types.every(isNeedCategory)) return void res.status(422).json({ error: 'Marca al menos una cosa que reciba el centro.' });
       setCenterAccepts(center, types, by);
       audit(req, actor, 'center.accepts_changed', 'center', center.slug, types.join(', '));
+    } else if (gives === null) {
+      if (!withdrawCenterHelp(center, by)) return void res.status(404).json({ error: 'Este centro no tiene entregas publicadas.' });
+      audit(req, actor, 'center.help_withdrawn', 'center', center.slug, 'Ya no sale en «Dónde hay ayuda».');
+    } else if (gives !== undefined) {
+      const help = readHelp(gives);
+      if (typeof help === 'string') return void res.status(422).json({ error: help });
+      setCenterHelp(center, help, by);
+      audit(req, actor, 'center.help_published', 'center', center.slug, `${help.types.join(', ')}. ${help.hours}`);
     } else if (cover) {
       if (!isNeedCategory(cover.category) || !coverCenterNeed(center, { category: cover.category, item_name: text(cover.item_name, 120) }, by)) {
         return void res.status(404).json({ error: 'Ese pedido ya no está abierto.' });
@@ -76,7 +110,7 @@ export function createCentersRouter(): Router {
     } else {
       return void res.status(422).json({ error: 'No enviaste ningún cambio.' });
     }
-    res.json({ center: findCenter(center.slug) });
+    res.json({ center: findCenter(center.slug), help: centerHelp(center.slug) });
   });
 
   router.get('/v1/center-managers', (req, res) => {

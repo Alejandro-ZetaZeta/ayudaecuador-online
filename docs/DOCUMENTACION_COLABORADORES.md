@@ -52,19 +52,21 @@ Este proyecto se distribuye bajo la licencia **MIT + NO CLAUDE License (MITNC-1.
 
 ## 3. Guía rápida para ciudadanos, voluntarios y periodistas
 
-### 3.1 Buscar ayuda y centros verificados (`Ayuda → Mapa y directorio`)
+Los pasos por rol están en la [guía de uso](GUIA_DE_USO.md).
+
+### 3.1 Buscar ayuda y centros verificados (`Panel → Centros y mapa`)
 - Filtra por provincia o tipo de insumo necesario.
 - Abre la ficha de cualquier centro para consultar horarios, qué recibe con urgencia y si tiene verificación activa.
 - Para urgencias inmediatas (rescate vital, incendios, accidentes médicos), comunícate directamente con el **ECU 911**.
 
-### 3.2 Donar y seguir un envío con QR (`Ayuda → Donar y rastrear (QR)`)
+### 3.2 Donar y seguir un envío con QR (`Panel → Donaciones`)
 1. Elige si donas como persona, empresa u organización.
 2. Selecciona las categorías útiles (agua, alimentos, medicinas, kits de higiene, energía, veterinaria, etc.) y tu provincia.
 3. El sistema prioriza automáticamente las entidades activas según urgencia reportada y emergencias **validadas** en esa provincia.
 4. Al registrar tu aporte se genera un folio `DON-EC-...` con un **código QR imprimible** para pegar en cajas o lotes. Al confirmar la recepción se registra `recibido_en_destino`. La entrega y la verificación final son pasos separados.
 5. Si falta conexión, conserva los datos de la aplicación y vuelve a abrir el seguimiento en el mismo dispositivo. Espera a que se vacíe la cola antes de borrar datos del navegador.
 
-### 3.3 Consultar noticias y alertas verificadas (`Ayuda → Noticias y alertas`)
+### 3.3 Consultar noticias y alertas verificadas (`Panel → Vías y alertas → Alertas y noticias`)
 - Reúne únicamente **RSS oficial en vivo** (como SNGR cuando está accesible), **emergencias registradas y validadas con fuente HTTPS**, y **verificaciones periodísticas publicadas**.
 - No muestra decretos antiguos ni crisis inventadas.
 
@@ -75,7 +77,7 @@ Este proyecto se distribuye bajo la licencia **MIT + NO CLAUDE License (MITNC-1.
 - Los periodistas verificados (`official_media`) o administradores (`super_admin`) pueden revisar, contrastar fuentes HTTPS y publicar el veredicto (`verificado_real`, `parcialmente_cierto`, `fuera_de_contexto`, `falso_manipulado`).
 - También existe un botón opcional de análisis asistido por IA que sugiere señales y preguntas de verificación, pero **nunca publica un veredicto de forma automática**.
 
-### 3.5 Registrar y validar emergencias reales (`Verificación → Registro de emergencias`)
+### 3.5 Registrar y validar emergencias reales (`Panel → Verificación → Noticias y rumores`)
 - Toda emergencia nueva exige título, tipo de evento, nivel de alerta, provincias afectadas, entidad emisora, resumen verificable y **al menos un enlace HTTPS público de respaldo**.
 - El envío ciudadano queda en `pendiente_validacion`; solo roles editoriales verificados pueden pasarla a `activa_verificada`, `en_monitoreo`, `cerrada` o `rechazada`.
 - Solo las emergencias `activa_verificada` o `en_monitoreo` alimentan el constructor de informes y la priorización de donaciones.
@@ -85,7 +87,7 @@ Este proyecto se distribuye bajo la licencia **MIT + NO CLAUDE License (MITNC-1.
 - **Privacidad y anti-suplantación**: nunca publica teléfonos, cédulas ni direcciones exactas. Toda solicitud de entrega pasa por verificación humana de identidad.
 - Este módulo está **completamente aislado**: no envía enlaces a `redir.page`, no se indexa en `paquidermus` y no comparte datos con donaciones ni noticias.
 
-### 3.7 Informes a la medida (`Informes`)
+### 3.7 Informes a la medida (`Informes .lnd`)
 - Genera vistas limpias y exportables en formato **LANDDY (`.lnd 1.1`)**, JSON o vista legible, eligiendo solo los campos que necesitas (centros activos, urgencias críticas, emergencias validadas o feed verificable).
 
 ---
@@ -96,15 +98,20 @@ Este proyecto se distribuye bajo la licencia **MIT + NO CLAUDE License (MITNC-1.
 
 - **Frontend**: React 19 + TypeScript + Vite 8 + Tailwind CSS v4 (`@tailwindcss/vite`) + Lucide icons.
 - **Tipografía y estilo**: `Plus Jakarta Sans` + `JetBrains Mono` (`tabular-nums`), diseño cívico calmado de una sola elevación sin bordes laterales gruesos ni etiquetas decorativas innecesarias.
-- **Backend activo (Node.js)**: Express 4 ejecutado vía `tsx server.ts` en desarrollo y `node server.ts` en producción (puerto `3000`).
-- **Módulos de estado en `server/`**:
+- **Backend activo (Node.js)**: Express 4 ejecutado vía `tsx server.ts` en desarrollo y `npm start` en producción (`node server.mjs` en la imagen de Docker), puerto `3000`.
+- **Datos**: archivos JSON en `PERSISTENCE_DIR` y fotos y pedidos en `UPLOADS_DIR`. No hay base de datos. Usa un solo servidor por carpeta.
+- **Módulos de estado en `server/`** (los principales):
+  - `server/centersStore.ts` y `server/governanceStore.ts`: centros, qué reciben, qué necesitan, gestores y solicitudes.
+  - `server/quickReports.ts`: pedidos de ayuda y reportes, privados. `src/components/HelpAlerts.tsx` avisa al equipo dentro del panel.
+  - `server/persistence.ts` y `server/atRest.ts`: guardado y cifrado.
+  - `server/auth/`: sesiones, roles y Authentik.
   - `server/donationsStore.ts`: catálogo de donaciones, priorizador dinámico conectado a emergencias validadas y folios `DON-EC-...`.
   - `server/editorialStore.ts`: registro validado de emergencias reales y verificaciones periodísticas con huella SHA-256 y detección de duplicados.
 - **Integraciones opcionales externas**:
   - **Gemini API (`@google/genai`)**: únicamente desde el servidor (`/api/ai/*`, `/api/v1/factcheck/analyze`, `/api/v2/reunification/*`). Nunca expone claves en cliente.
   - **Paquidermus Index (`.lnd 1.1`)**: motor opcional de indexación y búsqueda híbrida para **Fase 1** únicamente.
   - **redir.page (66qrcode)**: acortador y QR dinámico opcional para centros y cajas verificadas de **Fase 1** únicamente.
-  - **Google Maps (`@vis.gl/react-google-maps`)**: mapa interactivo cuando existe clave configurada; respaldo en directorio tabular si no está disponible.
+  - **Mapa (Leaflet + OpenStreetMap)**: sin clave ni costo; si falla, queda la lista. Google Maps solo se usa en enlaces, como «Cómo llegar».
 - **Referencia alterna en repositorio**: `cpanel_deploy/` y `database/` contienen contratos y esquemas de referencia para despliegues compartidos PHP 8.4 + Laravel + MariaDB.
 
 ### 4.2 Mapa de carpetas
@@ -115,11 +122,12 @@ Este proyecto se distribuye bajo la licencia **MIT + NO CLAUDE License (MITNC-1.
 ├── .env.example                        # Plantilla de variables de entorno (sin secretos)
 ├── package.json                        # Scripts y dependencias
 ├── server.ts                           # Servidor Express, APIs REST, OpenAPI, MCP, guardias de seguridad
-├── server/
+├── server/                             # Un archivo por módulo; estos son ejemplos
 │   ├── donationsStore.ts               # Priorizador automático y seguimiento QR de lotes
 │   └── editorialStore.ts               # Emergencias validadas y fact-checking SHA-256
 ├── src/
-│   ├── App.tsx                         # Navegación de 3 zonas y enrutamiento de vistas
+│   ├── public/                         # Sitio público
+│   ├── App.tsx                         # Panel del equipo
 │   ├── index.css                       # Tokens Tailwind v4 y utilidades de superficie
 │   ├── types/sitedeck.ts               # Tipos compartidos y taxonomía neutral de eventos
 │   ├── data/tacticalCatalog.ts         # Roles, flujos y especificaciones de conectores
@@ -134,6 +142,7 @@ Este proyecto se distribuye bajo la licencia **MIT + NO CLAUDE License (MITNC-1.
 │       ├── CommunityDocsPage.tsx       # Página pública de invitación, guía y licencia MITNC-1.0
 │       └── LopdpPrivacyModal.tsx       # Política LOPDP y formulario de derechos ARCO+
 ├── docs/
+│   ├── GUIA_DE_USO.md                  # Qué puede hacer cada persona y cada rol
 │   ├── DOCUMENTACION_COLABORADORES.md  # Esta guía extensa
 │   ├── ARQUITECTURA_FASE1.md           # Arquitectura base de centros y feeds
 │   ├── FASE2_BUSQUEDA_PERSONAS_MASCOTAS.md # Reglas de aislamiento y privacidad de Fase 2
@@ -148,7 +157,7 @@ Este proyecto se distribuye bajo la licencia **MIT + NO CLAUDE License (MITNC-1.
 ## 5. Arranque local para colaboradores dev
 
 ### Requisitos previos
-- **Node.js 20+** (recomendado 22 o 24).
+- **Node.js 22+**.
 - **npm 10+** (o bun compatible).
 - Opcional: clave `GEMINI_API_KEY` si quieres probar análisis IA de notas, verificación periodística o fotos en Fase 2. Sin esta clave, todo el directorio, QR, RSS, registro de emergencias y fact-checking manual siguen funcionando con normalidad.
 
@@ -184,8 +193,7 @@ npm start
 | `PAQUIDERMUS_BASE_URL` | Servidor | URL opcional de la instancia Paquidermus Index (ej. `https://index.ayudaecuador.online`). |
 | `PAQUIDERMUS_API_KEY` | Servidor | Clave de acceso al índice Paquidermus (solo Fase 1). |
 | `LOPDP_DPO_EMAIL` | Servidor | Correo de contacto del delegado/canal de derechos ARCO+. |
-| `VITE_GOOGLE_MAPS_API_KEY` | Cliente (pública restringida) | Mapa interactivo de Google Maps (opcional). |
-| `PERSISTENCE_DIR` | Servidor | Directorio de instantáneas JSON atómicas para donaciones, reportes, editorial, vías, enlaces cortos, fuentes, voluntarios, gobernanza, mensajería, operaciones federadas, ontología, fuentes RSS y Fase 2. Debe ser privado y escribible. |
+| `PERSISTENCE_DIR` | Servidor | Directorio de instantáneas JSON atómicas para donaciones, reportes, editorial, vías, enlaces cortos, fuentes, voluntarios, gobernanza, mensajería, operaciones federadas, ontología, fuentes RSS, apps y claves de Paquidermus y Fase 2. Debe ser privado y escribible. |
 | `PERSISTENCE_DISABLED` | Servidor | `1` desactiva la persistencia local y deja los almacenes solo en memoria. |
 
 ---
@@ -193,6 +201,8 @@ npm start
 ## 6. Referencia de API pública, editorial y MCP
 
 Todas las rutas viven bajo `/api/` y devuelven JSON salvo los feeds `.lnd`, `LICENSE` y `DOCUMENTACION_COLABORADORES.md`.
+
+Límites por persona y por minuto: 120 en toda la API; 10 en `POST /api/v1/muro` y `POST /api/v1/community/ideas`; 30 en `POST /api/v1/community/ideas/:id/vote`; 20 en `POST /api/v1/a2a/reports` y `POST /api/v1/quick-reports`. Al pasarlo, la respuesta es 429 con `Retry-After`.
 
 ### 6.1 Salud, contratos y documentación
 - `GET /api/health` — estado básico del servicio.
@@ -203,6 +213,8 @@ Todas las rutas viven bajo `/api/` y devuelven JSON salvo los feeds `.lnd`, `LIC
 
 ### 6.2 Directorio abierto, GeoJSON y LANDDY (`.lnd`)
 - `GET /api/public/centers` — centros verificados sin PII (filtro opcional `?province=`).
+- `GET /api/public/centers/help` — lugares donde la gente puede recibir ayuda (`agua`, `comida`, `salud`, `techo`). Solo lo que se confirmó hace menos de 36 horas (`expires_at`), de centros aprobados y no cerrados. Se publica con `PATCH /api/v1/centers/:slug` y `{ "gives": { "types", "hours", "notes" } }`; `{ "gives": null }` lo retira. Repetir el mismo `gives` lo confirma de nuevo.
+- `GET /api/v1/centers/:slug/help` — lo que ese centro publicó, aunque haya vencido. Solo para quien puede editarlo.
 - `GET /api/v1/public/centers.geojson` — capa RFC 7946 lista para QGIS / ArcGIS / My Maps.
 - `GET /api/v1/public/centers.lnd` — exportación compacta LANDDY `.lnd 1.1` para indexación verificable.
 - `GET /api/public/lopdp/policy` — marco de privacidad LOPDP (`lopdp-ec-2026.1`).
@@ -293,10 +305,10 @@ Todo *Pull Request* debe respetar estas reglas sin excepciones:
 | Rol | Alcance principal |
 | :--- | :--- |
 | `public` (Ciudadano) | Consultar mapa/directorio, donar con QR, leer RSS/verificaciones, enviar reportes `en_revision` y solicitudes de emergencia `pendiente_validacion`. |
-| `reporter` (Voluntario / Enlace) | Registrar recepción en terreno, proponer actualizaciones y reportes de campo para revisión. |
+| `field_reporter` (Voluntario / Enlace; en algunas pantallas, `reporter`) | Registrar recepción en terreno y revisar la información que llega. |
 | `coordinator` (Coordinador) | Aprobar centros, cambiar el estado y las necesidades de cualquiera, asignar gestores y publicar avisos. |
 | `center_admin` (Gestor de centro) | Solo los centros que coordinación le asignó: estado, necesidades y donaciones que reciben. |
-| `official_media` (Periodista / Medio verificado) | Validar o cerrar emergencias con fuente HTTPS y publicar veredictos en **Verificación**. |
+| `official_media` (Periodista / Medio verificado) | Aprobar centros, publicar avisos, validar o cerrar emergencias con fuente HTTPS y publicar veredictos en **Verificación**. |
 | `super_admin` (Administración general) | Aprobación final de centros, gobernanza editorial, auditoría y gestión de integraciones. |
 
 ---
@@ -307,18 +319,26 @@ Todo *Pull Request* debe respetar estas reglas sin excepciones:
 2. Implementa cambios pequeños, legibles y respetando el diseño cívico existente (sin etiquetas *pill* decorativas, sin bordes `border-l-4`, contraste AA, números en `tabular-nums`, textos en español claro).
 3. Antes de abrir tu *Pull Request*, ejecuta:
    - `npm run lint` (sin errores TypeScript).
+   - `npm test` (pruebas del servidor, y que los guiones de QA estén al día).
    - `npm run build` (compilación limpia).
+   - `npm run test:e2e` (los guiones de QA en un navegador).
    - Prueba manual del flujo afectado y verifica que no se incluyeron claves ni datos personales reales.
 4. Incluye en la descripción del PR: problema que resuelve, qué cambia para el usuario final y cómo probarlo.
 5. Confirma que tu aporte se entrega bajo la licencia **[MITNC-1.0](https://github.com/the-shop/mitnc)** respetando las atribuciones de **entusideas.com**.
 
+### Si cambias la aplicación, cambia su guion
+
+Cada recorrido de la web tiene un guion en [`docs/qa/`](qa/README.md) y una prueba que lo ejecuta en un navegador. **Quien cambia la app actualiza el guion y su prueba en el mismo *pull request*.** Si agregas una página, un enlace directo o una pestaña, `npm test` falla hasta que un guion la cubra o quede anotada como pendiente con su motivo.
+
+Si las pruebas no pasan, el cambio no se aprueba. No se saltan ni se debilitan: si fallan por un error de la app, se arregla la app.
+
 ### Ideas prioritarias donde buscamos ayuda
 
-- **Persistencia en base de datos productiva**: migración opcional de los almacenes en memoria (`donationsStore.ts`, `editorialStore.ts`) a MariaDB/PostgreSQL manteniendo la misma interfaz limpia.
-- **Modo sin conexión (PWA)**: caché local de solo lectura para consultar centros y números clave con conectividad intermitente.
+- **Base de datos**: pasar los archivos JSON a una base de datos manteniendo la misma interfaz de cada módulo.
+- **Modo sin conexión (PWA)**: la consulta funciona con lo cargado antes. Los pedidos y reportes sin confirmar se guardan cifrados en IndexedDB y no vencen: solo se borran al confirmar la entrega o si la persona los borra. Los reintentos requieren la página abierta. El código de un envío entregado queda hasta que la persona pulsa «Ya lo anoté». El servidor reconoce la clave de cada envío sin límite de tiempo, también si el pedido ya se borró. Los registros de la versión anterior (base `ayudaec-pendientes`, versión 1) se cifran al abrir y se envían igual.
 - **Accesibilidad y lenguas del Ecuador**: mejora continua con lectores de pantalla y futuras traducciones comunitarias (ej. kichwa).
 - **Conectores comunitarios**: plantillas listas para importar en n8n, Telegram bots informativos de solo lectura y capas GIS cantonales.
-- **Pruebas automatizadas**: cobertura E2E de los flujos de donación, verificación periodística, duplicados SHA-256 y permisos editoriales.
+- **Pruebas automatizadas**: más guiones para las herramientas técnicas del panel (IA, permisos sin conexión, red entre entidades) y para otros navegadores.
 
 ---
 
@@ -328,4 +348,5 @@ Todo *Pull Request* debe respetar estas reglas sin excepciones:
 - Trata con respeto a ciudadanos, voluntarios, periodistas y desarrolladores; critica ideas y código, nunca personas.
 - Nunca subas fotos de menores, víctimas ni documentos de identidad reales a entornos de prueba o repositorios públicos.
 - Para consultas, alianzas con medios/universidades, reportes de seguridad o solicitudes ARCO+: **`info@ayudaecuador.online`**.
+- Las vulnerabilidades se reportan en privado, como dice la [política de seguridad](../SECURITY.md), nunca en un issue público.
 - Proyecto impulsado y compartido por **[entusideas.com](https://entusideas.com)** bajo licencia **[MIT + NO CLAUDE License (MITNC-1.0)](https://github.com/the-shop/mitnc)**.

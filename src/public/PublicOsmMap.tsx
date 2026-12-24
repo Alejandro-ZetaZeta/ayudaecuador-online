@@ -2,8 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import * as L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { LatLng } from '../data/roadStretches';
+import { loadBoundaries, loadZone, placeAt, polygonsOf, PROVINCES, readBoundaries, type Boundaries, type Painted } from './boundaries';
 import type { Point } from './data';
-import { COUNTRY, group, LINE, mean, STREET_ZOOM, stretchOf, toFrame, type PublicMapProps } from './mapShared';
+import { COUNTRY, group, groupTitle, LINE, mean, STREET_ZOOM, stretchOf, toFrame, type PublicMapProps } from './mapShared';
+
+/** Desde aquí se dibujan las parroquias: más lejos, sus líneas taparían el mapa. */
+const PARISH_ZOOM = 10;
+/** Negro al 50 %: contrasta con el agua, que es azul, sin tapar los puntos. */
+const LIMIT = '#000000';
+/** Ámbar con borde café: no se confunde con el agua, los parques ni el rojo de las vías cerradas. */
+const ZONE = { fill: '#f5a300', edge: '#7a4b00' };
+const LIMITS_CREDIT = 'Límites aproximados: <a href="https://www.datosabiertos.gob.ec/dataset/organizacion-territorial-parroquial" target="_blank" rel="noreferrer">Ministerio de Gobierno</a> (CC BY)';
 
 const SIGN = { center: '+', closed: '×', trouble: '!' };
 
@@ -15,14 +24,18 @@ function pin(className: string, text: string, size: number): L.DivIcon {
   const el = document.createElement('span');
   el.className = className;
   el.textContent = text;
+  // Un lector de pantalla lee el nombre del lugar (title), no el signo.
+  el.setAttribute('aria-hidden', 'true');
   return L.divIcon({ className: '', html: el, iconSize: [size, size] });
 }
 
-/** Mapa sin clave ni costo: se usa cuando no hay clave de Google o Google falla. */
-export default function PublicOsmMap({ points, from, fit, selected, onSelect, wheelZoom }: PublicMapProps) {
+/** Mapa de OpenStreetMap: sin clave ni costo. */
+export default function PublicOsmMap({ points, from, fit, province, zone, selected, onSelect, wheelZoom }: PublicMapProps) {
   const box = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<L.Map | null>(null);
   const [zoom, setZoom] = useState(7);
+  const [painted, setPainted] = useState<Painted | 'failed' | null>(null);
+  const [limits, setLimits] = useState<Boundaries | null>(null);
 
   useEffect(() => {
     const made = L.map(box.current!, { center: COUNTRY, zoom: 7, minZoom: 5, maxZoom: 19, zoomSnap: 0.5, scrollWheelZoom: wheelZoom });
@@ -30,6 +43,17 @@ export default function PublicOsmMap({ points, from, fit, selected, onSelect, wh
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>',
     }).addTo(made);
+    // Las líneas de las vías repiten lo que ya dicen los puntos y la lista.
+    made.getPane('overlayPane')!.setAttribute('aria-hidden', 'true');
+    // Los límites van debajo de las vías y los puntos, y no estorban al tocarlos.
+    const under = made.createPane('limites');
+    under.style.zIndex = '350';
+    under.style.pointerEvents = 'none';
+    under.setAttribute('aria-hidden', 'true');
+    const tint = made.createPane('zona');
+    tint.style.zIndex = '340';
+    tint.style.pointerEvents = 'none';
+    tint.setAttribute('aria-hidden', 'true');
     made.on('zoomend', () => setZoom(made.getZoom()));
     const resize = new ResizeObserver(() => made.invalidateSize({ animate: false }));
     resize.observe(box.current!);
@@ -45,10 +69,87 @@ export default function PublicOsmMap({ points, from, fit, selected, onSelect, wh
   const key = framed.map((p) => p.id).join();
   useEffect(() => {
     if (!map) return;
-    if (framed.length) frame(map, framed);
+    const chosen = province && PROVINCES[province];
+    if (chosen) {
+      const [west, south, east, north] = chosen.box;
+      map.fitBounds([[south, west], [north, east]], { padding: [16, 16], animate: false });
+    } else if (framed.length) frame(map, framed);
     else map.setView(COUNTRY, 7, { animate: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, key]);
+  }, [map, key, province]);
+
+  useEffect(() => {
+    setLimits(null);
+    if (!province || !PROVINCES[province]) return;
+    let alive = true;
+    // Los límites son un extra: sin ellos el mapa sirve igual
+    loadBoundaries(province).then((b) => alive && setLimits(b), () => {});
+    return () => { alive = false; };
+  }, [province]);
+
+  useEffect(() => {
+    setPainted(null);
+    if (!zone) return;
+    let alive = true;
+    loadZone(zone).then((z) => alive && setPainted(z), () => alive && setPainted('failed'));
+    return () => { alive = false; };
+  }, [zone]);
+
+  const areas = painted && painted !== 'failed' ? painted.areas : null;
+  useEffect(() => {
+    if (!map || !areas?.length) return;
+    const layer = L.featureGroup().addTo(map);
+    const base = { pane: 'zona', interactive: false };
+    for (const { parishes } of areas) {
+      const shape = polygonsOf(parishes).map((rings) => rings.map((ring) => ring.map(([lng, lat]) => [lat, lng] as LatLng)));
+      L.polygon(shape, { ...base, stroke: false, fillColor: ZONE.fill, fillOpacity: 0.35 }).addTo(layer);
+      L.polyline(readBoundaries(parishes).lines.province, { ...base, color: ZONE.edge, weight: 2, opacity: 0.6 }).addTo(layer);
+    }
+    map.fitBounds(layer.getBounds(), { padding: [24, 24], animate: false });
+    map.attributionControl.addAttribution(LIMITS_CREDIT);
+    return () => {
+      layer.remove();
+      map.attributionControl.removeAttribution(LIMITS_CREDIT);
+    };
+  }, [map, areas]);
+
+  const near = zoom >= PARISH_ZOOM;
+  useEffect(() => {
+    if (!map || !limits) return;
+    const layer = L.layerGroup().addTo(map);
+    const draw = (lines: L.LatLngExpression[][], options: L.PolylineOptions) =>
+      L.polyline(lines, { pane: 'limites', interactive: false, ...options }).addTo(layer);
+    const { province: edge, canton, parish } = limits.lines;
+    if (near) draw(parish, { color: LIMIT, weight: 1.5, opacity: 0.5, dashArray: '2 5' });
+    draw(canton, { color: LIMIT, weight: 1.25, opacity: 0.5 });
+    draw(edge, { color: '#ffffff', weight: 5, opacity: 0.6 });
+    draw(edge, { color: LIMIT, weight: 2, opacity: 0.5 });
+    map.attributionControl.addAttribution(LIMITS_CREDIT);
+    return () => {
+      layer.remove();
+      map.attributionControl.removeAttribution(LIMITS_CREDIT);
+    };
+  }, [map, limits, near]);
+
+  // Tocar el mapa dice en qué cantón y parroquia está ese lugar.
+  useEffect(() => {
+    if (!map || !limits) return;
+    const popup = L.popup({ className: 'pub-map-place', closeButton: false, autoPanPadding: [16, 16] });
+    const tell = ({ latlng }: L.LeafletMouseEvent) => {
+      const place = placeAt(limits.parishes, latlng);
+      if (!place) return void popup.remove();
+      const text = document.createElement('div');
+      const name = document.createElement('strong');
+      name.textContent = place.canton;
+      text.append(name, document.createElement('br'), place.parish);
+      popup.setLatLng(latlng).setContent(text).openOn(map);
+    };
+    map.on('click', tell);
+    return () => {
+      map.off('click', tell);
+      popup.remove();
+    };
+  }, [map, limits]);
 
   useEffect(() => {
     const target = points.find((p) => p.id === selected);
@@ -77,7 +178,7 @@ export default function PublicOsmMap({ points, from, fit, selected, onSelect, wh
     for (const members of group(points, zoom, selected)) {
       const [first] = members;
       if (members.length > 1) {
-        L.marker(mean(members), { icon: pin(`pub-pin pub-pin--${first.kind} pub-pin--group`, String(members.length), 44), title: `${members.length} lugares. Toca para acercar.` })
+        L.marker(mean(members), { icon: pin(`pub-pin pub-pin--${first.kind} pub-pin--group`, String(members.length), 44), title: groupTitle(members) })
           .on('click', () => frame(map, members))
           .addTo(layer);
         continue;
@@ -95,5 +196,16 @@ export default function PublicOsmMap({ points, from, fit, selected, onSelect, wh
     };
   }, [map, points, zoom, selected, from, onSelect]);
 
-  return <div ref={box} style={{ height: '100%', isolation: 'isolate' }} />;
+  return (
+    <div className="pub-map__stack">
+      <div ref={box} style={{ flex: 1, minHeight: 0, isolation: 'isolate' }} />
+      {painted && (
+        <p className="pub-map__card" role="status">
+          {painted === 'failed'
+            ? 'No pudimos cargar la zona. Revisa tu conexión y vuelve a elegir la alerta.'
+            : `En color: ${painted.areas.map((a) => a.name).join(', ')}. ${painted.whole ? `La fuente no nombra cantones, por eso ${painted.areas.length > 1 ? 'van las provincias enteras' : 'va la provincia entera'}. ` : ''}Lo que queda sin color también puede tener riesgo.`}
+        </p>
+      )}
+    </div>
+  );
 }

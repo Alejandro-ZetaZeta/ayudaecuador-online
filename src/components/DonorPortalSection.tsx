@@ -32,6 +32,8 @@ interface DonorPortalSectionProps {
   onFocusCenter?: (centerSlug: string) => void;
   /** Folio de un enlace o QR (#lote-…). Vacío abre el seguimiento. */
   lot?: { folio: string; nonce: number } | null;
+  /** Solo el equipo cambia el estado de una donación. */
+  canUpdate?: boolean;
 }
 
 interface QrLabelPayload {
@@ -75,6 +77,7 @@ export default function DonorPortalSection({
   initialEmergencyType = '',
   onFocusCenter,
   lot: linkedLot = null,
+  canUpdate = false,
 }: DonorPortalSectionProps) {
   const [subTab, setSubTab] = useState<'donate' | 'track' | 'confirm'>(linkedLot ? (linkedLot.folio ? 'confirm' : 'track') : 'donate');
 
@@ -447,7 +450,7 @@ export default function DonorPortalSection({
           {lots.length > 0 && (
             <List label="Donaciones">
               {lots.map((lot) => {
-                const next = NEXT_STATUS_MAP[lot.status];
+                const next = canUpdate ? NEXT_STATUS_MAP[lot.status] : null;
                 return (
                   <Row
                     key={lot.folio}

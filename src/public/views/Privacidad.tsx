@@ -171,7 +171,7 @@ const sections = (onOpenRights: () => void): LegalSection[] => [
         <Items>
           <li><strong>El público,</strong> solo lo que decimos en la sección 2. También sale por nuestros enlaces de datos abiertos, así que otros sitios pueden copiarlo.</li>
           <li><strong>El proveedor del servidor:</strong> {LEGAL.servidorProveedor}. Guarda los datos por encargo nuestro.</li>
-          <li><strong>Mapas:</strong> OpenStreetMap o Google Maps reciben tu IP y la zona que miras cuando abres un mapa.</li>
+          <li><strong>Mapas:</strong> OpenStreetMap recibe tu IP y la zona que miras cuando abres un mapa.</li>
           <li><strong>Autoridades o equipos de rescate,</strong> si la ley lo exige o hace falta para proteger una vida.</li>
         </Items>
         <p>La app también puede conectarse a estos servicios. Activos hoy: {LEGAL.serviciosActivos}.</p>
@@ -203,7 +203,7 @@ const sections = (onOpenRights: () => void): LegalSection[] => [
         <Items>
           <li><strong>Fichas de personas y mascotas, y sus solicitudes:</strong> tienen fecha de vencimiento desde que se crean. Lo normal son 60 días y nunca más de 180. Al vencer salen de la app. La copia del servidor puede tardar más en borrarse.</li>
           <li><strong>Avisos de testigos:</strong> 24 horas.</li>
-          <li><strong>Pedidos, reportes y muro:</strong> no tienen borrado automático. Quedan hasta que el equipo los borra o tú lo pides. Al borrarlos se borran también sus fotos. Si un reporte ya se publicó, su publicación se retira aparte.</li>
+          <li><strong>Pedidos, reportes y muro:</strong> no tienen borrado automático. El equipo puede archivar los pedidos y reportes, pero se conservan, con el registro de quién cambió su estado. Se borran si tú lo pides. Al borrarlos se borran también sus fotos. Queda solo su código y una clave al azar, para que un teléfono que lo vuelva a enviar tarde no lo cree otra vez. Si un reporte ya se publicó, su publicación se retira aparte.</li>
           <li><strong>Voluntarios, donaciones, entidades, infraestructura, mensajes, publicaciones y registros de seguridad:</strong> tampoco tienen borrado automático. Los conservamos para llevar el control de qué se necesitó, qué se hizo y quién lo revisó. Puedes pedirnos el borrado de tus datos.</li>
           <li><strong>Copias de respaldo:</strong> si existen, un dato borrado puede seguir en ellas hasta que se reemplacen.</li>
         </Items>
@@ -220,6 +220,10 @@ const sections = (onOpenRights: () => void): LegalSection[] => [
         <Items>
           <li>Tu navegador guarda preferencias, como la pantalla oscura, y datos públicos para usar la app sin internet.</li>
           <li>Si dejas un pedido o reporte a medias, el borrador queda en esa pestaña, con el teléfono y la ubicación. Se borra al enviarlo o cerrar la pestaña. Las fotos no se guardan ahí.</li>
+          <li>Si envías un pedido o reporte y no se confirma que llegó, se guarda cifrado en este navegador y se envía al volver la señal. Incluye el teléfono, la ubicación y las fotos que agregaste. La clave se guarda en el mismo navegador.</li>
+          <li>Cualquiera que use este navegador puede abrir esa copia: ver los avisos y los códigos, enviar o borrar lo pendiente y abrir el texto de un envío rechazado para corregirlo. Si compartes el teléfono, puedes borrarla en el mismo aviso.</li>
+          <li>Lo que falta enviar no vence: la copia queda hasta que se confirme la entrega o la borres. También se pierde si borras los datos del navegador, o si el navegador borra los del sitio para liberar espacio o por falta de uso. Al confirmarse la entrega se borra el contenido y queda solo el código, hasta que pulses «Ya lo anoté».</li>
+          <li>Si ya tenías envíos pendientes de la versión anterior, la aplicación los cifra en el mismo navegador y los envía igual. Si el navegador no puede cifrarlos, los conserva como estaban hasta enviarlos. Borrar la copia del dispositivo detiene los reintentos. No retira un envío que ya recibió el equipo.</li>
           <li>Si usas el panel sin conexión, algunos formularios esperan en el teléfono hasta enviarse, con los datos que escribiste.</li>
           <li>Si buscas centros cercanos, tu ubicación no sale de tu teléfono.</li>
         </Items>

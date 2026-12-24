@@ -160,3 +160,15 @@ export function mergeSavedWithSeeds<T extends { id: string }>(
   const savedIds = new Set(saved.map((item) => item.id));
   return [...saved, ...seeds.filter((seed) => !savedIds.has(seed.id))];
 }
+
+/**
+ * Un dato base que nadie del equipo tocó se cambia por su versión nueva del código.
+ * Si alguien lo editó, manda lo que hizo esa persona.
+ */
+export function refreshUntouched<T extends { id: string; created_at: string; updated_at: string }>(seeds: T[], saved: T[]): T[] {
+  const byId = new Map(seeds.map((seed) => [seed.id, seed]));
+  return saved.map((item) => {
+    const seed = byId.get(item.id);
+    return seed && item.updated_at === item.created_at && Date.parse(seed.updated_at) > Date.parse(item.updated_at) ? seed : item;
+  });
+}

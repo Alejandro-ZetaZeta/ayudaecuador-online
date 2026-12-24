@@ -5,6 +5,7 @@ import {
 } from './ui/admin';
 import { EXTENSION_CONTRACT_SNIPPET, listExtensions, PLUGIN_HOOKS } from '../extensions/registry';
 import LegalLine from '../public/LegalLine';
+import ConsentCheck from './ui/ConsentCheck';
 
 interface CommunityIdea {
   id: string;
@@ -42,7 +43,7 @@ const STACK_TABLE: Array<{
   },
   {
     feature: 'Directorio oficial y mapa',
-    stack: 'Google Maps Platform + PDF MTDH 2026 + GeoJSON',
+    stack: 'Leaflet + OpenStreetMap + PDF MTDH 2026 + GeoJSON',
     purpose: 'Mostrar primero los 53 puntos públicos del Estado, luego empresas y ONG/ciudadanía.',
     why: 'Complementa al Estado sin quitarle protagonismo y permite rutas vehiculares.',
     avoided: 'No inventar centros falsos ni ocultar la fuente oficial gob.ec.',
@@ -134,6 +135,7 @@ export default function CommunityRoadmapHub() {
   const [summary, setSummary] = useState('');
   const [category, setCategory] = useState('rss_fuentes');
   const [author, setAuthor] = useState('');
+  const [consent, setConsent] = useState(false);
   const [notice, setNotice] = useState('');
 
   const extensions = listExtensions();
@@ -162,7 +164,7 @@ export default function CommunityRoadmapHub() {
     const res = await fetch('/api/v1/community/ideas', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, summary, category, author_label: author }),
+      body: JSON.stringify({ title, summary, category, author_label: author, lopdp_consent_accepted: consent }),
     });
     const d = (await res.json()) as { idea?: CommunityIdea; error?: string };
     if (!res.ok) {
@@ -171,6 +173,7 @@ export default function CommunityRoadmapHub() {
     }
     setTitle('');
     setSummary('');
+    setConsent(false);
     setProposing(false);
     setNotice(`Recibimos tu idea con el código ${d.idea?.code}. Sale en la lista cuando el equipo la revise.`);
     void loadIdeas();
@@ -217,6 +220,9 @@ export default function CommunityRoadmapHub() {
                 </SelectField>
                 <div className="adm-wide"><TextAreaField label="Qué problema resuelve" required rows={3} value={summary} onChange={(e) => setSummary(e.target.value)} /></div>
                 <TextField label="Tu nombre o grupo (opcional)" hint="Se publica junto a la idea." value={author} onChange={(e) => setAuthor(e.target.value)} />
+                <div className="adm-wide">
+                  <ConsentCheck use="publicar tu idea y el nombre o grupo que escribas" checked={consent} onChange={setConsent} />
+                </div>
                 <div className="adm-wide">
                   <LegalLine />
                   <Actions>

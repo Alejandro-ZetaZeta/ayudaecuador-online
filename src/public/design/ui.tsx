@@ -75,6 +75,37 @@ export function FieldError({ id, children }: { id: string; children?: ReactNode 
   );
 }
 
+/** Consentimiento LOPDP: obligatorio, desmarcado por defecto y con enlace a la política. */
+export function ConsentCheck({ use, checked, onChange, error }: {
+  use: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  error?: string;
+}) {
+  const id = useId();
+  return (
+    <div className="pub-field">
+      <label className="pub-choice">
+        <input
+          type="checkbox"
+          required
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-e` : undefined}
+        />
+        <span>
+          Acepto que usen mis datos para {use}, según la{' '}
+          <a href="#privacidad" target="_blank" rel="noreferrer">
+            Política de privacidad<span className="pub-sr"> (se abre en otra pestaña)</span>
+          </a>.
+        </span>
+      </label>
+      <FieldError id={`${id}-e`}>{error}</FieldError>
+    </div>
+  );
+}
+
 interface ControlProps { id: string; 'aria-describedby'?: string; 'aria-invalid'?: true }
 
 export function Field({
