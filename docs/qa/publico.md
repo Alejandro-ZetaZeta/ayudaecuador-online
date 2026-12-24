@@ -126,3 +126,10 @@ Nada de esto pide una cuenta. Cómo se usan: [README](README.md).
 - **Cubre:** `#seguimiento`
 - **Pasos:** pedir ayuda, anotar el código y mostrar la clave. Abrir «Consultar mi pedido». Probar otra clave y luego la correcta. Guardar el estado, limpiar la consulta y repetir sin señal. Borrar la copia.
 - **Resultado esperado:** con otra clave no se revela el estado. Con la correcta se ve «Recibido» y la fecha, sin datos personales. Sin señal se identifica la copia y se puede borrar.
+
+## PUB-18 · Ver la carretera de una vía
+
+- **Rol:** visitante
+- **Cubre:** `#vias`
+- **Pasos:** en «Vías afectadas», elegir Esmeraldas y la vía Esmeraldas – Quinindé. En el celular, mostrar el mapa. Repetir sin señal para el archivo de las carreteras.
+- **Resultado esperado:** la ficha dice «Carretera: E20». El mapa dibuja la E20 dentro de Esmeraldas, tenue y con la leyenda «Carretera E20 (OpenStreetMap)», y dice que el tramo afectado está en la lista. Solo se descarga el archivo de Esmeraldas. Sin ese archivo, la vía sigue en la lista con su número, sin la línea y sin errores.

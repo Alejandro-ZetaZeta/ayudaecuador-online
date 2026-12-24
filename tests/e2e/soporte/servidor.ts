@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { getFreePort, sha256Hex } from '../../helpers.ts';
 import { CLIENTE } from './authentik.ts';
 
@@ -40,7 +41,7 @@ export class Servidor {
   private async arrancar() {
     const app = process.env.E2E_APP_DIR!;
     this.url = `http://127.0.0.1:${this.port}`;
-    const child = spawn(process.execPath, ['--import', path.join(import.meta.dirname, 'sin-internet.mjs'), 'server.mjs'], {
+    const child = spawn(process.execPath, ['--import', pathToFileURL(path.join(import.meta.dirname, 'sin-internet.mjs')).href, 'server.mjs'], {
       cwd: app,
       // Nada del entorno de esta PC: ni claves ni direcciones reales.
       env: {

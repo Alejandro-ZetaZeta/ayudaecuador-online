@@ -1,6 +1,6 @@
 # Albergues y acopios del corte del 23 de diciembre
 
-Estos son los lugares de `server/elNino2026Seed.ts` con fuente «Polimétrica»: los ids `a-26` a `a-41`, y `a-18`, `a-19` y `a-23`, que ya estaban y se completaron. Sirven para «Dónde hay ayuda» (#57) y para el mapa.
+Estos son los lugares de `server/elNino2026Seed.ts` con fuente «Polimétrica»: los ids `a-26` a `a-42`, y `a-18`, `a-19` y `a-23`, que ya estaban y se completaron. Sirven para «Dónde hay ayuda» (#57) y para el mapa.
 
 ## De dónde salen
 

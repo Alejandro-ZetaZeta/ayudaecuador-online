@@ -6035,6 +6035,8 @@ app.get('/api/public/reviewed', (_req, res) => {
           alternate_route: publicListText(i.alternate_route),
           sources: source ? [{ url: source.url }] : [],
           help_types: i.help_types ?? null,
+          // El número de la troncal, para dibujar la carretera de la vía en el mapa.
+          route_ref: i.route_ref ?? null,
         };
       }),
   });
