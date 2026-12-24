@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { OFFICIAL_ASAMBLEA_CENTERS } from '../data/officialAsambleaCenters';
 import { OFFICIAL_MTDH_CENTERS } from '../data/officialMtdhCenters';
+import { alertZone } from './alertZone';
 import { openNeeds } from '../components/centerWords';
 import type { HelpType } from '../types/centerHelp';
 import { NEED_CATEGORY_LABEL, type OfficialBulletinItem, type PreviewCenter } from '../types/sitedeck';
@@ -417,7 +418,7 @@ function readReviewed(body: any): { centros: Item[]; albergues: Item[]; vias: It
       if (donatable) out.necesidades.push({ ...base, title: have, donatable, text: '' });
       else if (/voluntari/i.test(`${i.title} ${have}`)) out.necesidades.push(base);
       // El resto de «necesidades» cuenta una emergencia, no pide algo.
-      else out.alertas.push({ ...base, sub: `${where}. ${formatWhen(at)}` });
+      else out.alertas.push({ ...base, sub: `${where}. ${formatWhen(at)}`, zone: alertZone(i.province, city) });
     }
   }
   return out;
