@@ -147,7 +147,7 @@ export default function EcuadorMap({
       </svg>
 
       <figcaption>
-        <ul className="flex flex-wrap gap-x-5 gap-y-1.5 pt-3 text-[0.8125rem] text-[var(--ink-secondary)]">
+        <ul className="flex flex-wrap gap-x-5 gap-y-1.5 pt-3 text-sm text-[var(--ink-secondary)]">
           <LegendItem swatch={<span className="size-2.5 rounded-full bg-[var(--accent)]" />}>Punto de donación</LegendItem>
           {roads && (
             <LegendItem swatch={<span className="size-2.5 rotate-45 rounded-[2px] bg-[var(--alert-red)]" />}>

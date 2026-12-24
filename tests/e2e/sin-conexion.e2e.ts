@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './soporte/base.ts';
-import { llenarPedido, pedidos, PRIVADO } from './soporte/datos.ts';
+import { crearCentro, llenarPedido, NOMBRE_CENTRO, pedidos, PRIVADO, publicarAyuda } from './soporte/datos.ts';
 
 const espera = (page: Page) => page.getByRole('region', { name: 'Lo que enviaste' });
 
@@ -103,7 +103,23 @@ test.describe('con la app instalada en el teléfono', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Necesito ayuda' })).toBeVisible();
   });
 
-  test('SIN-06 · Consultar albergues y necesidades sin señal', async ({ page, context, abrir }) => {
+  test('SIN-10 · Ver dónde hay ayuda sin señal', async ({ page, context, app, abrir }) => {
+    await publicarAyuda(app, await crearCentro(app));
+    await abrir();
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    await abrir('donde-hay-ayuda');
+    const lugar = page.getByRole('main').getByRole('listitem').filter({ hasText: NOMBRE_CENTRO });
+    await expect(lugar).toBeVisible();
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page.getByText('Sin conexión. Ves lo último que se guardó.')).toBeVisible();
+    await lugar.getByRole('button').click();
+    await expect(lugar).toContainText('Todos los días, de 9:00 a 13:00');
+    // Los albergues también se guardan en el teléfono: la lista está completa.
+    await expect(page.getByText('No pudimos cargar todos los lugares')).toBeHidden();
+  });
+
+  test('SIN-12 · Consultar albergues y necesidades sin señal', async ({ page, context, abrir }) => {
     await abrir('albergues');
     const albergue = page.getByRole('region', { name: 'Albergues', exact: true }).getByRole('listitem').first();
     await expect(albergue).toBeVisible();

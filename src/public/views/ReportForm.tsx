@@ -2,13 +2,14 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Check, ChevronDown, LocateFixed, Phone, TriangleAlert } from 'lucide-react';
 import { MAX_PHOTOS, QUICK_TOPICS, type QuickReportKind } from '../../types/quickReports';
 import { ECUADOR_PROVINCES } from '../../types/sitedeck';
+import type { HelpType } from '../../types/centerHelp';
 import { askPosition, inEcuador, useReviewed, type Coords } from '../data';
 import {
   Button, ButtonLink, Call911, ChoiceGroup, Field, FieldError, Notice, PhotoPicker, Skeleton,
 } from '../design/ui';
+import { pickHelp, useHelp } from '../help';
 import { ItemList } from '../ItemList';
 import { ReviewedStatus } from '../ReviewedStatus';
-import { useOnlineStatus } from '../../components/PWAInstallButton';
 import { savePending, usePending } from '../pending';
 import { newKey, SendError, sendReport, shrinkPhoto } from '../submit';
 import LegalLine from '../LegalLine';
@@ -79,21 +80,42 @@ function check(kind: QuickReportKind, d: Draft, photos: number): Errors {
   return errors;
 }
 
-function Shelters() {
+/** Lo que se puede ir a recibir según lo que la persona eligió. Un rescate no espera: ahí solo se pide llamar al 911. */
+const NEARBY: Record<string, { want: HelpType[]; title: string; what: string }> = {
+  agua_comida: { want: ['agua', 'comida'], title: 'Dónde hay agua o comida', what: 'lugares confirmados con agua o comida' },
+  medicina: { want: ['salud'], title: 'Dónde hay atención de salud', what: 'lugares confirmados con atención de salud' },
+  albergue: { want: ['techo'], title: 'Albergues que conocemos', what: 'albergues confirmados' },
+};
+
+function Nearby({ topic, province, at }: Pick<Draft, 'topic' | 'province' | 'at'>) {
+  const { want, title, what } = NEARBY[topic];
+  const { items, failed } = useHelp();
   const reviewed = useReviewed();
-  const { data, failed } = reviewed;
-  const online = useOnlineStatus();
-  const fallback = !online || reviewed.fromCache || failed;
+  const [open, setOpen] = useState<string | null>(null);
+  if (!items) return <Skeleton rows={1} />;
+  const found = pickHelp(items, want, province, at);
+  const shelters = topic === 'albergue' && !!reviewed.data;
+  const status = shelters && <ReviewedStatus {...reviewed} available what="albergues" />;
+  if (!found.length) {
+    const where = province ? ` en ${province}` : '';
+    return (
+      <div className="pub-stack">
+        {status}
+        <p>
+          {failed ? 'No pudimos revisar si hay lugares a donde puedas ir.'
+            : shelters && reviewed.fromCache ? `La copia disponible no tiene albergues registrados${where}. Puede haber registros nuevos que aún no descargaste.`
+              : `No tenemos ${what}${where}.`} Envía tu pedido igual.
+        </p>
+      </div>
+    );
+  }
   return (
-    <div className="pub-stack">
-      <h2 className="pub-label">Albergues que conocemos</h2>
-      <p className="pub-hint">No sabemos si todavía hay espacio. Envía tu pedido también.</p>
-      <ReviewedStatus {...reviewed} available={data !== null} what="albergues" />
-      {!data && !failed && online && <Skeleton rows={1} />}
-      {data && (data.albergues.length
-        ? <ItemList items={data.albergues} page={5} warnOld actionsEnabled={online} />
-        : <p>{fallback ? 'La copia disponible no tiene albergues registrados. Puede haber registros nuevos que aún no descargaste.' : 'No tenemos albergues confirmados para mostrarte.'} Envía tu pedido igual.</p>)}
-    </div>
+    <section className="pub-stack" aria-labelledby="ayuda-cerca">
+      <h2 className="pub-label" id="ayuda-cerca">{title}</h2>
+      <p className="pub-hint">No sabemos si queda espacio o si alcanza para todos. Envía tu pedido también.</p>
+      {status}
+      <ItemList items={found} from={at} page={3} selected={open} onSelect={setOpen} />
+    </section>
   );
 }
 
@@ -304,7 +326,7 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
               <Call911 variant="inverse" wide />
             </Notice>
           )}
-          {draft.topic === 'albergue' && <Shelters />}
+          {kind === 'ayuda' && NEARBY[draft.topic] && <Nearby key={draft.topic} topic={draft.topic} province={draft.at ? '' : draft.province} at={draft.at} />}
         </div>
 
         <fieldset className="pub-stack">

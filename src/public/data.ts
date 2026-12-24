@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { OFFICIAL_ASAMBLEA_CENTERS } from '../data/officialAsambleaCenters';
 import { OFFICIAL_MTDH_CENTERS } from '../data/officialMtdhCenters';
 import { openNeeds } from '../components/centerWords';
+import type { HelpType } from '../types/centerHelp';
 import { NEED_CATEGORY_LABEL, type OfficialBulletinItem, type PreviewCenter } from '../types/sitedeck';
 import { createReviewedSource, type ReviewedData } from './reviewedCache';
 
@@ -104,11 +105,13 @@ export interface Item {
   asks?: number;
   /** Un pedido de cosas que se pueden llevar a un centro. */
   donatable?: boolean;
+  /** Lo que se puede ir a recibir ahí (src/public/help.ts). */
+  gives?: HelpType[];
 }
 
 const FRESH = { via: 6, necesidad: 12, lugar: 48 };
 const UNCONFIRMED = { tone: 'warn', label: 'Por confirmar' } as const;
-const byPlace = (a: Item, b: Item) => (a.provinces[0] ?? '').localeCompare(b.provinces[0] ?? '', 'es') || a.title.localeCompare(b.title, 'es');
+export const byPlace = (a: Item, b: Item) => (a.provinces[0] ?? '').localeCompare(b.provinces[0] ?? '', 'es') || a.title.localeCompare(b.title, 'es');
 
 /* ---------- Utilidades ---------- */
 
@@ -176,14 +179,28 @@ export const inEcuador = (p: Coords) => p.lat > -5.2 && p.lat < 1.8 && p.lng > -
 
 const URGENCY = ['critica', 'alta', 'media', 'baja'];
 
-function toCenter(c: PreviewCenter): Item {
-  const org = c.slug.startsWith('mtdh-')
-    ? 'Ministerio de Trabajo y Desarrollo Humano'
-    : c.slug.startsWith('asamblea-') ? 'Asamblea Nacional' : c.name;
+type Located = Pick<PreviewCenter, 'address_line' | 'canton' | 'province' | 'latitude' | 'longitude' | 'location_precision'>;
+
+/** Dónde queda un centro: la dirección como se lee, el punto y el enlace para llegar. */
+export function locate(c: Located) {
   const point = { lat: c.latitude, lng: c.longitude };
   const address = c.address_line.replace(/\s*\(ref\.[^)]*\)/i, '');
   // Google suele llevar a otra calle si se le da la dirección escrita: solo se usa cuando no hay punto verificado.
   const verified = c.location_precision === 'verificada';
+  const written = [...new Set([address.split(/, parroquia /i)[0], c.canton, c.province, 'Ecuador'])].join(', ');
+  return {
+    point,
+    address,
+    action: { label: 'Cómo llegar', href: directionsUrl(verified ? `${point.lat},${point.lng}` : written) },
+    facts: (verified ? [] : [['Ubicación', 'el punto del mapa es aproximado. Guíate por la dirección.']]) as Item['facts'],
+  };
+}
+
+function toCenter(c: PreviewCenter): Item {
+  const org = c.slug.startsWith('mtdh-')
+    ? 'Ministerio de Trabajo y Desarrollo Humano'
+    : c.slug.startsWith('asamblea-') ? 'Asamblea Nacional' : c.name;
+  const { point, address, action, facts: whereabouts } = locate(c);
   const official = org !== c.name;
   const general = official && !c.accepts_confirmed;
   const needs = openNeeds(c);
@@ -191,7 +208,6 @@ function toCenter(c: PreviewCenter): Item {
     const more = [/por confirmar/i.test(n.quantity_needed) ? '' : n.quantity_needed.toLowerCase(), n.urgency === 'critica' ? 'muy urgente' : ''].filter(Boolean).join(', ');
     return more ? `${n.item_name} (${more})` : n.item_name;
   });
-  const written = [...new Set([address.split(/, parroquia /i)[0], c.canton, c.province, 'Ecuador'])].join(', ');
   return {
     id: c.slug,
     title: c.canton === c.province ? c.canton : `${c.canton}, ${c.province}`,
@@ -206,11 +222,11 @@ function toCenter(c: PreviewCenter): Item {
       ['Horario', /consultar/i.test(c.operating_hours)
       ? 'no publicado, averigua antes de ir'
       : c.operating_hours.replace(/lunes a domingo/i, 'todos los días,').replace(/(\d{1,2})h(\d{2})/g, '$1:$2')],
-      ...(verified ? [] : [['Ubicación', 'el punto del mapa es aproximado. Guíate por la dirección.'] as [string, string]])],
+      ...whereabouts],
     at: c.last_confirmed_at ?? '',
     freshHours: c.ttl_hours ?? FRESH.lugar,
     source: httpsOnly(c.official_source_url),
-    action: { label: 'Cómo llegar', href: directionsUrl(verified ? `${point.lat},${point.lng}` : written) },
+    action,
     accepts: general ? c.accepted_types : undefined,
     // A un centro lleno no se manda más gente
     asks: needs.length && c.operational_status !== 'saturado' ? URGENCY.indexOf(needs[0].urgency) : undefined,

@@ -7,6 +7,7 @@ import { GoogleGenAI } from '@google/genai';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
+import { compressPublicContent, serveWebFiles } from './server/fastDelivery.ts';
 import { tipRoutes } from './server/reunificationTips.ts';
 import {
   addRssSource,
@@ -369,6 +370,8 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 
   next();
 });
+
+app.use(compressPublicContent());
 
 app.use('/api/v2/reunification/tips', express.json({ limit: '2kb' }));
 
@@ -811,6 +814,14 @@ app.get('/api/v1/openapi.json', (req, res) => {
             { name: 'needs', in: 'query', description: 'Solo centros con pedidos abiertos', schema: { type: 'string', enum: ['abiertas'] } },
           ],
           responses: { '200': { description: 'Lista de centros verificados' } },
+        },
+      },
+      '/api/public/centers/help': {
+        get: {
+          summary: 'Lugares donde la gente puede ir a recibir agua, comida, salud o techo',
+          description: 'Solo lo que el centro o el equipo confirmó y sigue vigente (`expires_at`). Es distinto de `accepted_types`, que es lo que un centro recibe como donación.',
+          security: [],
+          responses: { '200': { description: 'Lista de lugares vigentes. Puede venir vacía.' } },
         },
       },
       '/api/v1/public/centers.geojson': {
@@ -5630,6 +5641,10 @@ app.post('/api/v1/paquidermus/apps', (req, res) => {
     notes: typeof req.body?.notes === 'string' ? req.body.notes : '',
     created_by_role: actorRole,
   });
+  if (created === 'not_saved') {
+    res.status(503).json({ error: 'No se pudo guardar la app, así que no se creó. Vuelve a intentarlo.' });
+    return;
+  }
 
   res.status(201).json({
     ...created,
@@ -5648,6 +5663,10 @@ app.post('/api/v1/paquidermus/apps/:id/rotate', (req, res) => {
   const rotated = rotatePaquidermusAppToken(req.params.id);
   if (!rotated) {
     res.status(404).json({ error: 'App no encontrada.' });
+    return;
+  }
+  if (rotated === 'not_saved') {
+    res.status(503).json({ error: 'No se pudo guardar la clave nueva. La anterior sigue igual. Vuelve a intentarlo.' });
     return;
   }
   res.json({
@@ -5669,7 +5688,13 @@ app.post('/api/v1/paquidermus/apps/:id/revoke', (req, res) => {
     res.status(404).json({ error: 'App no encontrada.' });
     return;
   }
-  res.json({ app: revoked });
+  if (!revoked.saved) {
+    res.status(503).json({
+      error: 'La app ya no tiene acceso, pero no se pudo guardar el cambio. Quítale el acceso otra vez para que se mantenga al reiniciar.',
+    });
+    return;
+  }
+  res.json({ app: revoked.app });
 });
 
 app.post('/api/v1/paquidermus/verify-token', (req, res) => {
@@ -7137,7 +7162,7 @@ async function startServer() {
 
   if (process.env.NODE_ENV === 'production') {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
+    app.use(serveWebFiles(distDir));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });
