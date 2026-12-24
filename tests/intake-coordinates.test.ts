@@ -40,6 +40,11 @@ describe('coordenadas en la cola de curación', { timeout: 60000 }, () => {
       source_url: 'https://example.org/sin-longitud', latitude: -1.05,
     });
     assert.equal(half.res.status, 422);
+    const halfNull = await post({
+      raw_input: 'Acopio de prueba con latitud nula', category: 'acopio',
+      source_url: 'https://example.org/latitud-nula', latitude: null, longitude: -80.46,
+    });
+    assert.equal(halfNull.res.status, 422);
   });
 
   it('guarda el punto al crear y al aprobar, y sale en la lista pública', async () => {
@@ -62,7 +67,7 @@ describe('coordenadas en la cola de curación', { timeout: 60000 }, () => {
     assert.deepEqual([found?.latitude, found?.longitude], [-1.045, -80.459]);
   });
 
-  it('edit_fields actualiza el punto', async () => {
+  it('edit_fields actualiza y quita el punto', async () => {
     const created = await post({
       raw_input: 'Acopio de prueba sin punto inicial', category: 'acopio', province: 'Manabí', city: 'Manta',
       address_or_ref: 'Sitio de prueba', source_url: 'https://example.org/sin-punto',
@@ -71,7 +76,12 @@ describe('coordenadas en la cola de curación', { timeout: 60000 }, () => {
     assert.equal(item.latitude, null);
     const edited = await action(item.id, { action: 'edit_fields', latitude: -0.95, longitude: -80.73 });
     assert.equal(edited.res.status, 200);
-    const after = edited.body.item as { latitude: number; longitude: number };
+    const after = edited.body.item as { latitude: number | null; longitude: number | null };
     assert.deepEqual([after.latitude, after.longitude], [-0.95, -80.73]);
+
+    const cleared = await action(item.id, { action: 'edit_fields', latitude: null, longitude: null });
+    assert.equal(cleared.res.status, 200);
+    const clearedItem = cleared.body.item as { latitude: number | null; longitude: number | null };
+    assert.deepEqual([clearedItem.latitude, clearedItem.longitude], [null, null]);
   });
 });

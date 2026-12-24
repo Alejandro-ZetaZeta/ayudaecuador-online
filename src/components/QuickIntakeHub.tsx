@@ -94,6 +94,8 @@ interface IntakeItem {
   province: string;
   city: string;
   address_or_ref: string | null;
+  latitude: number | null;
+  longitude: number | null;
   public_contact: string | null;
   operating_hours: string | null;
   alternate_route: string | null;
@@ -731,6 +733,8 @@ export function QuickIntakeHub({
     const needsDouble = Boolean(panel?.action.requires_double_confirm || panel?.preview?.requires_double_confirm);
     const [stateLabel, tone] = STATE_TONES[item.curation_state];
     const affected = panel?.preview?.affected_items ?? [];
+    const hasPoint = typeof item.latitude === 'number' && typeof item.longitude === 'number';
+    const mapHref = hasPoint ? `https://www.google.com/maps/search/?api=1&query=${item.latitude},${item.longitude}` : '';
 
     return (
       <Row
@@ -774,6 +778,7 @@ export function QuickIntakeHub({
         <Facts
           items={[
             ['Lugar', [item.address_or_ref, item.city, item.province].filter(Boolean).join(', ')],
+            ['Punto en el mapa', hasPoint && <OutLink href={mapHref}>Ver el punto en el mapa</OutLink>],
             ['Situación', getStateLabelFor(item.category, item.operational_status)],
             ['Contacto público', item.public_contact && <a href={`tel:${item.public_contact.replace(/[^\d+]/g, '')}`}>{item.public_contact}</a>],
             ['Ruta alterna', item.alternate_route],
@@ -799,6 +804,18 @@ export function QuickIntakeHub({
               )}
             >
               Aprobar y publicar
+            </Button>
+          )}
+          {canCurate && hasPoint && (
+            <Button
+              variant="quiet"
+              onClick={() => runAction(
+                item.id,
+                { action: 'edit_fields', latitude: null, longitude: null },
+                `Quitamos el punto de ${item.code}.`
+              )}
+            >
+              Quitar punto
             </Button>
           )}
           {canCurate && (

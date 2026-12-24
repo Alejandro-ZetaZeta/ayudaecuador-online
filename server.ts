@@ -5991,15 +5991,27 @@ app.get('/api/v1/intake', (req, res) => {
   });
 });
 
-function readIntakeCoordinates(rawLat: unknown, rawLng: unknown): { latitude: number | null; longitude: number | null } | { error: string } {
+type IntakeCoordinates =
+  | { provided: false }
+  | { provided: true; latitude: number | null; longitude: number | null }
+  | { error: string };
+
+function readIntakeCoordinates(rawLat: unknown, rawLng: unknown): IntakeCoordinates {
   const missing = (value: unknown) => value === undefined || value === null || value === '';
-  if (missing(rawLat) && missing(rawLng)) return { latitude: null, longitude: null };
+  if (missing(rawLat) && missing(rawLng)) {
+    // Ambos en null quitan el punto (edit_fields); si no vienen, no se toca.
+    if (rawLat === null && rawLng === null) return { provided: true, latitude: null, longitude: null };
+    return { provided: false };
+  }
+  if (missing(rawLat) || missing(rawLng)) {
+    return { error: 'Coordenadas inválidas: envía latitud y longitud dentro de Ecuador.' };
+  }
   const latitude = typeof rawLat === 'number' ? rawLat : Number(rawLat);
   const longitude = typeof rawLng === 'number' ? rawLng : Number(rawLng);
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || !(latitude > -5.2 && latitude < 1.8 && longitude > -92.3 && longitude < -75)) {
     return { error: 'Coordenadas inválidas: envía latitud y longitud dentro de Ecuador.' };
   }
-  return { latitude, longitude };
+  return { provided: true, latitude, longitude };
 }
 
 app.post('/api/v1/intake', (req, res) => {
@@ -6056,8 +6068,7 @@ app.post('/api/v1/intake', (req, res) => {
     note_tweet: typeof body.note_tweet === 'string' ? body.note_tweet : null,
     idempotency_key: idemHeader || null,
     source_published_at: typeof body.source_published_at === 'string' ? body.source_published_at : null,
-    latitude: coords.latitude,
-    longitude: coords.longitude,
+    ...(coords.provided ? { latitude: coords.latitude, longitude: coords.longitude } : {}),
   });
 
   res.status(created.deduplicated ? 200 : 201).json(created);
@@ -6146,8 +6157,7 @@ app.post('/api/v1/intake/:id/action', (req, res) => {
     source_label: typeof body.source_label === 'string' ? body.source_label : undefined,
     target_code: typeof body.target_code === 'string' ? body.target_code : undefined,
     note: typeof body.note === 'string' ? body.note : undefined,
-    latitude: coords.latitude ?? undefined,
-    longitude: coords.longitude ?? undefined,
+    ...(coords.provided ? { latitude: coords.latitude, longitude: coords.longitude } : {}),
   });
 
   if (outcome.error) {

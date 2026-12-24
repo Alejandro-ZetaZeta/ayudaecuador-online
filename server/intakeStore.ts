@@ -710,7 +710,10 @@ function performIntakeActionInternal(
     if (input.address_or_ref !== undefined) item.address_or_ref = input.address_or_ref.trim().slice(0, 220) || null;
     if (input.public_contact !== undefined) item.public_contact = sanitizeOperationalContact(input.public_contact);
     if (input.operating_hours !== undefined) item.operating_hours = input.operating_hours.trim().slice(0, 120) || null;
-    if (typeof input.latitude === 'number' && Number.isFinite(input.latitude) && typeof input.longitude === 'number' && Number.isFinite(input.longitude)) {
+    if (input.latitude === null && input.longitude === null) {
+      item.latitude = null;
+      item.longitude = null;
+    } else if (typeof input.latitude === 'number' && Number.isFinite(input.latitude) && typeof input.longitude === 'number' && Number.isFinite(input.longitude)) {
       item.latitude = input.latitude;
       item.longitude = input.longitude;
     }
