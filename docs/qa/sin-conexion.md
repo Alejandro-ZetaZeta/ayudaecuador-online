@@ -31,3 +31,9 @@ Con un teléfono que pierde la señal. Cómo se usan: [README](README.md).
 - **Rol:** visitante
 - **Pasos:** entrar una vez con señal. Cortar la conexión y volver a abrir la web.
 - **Resultado esperado:** la portada y «Necesito ayuda» abren. Un aviso dice que no hay conexión.
+
+## SIN-10 · Ver dónde hay ayuda sin señal
+
+- **Rol:** visitante
+- **Pasos:** abrir «Dónde hay ayuda» con señal. Cortar la conexión y volver a abrirla.
+- **Resultado esperado:** se ven los lugares guardados que siguen vigentes, con su horario. Avisa que no se pudieron cargar todos.

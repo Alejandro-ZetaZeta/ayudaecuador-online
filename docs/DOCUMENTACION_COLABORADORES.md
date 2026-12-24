@@ -193,7 +193,7 @@ npm start
 | `PAQUIDERMUS_BASE_URL` | Servidor | URL opcional de la instancia Paquidermus Index (ej. `https://index.ayudaecuador.online`). |
 | `PAQUIDERMUS_API_KEY` | Servidor | Clave de acceso al índice Paquidermus (solo Fase 1). |
 | `LOPDP_DPO_EMAIL` | Servidor | Correo de contacto del delegado/canal de derechos ARCO+. |
-| `PERSISTENCE_DIR` | Servidor | Directorio de instantáneas JSON atómicas para donaciones, reportes, editorial, vías, enlaces cortos, fuentes, voluntarios, gobernanza, mensajería, operaciones federadas, ontología, fuentes RSS y Fase 2. Debe ser privado y escribible. |
+| `PERSISTENCE_DIR` | Servidor | Directorio de instantáneas JSON atómicas para donaciones, reportes, editorial, vías, enlaces cortos, fuentes, voluntarios, gobernanza, mensajería, operaciones federadas, ontología, fuentes RSS, apps y claves de Paquidermus y Fase 2. Debe ser privado y escribible. |
 | `PERSISTENCE_DISABLED` | Servidor | `1` desactiva la persistencia local y deja los almacenes solo en memoria. |
 
 ---
@@ -211,6 +211,8 @@ Todas las rutas viven bajo `/api/` y devuelven JSON salvo los feeds `.lnd`, `LIC
 
 ### 6.2 Directorio abierto, GeoJSON y LANDDY (`.lnd`)
 - `GET /api/public/centers` — centros verificados sin PII (filtro opcional `?province=`).
+- `GET /api/public/centers/help` — lugares donde la gente puede recibir ayuda (`agua`, `comida`, `salud`, `techo`). Solo lo que se confirmó hace menos de 36 horas (`expires_at`), de centros aprobados y no cerrados. Se publica con `PATCH /api/v1/centers/:slug` y `{ "gives": { "types", "hours", "notes" } }`; `{ "gives": null }` lo retira. Repetir el mismo `gives` lo confirma de nuevo.
+- `GET /api/v1/centers/:slug/help` — lo que ese centro publicó, aunque haya vencido. Solo para quien puede editarlo.
 - `GET /api/v1/public/centers.geojson` — capa RFC 7946 lista para QGIS / ArcGIS / My Maps.
 - `GET /api/v1/public/centers.lnd` — exportación compacta LANDDY `.lnd 1.1` para indexación verificable.
 - `GET /api/public/lopdp/policy` — marco de privacidad LOPDP (`lopdp-ec-2026.1`).

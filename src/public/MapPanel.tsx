@@ -1,6 +1,7 @@
 import { Component, lazy, Suspense, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Map as MapIcon, Navigation } from 'lucide-react';
 import type { Item, Point } from './data';
+import { helpWords } from '../types/centerHelp';
 import { Button, ButtonLink } from './design/ui';
 
 const PublicOsmMap = lazy(() => import('./PublicOsmMap'));
@@ -70,7 +71,7 @@ function Panel({
   const [made, setMade] = useState(false);
   const points = useMemo(
     () => items.flatMap((i) => (i.point
-      ? [{ id: i.id, title: i.title, stretch: i.stretch, kind: i.accepts ? 'center' as const : i.state?.tone === 'danger' ? 'closed' as const : 'trouble' as const, ...i.point }]
+      ? [{ id: i.id, title: i.title, stretch: i.stretch, kind: i.accepts || i.gives ? 'center' as const : i.state?.tone === 'danger' ? 'closed' as const : 'trouble' as const, ...i.point }]
       : [])),
     [items]
   );
@@ -105,7 +106,9 @@ function Panel({
             <div className="pub-map__card" role="status">
               <p className="pub-item__title">{chosen.title}</p>
               {chosen.state && <p className={`pub-state pub-state--${chosen.state.tone}`}>{chosen.state.label}</p>}
+              {chosen.gives && <p className="pub-item__gives">{helpWords(chosen.gives)}</p>}
               <p className="pub-item__meta">{chosen.sub}</p>
+              {chosen.gives && chosen.facts.filter(([label]) => label === 'Horario').map(([label, value]) => <p key={label}><strong>{label}:</strong> {value}</p>)}
               {chosen.action && (
                 <div>
                   <ButtonLink variant="quiet" compact icon={Navigation} href={chosen.action.href} target="_blank" rel="noreferrer">
