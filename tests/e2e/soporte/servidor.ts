@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { getFreePort, sha256Hex } from '../../helpers.ts';
 import { CLIENTE } from './authentik.ts';
 
@@ -40,7 +41,7 @@ export class Servidor {
   private async arrancar() {
     const app = process.env.E2E_APP_DIR!;
     this.url = `http://127.0.0.1:${this.port}`;
-    const child = spawn(process.execPath, ['--import', path.join(import.meta.dirname, 'sin-internet.mjs'), 'server.mjs'], {
+    const child = spawn(process.execPath, ['--import', pathToFileURL(path.join(import.meta.dirname, 'sin-internet.mjs')).href, 'server.mjs'], {
       cwd: app,
       // Nada del entorno de esta PC: ni claves ni direcciones reales.
       env: {
@@ -64,15 +65,21 @@ export class Servidor {
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     this.child = child;
-    child.stdout!.on('data', (chunk) => { this.salida += chunk; });
+    const cerrado = new Promise<void>((resolve) => child.once('close', () => resolve()));
+    let salidaArranque = '';
+    child.stdout!.on('data', (chunk) => { salidaArranque += chunk; this.salida += chunk; });
     child.stderr!.on('data', (chunk) => { this.salida += chunk; });
+    const escuchando = `Server listening on http://0.0.0.0:${this.port}\n`;
     const limite = Date.now() + 20_000;
     while (Date.now() < limite) {
-      if (child.exitCode !== null) break;
-      if (await fetch(`${this.url}/api/v1/health`).then((r) => r.ok, () => false)) return;
+      if (child.exitCode !== null || child.signalCode !== null) break;
+      if (salidaArranque.includes(escuchando)
+        && await fetch(`${this.url}/api/v1/health`).then((r) => r.ok, () => false)
+        && child.exitCode === null && child.signalCode === null) return;
       await new Promise((resolve) => setTimeout(resolve, 40));
     }
     await this.detener();
+    await cerrado;
     throw new Error(`El servidor de la prueba no arrancó:\n${this.salida}`);
   }
 

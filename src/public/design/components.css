@@ -141,6 +141,7 @@ h3 + .pub-item__detail { padding-top: var(--pub-s2); }
 .pub-state { display: inline-flex; align-items: center; gap: 0.35rem; font-size: var(--pub-t-meta); font-weight: 700; white-space: nowrap; }
 .pub-state--danger { color: var(--pub-danger); }
 .pub-state--warn { color: var(--pub-warn); }
+.pub-item__text .pub-state, .pub-news__row .pub-state { white-space: normal; overflow-wrap: anywhere; }
 
 /* Capas del mapa: una a la vez */
 .pub-layers__legend { margin-bottom: var(--pub-s2); }
@@ -244,6 +245,7 @@ ol.pub-notes { gap: var(--pub-s4); padding-left: 1.5rem; list-style: decimal; }
 .pub-map-place .leaflet-popup-content-wrapper { border-radius: var(--pub-r-control); background: #ffffff; color: #0e1726; }
 .pub-map-place .leaflet-popup-tip { background: #ffffff; }
 .pub-map-place .leaflet-popup-content { margin: var(--pub-s3) var(--pub-s4); font: 500 var(--pub-t-meta)/1.35 var(--pub-font); }
+.pub-map__road { display: inline-block; width: 1.75rem; height: 0.4375rem; margin-right: var(--pub-s1); border-radius: 2px; background: rgb(91 107 122 / 0.6); vertical-align: middle; }
 .pub-map__card { flex: none; display: grid; gap: var(--pub-s1); padding: var(--pub-s3) var(--pub-s4) var(--pub-s4); border: 1px solid var(--pub-line); border-top: 0; border-radius: 0 0 var(--pub-r-control) var(--pub-r-control); background: var(--pub-ground); }
 .pub-place--tight { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: var(--pub-s2); }
 .pub-place--tight select { padding-inline: 0.7rem 2.25rem; }
