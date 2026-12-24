@@ -160,7 +160,7 @@ test.describe('con la app instalada en el teléfono', () => {
     await elegir('Todo');
     const todos = page.getByRole('region', { name: 'Lugares a donde puedes ir cerca de ti' });
     await expect(todos.getByRole('listitem').first()).toContainText(NOMBRE_CENTRO);
-    await expect(todos).toContainText('Los que no muestran distancia van al final: no tenemos su punto exacto.');
+    await expect(todos).toContainText('Algunos no muestran distancia porque no tenemos su punto exacto. Pueden estar más cerca.');
 
     await page.getByRole('main').getByRole('link', { name: 'Pedir ayuda' }).click();
     await page.getByRole('radio', { name: 'Un lugar donde dormir' }).check({ force: true });

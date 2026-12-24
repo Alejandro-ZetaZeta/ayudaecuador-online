@@ -5,13 +5,14 @@ import { helpWords } from '../types/centerHelp';
 import { Button, ButtonLink, OutLink } from './design/ui';
 
 function Detail({ item: i, actionsEnabled, warnOld }: { item: Item; actionsEnabled: boolean; warnOld: boolean }) {
+  const dated = warnOld || i.dated;
   return (
     <div className="pub-item__detail">
       {i.text && <p>{i.text}</p>}
       {i.facts.map(([label, value]) => <p key={label}><strong>{label}:</strong> {value}</p>)}
       {i.at && (
         <p className="pub-item__meta">
-          Dato de {formatAge(i.at)}{!warnOld && <> ({formatWhen(i.at).toLowerCase()})</>}.{!warnOld && isOld(i) && ' Puede haber cambiado.'}
+          Dato de {formatAge(i.at)}{!dated && <> ({formatWhen(i.at).toLowerCase()})</>}.{!warnOld && isOld(i) && ' Puede haber cambiado.'}
         </p>
       )}
       <div className="pub-item__actions">
@@ -39,7 +40,7 @@ function Summary({ item: i, from, chevron, warnOld }: { item: Item; from: Point 
         )}
         {i.gives && <span className="pub-item__gives">{helpWords(i.gives)}</span>}
         <span className="pub-item__meta">{i.sub}</span>
-        {warnOld && i.at && <span className="pub-item__meta"><time dateTime={i.at}>{formatWhen(i.at)}</time></span>}
+        {(warnOld || i.dated) && i.at && <span className="pub-item__meta"><time dateTime={i.at}>{formatWhen(i.at)}</time></span>}
         {warnOld && isOld(i) && (
           <span className="pub-state pub-state--warn">
             <TriangleAlert size={20} aria-hidden="true" /> Este dato puede haber cambiado.
@@ -82,7 +83,7 @@ export function ItemList({
     <>
       <ul className="pub-list">
         {shown.map((i) => {
-          const hasDetail = !!(i.text || i.facts.length || (actionsEnabled && (i.action || i.source)) || (!warnOld && i.at));
+          const hasDetail = !!(i.text || i.facts.length || (actionsEnabled && (i.action || i.source)) || (!warnOld && !i.dated && i.at));
           const open = hasDetail && (!onSelect || i.id === selected);
           return (
             <li className={`pub-item${i.id === selected ? ' pub-item--on' : ''}`} key={i.id} id={`item-${i.id}`}>

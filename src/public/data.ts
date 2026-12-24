@@ -107,6 +107,8 @@ export interface Item {
   donatable?: boolean;
   /** Lo que se puede ir a recibir ahí (src/public/help.ts). */
   gives?: HelpType[];
+  /** La fila cerrada muestra su fecha, porque su detalle puede no existir (un albergue de la copia guardada). */
+  dated?: boolean;
 }
 
 const FRESH = { via: 6, necesidad: 12, lugar: 48 };
