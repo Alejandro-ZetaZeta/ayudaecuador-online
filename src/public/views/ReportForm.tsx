@@ -11,6 +11,8 @@ import { pickHelp, useHelp } from '../help';
 import { ItemList } from '../ItemList';
 import { ReviewedStatus } from '../ReviewedStatus';
 import { savePending, usePending } from '../pending';
+import { DRAFT_SENT } from '../pendingStorage';
+import { deleteDraft, getDraftInfo, readDraft, writeDraft, type DraftContent, type DraftInfo } from '../draftStorage';
 import { newKey, SendError, sendReport, shrinkPhoto } from '../submit';
 import LegalLine from '../LegalLine';
 import PendingCopy, { forget } from '../PendingCopy';
@@ -71,6 +73,18 @@ export function saveDraft(kind: QuickReportKind, draft: Draft | null) {
     /* sin almacenamiento, el formulario funciona igual */
     return false;
   }
+}
+
+function hasContent(draft: Draft, photos: string[]) {
+  return Boolean(draft.at || photos.length || [draft.topic, draft.province, draft.place, draft.details, draft.phone].some((s) => s.trim()));
+}
+
+function sessionCopy(kind: QuickReportKind) {
+  try { return sessionStorage.getItem(draftKey(kind)); } catch { return undefined; }
+}
+
+function clearSessionCopy(kind: QuickReportKind, expected: string | null | undefined) {
+  if (expected !== undefined && sessionCopy(kind) === expected) saveDraft(kind, null);
 }
 
 function check(kind: QuickReportKind, d: Draft, photos: number): Errors {
@@ -209,16 +223,135 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
   const [failure, setFailure] = useState<string | null>(null);
   const [done, setDone] = useState<{ id: string; noPhotos: boolean } | null>(null);
   const [waiting, setWaiting] = useState(false);
+  const [saved, setSaved] = useState<DraftInfo | null>(null);
+  const [draftAction, setDraftAction] = useState<'save' | 'restore' | 'delete' | null>(null);
+  const [draftFailure, setDraftFailure] = useState<string | null>(null);
+  const [confirmation, setConfirmation] = useState<'restore' | 'delete' | null>(null);
+  const [cleanupFailure, setCleanupFailure] = useState(false);
+  const restored = useRef<DraftInfo | null>(null);
+  const alive = useRef(true);
+  const locatingRef = useRef(false);
+  const photoBusyRef = useRef(false);
   const attempt = useRef({ body: '', key: '' });
   const busy = useRef(false);
   const completed = useRef(false);
   const form = useRef<HTMLFormElement>(null);
+  const draftNotice = useRef<HTMLElement>(null);
+  const metadataVersion = useRef(0);
+
+  useEffect(() => {
+    alive.current = true;
+    const refresh = () => {
+      const version = ++metadataVersion.current;
+      void getDraftInfo(kind).then((info) => {
+        if (metadataVersion.current !== version) return;
+        setConfirmation(null);
+        setSaved(info);
+      }).catch(() => {
+        if (metadataVersion.current === version) setDraftFailure('No pudimos consultar el borrador guardado. Puedes seguir llenando el formulario.');
+      });
+    };
+    window.addEventListener(DRAFT_SENT, refresh);
+    refresh();
+    return () => {
+      alive.current = false;
+      metadataVersion.current++;
+      window.removeEventListener(DRAFT_SENT, refresh);
+    };
+  }, [kind]);
+
+  const showDraftNotice = () => requestAnimationFrame(() => {
+    if (!alive.current) return;
+    draftNotice.current?.focus({ preventScroll: true });
+    draftNotice.current?.scrollIntoView({ block: 'start' });
+  });
+
+  const clearForm = () => {
+    setDraft({ ...EMPTY });
+    setPhotos([]);
+    setErrors({});
+    setPhotoError(undefined);
+    setGeoError(undefined);
+    setFailure(null);
+    attempt.current = { body: '', key: '' };
+  };
+
+  const manageDraft = async (action: 'save' | 'restore' | 'delete', confirmed = false) => {
+    if (busy.current || completed.current || locatingRef.current || photoBusyRef.current || draft.fixes) return;
+    if (action === 'save' && !hasContent(draft, photos)) return;
+    if (action === 'save' && saved && restored.current?.token !== saved.token) {
+      setDraftFailure('Continúa o borra el borrador guardado antes de guardar otro. Lo que estás llenando sigue aquí.');
+      showDraftNotice();
+      return;
+    }
+    if (action !== 'save' && !saved) return;
+    if (!confirmed && (action === 'delete' || (action === 'restore' && hasContent(draft, photos)))) {
+      setConfirmation(action);
+      showDraftNotice();
+      return;
+    }
+    const previousSession = sessionCopy(kind);
+    const target = saved;
+    metadataVersion.current++;
+    busy.current = true;
+    setDraftAction(action);
+    setDraftFailure(null);
+    setConfirmation(null);
+    try {
+      if (action === 'save') {
+        const { topic, province, place, details, phone, at } = draft;
+        const content: DraftContent = { topic, province, place, details, phone, at, photos };
+        const info = await writeDraft(kind, content, saved?.token ?? null);
+        clearSessionCopy(kind, previousSession);
+        if (!alive.current) return;
+        setSaved(info);
+        restored.current = null;
+        clearForm();
+      } else if (action === 'restore') {
+        const content = await readDraft(kind, target!.token);
+        if (!alive.current) return;
+        clearSessionCopy(kind, previousSession);
+        clearForm();
+        const { photos: savedPhotos, ...text } = content;
+        restored.current = target;
+        setDraft({ ...text, consent: false });
+        setPhotos(savedPhotos);
+      } else {
+        const removed = await deleteDraft(kind, target!.token);
+        if (!removed) throw new DOMException('El borrador cambió.', 'ConstraintError');
+        if (!alive.current) return;
+        if (restored.current?.token === target!.token) {
+          restored.current = null;
+          clearForm();
+        }
+        setSaved(null);
+      }
+    } catch (err) {
+      if (!alive.current) return;
+      const changed = err instanceof DOMException && err.name === 'ConstraintError';
+      setDraftFailure(changed
+        ? 'El borrador guardado cambió en otra pestaña. Lo que estás llenando sigue aquí. Revísalo antes de continuar.'
+        : action === 'save'
+          ? 'No pudimos guardar el borrador. Tus datos siguen aquí. No cierres esta página e inténtalo otra vez.'
+          : action === 'restore'
+            ? 'No pudimos abrir el borrador. La copia sigue guardada. Puedes volver a intentarlo o borrarla.'
+            : 'No pudimos borrar el borrador. La copia sigue guardada. Inténtalo otra vez.');
+      const info = await getDraftInfo(kind).catch(() => undefined);
+      if (alive.current && info !== undefined) setSaved(info);
+    } finally {
+      busy.current = false;
+      if (alive.current) {
+        setDraftAction(null);
+        showDraftNotice();
+      }
+    }
+  };
 
   const set = (patch: Partial<Draft>) => {
     if (busy.current || completed.current) return;
     const next = { ...draft, ...patch };
     setDraft(next);
-    saveDraft(kind, next);
+    if (!restored.current) saveDraft(kind, next);
     // Un error ya mostrado se corrige en cuanto el dato queda bien.
     if (Object.keys(errors).length) {
       const now = check(kind, next, photos.length);
@@ -230,22 +363,25 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
   setRef.current = set;
 
   const locate = async () => {
-    if (locating || busy.current || completed.current) return;
+    if (locatingRef.current || busy.current || completed.current) return;
+    locatingRef.current = true;
     setLocating(true);
     setGeoError(undefined);
     try {
       const at = await askPosition('Elige la provincia y escribe el lugar.');
       if (!inEcuador(at)) throw new Error('Tu ubicación aparece fuera de Ecuador. Elige la provincia y escribe el lugar.');
-      setRef.current({ at });
+      if (alive.current) setRef.current({ at });
     } catch (err) {
-      setGeoError((err as Error).message);
+      if (alive.current) setGeoError((err as Error).message);
     } finally {
-      setLocating(false);
+      locatingRef.current = false;
+      if (alive.current) setLocating(false);
     }
   };
 
   const addPhotos = async (files: File[]) => {
-    if (!files.length || photoBusy || busy.current || completed.current) return;
+    if (!files.length || photoBusyRef.current || busy.current || completed.current) return;
+    photoBusyRef.current = true;
     setPhotoBusy(true);
     setPhotoError(undefined);
     const room = MAX_PHOTOS - photos.length;
@@ -258,6 +394,8 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
         failed.push(file.name);
       }
     }
+    photoBusyRef.current = false;
+    if (!alive.current) return;
     setPhotos((old) => [...old, ...added]);
     if (added.length) setErrors(({ details: _, ...rest }) => rest);
     if (failed.length) {
@@ -273,7 +411,7 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (busy.current || completed.current || photoBusy) return;
+    if (busy.current || completed.current || photoBusyRef.current) return;
     const found = check(kind, draft, photos.length);
     setErrors(found);
     setFailure(null);
@@ -289,36 +427,55 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
     const report = {
       kind, ...text, province: at ? '' : text.province, photos, ...(at && { latitude: at.lat, longitude: at.lng }),
     };
-    // Reintentar lo mismo usa la misma clave (no se duplica); si la persona corrigió algo, es un envío nuevo.
     const body = JSON.stringify(report);
-    if (attempt.current.body !== body) attempt.current = { body, key: newKey() };
-    const { key } = attempt.current;
-    // Sin hora del teléfono: solo la copia guardada la lleva. Con un reloj atrasado, un pedido de ahora parecería viejo.
-    const payload = { ...report, lopdp_consent_accepted: consent, idempotency_key: key };
+    const source = restored.current;
+    const previousSession = sessionCopy(kind);
     busy.current = true;
     setProgress(0);
     try {
+      // La misma versión abierta en dos pestañas conserva la clave; editar el contenido crea otro envío.
+      if (attempt.current.body !== body) {
+        const hash = source && await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${source.token}:${body}`));
+        const key = hash ? `borrador-${Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('')}` : newKey();
+        attempt.current = { body, key };
+      }
+      const { key } = attempt.current;
+      // Sin hora del teléfono: solo la copia guardada la lleva.
+      const payload = { ...report, lopdp_consent_accepted: consent, idempotency_key: key };
       const sent = await sendReport(payload, setProgress).catch(async (err) => {
         if (!(err instanceof SendError) || !err.retry) throw err;
-        await savePending(kind, key, payload).catch(() => {
+        await savePending(kind, key, payload, source?.token).catch(() => {
           throw new Error('No se pudo enviar, y este teléfono no pudo guardar una copia. No cierres esta página e inténtalo otra vez.');
         });
       });
       completed.current = true;
-      saveDraft(kind, null);
+      clearSessionCopy(kind, previousSession);
       if (fixes) forget(fixes);
-      if (sent) setDone({ id: sent.id, noPhotos: photos.length > 0 && sent.photos_saved === 0 });
-      else setWaiting(true);
+      if (source) {
+        await deleteDraft(kind, source.token).catch(() => {
+          if (alive.current) setCleanupFailure(true);
+        });
+      }
+      if (alive.current) {
+        if (sent) setDone({ id: sent.id, noPhotos: photos.length > 0 && sent.photos_saved === 0 });
+        else setWaiting(true);
+      }
     } catch (err) {
-      setFailure((err as Error).message);
+      if (alive.current) setFailure((err as Error).message);
     } finally {
       busy.current = false;
-      setProgress(null);
+      if (alive.current) setProgress(null);
     }
   };
 
-  if (waiting) return <Waiting id={attempt.current.key} />;
-  if (done) return <Done kind={kind} {...done} />;
+  if (waiting || done) return (
+    <div className="pub-stack">
+      {cleanupFailure && <Notice tone="warn" title="No pudimos borrar el borrador" live="status">
+        <p>{waiting ? 'Tu envío quedó en espera y se enviará cuando vuelva la señal.' : 'El equipo ya recibió tu envío.'} No vuelvas a enviarlo. Puedes borrar el borrador al volver al formulario.</p>
+      </Notice>}
+      {waiting ? <Waiting id={attempt.current.key} /> : <Done kind={kind} {...done!} />}
+    </div>
+  );
 
   return (
     <form className="pub-form" ref={form} onSubmit={submit} noValidate>
@@ -338,6 +495,33 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
       </div>
 
       <div className="pub-form__steps">
+        {!draft.fixes && (
+          <section className="pub-stack" aria-label="Borrador privado" ref={draftNotice} tabIndex={-1}>
+            {saved ? (
+              <Notice tone="info" title={restored.current?.token === saved.token ? 'Borrador abierto' : 'Tienes un borrador guardado'} live="status">
+                <p>El borrador se guarda en este navegador. Recuperar la señal solo envía lo que ya pusiste en espera. Cualquiera que use este navegador puede abrirlo.</p>
+                <div className="pub-pair">
+                  {restored.current?.token !== saved.token && <Button variant="quiet" busy={draftAction !== null || locating || photoBusy} onClick={() => void manageDraft('restore')}>Continuar borrador</Button>}
+                  <Button variant="quiet" busy={draftAction !== null || locating || photoBusy} onClick={() => void manageDraft('delete')}>Borrar borrador</Button>
+                </div>
+              </Notice>
+            ) : null}
+            {confirmation && (
+              <Notice tone="warn" title={confirmation === 'delete' ? '¿Borrar el borrador guardado?' : '¿Reemplazar lo que estás llenando?'} live="alert">
+                <p>{confirmation === 'delete'
+                  ? restored.current?.token === saved?.token
+                    ? 'Se borrará de este navegador y se vaciarán los datos y fotos que tienes abiertos en este formulario.'
+                    : 'Se borrará de este navegador. Lo que tengas abierto en el formulario seguirá aquí.'
+                  : 'Se abrirá la copia guardada y perderás los cambios de este formulario.'}</p>
+                <div className="pub-pair">
+                  <Button variant="quiet" onClick={() => setConfirmation(null)}>{confirmation === 'delete' ? 'No borrar' : 'Seguir escribiendo'}</Button>
+                  <Button variant={confirmation === 'delete' ? 'danger' : 'quiet'} onClick={() => void manageDraft(confirmation, true)}>{confirmation === 'delete' ? 'Sí, borrar borrador' : 'Sí, continuar borrador'}</Button>
+                </div>
+              </Notice>
+            )}
+            {draftFailure && <Notice tone="warn" title={draftFailure} live="alert" />}
+          </section>
+        )}
         <div className="pub-stack">
           <ChoiceGroup
             legend={copy.topic}
@@ -444,7 +628,11 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
               <p>No perdiste nada: tus datos siguen aquí.</p>
             </Notice>
           )}
-          <Button type="submit" wide busy={progress !== null || photoBusy}>
+          {!draft.fixes && !saved && <p className="pub-hint">Puedes guardar un borrador en este navegador, incluso sin señal. No se enviará. Cualquiera que use este dispositivo puede abrirlo.</p>}
+          {!draft.fixes && <Button type="button" variant="quiet" wide disabled={!hasContent(draft, photos)} busy={draftAction !== null || progress !== null || photoBusy || locating} onClick={() => void manageDraft('save')}>
+            {draftAction === 'save' ? 'Guardando borrador…' : 'Guardar borrador'}
+          </Button>}
+          <Button type="submit" wide busy={draftAction !== null || progress !== null || photoBusy}>
             {progress !== null
               ? progress < 100 && photos.length ? `Enviando… ${progress} %` : 'Enviando…'
               : failure ? 'Intentar otra vez' : copy.submit}

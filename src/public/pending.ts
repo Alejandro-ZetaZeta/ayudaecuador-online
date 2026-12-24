@@ -22,10 +22,10 @@ export async function removePending(key: string): Promise<void> {
   catch (error) { storageFailed(); throw error; }
 }
 
-export async function savePending(kind: QuickReportKind, key: string, payload: Record<string, unknown>): Promise<void> {
+export async function savePending(kind: QuickReportKind, key: string, payload: Record<string, unknown>, draftToken?: string): Promise<void> {
   // Pide al navegador no borrar esta copia si le falta espacio. Puede negarse, y se guarda igual.
   void globalThis.navigator?.storage?.persist?.().catch(() => {});
-  await insertPending(kind, key, payload);
+  await insertPending(kind, key, payload, draftToken);
   storageError = false;
   changed();
 }

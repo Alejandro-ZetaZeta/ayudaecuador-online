@@ -1,5 +1,9 @@
 import type { QuickReportKind } from '../types/quickReports';
 import { newKey } from './submit';
+import { deleteDraft } from './draftStorage';
+import { localTransaction, openContent, sealContent, storageUnavailable as unavailable, type SealedContent } from './localStorage';
+
+export const DRAFT_SENT = 'ayudaec-borrador-enviado';
 
 export interface PendingReport {
   key: string;
@@ -11,23 +15,19 @@ export interface PendingReport {
   unreadable?: boolean;
 }
 
-export interface SealedPending {
-  secretKey: CryptoKey;
-  iv: Uint8Array<ArrayBuffer>;
-  ciphertext: ArrayBuffer;
-}
+export type SealedPending = SealedContent;
 
 export interface StoredPending extends PendingReport {
   token?: string;
+  draftToken?: string;
+  cleanupOnly?: true;
   sealed?: SealedPending;
   /** Solo existe en registros de la versión anterior, hasta que se logran cifrar. */
   payload?: Record<string, unknown> | null;
 }
 
-const STORAGE_MS = 10_000;
 export const REJECTED = 'No se pudo enviar. Revisa los datos antes de volver a intentarlo.';
 export const TOO_BIG = 'Las fotos pesan demasiado.';
-const unavailable = () => new DOMException('No se pudo usar el almacenamiento de este teléfono.', 'InvalidStateError');
 const unreadable = () => new DOMException('No se pudo leer el envío guardado.', 'DataError');
 const identity = (item: PendingReport) => new TextEncoder().encode(JSON.stringify([item.key, item.kind, item.saved_at]));
 
@@ -42,20 +42,13 @@ function validPayload(value: unknown, item: PendingReport): value is Record<stri
 
 export async function sealPending(payload: Record<string, unknown>, item: PendingReport): Promise<SealedPending> {
   if (!validPayload(payload, item)) throw unreadable();
-  const bytes = new TextEncoder().encode(JSON.stringify(payload));
-  const secretKey = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: identity(item) }, secretKey, bytes);
-  return { secretKey, iv, ciphertext };
+  return sealContent(payload, identity(item));
 }
 
 export async function openPending(sealed: SealedPending, item: PendingReport): Promise<Record<string, unknown>> {
   if (!globalThis.crypto?.subtle) throw unavailable();
   try {
-    const bytes = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: sealed.iv, additionalData: identity(item) }, sealed.secretKey, sealed.ciphertext,
-    );
-    const payload: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    const payload = await openContent(sealed, identity(item));
     if (!validPayload(payload, item)) throw unreadable();
     return payload;
   } catch {
@@ -63,60 +56,8 @@ export async function openPending(sealed: SealedPending, item: PendingReport): P
   }
 }
 
-function database(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    if (!globalThis.indexedDB) { reject(unavailable()); return; }
-    let done = false;
-    const timer = setTimeout(() => { done = true; reject(unavailable()); }, STORAGE_MS);
-    let request: IDBOpenDBRequest;
-    try { request = indexedDB.open('ayudaec-pendientes', 2); }
-    catch (error) { clearTimeout(timer); reject(error); return; }
-    const fail = () => { done = true; clearTimeout(timer); reject(request.error ?? unavailable()); };
-    request.onerror = fail;
-    request.onblocked = () => { done = true; clearTimeout(timer); reject(unavailable()); };
-    request.onupgradeneeded = () => {
-      if (done) { request.transaction?.abort(); return; }
-      if (!request.result.objectStoreNames.contains('pedidos')) request.result.createObjectStore('pedidos', { keyPath: 'key' });
-    };
-    request.onsuccess = () => {
-      clearTimeout(timer);
-      const db = request.result;
-      if (done) db.close();
-      else { done = true; db.onversionchange = () => db.close(); resolve(db); }
-    };
-  });
-}
-
-async function transaction<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore, result: (value: T) => void) => void): Promise<T> {
-  const db = await database();
-  return new Promise((resolve, reject) => {
-    let tx: IDBTransaction;
-    try { tx = db.transaction('pedidos', mode); }
-    catch (error) { db.close(); reject(error); return; }
-    let value: T;
-    let failure: unknown;
-    let done = false;
-    const timer = setTimeout(() => {
-      if (done) return;
-      done = true;
-      try { tx.abort(); } catch { /* La transacción ya pudo terminar. */ }
-      db.close();
-      reject(unavailable());
-    }, STORAGE_MS);
-    const finish = (error?: unknown) => {
-      clearTimeout(timer);
-      db.close();
-      if (done) return;
-      done = true;
-      if (error) reject(error);
-      else resolve(value);
-    };
-    tx.oncomplete = () => finish();
-    tx.onabort = () => finish(failure ?? tx.error ?? unavailable());
-    try { run(tx.objectStore('pedidos'), (result) => { value = result; }); }
-    catch (error) { failure = error; tx.abort(); }
-  });
-}
+const shape = { name: 'ayudaec-pendientes', version: 2, store: 'pedidos', keyPath: 'key' };
+const transaction = <T>(mode: IDBTransactionMode, run: (store: IDBObjectStore, result: (value: T) => void) => void) => localTransaction(shape, mode, run);
 
 const rows = () => transaction<StoredPending[]>('readonly', (store, done) => {
   const request = store.getAll();
@@ -133,17 +74,28 @@ function same(current: StoredPending, expected: StoredPending): boolean {
 }
 
 /** La comprobación y el cambio comparten transacción: borrar nunca vuelve a crear el registro. */
-export function changePending(expected: StoredPending, next: StoredPending | null): Promise<boolean> {
-  const token = next ? newKey() : undefined;
+function updatePending(key: string, update: (current: StoredPending) => StoredPending | null | undefined): Promise<boolean> {
   return transaction('readwrite', (store, done) => {
-    const request = store.get(expected.key);
+    const request = store.get(key);
     request.onsuccess = () => {
       const current: StoredPending | undefined = request.result;
-      if (!current || !same(current, expected)) { done(false); return; }
-      if (next) store.put({ ...next, token });
-      else store.delete(expected.key);
+      const next = current && update(current);
+      if (next === undefined) { done(false); return; }
+      if (next) store.put(next);
+      else store.delete(key);
       done(true);
     };
+  });
+}
+
+export function changePending(expected: StoredPending, next: StoredPending | null): Promise<boolean> {
+  return updatePending(expected.key, (current) => {
+    if (!same(current, expected)) return;
+    if (!next) return null;
+    const updated = { ...next, token: newKey() };
+    if (current.draftToken) updated.draftToken = current.draftToken;
+    else delete updated.draftToken;
+    return updated;
   });
 }
 
@@ -164,8 +116,24 @@ const legacyPayload = (item: StoredPending) => ({
   written_at: validDate(item.payload?.written_at) ?? validDate(item.saved_at) ?? new Date().toISOString(),
 });
 
+async function removeSourceDraft(kind: QuickReportKind, token: string): Promise<void> {
+  if (await deleteDraft(kind, token)) globalThis.window?.dispatchEvent(new Event(DRAFT_SENT));
+}
+
+async function finishDraftRemoval(item: StoredPending, token: string): Promise<void> {
+  await removeSourceDraft(item.kind, token);
+  // La limpieza no cambia la versión del envío: puede haber una respuesta en curso.
+  await updatePending(item.key, (current) => {
+    if (current.draftToken !== token) return;
+    if (current.cleanupOnly) return null;
+    const { draftToken, ...pending } = current;
+    return pending;
+  });
+}
+
 /** Nada vence: solo la persona borra lo que falta enviar o el código de lo que ya llegó. */
 async function maintain(item: StoredPending): Promise<void> {
+  if (item.draftToken && (item.sealed || item.sent || item.cleanupOnly)) return finishDraftRemoval(item, item.draftToken);
   if (item.sent) {
     if (item.payload || item.sealed) await changePending(item, pendingMetadata(item));
   } else if (item.payload) {
@@ -184,24 +152,43 @@ export async function pendingSnapshot(): Promise<{ items: PendingReport[]; stora
   for (const item of await rows()) {
     try { await maintain(item); } catch { storageError = true; }
   }
-  return { items: (await rows()).map(pendingMetadata), storageError };
+  return { items: (await rows()).filter((item) => !item.cleanupOnly).map(pendingMetadata), storageError };
 }
 
 const saving = new Map<string, symbol>();
 
-export async function insertPending(kind: QuickReportKind, key: string, payload: Record<string, unknown>): Promise<void> {
+async function matchesQueuedDraft(kind: QuickReportKind, key: string, payload: Record<string, unknown>): Promise<boolean> {
+  // Otra pestaña puede terminar la limpieza o recibir el código mientras se descifra.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const existing = await get(key);
+    if (!existing || existing.kind !== kind || existing.unreadable) return false;
+    if (existing.sent) return true;
+    if (!existing.sealed) return false;
+    const { written_at, ...original } = await openPending(existing.sealed, existing);
+    if (JSON.stringify(original) !== JSON.stringify(payload)) return false;
+    const current = await get(key);
+    if (current && (same(current, existing) || current.sent)) return true;
+  }
+  return false;
+}
+
+export async function insertPending(kind: QuickReportKind, key: string, payload: Record<string, unknown>, draftToken?: string): Promise<void> {
   if (saving.has(key)) throw new DOMException('Este envío ya se está guardando.', 'ConstraintError');
   const started = Symbol();
   saving.set(key, started);
   try {
     const saved_at = new Date().toISOString();
-    const item: StoredPending = { key, kind, saved_at, token: newKey() };
+    const item: StoredPending = { key, kind, saved_at, token: newKey(), ...(draftToken && { draftToken }) };
     const sealed = await sealPending({ ...payload, written_at: validDate(payload.written_at) ?? saved_at }, item);
     await transaction<void>('readwrite', (store, done) => {
       if (saving.get(key) !== started) throw new DOMException('Se canceló el envío.', 'AbortError');
       store.add({ ...item, sealed });
       done(undefined);
     });
+  } catch (error) {
+    if (!draftToken || !(error instanceof DOMException)
+      || (error.name !== 'ConstraintError' && error.name !== 'QuotaExceededError')) throw error;
+    if (!await matchesQueuedDraft(kind, key, payload)) throw error;
   } finally {
     if (saving.get(key) === started) saving.delete(key);
   }
@@ -209,7 +196,19 @@ export async function insertPending(kind: QuickReportKind, key: string, payload:
 
 export async function deletePending(key: string): Promise<void> {
   saving.delete(key);
-  await transaction<void>('readwrite', (store, done) => { store.delete(key); done(undefined); });
+  let target: StoredPending | undefined;
+  try {
+    await updatePending(key, (item) => {
+      if (!item.draftToken) return null;
+      target = item;
+      return { key, kind: item.kind, saved_at: item.saved_at, draftToken: item.draftToken, token: newKey(), cleanupOnly: true };
+    });
+  } catch (error) {
+    // Sin cuota IndexedDB puede permitir delete aunque rechace put. Primero detener los reintentos.
+    if (!target?.draftToken || !(error instanceof DOMException && error.name === 'QuotaExceededError')) throw error;
+    if (!await changePending(target, null)) throw error;
+    await removeSourceDraft(target.kind, target.draftToken);
+  }
 }
 
 export async function readPendingRecord(key: string): Promise<{ item: StoredPending; payload: Record<string, unknown> }> {
