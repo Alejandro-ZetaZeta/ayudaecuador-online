@@ -1,3 +1,4 @@
+import type { HelpType } from '../src/types/centerHelp.ts';
 import crypto from 'node:crypto';
 import { EL_NINO_2026_RECORDS, type CuratedTimelineRecord } from './elNino2026Seed.ts';
 import {
@@ -63,6 +64,8 @@ export interface IntakeItem {
   public_contact: string | null;
   operating_hours: string | null;
   items_or_capacity: string | null;
+  /** Lo que el lugar entrega a la gente («Dónde hay ayuda»). */
+  help_types?: HelpType[];
   alternate_route: string | null;
   flyer_image_data_url: string | null;
   ocr_text: string | null;
@@ -261,6 +264,7 @@ function seedFromPublicElNino(): IntakeItem[] {
       public_contact: rec.public_contact,
       operating_hours: rec.operating_hours,
       items_or_capacity: rec.items_or_capacity,
+      ...(rec.help_types ? { help_types: rec.help_types } : {}),
       alternate_route: rec.alternate_route,
       flyer_image_data_url: null,
       ocr_text: null,

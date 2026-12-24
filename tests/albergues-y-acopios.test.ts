@@ -6,6 +6,8 @@ import { describe, it } from 'node:test';
 import { EL_NINO_2026_RECORDS, type CuratedTimelineRecord } from '../server/elNino2026Seed.ts';
 import { OFFICIAL_ASAMBLEA_CENTERS } from '../src/data/officialAsambleaCenters.ts';
 import { OFFICIAL_MTDH_CENTERS } from '../src/data/officialMtdhCenters.ts';
+import { asShelter } from '../src/public/help.ts';
+import type { Item } from '../src/public/data.ts';
 import { TEST_CURATOR_TOKEN, curatorTokenHeader, jsonFetch, startTestServer } from './helpers.ts';
 
 type Ring = [number, number][];
@@ -85,6 +87,16 @@ describe('albergues y acopios de «Dónde hay ayuda»', { timeout: 60000 }, () =
     }
   });
 
+  it('lo que entrega cada albergue llega a «Dónde hay ayuda», y siempre da techo', () => {
+    const camis = NUESTROS.filter((r) => /CAMI|Polifuncional/.test(r.title));
+    assert.equal(camis.length, 4);
+    for (const r of camis) assert.deepEqual(r.help_types, ['techo', 'salud'], r.id);
+    for (const r of NUESTROS) if (r.help_types) assert.ok(r.category === 'albergue' && r.help_types.includes('techo'), r.id);
+    const item = { id: 'x', title: 'Albergue', sub: '', provinces: ['Guayas'], point: null, facts: [], at: new Date().toISOString(), freshHours: 48, source: null } as unknown as Item;
+    assert.deepEqual(asShelter({ ...item, gives: ['salud'] }).gives, ['techo', 'salud']);
+    assert.deepEqual(asShelter(item).gives, ['techo']);
+  });
+
   it('cada punto cae en su cantón y su parroquia', async () => {
     const cantones = await geo('cantones.geojson');
     const parroquias = new Map<string, Feature[]>();
@@ -112,6 +124,7 @@ describe('albergues y acopios de «Dónde hay ayuda»', { timeout: 60000 }, () =
       const coliseo = now.find((i) => i.id === 'in_seed_a-31');
       assert.equal(coliseo.latitude, -3.25578);
       assert.equal(coliseo.curation_state, 'aprobado');
+      assert.deepEqual(now.find((i) => i.id === 'in_seed_a-32').help_types, ['techo', 'salud']);
       await server.stop();
       const viejo = { ...now.find((i) => i.id === 'in_seed_a-23'), city: 'San Vicente', created_at: '2026-12-23T13:42:10-05:00', updated_at: '2026-12-23T13:42:10-05:00' };
       await fs.writeFile(path.join(dir, 'intake.json'), JSON.stringify({ version: 1, saved_at: viejo.created_at, data: [viejo] }));

@@ -1,3 +1,5 @@
+import type { HelpType } from '../src/types/centerHelp.ts';
+
 /**
  * Curated El Niño 2026 field dataset imported from:
  * /public/assets/aistudio/ayudaecuador-el-nino-2026.lnd_8fa21831.txt
@@ -52,6 +54,11 @@ export interface CuratedTimelineRecord {
   dpa_parroquia?: string;
   /** Cuándo se completó el registro sin una fuente nueva. Lo guardado que nadie del equipo tocó toma esta versión. */
   reviewed_at?: string;
+  /**
+   * Lo que el lugar entrega a cualquiera que llegue, para «Dónde hay ayuda». Un albergue siempre da techo;
+   * la comida o la salud que reciben solo quienes se alojan ahí no cuentan.
+   */
+  help_types?: HelpType[];
   is_public: boolean;
 }
 
@@ -392,7 +399,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     verification_note: null, alternate_route: null, operational_status: 'activo',
     latitude: -2.06611, longitude: -79.92756, location_precision: 'lugar', dpa_canton: '0901', dpa_parroquia: '090150',
     source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2133796324742947278',
-    published_at: '2026-12-18T00:27:00-05:00', is_public: true,
+    published_at: '2026-12-18T00:27:00-05:00', help_types: ['techo', 'salud'], is_public: true,
   },
   {
     id: 'a-33', category: 'albergue', title: 'Albergue municipal Polifuncional Sumar (Guayaquil)',
@@ -403,7 +410,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     verification_note: 'El punto del mapa es el centro de Guayaquil: la fuente no da la dirección exacta.', alternate_route: null, operational_status: 'activo',
     latitude: -2.19, longitude: -79.8875, location_precision: 'ciudad', dpa_canton: '0901', dpa_parroquia: '090150',
     source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2133796324742947278',
-    published_at: '2026-12-18T00:27:00-05:00', is_public: true,
+    published_at: '2026-12-18T00:27:00-05:00', help_types: ['techo', 'salud'], is_public: true,
   },
   {
     id: 'a-34', category: 'albergue', title: 'Albergue municipal CAMI 29 y Oriente (Guayaquil)',
@@ -414,7 +421,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     verification_note: null, alternate_route: null, operational_status: 'activo',
     latitude: -2.21077, longitude: -79.93022, location_precision: 'lugar', dpa_canton: '0901', dpa_parroquia: '090150',
     source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2133796324742947278',
-    published_at: '2026-12-18T00:27:00-05:00', is_public: true,
+    published_at: '2026-12-18T00:27:00-05:00', help_types: ['techo', 'salud'], is_public: true,
   },
   {
     id: 'a-35', category: 'albergue', title: 'Albergue municipal CAMI Fertisa (Guayaquil)',
@@ -425,7 +432,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     verification_note: null, alternate_route: null, operational_status: 'activo',
     latitude: -2.24959, longitude: -79.90597, location_precision: 'lugar', dpa_canton: '0901', dpa_parroquia: '090150',
     source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2133796324742947278',
-    published_at: '2026-12-18T00:27:00-05:00', is_public: true,
+    published_at: '2026-12-18T00:27:00-05:00', help_types: ['techo', 'salud'], is_public: true,
   },
   {
     id: 'a-36', category: 'albergue', title: 'Albergue en la Escuela Santa Rosa (Salinas)',
