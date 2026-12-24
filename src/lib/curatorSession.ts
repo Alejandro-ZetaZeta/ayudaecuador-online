@@ -19,6 +19,15 @@ function markCuratorSession(open: boolean): void {
   }
 }
 
+/** Lo que el equipo vio queda guardado para usarlo sin señal: no debe quedar para quien use el equipo después. */
+async function forgetOfflineData(): Promise<void> {
+  try {
+    await caches.delete('ayudaec-offline-data');
+  } catch {
+    /* sin caché disponible */
+  }
+}
+
 export function readCuratorToken(): string {
   try {
     return sessionStorage.getItem(TOKEN_KEY) || '';
@@ -50,9 +59,11 @@ export async function openCuratorSession(token: string): Promise<{ ok: boolean; 
   try {
     if (!clean) {
       writeCuratorToken('');
+      await forgetOfflineData();
       const res = await fetch('/api/v1/auth/logout', { method: 'POST' });
       const body = await res.json().catch(() => ({}));
       markCuratorSession(false);
+      await forgetOfflineData();
       return { ok: true, logoutUrl: typeof body.logout_url === 'string' ? body.logout_url : undefined };
     }
     const res = await fetch('/api/v1/auth/curator-session', {
@@ -64,6 +75,7 @@ export async function openCuratorSession(token: string): Promise<{ ok: boolean; 
     if (!res.ok) return { ok: false, error: body.error || 'Esa credencial no es válida.' };
     writeCuratorToken(clean);
     markCuratorSession(true);
+    await forgetOfflineData();
     return { ok: true, role: body.role };
   } catch {
     return { ok: false, error: 'Sin conexión. No pudimos comprobar la credencial.' };
@@ -86,6 +98,8 @@ export async function readCuratorSession(signal?: AbortSignal): Promise<CuratorS
     const res = await fetch('/api/v1/auth/me', { headers: curatorAuthHeaders(), signal });
     if (!res.ok) return { authenticated: false, role: 'public' };
     const body = await res.json();
+    // La sesión venció o cambió desde la última vez
+    if (hasCuratorSessionHint() !== Boolean(body.authenticated)) await forgetOfflineData();
     markCuratorSession(Boolean(body.authenticated));
     return { authenticated: Boolean(body.authenticated), role: String(body.role || 'public'), name: body.name || undefined, sso: Boolean(body.sso), centers: Array.isArray(body.centers) ? body.centers : [] };
   } catch {

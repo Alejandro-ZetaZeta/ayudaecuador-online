@@ -167,7 +167,7 @@ export const ENV_VARIABLES_CATALOG: EnvVariableDoc[] = [
     defaultValue: '(usa APP_URL)',
     example: 'https://app.ayudaecuador.online',
     description: 'Origen explícito para construir URLs de redirección local (/r/:slug) cuando el proxy no envía Host público.',
-    manual: 'Útil detrás de Cloudflare Tunnel o Traefik en Easypanel. Si se omite, el backend usa APP_URL o el encabezado X-Forwarded-Host.',
+    manual: 'Útil detrás de Cloudflare Tunnel o Traefik en Easypanel. Si se omite, el backend usa el encabezado Host.',
     testHint: 'Revisa el campo short_url en POST /api/v1/links',
   },
   {
