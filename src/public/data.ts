@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { OFFICIAL_ASAMBLEA_CENTERS } from '../data/officialAsambleaCenters';
 import { OFFICIAL_MTDH_CENTERS } from '../data/officialMtdhCenters';
+import { alertZone } from './alertZone';
 import { openNeeds } from '../components/centerWords';
 import type { HelpType } from '../types/centerHelp';
 import { NEED_CATEGORY_LABEL, type OfficialBulletinItem, type PreviewCenter } from '../types/sitedeck';
@@ -433,7 +434,7 @@ export function readReviewed(body: any): ReviewedData {
       else if (request && GOODS.test(request)) out.necesidades.push({ ...base, donatable: true });
       else if (request || /voluntari/i.test(`${i.title} ${have}`)) out.necesidades.push(base);
       // El resto de «necesidades» cuenta una emergencia, no pide algo.
-      else out.alertas.push({ ...base, sub: `${where}. ${formatWhen(at)}` });
+      else out.alertas.push({ ...base, sub: `${where}. ${formatWhen(at)}`, zone: alertZone(i.province, city) });
     }
   }
   if (body.items.length && !valid) throw new Error('Registro público inválido');
