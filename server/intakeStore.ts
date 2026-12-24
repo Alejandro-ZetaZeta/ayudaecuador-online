@@ -67,6 +67,8 @@ export interface IntakeItem {
   /** Lo que el lugar entrega a la gente («Dónde hay ayuda»). */
   help_types?: HelpType[];
   alternate_route: string | null;
+  /** Número de la troncal que nombra la fuente (E20): el mapa público dibuja su trazado. */
+  route_ref?: string;
   flyer_image_data_url: string | null;
   ocr_text: string | null;
   text_incomplete: boolean;
@@ -268,6 +270,7 @@ function seedFromPublicElNino(): IntakeItem[] {
       items_or_capacity: rec.items_or_capacity,
       ...(rec.help_types ? { help_types: rec.help_types } : {}),
       alternate_route: rec.alternate_route,
+      ...(rec.route_ref ? { route_ref: rec.route_ref } : {}),
       flyer_image_data_url: null,
       ocr_text: null,
       text_incomplete: false,
@@ -307,7 +310,10 @@ function persistIntakeState(): void {
 const savedIntake = loadPersisted<IntakeItem[]>('intake');
 if (Array.isArray(savedIntake) && savedIntake.length > 0) {
   const validSaved = savedIntake.filter((item) => item && typeof item.id === 'string');
-  const merged = mergeSavedWithSeeds(intakeStore, refreshUntouched(intakeStore, validSaved));
+  // El número de la troncal sale del código, como la ubicación de las vías: llega aunque el registro ya esté guardado.
+  const routes = new Map(intakeStore.flatMap((i) => (i.route_ref ? [[i.id, i.route_ref] as const] : [])));
+  const withRoutes = refreshUntouched(intakeStore, validSaved).map((item) => (routes.has(item.id) ? { ...item, route_ref: routes.get(item.id) } : item));
+  const merged = mergeSavedWithSeeds(intakeStore, withRoutes);
   intakeStore.splice(0, intakeStore.length, ...merged);
 }
 
@@ -449,6 +455,8 @@ export function createIntakeReport(input: {
   idempotency_key?: string | null;
   source_published_at?: string | null;
   note_tweet?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
 }): { item: EnrichedIntakeItem; deduplicated: boolean } {
   const key = input.idempotency_key?.trim() || null;
   if (key) {
@@ -507,8 +515,8 @@ export function createIntakeReport(input: {
     province,
     city,
     address_or_ref: input.address_or_ref?.trim().slice(0, 220) || null,
-    latitude: null,
-    longitude: null,
+    latitude: typeof input.latitude === 'number' && Number.isFinite(input.latitude) ? input.latitude : null,
+    longitude: typeof input.longitude === 'number' && Number.isFinite(input.longitude) ? input.longitude : null,
     public_contact: cleanContact,
     operating_hours: null,
     items_or_capacity: null,
@@ -572,6 +580,8 @@ function performIntakeActionInternal(
     source_label?: string;
     target_code?: string;
     note?: string;
+    latitude?: number | null;
+    longitude?: number | null;
   }
 ):
   | { item: EnrichedIntakeItem; impact_preview?: ImpactPreviewResult; error?: undefined; requires_double_confirm?: undefined }
@@ -615,6 +625,10 @@ function performIntakeActionInternal(
     if (input.address_or_ref?.trim()) item.address_or_ref = input.address_or_ref.trim().slice(0, 220);
     if (input.public_contact !== undefined) item.public_contact = sanitizeOperationalContact(input.public_contact);
     if (input.operating_hours?.trim()) item.operating_hours = input.operating_hours.trim().slice(0, 120);
+    if (typeof input.latitude === 'number' && Number.isFinite(input.latitude) && typeof input.longitude === 'number' && Number.isFinite(input.longitude)) {
+      item.latitude = input.latitude;
+      item.longitude = input.longitude;
+    }
     item.curator_note = input.note?.trim().slice(0, 240) || `Aprobado por ${input.actor_role}.`;
     return { item: enrichItem(item, Date.now()) };
   }
@@ -702,6 +716,13 @@ function performIntakeActionInternal(
     if (input.address_or_ref !== undefined) item.address_or_ref = input.address_or_ref.trim().slice(0, 220) || null;
     if (input.public_contact !== undefined) item.public_contact = sanitizeOperationalContact(input.public_contact);
     if (input.operating_hours !== undefined) item.operating_hours = input.operating_hours.trim().slice(0, 120) || null;
+    if (input.latitude === null && input.longitude === null) {
+      item.latitude = null;
+      item.longitude = null;
+    } else if (typeof input.latitude === 'number' && Number.isFinite(input.latitude) && typeof input.longitude === 'number' && Number.isFinite(input.longitude)) {
+      item.latitude = input.latitude;
+      item.longitude = input.longitude;
+    }
     if (input.source_url?.trim() && !item.sources.some((s) => s.url === input.source_url!.trim())) {
       item.sources.push({
         url: input.source_url.trim(),

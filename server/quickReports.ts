@@ -21,6 +21,8 @@ const STATUSES = new Set<QuickReportStatus>(['nuevo', 'en_atencion', 'resuelto']
 const reports = new Map<string, QuickReport>();
 const inFlight = new Map<string, Promise<QuickReport>>();
 let loading: Promise<void> | null = null;
+/** Clave de envío → código de lo que se borró a pedido de la persona: un teléfono que vuelve a enviar tarde no lo crea otra vez. */
+const erased = new Map<string, string>();
 /** Pedidos que no se pueden abrir. No deben impedir que entren otros, pero el equipo tiene que saberlo. */
 let unreadable = 0;
 
@@ -39,6 +41,14 @@ function ensureLoaded(): Promise<void> {
         return null;
       })));
       for (const report of records) if (report) reports.set(report.id, report);
+    }
+    for (const file of await storage.list('erased')) {
+      const mark = await readRecord<{ id: string; idempotency_key: string }>(file).catch((err: Error) => {
+        if (!(err instanceof UnreadableFileError)) throw err;
+        console.error('[quick-reports]', err.message);
+        return null;
+      });
+      if (mark) erased.set(mark.idempotency_key, mark.id);
     }
     unreadable = lost;
   })().catch((err) => {
@@ -126,9 +136,10 @@ function parseBody(raw: unknown): { error: string } | { draft: Draft; photos: Ph
   }
 
   // Hora del teléfono: solo orienta. Se ignora si no es creíble o si llegó enseguida.
+  // Un pedido espera sin plazo en el teléfono: puede llegar meses después, y el equipo tiene que saberlo.
   const written = Date.parse(text('written_at', 40));
   const age = Date.now() - written;
-  const late = age > 5 * 60_000 && age < 60 * 86_400_000;
+  const late = age > 5 * 60_000 && age < 366 * 86_400_000;
 
   return {
     draft: {
@@ -188,8 +199,11 @@ async function complete(id: string, draft: Draft, photos: Photo[], missing: numb
   });
 }
 
+/** `gone`: código de un pedido que la persona pidió borrar. No se vuelve a crear. */
+type Submitted = { error: string } | { gone: string } | { report: QuickReport; created: boolean };
+
 /** Guarda un pedido o reporte una sola vez, llegue por donde llegue. `left`: lo trajo otra persona (ver relay.ts). */
-export async function submitQuickReport(raw: unknown, ip: string, left?: Left): Promise<{ error: string } | { report: QuickReport; created: boolean }> {
+export async function submitQuickReport(raw: unknown, ip: string, left?: Left): Promise<Submitted> {
   const parsed = parseBody(raw);
   if ('error' in parsed) return parsed;
   const { draft, photos } = parsed;
@@ -201,6 +215,8 @@ export async function submitQuickReport(raw: unknown, ip: string, left?: Left): 
     return !photos.length || (room && photosAllowed(ip, photos.length)) ? photos : [];
   };
   const existing = key ? [...reports.values()].find((r) => r.idempotency_key === key) : undefined;
+  const gone = !existing && key && erased.get(key);
+  if (gone) return { gone };
   let pending = existing ? Promise.resolve(existing) : key ? inFlight.get(key) : undefined;
   if (!pending) {
     pending = allowed().then((kept) => createReport(draft, kept, left));
@@ -232,6 +248,7 @@ export function createQuickReportsRouter(submitLimiter: RequestHandler): Router 
     try {
       const result = await submitQuickReport(req.body, req.ip ?? '');
       if ('error' in result) res.status(422).json({ error: result.error });
+      else if ('gone' in result) res.json({ id: result.gone });
       else res.status(result.created ? 201 : 200).json({ id: result.report.id, photos_saved: result.report.photos.length });
     } catch (err) {
       storageError(res, err);
@@ -349,14 +366,18 @@ export function createQuickReportsRouter(submitLimiter: RequestHandler): Router 
       return;
     }
     try {
-      const erased = await inTurn(async () => {
+      const done = await inTurn(async () => {
         const report = reports.get(req.params.id);
         if (!report?.archived_at) return false;
+        const { id, idempotency_key } = report;
+        // Solo quedan el código y la clave al azar: nada de la persona.
+        if (idempotency_key) await storage.put(`erased/${id}.json`, Buffer.from(JSON.stringify({ id, idempotency_key })));
         await Promise.all(report.photos.map((p) => storage.remove(p.key)));
-        await storage.remove(recordKey(report.id));
-        return reports.delete(report.id);
+        await storage.remove(recordKey(id));
+        if (idempotency_key) erased.set(idempotency_key, id);
+        return reports.delete(id);
       });
-      if (!erased) {
+      if (!done) {
         res.status(409).json({ error: 'Archívalo primero.' });
         return;
       }

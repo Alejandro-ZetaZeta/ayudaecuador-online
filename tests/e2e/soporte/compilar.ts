@@ -4,6 +4,9 @@ import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '../../..');
 const bin = (name: string) => path.join(ROOT, 'node_modules/.bin', name);
+/** En Windows los binarios de npm son `.cmd`, que solo corren con shell, y un enlace a una carpeta pide permisos de administrador. */
+const WINDOWS = process.platform === 'win32';
+const CARPETAS = ['docs', 'public', 'portable'];
 
 /**
  * Compila la web y el servidor como en Docker, en una carpeta temporal que se borra al terminar.
@@ -13,13 +16,25 @@ export default function compilar() {
   const base = path.join(ROOT, '.e2e');
   fs.mkdirSync(base, { recursive: true });
   const dir = fs.mkdtempSync(path.join(base, 'app-'));
-  const borrar = () => fs.rmSync(dir, { recursive: true, force: true });
+  const borrar = () => {
+    // En Windows se quitan primero los enlaces: borrar la carpeta entera podría entrar en ellos y vaciar docs o public.
+    if (WINDOWS) for (const name of CARPETAS) if (fs.existsSync(path.join(dir, name))) fs.unlinkSync(path.join(dir, name));
+    fs.rmSync(dir, { recursive: true, force: true });
+  };
   try {
     const env = { ...process.env, NODE_ENV: 'production' };
-    const run = (name: string, args: string[]) => execFileSync(bin(name), args, { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const run = (name: string, args: string[]) =>
+      WINDOWS
+        ? execFileSync(`"${bin(name)}.cmd"`, args.map((a) => `"${a}"`), { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'], shell: true })
+        : execFileSync(bin(name), args, { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
     run('vite', ['build', '--outDir', path.join(dir, 'dist'), '--logLevel', 'error']);
     run('esbuild', ['server.ts', '--bundle', '--platform=node', '--format=esm', '--packages=external', `--outfile=${path.join(dir, 'server.mjs')}`]);
-    for (const name of ['docs', 'public', 'portable', 'LICENSE']) fs.symlinkSync(path.join(ROOT, name), path.join(dir, name));
+    if (WINDOWS) {
+      for (const name of CARPETAS) fs.symlinkSync(path.join(ROOT, name), path.join(dir, name), 'junction');
+      fs.copyFileSync(path.join(ROOT, 'LICENSE'), path.join(dir, 'LICENSE'));
+    } else {
+      for (const name of [...CARPETAS, 'LICENSE']) fs.symlinkSync(path.join(ROOT, name), path.join(dir, name));
+    }
   } catch (error) {
     borrar();
     const { stderr } = error as { stderr?: Buffer };

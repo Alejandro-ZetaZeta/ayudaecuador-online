@@ -199,6 +199,37 @@ describe('relevo: pedidos que trae otra persona', { timeout: 60000 }, () => {
     assert.equal(full.history.at(-1).action, 'completado');
   });
 
+  it('no revive un pedido que la persona pidió borrar, llegue por donde llegue', async () => {
+    const admin = { headers: { 'Content-Type': 'application/json', ...curatorTokenHeader(TEST_ADMIN_TOKEN) } };
+    const team = async (id: string, method: string, body?: string) =>
+      (await fetch(`${server.baseUrl}/api/v1/quick-reports/${id}`, { method, ...admin, body })).status;
+    const archive = async (id: string) => assert.equal(await team(id, 'PATCH', JSON.stringify({ archived: true })), 200);
+    const erase = async (id: string) => assert.equal(await team(id, 'DELETE'), 204);
+    // Uno entró por el relevo y el otro directo. Los dos se borran, y otra persona todavía los lleva.
+    const [byRelay, byPhone] = [request('borrado-relevo', { photos: [PNG] }), request('borrado-directo', { photos: [PNG] })];
+    const packets = [(await sealRequest(serverKey, byRelay)).packet, (await sealRequest(serverKey, byPhone)).packet];
+    assert.equal((await deliver(packets[0])).res.status, 200);
+    assert.equal((await direct(byPhone)).res.status, 201);
+    const ids = [(await stored('borrado-relevo'))[0].id, (await stored('borrado-directo'))[0].id];
+    for (const id of ids) { await archive(id); await erase(id); }
+
+    const photosOf = async (id: string) => (await fs.readdir(path.join(dir, 'photos'))).filter((f) => f.startsWith(id));
+    const check = async () => {
+      for (const packet of packets) {
+        const { res, body } = await deliver(packet);
+        assert.equal(res.status, 200);
+        assert.deepEqual(body, { delivered: true }, 'quien lo lleva deja de reintentar');
+      }
+      assert.deepEqual((await direct(byRelay)).body, { id: ids[0] }, 'el teléfono original recibe su código');
+      for (const key of ['borrado-relevo', 'borrado-directo']) assert.equal((await stored(key)).length, 0, key);
+      for (const id of ids) assert.deepEqual(await photosOf(id), [], 'tampoco quedan sus fotos');
+    };
+    await check();
+    await server.stop();
+    server = await start();
+    await check();
+  });
+
   it('un pedido con textos muy largos cabe en un QR fácil de leer', async () => {
     const { packet, cut } = await sealRequest(serverKey, request('largo', { place: 'ñ'.repeat(220), details: '"á😀'.repeat(250), phone: '+593 99 000 0111' }));
     assert.equal(cut, true);
