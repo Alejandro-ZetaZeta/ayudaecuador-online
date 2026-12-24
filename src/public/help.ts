@@ -27,7 +27,7 @@ export const readPlaces = (body: any): Item[] =>
  * esconde al pasar su plazo: se avisa de cuándo es el dato.
  */
 export const asShelter = (i: Item): Item => ({
-  ...i, gives: ['techo'], state: isOld(i) ? { tone: 'warn', label: `Dato de ${formatAge(i.at)}` } : i.state,
+  ...i, gives: ['techo', ...(i.gives ?? []).filter((t) => t !== 'techo')], state: isOld(i) ? { tone: 'warn', label: `Dato de ${formatAge(i.at)}` } : i.state,
 });
 
 /** Lo vencido solo se muestra si lleva su aviso: un albergue sí, lo que publicó un centro no, aunque el teléfono lo tenga guardado. */
