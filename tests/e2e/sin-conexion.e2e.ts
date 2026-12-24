@@ -157,6 +157,10 @@ test.describe('con la app instalada en el teléfono', () => {
     await expect(page.getByRole('region', { name: 'Mapa: dónde hay ayuda' })).toBeHidden();
     await page.getByRole('button', { name: 'Cerca de mí' }).click();
     await expect(page.getByText('No podemos ordenarlos por cercanía. Elige tu provincia.')).toBeVisible();
+    // Sin albergues en una provincia no se afirma que no los hay: solo que la copia no los tiene.
+    await page.getByLabel('Provincia', { exact: true }).selectOption('Galápagos');
+    await expect(page.getByText('La copia disponible no tiene lugares confirmados donde dormir en Galápagos.')).toBeVisible();
+    await page.getByRole('button', { name: 'Cerca de mí' }).click();
     await elegir('Todo');
     const todos = page.getByRole('region', { name: 'Lugares a donde puedes ir cerca de ti' });
     await expect(todos.getByRole('listitem').first()).toContainText(NOMBRE_CENTRO);
@@ -168,6 +172,9 @@ test.describe('con la app instalada en el teléfono', () => {
     await expect(cerca.getByRole('listitem').first()).toBeVisible();
     await expect(cerca.getByRole('listitem').getByRole('button')).toHaveCount(0);
     await expect(cerca).toContainText('Ves la última lista disponible');
+    await page.getByLabel('Provincia', { exact: true }).selectOption('Galápagos');
+    await expect(page.getByText('La copia disponible no tiene albergues registrados en Galápagos. Puede haber registros nuevos que aún no descargaste. Envía tu pedido igual.')).toBeVisible();
+    await page.getByLabel('Provincia', { exact: true }).selectOption('');
 
     await context.setOffline(false);
     await expect(cerca.getByRole('listitem').first().getByRole('button')).toBeVisible();
