@@ -104,10 +104,12 @@ describe('lista de «Dónde hay ayuda»', () => {
       t.mock.timers.setTime(start);
       const shelters = Array.from({ length: Math.floor(random() * 6) }, (_, n) => shelter({
         id: `albergue-${n}`, title: `Refugio ñandú ${n}`, at: random() < 0.1 ? '' : ago(random() * 100), text: maybe('Texto'),
-        point: maybe({ lat: -1 - random(), lng: -80 }) ?? null, state: maybe({ tone: 'warn' as const, label: 'Por confirmar' }),
+        point: maybe({ lat: -1 - random(), lng: -80 }) ?? null, gives: maybe(['salud' as const]), state: maybe({ tone: 'warn' as const, label: 'Por confirmar' }),
       }));
       const places = read(...Array.from({ length: Math.floor(random() * 4) }, (_, n) => place({ slug: `centro-${n}`, confirmed_at: ago(random() * HELP_HOURS) })));
-      const items = [...places, ...(random() < 0.5 ? reopened(shelters) : shelters)];
+      const saved = reopened(shelters);
+      assert.deepEqual(saved.map((i) => [i.id, i.point, i.gives]), shelters.map((i) => [i.id, i.point, i.gives]), `ronda ${round}: la copia cambia el lugar o lo que entrega`);
+      const items = [...places, ...(random() < 0.5 ? saved : shelters)];
       t.mock.timers.setTime(start + random() * 72 * 3_600_000);
       const found = pickHelp(items, [], '', maybe({ lat: -0.95, lng: -80.72 }) ?? null);
       assert.deepEqual(ids(found).sort(), [...ids(places.filter((i) => !isOld(i))), ...ids(shelters)].sort(), `ronda ${round}`);

@@ -51,8 +51,8 @@ describe('copia pública revisada', () => {
 
   it('guarda solo albergues y necesidades seleccionados, sin campos sensibles ni otras capas', () => {
     const data = readReviewed({ items: [
-      row('refugio', { summary: 'RESUMEN_PRIVADO', private_key: 'CLAVE_PRIVADA', photos: ['FOTO_PRIVADA'], latitude: -1, longitude: -80, sources: [{ url: 'https://fuente.example/privada' }] }),
-      row('pedido', { category: 'necesidad', operational_status: 'abierta', items_or_capacity: 'Agua, alimentos' }),
+      row('refugio', { summary: 'RESUMEN_PRIVADO', private_key: 'CLAVE_PRIVADA', photos: ['FOTO_PRIVADA'], latitude: -1, longitude: -80, help_types: ['techo', 'salud', 'inventado'], sources: [{ url: 'https://fuente.example/privada' }] }),
+      row('pedido', { category: 'necesidad', operational_status: 'abierta', items_or_capacity: 'Agua, alimentos', latitude: -2.5151, longitude: -79.5151 }),
       row('voluntarios', { category: 'necesidad', operational_status: 'abierta', title: 'Se necesitan voluntarios' }),
       row('emergencia', { category: 'necesidad', operational_status: 'abierta', title: 'Viviendas inundadas' }),
       row('borrador', { curation_state: 'borrador' }),
@@ -67,13 +67,18 @@ describe('copia pública revisada', () => {
     assert.equal(snapshot.albergues[0].title, 'Escuela pública');
     assert.equal(snapshot.albergues[0].sub, 'Escuela central, Portoviejo, Manabí');
     assert.equal(snapshot.albergues[0].at, at);
+    // El punto y lo que entrega son de un lugar público. Una necesidad puede ser de una casa: su punto no se guarda.
+    assert.deepEqual(snapshot.albergues[0].point, { lat: -1, lng: -80 });
+    assert.deepEqual(snapshot.albergues[0].gives, ['techo', 'salud']);
+    assert.deepEqual(Object.keys(snapshot.necesidades[0]).sort(), ['at', 'donatable', 'freshHours', 'id', 'provinces', 'sub', 'title']);
     assert.equal(snapshot.necesidades[0].donatable, true);
     assert.ok(!snapshot.necesidades[1].donatable);
-    for (const forbidden of ['RESUMEN_PRIVADO', 'CLAVE_PRIVADA', 'FOTO_PRIVADA', 'fuente.example', 'summary', 'source', 'action', 'point', 'latitude', 'longitude', 'facts', 'text']) {
+    for (const forbidden of ['RESUMEN_PRIVADO', 'CLAVE_PRIVADA', 'FOTO_PRIVADA', 'fuente.example', 'summary', 'source', 'action', 'latitude', 'longitude', 'facts', 'text', 'inventado', '5151']) {
       assert.equal(raw.includes(forbidden), false, forbidden);
     }
     const restored = decodeReviewedSnapshot(raw);
-    assert.equal(restored.data.albergues[0].point, null);
+    assert.deepEqual(restored.data.albergues[0].point, { lat: -1, lng: -80 });
+    assert.equal(restored.data.necesidades[0].point, null);
     assert.equal(restored.data.albergues[0].source, null);
     assert.equal(restored.data.albergues[0].action, undefined);
     assert.deepEqual(restored.data.vias, []);
@@ -94,13 +99,14 @@ describe('copia pública revisada', () => {
 
   it('no revive campos extra y descarta filas dañadas al leer almacenamiento', () => {
     const snapshot = JSON.parse(encodeReviewedSnapshot(readReviewed({ items: [row()] }), at));
-    Object.assign(snapshot.albergues[0], { point: { lat: -1, lng: -80 }, source: 'javascript:alert(1)', action: { href: '/equipo' }, text: 'Privado' });
+    Object.assign(snapshot.albergues[0], { point: { lat: -100, lng: -80 }, gives: 'salud', source: 'javascript:alert(1)', action: { href: '/equipo' }, text: 'Privado' });
     snapshot.albergues.push(null, { id: 'roto' }, { ...snapshot.albergues[0], freshHours: -1 });
     const restored = decodeReviewedSnapshot(JSON.stringify(snapshot));
     assert.equal(restored.data.albergues.length, 1);
     assert.equal(restored.data.albergues[0].point, null);
     assert.equal(restored.data.albergues[0].action, undefined);
     assert.equal(restored.data.albergues[0].text, undefined);
+    assert.equal(restored.data.albergues[0].gives, undefined);
     for (const raw of ['{', 'null', '{}', JSON.stringify({ ...snapshot, version: 2 }), JSON.stringify({ ...snapshot, savedAt: 'no es fecha' })]) {
       assert.throws(() => decodeReviewedSnapshot(raw));
     }

@@ -54,6 +54,7 @@ function fixture(name: string, fields: Partial<IntakeItem> = {}): IntakeItem & {
 
 const records = [
   fixture('albergue', {
+    help_types: ['techo', 'salud'],
     sources: [
       { url: 'javascript:alert(1)', label: PRIVATE, added_at: AT },
       { url: 'file:///privado', label: PRIVATE, added_at: AT },
@@ -119,7 +120,7 @@ describe('registros revisados para la lista pública', () => {
     const allowed = [
       'id', 'category', 'operational_status', 'curation_state', 'title', 'summary', 'city', 'province',
       'address_or_ref', 'latitude', 'longitude', 'items_or_capacity', 'verification_tier',
-      'last_confirmed_at', 'ttl_hours', 'operating_hours', 'alternate_route', 'sources',
+      'last_confirmed_at', 'ttl_hours', 'operating_hours', 'alternate_route', 'sources', 'help_types',
     ].sort();
     for (const item of items) {
       assert.deepEqual(Object.keys(item).sort(), allowed);
@@ -130,7 +131,7 @@ describe('registros revisados para la lista pública', () => {
       title: 'Albergue municipal', summary: 'Hay espacio disponible.', city: 'Manta', province: 'Manabí',
       address_or_ref: 'Coliseo municipal', latitude: -0.95, longitude: -80.7, items_or_capacity: '20 plazas',
       verification_tier: 'oficial', last_confirmed_at: AT, ttl_hours: 48, operating_hours: 'Todo el día',
-      alternate_route: null, sources: [{ url: 'https://example.org/fuente' }],
+      alternate_route: null, sources: [{ url: 'https://example.org/fuente' }], help_types: ['techo', 'salud'],
     });
     assert.deepEqual(items.find((i) => i.id === PREFIX + 'http')?.sources, [{ url: 'http://example.org/fuente' }]);
     assert.deepEqual(items.find((i) => i.id === PREFIX + 'sin_enlace_web')?.sources, []);
