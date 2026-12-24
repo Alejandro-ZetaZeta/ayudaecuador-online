@@ -984,6 +984,30 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     source_name: 'El Diario', source_uri: 'https://eldiario.ec/manabi/montecristi-declara-emergencia-por-lluvias-asociadas-al-fenomeno-de-el-nino-22122026/',
     published_at: '2026-12-22T20:33:00-05:00', is_public: true,
   },
+  {
+    id: 'v-29', category: 'via', title: 'Puente destruido en Las Pampas, Montecristi',
+    summary: 'Las lluvias destruyeron el puente de la comunidad. No hay paso para vehículos y la gente cruza el agua con cuerdas.',
+    province: 'Manabí', city: 'Montecristi', address_or_ref: 'Comunidad Las Pampas',
+    public_contact: null, operating_hours: null, items_or_capacity: null,
+    confidence: 'alta', verification_status: 'por_confirmar', needs_verification: false,
+    verification_note: 'El punto del mapa es la comunidad; la fuente no da el punto exacto del puente.', alternate_route: null, operational_status: 'cerrada_total',
+    latitude: -1.12771, longitude: -80.79683, location_precision: 'recinto', dpa_canton: '1309', dpa_parroquia: '130950',
+    source_name: 'Polimétrica', source_uri: 'https://www.instagram.com/reel/DhOHUmbSwbc/',
+    published_at: '2026-12-21T13:24:00-05:00',
+    earlier: [{ title: 'Puente caído en Las Pampas, Montecristi: cruzan con cuerdas', source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2135054070943515071', published_at: '2026-12-21T11:45:00-05:00' }], is_public: true,
+  },
+  {
+    id: 'v-30', category: 'via', title: 'Socavón en la vía El Tillal – Tres Ceibos, San Vicente',
+    summary: 'Un socavón de unos 50 metros de profundidad cortó la carretera y dejó incomunicado el sector. Hay quienes caminan al filo de lo que quedó de la vía.',
+    province: 'Manabí', city: 'San Vicente', address_or_ref: 'Vía El Tillal – Tres Ceibos',
+    public_contact: null, operating_hours: null, items_or_capacity: null,
+    confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
+    verification_note: 'El punto del mapa es El Tillal; la fuente no da el punto exacto del socavón.', alternate_route: null, operational_status: 'cerrada_total',
+    latitude: -0.57177, longitude: -80.37304, location_precision: 'recinto', dpa_canton: '1322', dpa_parroquia: '132250',
+    source_name: 'Polimétrica', source_uri: 'https://tctelevision.com/el-noticiero/el-noticiero-segunda-emision-lunes-21-de-diciembre-de-2026/',
+    published_at: '2026-12-21T14:46:00-05:00',
+    earlier: [{ title: 'Vía a El Tillal, San Vicente: los pobladores quedaron incomunicados', source_name: 'Polimétrica', source_uri: 'https://www.instagram.com/reel/DhNTSBvPYmR/', published_at: '2026-12-21T05:52:00-05:00' }], is_public: true,
+  },
 
   // ── 3 Casos protegidos (SOLO Fase 2, jamás en APIs/RSS/.lnd públicos) ────
   {
