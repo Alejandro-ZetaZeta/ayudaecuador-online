@@ -1,3 +1,5 @@
+import type { HelpType } from '../src/types/centerHelp.ts';
+
 /**
  * Curated El Niño 2026 field dataset imported from:
  * /public/assets/aistudio/ayudaecuador-el-nino-2026.lnd_8fa21831.txt
@@ -42,6 +44,23 @@ export interface CuratedTimelineRecord {
   operational_status?: string;
   /** Lo que decía este registro antes de actualizarlo. No se borra: queda en el historial. */
   earlier?: { title: string; source_name: string; source_uri: string; published_at: string }[];
+  /** Punto en el mapa (WGS84). Sin él, el lugar sale en la lista y no en el mapa. */
+  latitude?: number;
+  longitude?: number;
+  /** Qué marca el punto: el lugar mismo, la esquina que nombra la fuente, su cuadra o barrio, su recinto o el centro de la ciudad. */
+  location_precision?: 'lugar' | 'esquina' | 'sector' | 'recinto' | 'ciudad';
+  /** Cantón (4 dígitos) y parroquia (6 dígitos) del DPA, los mismos de public/geo. */
+  dpa_canton?: string;
+  dpa_parroquia?: string;
+  /** Es el mismo lugar que otro registro: queda en el historial del equipo y no sale en público. */
+  merged_into?: string;
+  /** Cuándo se completó el registro sin una fuente nueva. Lo guardado que nadie del equipo tocó toma esta versión. */
+  reviewed_at?: string;
+  /**
+   * Lo que el lugar entrega a cualquiera que llegue, para «Dónde hay ayuda». Un albergue siempre da techo;
+   * la comida o la salud que reciben solo quienes se alojan ahí no cuentan.
+   */
+  help_types?: HelpType[];
   is_public: boolean;
 }
 
@@ -223,17 +242,21 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     public_contact: null, operating_hours: null, items_or_capacity: '92 familias (429 personas)',
     confidence: 'media', verification_status: 'reportado_medio', needs_verification: false, verification_note: null,
     alternate_route: null, source_name: 'Visionarias', source_uri: 'https://x.com/visionariasec/status/2135381473460896146',
-    published_at: '2026-12-22T09:26:00-05:00', is_public: true,
+    published_at: '2026-12-22T09:26:00-05:00',
+    latitude: -0.59159, longitude: -80.40508, location_precision: 'lugar', dpa_canton: '1322', dpa_parroquia: '132250',
+    earlier: [{ title: 'Albergue en el Mercado Central de San Vicente: 603 personas de 172 familias', source_name: 'Polimétrica', source_uri: 'https://www.facebook.com/184215368305850/posts/2581146617375020', published_at: '2026-12-21T15:34:00-05:00' }], reviewed_at: '2026-12-23T22:05:00-05:00', is_public: true,
   },
   {
-    id: 'a-19', category: 'albergue', title: 'Albergues activos de Manta',
-    summary: 'Exgeriátrico y Casa de la Mujer activos; 817 fichas EVIN en Nuevo Tarqui y próximo albergue en Réplica Manta para 100 familias.',
-    province: 'Manabí', city: 'Manta', address_or_ref: 'Exgeriátrico, Casa de la Mujer y próximo en Réplica Manta',
-    public_contact: null, operating_hours: null, items_or_capacity: '817 fichas EVIN; +100 familias próximas',
-    confidence: 'media', verification_status: 'reportado_medio', needs_verification: true,
-    verification_note: 'Faltan direcciones exactas de los albergues.',
-    alternate_route: null, source_name: 'Conectados593', source_uri: 'https://x.com/Conectados593/status/2135377128925298961',
-    published_at: '2026-12-22T09:09:00-05:00', is_public: true,
+    id: 'a-19', category: 'albergue', title: 'Albergue en la Casa de la Mujer (Manta)',
+    summary: 'Albergue activo. En Nuevo Tarqui se llenaron 817 fichas EVIN.',
+    province: 'Manabí', city: 'Manta', address_or_ref: 'Casa de la Mujer, cerca del centro de salud Los Esteros',
+    public_contact: null, operating_hours: null, items_or_capacity: '817 fichas EVIN',
+    confidence: 'media', verification_status: 'reportado_medio', needs_verification: false,
+    verification_note: 'El punto del mapa es la cuadra; falta el número exacto.',
+    alternate_route: null, operational_status: 'activo',
+    latitude: -0.97846, longitude: -80.68702, location_precision: 'sector', dpa_canton: '1308', dpa_parroquia: '130850',
+    source_name: 'Conectados593', source_uri: 'https://x.com/Conectados593/status/2135377128925298961',
+    published_at: '2026-12-22T09:09:00-05:00', reviewed_at: '2026-12-23T22:05:00-05:00', is_public: true,
   },
   {
     id: 'a-20', category: 'albergue', title: 'Alojamiento temporal La Alborada 2',
@@ -268,12 +291,14 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
   {
     id: 'a-23', category: 'albergue', title: 'Albergue en la PUCE, extensión Manabí',
     summary: 'El Ministerio de Ambiente y Energía visitó el albergue, donde se entregaron 500 kits.',
-    province: 'Manabí', city: 'San Vicente', address_or_ref: 'PUCE, extensión Manabí',
-    public_contact: null, operating_hours: null, items_or_capacity: null,
-    confidence: 'alta', verification_status: 'por_confirmar', needs_verification: true,
-    verification_note: 'Confirmar la dirección y el cantón de la sede antes de publicar.', alternate_route: null, operational_status: 'activo',
+    province: 'Manabí', city: 'Bahía de Caráquez', address_or_ref: 'Universidad Católica, campus Bahía de Caráquez',
+    public_contact: null, operating_hours: null, items_or_capacity: '117 personas el 20 de diciembre',
+    confidence: 'alta', verification_status: 'por_confirmar', needs_verification: false,
+    verification_note: 'El punto del mapa es el centro de Bahía de Caráquez: la fuente no da la dirección exacta.', alternate_route: null, operational_status: 'activo',
     source_name: 'Ministerio de Ambiente y Energía', source_uri: 'https://x.com/EcuadorMAE/status/2135808198829609155',
-    published_at: '2026-12-23T13:42:10-05:00', is_public: true,
+    published_at: '2026-12-23T13:42:10-05:00',
+    latitude: -0.6, longitude: -80.425, location_precision: 'ciudad', dpa_canton: '1314', dpa_parroquia: '131450',
+    earlier: [{ title: 'Albergue en la Universidad Católica, campus Bahía de Caráquez: 117 personas', source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2134823623643087113', published_at: '2026-12-20T20:29:00-05:00' }], reviewed_at: '2026-12-23T20:00:00-05:00', is_public: true,
   },
   {
     id: 'a-24', category: 'acopio', title: 'Acopios de Machala para Manabí',
@@ -294,6 +319,196 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     verification_note: 'Faltan direcciones y horarios de cada punto.', alternate_route: null, operational_status: 'activo',
     source_name: 'Radio Ecuantena', source_uri: 'https://x.com/ecuantena/status/2135475271155290611',
     published_at: '2026-12-22T15:39:14-05:00', is_public: true,
+  },
+
+  // Albergues de Manabí (Polimétrica, 17-22 dic): cada uno leído contra su publicación.
+  {
+    id: 'a-26', category: 'albergue', title: 'Albergue en el Centro Médico Integral de Urbirríos (Manta)',
+    summary: 'Albergue de la Alcaldía de Manta. También recibe donaciones para las familias damnificadas.',
+    province: 'Manabí', city: 'Manta', address_or_ref: 'Centro Médico Integral de Urbirríos',
+    public_contact: null, operating_hours: null, items_or_capacity: null,
+    confidence: 'baja', verification_status: 'por_confirmar', needs_verification: false,
+    verification_note: 'El punto del mapa es el barrio; falta el número exacto.', alternate_route: null, operational_status: 'activo',
+    latitude: -0.98255, longitude: -80.72264, location_precision: 'sector', dpa_canton: '1308', dpa_parroquia: '130850',
+    source_name: 'Polimétrica', source_uri: 'https://www.facebook.com/104871979256027/posts/1106224705777630',
+    published_at: '2026-12-22T12:43:00-05:00',
+    earlier: [{ title: 'Albergue en el Centro Médico Integral de Urbirríos (Manta)', source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2134041392007557459', published_at: '2026-12-18T16:41:00-05:00' }], is_public: true,
+  },
+  {
+    id: 'a-27', category: 'albergue', title: 'Albergue en la Unidad Educativa Réplica Manta',
+    summary: 'Segundo albergue temporal de Manta, con capacidad para 200 personas. El 21 de diciembre alojaba a 15 familias y recibía agua potable en tanqueros.',
+    province: 'Manabí', city: 'Manta', address_or_ref: 'Unidad Educativa Réplica Manta',
+    public_contact: null, operating_hours: null, items_or_capacity: 'Capacidad para 200 personas',
+    confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
+    verification_note: null, alternate_route: null, operational_status: 'activo',
+    latitude: -0.98134, longitude: -80.71969, location_precision: 'lugar', dpa_canton: '1308', dpa_parroquia: '130850',
+    source_name: 'Polimétrica', source_uri: 'https://www.facebook.com/314626305292220/posts/1495668669348123',
+    published_at: '2026-12-21T15:10:00-05:00',
+    earlier: [{ title: 'Albergue en la Unidad Educativa Réplica Manta', source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2134137241257816540', published_at: '2026-12-18T23:02:00-05:00' }], is_public: true,
+  },
+  {
+    id: 'a-28', category: 'albergue', title: 'Albergue en el exgeriátrico del GAD Manta',
+    summary: 'Albergue municipal con brigadas de salud. Está lleno desde el 21 de diciembre.',
+    province: 'Manabí', city: 'Manta', address_or_ref: 'Exgeriátrico del GAD Manta (Centro de Atención Integral del Patronato Municipal), cerca de Urbirríos',
+    public_contact: null, operating_hours: null, items_or_capacity: 'Sin cupo desde el 21 de diciembre',
+    confidence: 'media', verification_status: 'por_confirmar', needs_verification: false,
+    verification_note: 'El punto del mapa es la cuadra; falta el número exacto.', alternate_route: null, operational_status: 'saturado',
+    latitude: -0.98074, longitude: -80.72127, location_precision: 'sector', dpa_canton: '1308', dpa_parroquia: '130850',
+    source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2135095977438552355',
+    published_at: '2026-12-21T14:32:00-05:00',
+    earlier: [{ title: 'Albergue en el exgeriátrico del GAD Manta', source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2134761224134922566', published_at: '2026-12-20T16:21:00-05:00' }], reviewed_at: '2026-12-23T22:05:00-05:00', is_public: true,
+  },
+  {
+    id: 'a-29', category: 'albergue', title: 'Albergue en el Coliseo José Saltos Sánchez (Portoviejo)',
+    summary: 'Albergue de la Alcaldía de Portoviejo, con capacidad para 250 personas. Da alimentación, kits de limpieza y atención médica, psicológica y social. El 19 de diciembre acogía a entre 21 y 46 personas, según el reporte.',
+    province: 'Manabí', city: 'Portoviejo', address_or_ref: 'Coliseo José Saltos Sánchez (Coliseo Mayor de la Federación Deportiva de Manabí), Ciudad Deportiva California',
+    public_contact: null, operating_hours: null, items_or_capacity: 'Capacidad para 250 personas',
+    confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
+    verification_note: 'Junta los dos reportes del mismo coliseo (a-30).', alternate_route: null, operational_status: 'activo',
+    latitude: -1.06154, longitude: -80.47173, location_precision: 'lugar', dpa_canton: '1301', dpa_parroquia: '130150',
+    source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2134402593095024722',
+    published_at: '2026-12-19T16:36:00-05:00',
+    earlier: [{ title: 'Albergue en el Coliseo José Saltos Sánchez (Portoviejo)', source_name: 'Polimétrica', source_uri: 'https://www.facebook.com/100930189661081/posts/1142117655525975', published_at: '2026-12-19T12:28:00-05:00' }], reviewed_at: '2026-12-23T22:05:00-05:00', is_public: true,
+  },
+  {
+    id: 'a-30', category: 'albergue', title: 'Albergue en el Coliseo de la Federación Deportiva de Manabí (Portoviejo)',
+    summary: 'Albergue temporal para familias afectadas por las lluvias. El 19 de diciembre alojaba al inicio a 46 personas.',
+    province: 'Manabí', city: 'Portoviejo', address_or_ref: 'Coliseo Mayor de la Federación Deportiva de Manabí',
+    public_contact: null, operating_hours: null, items_or_capacity: '46 personas al inicio',
+    confidence: 'alta', verification_status: 'por_confirmar', needs_verification: false,
+    verification_note: 'Es el mismo coliseo que a-29: queda en el historial y no sale dos veces.', alternate_route: null, operational_status: 'activo',
+    latitude: -1.06154, longitude: -80.47173, location_precision: 'lugar', dpa_canton: '1301', dpa_parroquia: '130150',
+    source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2134402593095024722',
+    published_at: '2026-12-19T16:36:00-05:00', merged_into: 'a-29', reviewed_at: '2026-12-23T22:05:00-05:00', is_public: true,
+  },
+
+  // Albergues de Guayaquil y del resto de provincias (Polimétrica, 18-22 dic).
+  {
+    id: 'a-31', category: 'albergue', title: 'Albergue en el Coliseo 3000 (Machala)',
+    summary: 'Albergue temporal con 60 camas, colchones y separadores, instalado por el Ejército y la Secretaría de Gestión de Riesgos.',
+    province: 'El Oro', city: 'Machala', address_or_ref: 'Coliseo 3000',
+    public_contact: null, operating_hours: null, items_or_capacity: '60 camas',
+    confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
+    verification_note: null, alternate_route: null, operational_status: 'activo',
+    latitude: -3.25578, longitude: -79.97031, location_precision: 'lugar', dpa_canton: '0701', dpa_parroquia: '070150',
+    source_name: 'Polimétrica', source_uri: 'https://diariocorreo.com.ec/143035/ciudad/coliseo-3000-de-machala-habilitan-como-albergue-temporal-para-familias-afectadas-por-el-nino',
+    published_at: '2026-12-19T19:00:00-05:00',
+    earlier: [{ title: 'Albergue en el Coliseo 3000 (Machala)', source_name: 'Polimétrica', source_uri: 'https://pasajealdia.blogspot.com/2026/12/fuerzas-armadas-preparan-el-albergue.html', published_at: '2026-12-18T12:05:00-05:00' }], is_public: true,
+  },
+  {
+    id: 'a-32', category: 'albergue', title: 'Albergue municipal CAMI Pascuales (Guayaquil)',
+    summary: 'Albergue del Municipio de Guayaquil. Da techo, atención médica y veterinaria.',
+    province: 'Guayas', city: 'Guayaquil', address_or_ref: 'Centro de Atención Municipal Integral (CAMI) Pascuales',
+    public_contact: null, operating_hours: null, items_or_capacity: null,
+    confidence: 'media', verification_status: 'por_confirmar', needs_verification: false,
+    verification_note: null, alternate_route: null, operational_status: 'activo',
+    latitude: -2.06611, longitude: -79.92756, location_precision: 'lugar', dpa_canton: '0901', dpa_parroquia: '090150',
+    source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2133796324742947278',
+    published_at: '2026-12-18T00:27:00-05:00', help_types: ['techo', 'salud'], is_public: true,
+  },
+  {
+    id: 'a-33', category: 'albergue', title: 'Albergue municipal Polifuncional Zumar (Guayaquil)',
+    summary: 'Albergue del Municipio de Guayaquil. Da techo, atención médica y veterinaria.',
+    province: 'Guayas', city: 'Guayaquil', address_or_ref: 'Centro Polifuncional Zumar, avenida Manuel Gómez Lince',
+    public_contact: null, operating_hours: null, items_or_capacity: null,
+    confidence: 'media', verification_status: 'por_confirmar', needs_verification: false,
+    verification_note: 'El punto del mapa es el conjunto de edificios del centro. La fuente lo escribe «Sumar».', alternate_route: null, operational_status: 'activo',
+    latitude: -2.08974, longitude: -79.92931, location_precision: 'sector', dpa_canton: '0901', dpa_parroquia: '090150',
+    source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2133796324742947278',
+    published_at: '2026-12-18T00:27:00-05:00', help_types: ['techo', 'salud'], reviewed_at: '2026-12-23T22:05:00-05:00', is_public: true,
+  },
+  {
+    id: 'a-34', category: 'albergue', title: 'Albergue municipal CAMI 29 y Oriente (Guayaquil)',
+    summary: 'Albergue del Municipio de Guayaquil. Da techo, atención médica y veterinaria.',
+    province: 'Guayas', city: 'Guayaquil', address_or_ref: 'Centro de Atención Municipal Integral (CAMI), calle 29 y Oriente',
+    public_contact: null, operating_hours: null, items_or_capacity: null,
+    confidence: 'media', verification_status: 'por_confirmar', needs_verification: false,
+    verification_note: null, alternate_route: null, operational_status: 'activo',
+    latitude: -2.21077, longitude: -79.93022, location_precision: 'lugar', dpa_canton: '0901', dpa_parroquia: '090150',
+    source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2133796324742947278',
+    published_at: '2026-12-18T00:27:00-05:00', help_types: ['techo', 'salud'], is_public: true,
+  },
+  {
+    id: 'a-35', category: 'albergue', title: 'Albergue municipal CAMI Fertisa (Guayaquil)',
+    summary: 'Albergue del Municipio de Guayaquil. Da techo, atención médica y veterinaria.',
+    province: 'Guayas', city: 'Guayaquil', address_or_ref: 'Centro de Atención Municipal Integral (CAMI) Fertisa',
+    public_contact: null, operating_hours: null, items_or_capacity: null,
+    confidence: 'media', verification_status: 'por_confirmar', needs_verification: false,
+    verification_note: null, alternate_route: null, operational_status: 'activo',
+    latitude: -2.24959, longitude: -79.90597, location_precision: 'lugar', dpa_canton: '0901', dpa_parroquia: '090150',
+    source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2133796324742947278',
+    published_at: '2026-12-18T00:27:00-05:00', help_types: ['techo', 'salud'], is_public: true,
+  },
+  {
+    id: 'a-36', category: 'albergue', title: 'Albergue en la Escuela Santa Rosa (Salinas)',
+    summary: 'Albergue temporal para familias evacuadas por las inundaciones. Da atención médica, asistencia humanitaria, ropa e implementos de aseo.',
+    province: 'Santa Elena', city: 'Salinas', address_or_ref: 'Escuela Santa Rosa',
+    public_contact: null, operating_hours: null, items_or_capacity: null,
+    confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
+    verification_note: null, alternate_route: null, operational_status: 'activo',
+    latitude: -2.21165, longitude: -80.94867, location_precision: 'lugar', dpa_canton: '2403', dpa_parroquia: '240350',
+    source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2135358270566969660',
+    published_at: '2026-12-22T07:54:00-05:00',
+    earlier: [{ title: 'Albergue en la Escuela Santa Rosa (Salinas)', source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2134732844807180340', published_at: '2026-12-20T14:29:00-05:00' }], is_public: true,
+  },
+  {
+    id: 'a-37', category: 'albergue', title: 'Albergue en la Unidad Educativa José Orozco (Miraflores, Santo Domingo)',
+    summary: 'Albergue habilitado en el recinto Miraflores. Allí se actualiza el Registro Social de las familias.',
+    province: 'Santo Domingo de los Tsáchilas', city: 'Santo Domingo', address_or_ref: 'Unidad Educativa José Orozco, recinto Miraflores',
+    public_contact: null, operating_hours: null, items_or_capacity: null,
+    confidence: 'media', verification_status: 'por_confirmar', needs_verification: false,
+    verification_note: 'El punto del mapa es el centro del recinto.', alternate_route: null, operational_status: 'activo',
+    latitude: -0.21895, longitude: -79.35633, location_precision: 'recinto', dpa_canton: '2301', dpa_parroquia: '230150',
+    source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2135402145318908046',
+    published_at: '2026-12-22T10:48:00-05:00', is_public: true,
+  },
+
+  // Acopios de Manabí (Polimétrica, 22 dic). Los oficiales del MTDH y la Asamblea ya están en src/data.
+  {
+    id: 'a-38', category: 'acopio', title: 'Centro de acopio del Patronato Municipal de Manta',
+    summary: 'Recibe cientos de donaciones al día. Lo que más falta es agua, pañales para niños y ropa para adultos.',
+    province: 'Manabí', city: 'Manta', address_or_ref: 'Patronato Municipal, avenida de la Cultura',
+    public_contact: null, operating_hours: null, items_or_capacity: 'Agua, pañales para niños y ropa para adultos',
+    confidence: 'media', verification_status: 'por_confirmar', needs_verification: false,
+    verification_note: null, alternate_route: null, operational_status: 'activo',
+    latitude: -0.95473, longitude: -80.72477, location_precision: 'lugar', dpa_canton: '1308', dpa_parroquia: '130850',
+    source_name: 'Polimétrica', source_uri: 'https://www.facebook.com/104871979256027/posts/1106224705777630',
+    published_at: '2026-12-22T12:43:00-05:00', is_public: true,
+  },
+
+  // Acopios del resto de provincias (Polimétrica, 17 dic).
+  {
+    id: 'a-39', category: 'acopio', title: 'Centro de acopio en el Restaurante Privilegio (San Gabriel)',
+    summary: 'Punto de la campaña de Rotaract para las familias de San Vicente (Manabí).',
+    province: 'Carchi', city: 'San Gabriel', address_or_ref: 'Restaurante Privilegio, calles García Moreno y avenida Los Andes',
+    public_contact: null, operating_hours: null, items_or_capacity: 'Agua embotellada, alimentos no perecibles, ropa, pañales, fórmula infantil, medicinas selladas y comida para mascotas',
+    confidence: 'media', verification_status: 'por_confirmar', needs_verification: false,
+    verification_note: 'El punto del mapa es la esquina que nombra la fuente.', alternate_route: null, operational_status: 'activo',
+    latitude: 0.59802, longitude: -77.83362, location_precision: 'esquina', dpa_canton: '0405', dpa_parroquia: '040550',
+    source_name: 'Polimétrica', source_uri: 'https://www.facebook.com/1218929911552658/posts/1846749117460519',
+    published_at: '2026-12-17T15:40:00-05:00', reviewed_at: '2026-12-23T22:05:00-05:00', is_public: true,
+  },
+  {
+    id: 'a-40', category: 'acopio', title: 'Centro de acopio en Comercial Martínez (Huaca)',
+    summary: 'Punto de la campaña de Rotaract para las familias de San Vicente (Manabí).',
+    province: 'Carchi', city: 'Huaca', address_or_ref: 'Comercial Martínez (ferretería), en la Panamericana, cerca de la escuela Manuel Velasco',
+    public_contact: null, operating_hours: null, items_or_capacity: 'Agua embotellada, alimentos no perecibles, ropa, pañales, fórmula infantil, medicinas selladas y comida para mascotas',
+    confidence: 'media', verification_status: 'por_confirmar', needs_verification: false,
+    verification_note: 'El punto del mapa es la cuadra; falta el número exacto.', alternate_route: null, operational_status: 'activo',
+    latitude: 0.63362, longitude: -77.72597, location_precision: 'sector', dpa_canton: '0406', dpa_parroquia: '040650',
+    source_name: 'Polimétrica', source_uri: 'https://www.facebook.com/1218929911552658/posts/1846749117460519',
+    published_at: '2026-12-17T15:40:00-05:00', reviewed_at: '2026-12-23T22:05:00-05:00', is_public: true,
+  },
+  {
+    id: 'a-41', category: 'acopio', title: 'Centro de acopio en Paola Boutique (Tulcán)',
+    summary: 'Punto de la campaña de Rotaract para las familias de San Vicente (Manabí).',
+    province: 'Carchi', city: 'Tulcán', address_or_ref: 'Paola Boutique, esquina de las calles Bolívar y Junín',
+    public_contact: null, operating_hours: null, items_or_capacity: 'Agua embotellada, alimentos no perecibles, ropa, pañales, fórmula infantil, medicinas selladas y comida para mascotas',
+    confidence: 'media', verification_status: 'por_confirmar', needs_verification: false,
+    verification_note: 'El punto del mapa es la esquina que nombra la fuente.', alternate_route: null, operational_status: 'activo',
+    latitude: 0.81372, longitude: -77.71694, location_precision: 'esquina', dpa_canton: '0401', dpa_parroquia: '040150',
+    source_name: 'Polimétrica', source_uri: 'https://www.facebook.com/1218929911552658/posts/1846749117460519',
+    published_at: '2026-12-17T15:40:00-05:00', reviewed_at: '2026-12-23T22:05:00-05:00', is_public: true,
   },
 
   // ── Necesidades ───────────────────────────────────────────────────────
