@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { MapPin, Phone } from 'lucide-react';
 import { curatorAuthHeaders } from '../lib/curatorSession';
 import { Actions, Button, Choices, Empty, Facts, List, LoadError, Row, Section, Skeleton, Status, type Tone } from './ui/admin';
+import { HELP_ARRIVED, HELP_CHANGED } from './HelpAlerts';
 import { UnreadableNotice } from './RightsInbox';
 import { topicLabel, type QuickReport, type QuickReportStatus } from '../types/quickReports';
 
@@ -13,6 +14,10 @@ const STATUS_LABEL: Record<QuickReportStatus, string> = {
   resuelto: 'Resuelto',
 };
 const STATUSES = Object.keys(STATUS_LABEL) as QuickReportStatus[];
+
+const ACTION_LABEL: Record<NonNullable<QuickReport['history']>[number]['action'], string> = {
+  ...STATUS_LABEL, archivado: 'Archivado', recuperado: 'Recuperado', a_revision: 'Pasado a revisión pública',
+};
 
 const when = new Intl.DateTimeFormat('es-EC', {
   timeZone: 'America/Guayaquil', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
@@ -69,8 +74,8 @@ function PrivatePhoto({ id, index }: { id: string; index: number }) {
 }
 
 function ReportItem({
-  report: r, onChange, onDeleted, defaultOpen,
-}: { report: QuickReport; defaultOpen?: boolean; onChange: (r: QuickReport) => void; onDeleted: () => void }) {
+  report: r, onChange, onDeleted, defaultOpen, canErase,
+}: { report: QuickReport; canErase: boolean; defaultOpen?: boolean; onChange: (r: QuickReport) => void; onDeleted: () => void }) {
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -103,6 +108,7 @@ function ReportItem({
       aside={<Status tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</Status>}
       defaultOpen={defaultOpen}
     >
+      {r.written_at && <p className="pub-hint">Se escribió el {when.format(new Date(r.written_at))}, sin señal. Llegó después: confirma si todavía hace falta.</p>}
       {r.details && <p className="pub-prose whitespace-pre-wrap">{r.details}</p>}
 
       <Actions>
@@ -129,6 +135,13 @@ function ReportItem({
 
       <Facts items={[['Código', r.id], ['Revisión pública', r.kind === 'reporte' && r.published_code ? r.published_code : null]]} />
 
+      {r.history && r.history.length > 0 && (
+        <div className="pub-field">
+          <p className="pub-label">Historial</p>
+          <ul>{r.history.map((h, i) => <li key={i} className="pub-hint">{when.format(new Date(h.at))}: {ACTION_LABEL[h.action]}, por {h.by}</li>)}</ul>
+        </div>
+      )}
+
       <div className="pub-field">
         <p className="pub-label">Estado</p>
         <Choices label={`Estado del reporte ${r.id}`} options={STATUSES.map((id) => ({ id, label: STATUS_LABEL[id] }))} value={r.status} onChange={setStatus} />
@@ -136,7 +149,7 @@ function ReportItem({
 
       {confirming ? (
         <div className="pub-field">
-          <p>¿Borrar el reporte y sus fotos? No se puede deshacer.</p>
+          <p>Úsalo solo si la persona pidió eliminar sus datos. Borra el pedido y sus fotos para siempre.</p>
           <Actions>
             <Button
               variant="danger"
@@ -164,7 +177,14 @@ function ReportItem({
               Pasar a revisión pública
             </Button>
           )}
-          <Button variant="quiet" onClick={() => setConfirming(true)}>Borrar</Button>
+          <Button
+            variant="quiet"
+            busy={busy}
+            onClick={() => !busy && run(async () => onChange((await call(`/${r.id}`, { method: 'PATCH', body: { archived: !r.archived_at } })).report))}
+          >
+            {r.archived_at ? 'Recuperar' : 'Archivar'}
+          </Button>
+          {canErase && r.archived_at && <Button variant="quiet" onClick={() => setConfirming(true)}>Borrar para siempre</Button>}
         </Actions>
       )}
       {error && <p role="alert" className="pub-error">{error}</p>}
@@ -174,7 +194,7 @@ function ReportItem({
 
 /** Pedidos y reportes enviados desde el sitio público. Solo los pide con sesión de coordinación. */
 export default function QuickReportsInbox({ role }: { role: string }) {
-  if (role === 'coordinator' || role === 'super_admin') return <Inbox />;
+  if (role === 'coordinator' || role === 'super_admin') return <Inbox canErase={role === 'super_admin'} />;
   return (
     <Empty title="Los pedidos son privados">
       Traen teléfonos, fotos y ubicaciones de familias. Entra con una cuenta de coordinación para verlos.
@@ -182,12 +202,18 @@ export default function QuickReportsInbox({ role }: { role: string }) {
   );
 }
 
-function Inbox() {
+type Filter = 'pendientes' | 'resueltos' | 'archivados';
+const shelf = (r: QuickReport): Filter => (r.archived_at ? 'archivados' : r.status === 'resuelto' ? 'resueltos' : 'pendientes');
+const EMPTY: Record<Filter, string> = {
+  pendientes: 'No hay pedidos pendientes', resueltos: 'Todavía no hay pedidos resueltos', archivados: 'No hay pedidos archivados',
+};
+
+function Inbox({ canErase }: { canErase: boolean }) {
   const [reports, setReports] = useState<QuickReport[] | null>(null);
   const [unreadable, setUnreadable] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [filter, setFilter] = useState<'pendientes' | 'resueltos'>('pendientes');
+  const [filter, setFilter] = useState<Filter>('pendientes');
   const [limit, setLimit] = useState(PAGE);
 
   const load = useCallback(async () => {
@@ -207,10 +233,19 @@ function Inbox() {
   useEffect(() => {
     void load();
     const timer = window.setInterval(() => document.hidden || void load(), 60_000);
-    return () => window.clearInterval(timer);
+    window.addEventListener(HELP_ARRIVED, load);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener(HELP_ARRIVED, load);
+    };
   }, [load]);
 
-  const inFilter = (f: typeof filter) => reports?.filter((r) => (r.status === 'resuelto') === (f === 'resueltos')) ?? [];
+  // La campana se pone al día en cuanto alguien atiende un pedido.
+  useEffect(() => {
+    if (reports) window.dispatchEvent(new Event(HELP_CHANGED));
+  }, [reports]);
+
+  const inFilter = (f: typeof filter) => reports?.filter((r) => shelf(r) === f) ?? [];
   const visible = inFilter(filter);
   const label = (f: typeof filter, name: string) => (reports ? `${name} (${inFilter(f).length})` : name);
 
@@ -221,7 +256,7 @@ function Inbox() {
     >
       <Choices
         label="Filtrar reportes"
-        options={[{ id: 'pendientes', label: label('pendientes', 'Pendientes') }, { id: 'resueltos', label: label('resueltos', 'Resueltos') }]}
+        options={[{ id: 'pendientes', label: label('pendientes', 'Pendientes') }, { id: 'resueltos', label: label('resueltos', 'Resueltos') }, { id: 'archivados', label: label('archivados', 'Archivados') }]}
         value={filter}
         onChange={(f) => {
           setFilter(f);
@@ -232,7 +267,7 @@ function Inbox() {
       {error && (reports ? <p role="alert" className="pub-error">{error}</p> : <LoadError what="los pedidos" onRetry={() => void load()} />)}
       {!reports && !error && <Skeleton />}
       {reports && !visible.length && (
-        <Empty title={filter === 'pendientes' ? 'No hay pedidos pendientes' : 'Todavía no hay pedidos resueltos'} />
+        <Empty title={EMPTY[filter]} />
       )}
       {visible.length > 0 && (
         <List label="Pedidos y reportes">
@@ -240,6 +275,7 @@ function Inbox() {
             <ReportItem
               key={r.id}
               report={r}
+              canErase={canErase}
               defaultOpen={i === 0 && filter === 'pendientes'}
               onChange={(next) => setReports((old) => old?.map((x) => (x.id === next.id ? next : x)) ?? null)}
               onDeleted={() => setReports((old) => old?.filter((x) => x.id !== r.id) ?? null)}

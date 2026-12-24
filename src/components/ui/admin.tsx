@@ -230,9 +230,19 @@ export function Dialog({
 }: { open: boolean; onClose: () => void; title: string; width?: string; side?: boolean; footer?: ReactNode; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
+  const opener = useRef<Element | null>(null);
   useEffect(() => {
     const d = ref.current;
-    if (open && d && !d.open) d.showModal();
+    if (!open || !d) return;
+    if (!d.open) {
+      opener.current = document.activeElement;
+      d.showModal();
+    }
+    // React quita la ventana sin cerrarla, así que el navegador no devuelve el foco por su cuenta.
+    return () => {
+      const back = opener.current;
+      if (document.activeElement === document.body && back instanceof HTMLElement && back.isConnected) back.focus({ preventScroll: true });
+    };
   }, [open]);
   if (!open) return null;
   return (

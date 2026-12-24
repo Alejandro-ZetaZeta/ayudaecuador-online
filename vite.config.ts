@@ -50,12 +50,12 @@ export default defineConfig(() => {
           navigateFallbackDenylist: [/^\/r\//i, /^\/api\//i],
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,txt}'],
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
-          // El panel y el mapa pesan más que toda la app pública: no se descargan por adelantado,
-          // se guardan la primera vez que alguien los abre. compartir.png solo la leen las redes sociales.
-          globIgnores: ['**/AdminApp-*', '**/PublicMap-*', 'compartir.png'],
+          // El panel pesa más que toda la app pública: no se descarga por adelantado,
+          // se guarda la primera vez que alguien lo abre. compartir.png solo la leen las redes sociales.
+          globIgnores: ['**/AdminApp-*', 'compartir.png'],
           runtimeCaching: [
             {
-              urlPattern: /\/assets\/(?:AdminApp|PublicMap)-[^/]+\.(?:js|css)$/,
+              urlPattern: /\/assets\/AdminApp-[^/]+\.(?:js|css)$/,
               handler: 'CacheFirst',
               options: {
                 cacheName: 'ayudaec-panel',

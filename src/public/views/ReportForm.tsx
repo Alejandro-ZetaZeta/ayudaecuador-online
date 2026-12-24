@@ -7,7 +7,8 @@ import {
   Button, ButtonLink, Call911, ChoiceGroup, Field, FieldError, LoadError, Notice, PhotoPicker, Skeleton,
 } from '../design/ui';
 import { ItemList } from '../ItemList';
-import { newKey, sendReport, shrinkPhoto } from '../submit';
+import { savePending, usePending } from '../pending';
+import { newKey, SendError, sendReport, shrinkPhoto } from '../submit';
 import LegalLine from '../LegalLine';
 
 const COPY = {
@@ -39,7 +40,7 @@ const COPY = {
   },
 } satisfies Record<QuickReportKind, Record<string, string>>;
 
-interface Draft { topic: string; province: string; place: string; details: string; phone: string; at: Coords | null }
+export interface Draft { topic: string; province: string; place: string; details: string; phone: string; at: Coords | null }
 type ErrorKey = 'topic' | 'province' | 'place' | 'details' | 'phone';
 type Errors = Partial<Record<ErrorKey, string>>;
 const EMPTY: Draft = { topic: '', province: '', place: '', details: '', phone: '', at: null };
@@ -53,7 +54,7 @@ function loadDraft(kind: QuickReportKind): Draft {
     return EMPTY;
   }
 }
-function saveDraft(kind: QuickReportKind, draft: Draft | null) {
+export function saveDraft(kind: QuickReportKind, draft: Draft | null) {
   try {
     if (draft) sessionStorage.setItem(draftKey(kind), JSON.stringify(draft));
     else sessionStorage.removeItem(draftKey(kind));
@@ -121,6 +122,33 @@ function Done({ kind, id, noPhotos }: { kind: QuickReportKind; id: string; noPho
   );
 }
 
+/** El aviso de arriba (PendingReports) dice si ya se envió y da el código. */
+function Waiting({ id }: { id: string }) {
+  const arrived = usePending().items.some((i) => i.key === id && i.sent);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    heading.current?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <div className="pub-stack pub-stack--loose pub-prose">
+      <h1 className="pub-h1" tabIndex={-1} ref={heading}>{arrived ? 'Listo, ya lo recibimos' : 'Lo guardamos en tu teléfono'}</h1>
+      <div className="pub-stack">
+        <p>
+          {arrived
+            ? 'Una persona del equipo tiene que leerlo. No sabemos cuánto va a tardar.'
+            : 'Deja esta página abierta, o vuelve a abrirla cuando tengas señal. Arriba verás tu código cuando llegue.'}
+        </p>
+        <p><strong>Esto no avisa al ECU 911.</strong> Si hay peligro, llama ahora. La llamada puede funcionar aunque no tengas internet.</p>
+      </div>
+      <div className="pub-pair">
+        <Call911 />
+        <ButtonLink variant="quiet" href="#">Volver al inicio</ButtonLink>
+      </div>
+    </div>
+  );
+}
+
 export default function ReportForm({ kind }: { kind: QuickReportKind }) {
   const copy = COPY[kind];
   const [draft, setDraft] = useState(() => loadDraft(kind));
@@ -133,6 +161,7 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
   const [progress, setProgress] = useState<number | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [done, setDone] = useState<{ id: string; noPhotos: boolean } | null>(null);
+  const [waiting, setWaiting] = useState(false);
   const attempt = useRef({ body: '', key: '' });
   const form = useRef<HTMLFormElement>(null);
 
@@ -213,18 +242,27 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
     // Reintentar lo mismo usa la misma clave (no se duplica); si la persona corrigió algo, es un envío nuevo.
     const body = JSON.stringify(report);
     if (attempt.current.body !== body) attempt.current = { body, key: newKey() };
+    const payload = { ...report, lopdp_consent_accepted: true, idempotency_key: attempt.current.key };
     setProgress(0);
     try {
-      const sent = await sendReport({ ...report, lopdp_consent_accepted: true, idempotency_key: attempt.current.key }, setProgress);
+      const sent = await sendReport(payload, setProgress);
       saveDraft(kind, null);
       setDone({ id: sent.id, noPhotos: photos.length > 0 && sent.photos_saved === 0 });
     } catch (err) {
-      setFailure((err as Error).message);
+      const saved = err instanceof SendError && err.retry
+        && await savePending(kind, attempt.current.key, payload).then(() => true, () => false);
+      if (saved) {
+        saveDraft(kind, null);
+        setWaiting(true);
+      } else {
+        setFailure((err as Error).message);
+      }
     } finally {
       setProgress(null);
     }
   };
 
+  if (waiting) return <Waiting id={attempt.current.key} />;
   if (done) return <Done kind={kind} {...done} />;
 
   return (

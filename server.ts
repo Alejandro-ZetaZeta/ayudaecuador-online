@@ -174,6 +174,7 @@ import {
 } from './server/flatFileFeeds.ts';
 import fs from 'node:fs/promises';
 import {
+  CENTERS_CONFIRMED_AT,
   EL_NINO_2026_CUTOFF,
   EL_NINO_2026_SUMMARY,
   PUBLIC_EL_NINO_RECORDS,
@@ -326,15 +327,11 @@ app.disable('x-powered-by');
 // no puede inventar X-Forwarded-For para saltarse los límites. TRUST_PROXY permite sumar otros rangos.
 app.set('trust proxy', process.env.TRUST_PROXY?.trim() || 'loopback, linklocal, uniquelocal');
 
-// Defensive HTTP security headers (Cilo preview + Google Maps Platform compatible)
+// Defensive HTTP security headers
 app.use((req: Request, res: Response, next: NextFunction) => {
   const isProd = process.env.NODE_ENV === 'production';
-  const scriptSrc = isProd
-    ? "'self' 'unsafe-inline' https://maps.googleapis.com https://maps.gstatic.com https://*.googleapis.com"
-    : "'self' 'unsafe-inline' 'unsafe-eval' https://maps.googleapis.com https://maps.gstatic.com https://*.googleapis.com";
-  const connectSrc = isProd
-    ? "'self' https://maps.googleapis.com https://routes.googleapis.com https://places.googleapis.com https://*.googleapis.com https://*.gstatic.com https://*.google.com"
-    : "'self' ws: wss: https://maps.googleapis.com https://routes.googleapis.com https://places.googleapis.com https://*.googleapis.com https://*.gstatic.com https://*.google.com";
+  const scriptSrc = isProd ? "'self' 'unsafe-inline'" : "'self' 'unsafe-inline' 'unsafe-eval'";
+  const connectSrc = isProd ? "'self'" : "'self' ws: wss:";
 
   res.setHeader(
     'Content-Security-Policy',
@@ -342,7 +339,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
       "default-src 'self'",
       `script-src ${scriptSrc}`,
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-      "img-src 'self' data: blob: https://maps.googleapis.com https://maps.gstatic.com https://*.googleapis.com https://*.gstatic.com https://*.google.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org",
+      "img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org",
       "font-src 'self' data: https://fonts.gstatic.com",
       "worker-src 'self' blob:",
       `connect-src ${connectSrc}`,
@@ -805,7 +802,7 @@ app.get('/api/v1/openapi.json', (req, res) => {
     paths: {
       '/api/public/centers': {
         get: {
-          summary: 'Listado público de centros verificados (APCu L1 + Redis L2)',
+          summary: 'Listado público de centros verificados',
           security: [],
           parameters: [
             { name: 'province_id', in: 'query', schema: { type: 'integer' } },
@@ -1079,7 +1076,7 @@ app.get('/api/public/centers', (req, res) => {
     centers: filtered.map((c) => ({
       ...c,
       public_contact: c.public_phone || null,
-      last_confirmed_at: c.updates?.[0]?.time || EL_NINO_2026_CUTOFF,
+      last_confirmed_at: c.updates?.[0]?.time || CENTERS_CONFIRMED_AT,
     })),
   });
 });
@@ -1122,7 +1119,7 @@ app.get('/api/v1/public/centers.geojson', (_req, res) => {
 });
 
 function currentCentersLndFeed(): string {
-  return buildLndCentersFeed(PUBLIC_ALL_CENTERS, EL_NINO_2026_CUTOFF);
+  return buildLndCentersFeed(PUBLIC_ALL_CENTERS, CENTERS_CONFIRMED_AT);
 }
 
 app.get('/api/v1/public/centers.lnd', (_req, res) => {
@@ -3658,9 +3655,9 @@ function buildNeedsRssItems(origin: string): OutboundRssItem[] {
       items.push({
         guid: `ayudaec-need-${center.slug}-${need.category}-${need.item_name}`,
         title: `[${need.urgency.toUpperCase()}] ${need.item_name} — ${center.name} (${center.province})`,
-        description: `Centro verificado en ${center.canton}, ${center.province}. Cantidad requerida: ${need.quantity_needed}. Categoría: ${need.category}. Confirmado: ${center.last_confirmed_at || EL_NINO_2026_CUTOFF}.`,
+        description: `Centro verificado en ${center.canton}, ${center.province}. Cantidad requerida: ${need.quantity_needed}. Categoría: ${need.category}. Confirmado: ${center.last_confirmed_at || CENTERS_CONFIRMED_AT}.`,
         link: center.official_source_url || `${origin}/#centro-${center.slug}`,
-        pubDate: center.last_confirmed_at || EL_NINO_2026_CUTOFF,
+        pubDate: center.last_confirmed_at || CENTERS_CONFIRMED_AT,
         category: `necesidad/${need.category}`,
       });
     }

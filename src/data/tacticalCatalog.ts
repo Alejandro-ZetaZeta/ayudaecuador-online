@@ -87,7 +87,7 @@ export const TACTICAL_ROLES: TacticalRoleSpec[] = [
         endpoint: '/api/public/centers',
         precondition: 'Filtro opcional por province, category, urgency u operational_status',
         humanGateRequired: false,
-        sideEffects: ['Lectura en caché APCu L1 / Redis L2 (45s)'],
+        sideEffects: ['Solo lectura'],
         targetSection: 'sitedeck',
       },
       {
@@ -489,7 +489,7 @@ export const AGENTIC_WORKFLOWS: AgenticWorkflowChain[] = [
     title: 'Actualización Táctica de Inventario (WhatsApp / Radio / ERP)',
     trigger: 'Nota de voz/texto en campo o sincronización programada desde Google Sheets / ERP',
     primaryRoles: ['coordinator', 'ai_copilot', 'partner_api', 'center_admin'],
-    slaTarget: 'Propagación a Google Maps, GeoJSON y .lnd < 45s',
+    slaTarget: 'Propagación al mapa, GeoJSON y .lnd < 45s',
     steps: [
       {
         step: 1,
@@ -511,7 +511,7 @@ export const AGENTIC_WORKFLOWS: AgenticWorkflowChain[] = [
         step: 3,
         actor: 'center_admin',
         mode: 'automatic',
-        action: 'Caché APCu/Redis se invalida, pin de Google Maps cambia de prioridad, se recalcula hash .lnd y salen webhooks HMAC.',
+        action: 'Caché APCu/Redis se invalida, punto del mapa cambia de prioridad, se recalcula hash .lnd y salen webhooks HMAC.',
         endpointOrService: 'POST /api/integrations/test-hmac',
         output: 'Notificación X-AyudaEC-Signature + cita .lnd actualizada',
       },
@@ -656,7 +656,7 @@ export const INTEGRATION_CONNECTORS: IntegrationConnectorSpec[] = [
     direction: 'Salida (Push / Pull)',
     protocol: 'application/geo+json (RFC 7946)',
     endpoint: '/api/v1/public/centers.geojson',
-    authMode: 'Público · Caché APCu L1 + Redis L2',
+    authMode: 'Público',
     securityControls: [
       'Solo coordenadas verificadas dentro de bounding box Ecuador',
       'Excluye por completo documentos e identificadores personales',

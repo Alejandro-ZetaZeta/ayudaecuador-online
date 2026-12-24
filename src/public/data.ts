@@ -432,10 +432,12 @@ export function useSituation(): Record<Exclude<LayerId, 'centros'>, Layer> {
     const only = (key: 'albergues' | 'necesidades'): Layer => ({
       items: reviewed.data && [...reviewed.data[key]].sort(byPlace), failed: reviewed.failed, retry: reviewed.retry,
     });
+    const ways = merge(roads, reviewed.data?.vias);
     const news = merge(alerts, reviewed.data?.alertas);
     return {
       albergues: only('albergues'),
-      vias: merge(roads, reviewed.data?.vias),
+      // Las cerradas siempre primero, tengan o no un punto en el mapa.
+      vias: { ...ways, items: ways.items && [...ways.items].sort((a, b) => Number(b.state === CLOSED) - Number(a.state === CLOSED)) },
       alertas: { ...news, items: news.items && [...(bulletins ?? []), ...news.items] },
       necesidades: only('necesidades'),
     };

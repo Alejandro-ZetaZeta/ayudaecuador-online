@@ -207,7 +207,7 @@ export default function ApiMcpHub({
           <More summary="Con qué está hecho el servidor">
             <Facts
               items={[
-                ['En uso', 'Node.js 24, Express, React 19, MariaDB 11 y Redis 7'],
+                ['En uso', 'Node.js 22, Express y React 19. Los datos se guardan en archivos.'],
                 ['Alternativa', <>PHP 8.4 y Laravel 11 para hosting compartido, en <code>/cpanel_deploy</code>. No corre en este servidor.</>],
               ]}
             />

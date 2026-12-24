@@ -42,7 +42,7 @@ const STACK_TABLE: Array<{
   },
   {
     feature: 'Directorio oficial y mapa',
-    stack: 'Google Maps Platform + PDF MTDH 2026 + GeoJSON',
+    stack: 'Leaflet + OpenStreetMap + PDF MTDH 2026 + GeoJSON',
     purpose: 'Mostrar primero los 53 puntos públicos del Estado, luego empresas y ONG/ciudadanía.',
     why: 'Complementa al Estado sin quitarle protagonismo y permite rutas vehiculares.',
     avoided: 'No inventar centros falsos ni ocultar la fuente oficial gob.ec.',
