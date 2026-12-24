@@ -22,7 +22,7 @@ Qué puede hacer cada persona y dónde está en la app. Para temas técnicos, le
 - Si pierdes la señal al enviar, una copia del pedido y sus fotos queda cifrada en tu teléfono. No tienes que hacer nada para guardarla. Verás «Falta confirmar la entrega».
 - Se envía al volver la señal, **con la página abierta**. Si la cierras, vuelve a abrirla en el mismo navegador, aunque hayan pasado días: lo que falta enviar no vence. No borres los datos del navegador, porque también borras esa copia.
 - Cualquiera que use ese navegador puede abrir la copia. Si compartes el teléfono, puedes borrarla en el mismo aviso.
-- Pulsa **Borrar** y confirma para detener los reintentos. Si aparece un código, el equipo ya recibió el envío. Anótalo: se borra a las 48 horas.
+- Pulsa **Borrar** y confirma para detener los reintentos. Si aparece un código, el equipo ya recibió el envío. Anótalo. Queda a la vista hasta que pulses **Ya lo anoté**.
 
 ### Registrar un centro
 

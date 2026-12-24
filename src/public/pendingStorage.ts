@@ -20,16 +20,13 @@ export interface SealedPending {
 export interface StoredPending extends PendingReport {
   token?: string;
   sealed?: SealedPending;
-  /** Cuándo se confirmó la entrega: desde ahí cuenta el plazo del código. */
-  sent_at?: string;
   /** Solo existe en registros de la versión anterior, hasta que se logran cifrar. */
   payload?: Record<string, unknown> | null;
 }
 
-/** Solo vence el código de lo que ya llegó. Lo que falta enviar no vence nunca. */
-const RECEIPT_MS = 48 * 60 * 60 * 1000;
 const STORAGE_MS = 10_000;
 export const REJECTED = 'No se pudo enviar. Revisa los datos antes de volver a intentarlo.';
+export const TOO_BIG = 'Las fotos pesan demasiado.';
 const unavailable = () => new DOMException('No se pudo usar el almacenamiento de este teléfono.', 'InvalidStateError');
 const unreadable = () => new DOMException('No se pudo leer el envío guardado.', 'DataError');
 const identity = (item: PendingReport) => new TextEncoder().encode(JSON.stringify([item.key, item.kind, item.saved_at]));
@@ -156,7 +153,7 @@ export function pendingMetadata(item: StoredPending): PendingReport {
   return {
     key: item.key, kind: item.kind, saved_at: validDate(item.saved_at) ?? new Date().toISOString(),
     ...(item.sent ? { sent: { id: item.sent.id, no_photos: item.sent.no_photos } } : {}),
-    ...(item.error ? { error: REJECTED } : {}),
+    ...(item.error ? { error: item.error === TOO_BIG ? TOO_BIG : REJECTED } : {}),
     ...(item.unreadable ? { unreadable: true } : {}),
   };
 }
@@ -167,13 +164,10 @@ const legacyPayload = (item: StoredPending) => ({
   written_at: validDate(item.payload?.written_at) ?? validDate(item.saved_at) ?? new Date().toISOString(),
 });
 
+/** Nada vence: solo la persona borra lo que falta enviar o el código de lo que ya llegó. */
 async function maintain(item: StoredPending): Promise<void> {
   if (item.sent) {
-    if (Date.now() - Date.parse(item.sent_at ?? '') >= RECEIPT_MS) await changePending(item, null);
-    else if (!validDate(item.sent_at) || item.payload || item.sealed) {
-      const { key, kind, saved_at, sent } = pendingMetadata(item);
-      await changePending(item, { key, kind, saved_at, sent, sent_at: validDate(item.sent_at) ?? new Date().toISOString() });
-    }
+    if (item.payload || item.sealed) await changePending(item, pendingMetadata(item));
   } else if (item.payload) {
     const metadata = pendingMetadata(item);
     let sealed: SealedPending;

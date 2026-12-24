@@ -198,7 +198,7 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
   const [failure, setFailure] = useState<string | null>(null);
   const [done, setDone] = useState<{ id: string; noPhotos: boolean } | null>(null);
   const [waiting, setWaiting] = useState(false);
-  const attempt = useRef({ body: '', key: '', written_at: '' });
+  const attempt = useRef({ body: '', key: '' });
   const busy = useRef(false);
   const completed = useRef(false);
   const form = useRef<HTMLFormElement>(null);
@@ -280,9 +280,10 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
     };
     // Reintentar lo mismo usa la misma clave (no se duplica); si la persona corrigió algo, es un envío nuevo.
     const body = JSON.stringify(report);
-    if (attempt.current.body !== body) attempt.current = { body, key: newKey(), written_at: new Date().toISOString() };
-    const { key, written_at } = attempt.current;
-    const payload = { ...report, lopdp_consent_accepted: consent, idempotency_key: key, written_at };
+    if (attempt.current.body !== body) attempt.current = { body, key: newKey() };
+    const { key } = attempt.current;
+    // Sin hora del teléfono: solo la copia guardada la lleva. Con un reloj atrasado, un pedido de ahora parecería viejo.
+    const payload = { ...report, lopdp_consent_accepted: consent, idempotency_key: key };
     busy.current = true;
     setProgress(0);
     try {

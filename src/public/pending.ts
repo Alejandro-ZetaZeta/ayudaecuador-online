@@ -3,7 +3,7 @@ import type { QuickReportKind } from '../types/quickReports';
 import { SendError, sendReport } from './submit';
 import {
   changePending, deletePending, insertPending, pendingMetadata,
-  pendingSnapshot, readPendingRecord, REJECTED, type PendingReport,
+  pendingSnapshot, readPendingRecord, REJECTED, TOO_BIG, type PendingReport,
 } from './pendingStorage';
 
 export type { PendingReport } from './pendingStorage';
@@ -42,11 +42,11 @@ async function sendOne(key: string): Promise<void> {
     const photos = Array.isArray(payload.photos) ? payload.photos.length : 0;
     await changePending(item, {
       ...pendingMetadata(item),
-      sent: { id: result.id, no_photos: photos > 0 && result.photos_saved === 0 }, sent_at: new Date().toISOString(),
+      sent: { id: result.id, no_photos: photos > 0 && result.photos_saved === 0 },
     });
   } catch (error) {
     if (!(error instanceof SendError)) throw error;
-    if (!error.retry) await changePending(item, { ...item, error: REJECTED });
+    if (!error.retry) await changePending(item, { ...item, error: error.tooBig ? TOO_BIG : REJECTED });
   }
 }
 
