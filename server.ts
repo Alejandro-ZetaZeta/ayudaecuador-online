@@ -3587,7 +3587,7 @@ app.get('/api/v1/community/ideas', (req, res) => {
   res.json({ count: ideas.length, ideas });
 });
 
-app.post('/api/v1/community/ideas', (req, res) => {
+app.post('/api/v1/community/ideas', createRateLimiter('community_ideas', 10, 60_000), (req, res) => {
   const result = createCommunityIdea({
     title: String(req.body?.title || ''),
     summary: String(req.body?.summary || ''),
@@ -3615,7 +3615,7 @@ app.post('/api/v1/community/ideas', (req, res) => {
   res.status(201).json({ idea: result });
 });
 
-app.post('/api/v1/community/ideas/:id/vote', (req, res) => {
+app.post('/api/v1/community/ideas/:id/vote', createRateLimiter('community_votes', 30, 60_000), (req, res) => {
   const vote = voteCommunityIdea(req.params.id, req.ip ?? '', req.get('user-agent') ?? '');
   if (vote === 'not_saved') {
     res.status(503).json({ error: 'No se pudo guardar tu apoyo. Vuelve a intentarlo.' });
@@ -5740,7 +5740,7 @@ app.get('/api/v1/a2a/reports', (_req, res) => {
   res.json({ count: reports.length, reports });
 });
 
-app.post('/api/v1/a2a/reports', (req, res) => {
+app.post('/api/v1/a2a/reports', createRateLimiter('a2a_reports', 20, 60_000), (req, res) => {
   const body = req.body ?? {};
   const tokenApp = verifyPaquidermusBearerToken(req.headers.authorization);
   const category = typeof body.category === 'string' ? body.category.trim() : '';
