@@ -302,6 +302,10 @@ test('PUB-12 · Información para todos', async ({ page, abrir }) => {
   await expect(page.getByRole('list', { name: 'Resumen de Ecuador' })).toBeVisible();
   await page.getByLabel('Provincia', { exact: true }).selectOption('Manabí');
   await expect(page.getByRole('list', { name: 'Resumen de Manabí' })).toBeVisible();
+  // La lista oficial de zonas expuestas dice también a qué parroquias se refiere
+  await expect(page.getByRole('heading', { name: 'Zonas expuestas a El Niño en Manabí' })).toBeVisible();
+  await page.getByText('Ver los 22 cantones y sus parroquias').click();
+  await expect(page.getByText(/^San Vicente:/)).toBeVisible();
   if (test.info().project.name === 'celular') {
     const mapa = page.getByRole('region', { name: 'Mapa de provincias' });
     const alertas = page.getByRole('heading', { name: /^Alertas activas/ });
