@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import { deleteDraft, getDraftInfo, readDraft, writeDraft, type DraftContent, type DraftInfo } from '../src/public/draftStorage';
 import { removePending, savePending, sendPending } from '../src/public/pending';
-import { cleanupSentDraft, DRAFT_SENT, insertPending, pendingSnapshot, readPendingRecord, submitHelpDraft, type SealedPending, type StoredPending } from '../src/public/pendingStorage';
+import { cleanupSentDraft, DRAFT_SENT, insertPending, PENDING_CHANGED, pendingSnapshot, readPendingRecord, submitHelpDraft, type SealedPending, type StoredPending } from '../src/public/pendingStorage';
 import type { QuickReportKind } from '../src/types/quickReports';
 import { memoryDatabase } from './memory-database';
 
@@ -276,10 +276,13 @@ test('al volver la señal, una segunda pestaña respeta el pedido pendiente de l
   await savePending('ayuda', key, body, token);
   await pendingSnapshot();
   const requests = network();
+  const refreshed = mock.fn();
+  window.addEventListener(PENDING_CHANGED, refreshed, { once: true });
   const result = await submitHelpDraft(token, key, { ...body, tracking_hash: 'b'.repeat(64) }, async () => {
     assert.fail('La segunda pestaña no debe enviar otra huella');
   });
   assert.equal(result, 'existing');
+  assert.equal(refreshed.mock.callCount(), 1, 'La otra pestaña debe actualizar la lista de pendientes de inmediato');
   await sendPending();
   assert.equal(requests.length, 1);
   assert.equal(requests[0].tracking_hash, body.tracking_hash);

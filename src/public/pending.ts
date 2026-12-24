@@ -2,23 +2,21 @@ import { useEffect, useState } from 'react';
 import type { QuickReportKind } from '../types/quickReports';
 import { SendError, sendReport } from './submit';
 import {
-  changePending, deletePending, insertPending, pendingMetadata,
+  changePending, deletePending, insertPending, notifyPendingChange, PENDING_CHANGED, pendingMetadata,
   pendingSnapshot, readPendingRecord, REJECTED, TOO_BIG, type PendingReport,
 } from './pendingStorage';
 
 export type { PendingReport } from './pendingStorage';
 
-const CHANGED = 'ayudaec-pendientes';
 const RETRY_MS = 30_000;
-const changed = () => window.dispatchEvent(new Event(CHANGED));
 let sending = false;
 let storageError = false;
 let active: Promise<void> | undefined;
 
-function storageFailed(): void { storageError = true; changed(); }
+function storageFailed(): void { storageError = true; notifyPendingChange(); }
 
 export async function removePending(key: string): Promise<void> {
-  try { await deletePending(key); storageError = false; changed(); }
+  try { await deletePending(key); storageError = false; notifyPendingChange(); }
   catch (error) { storageFailed(); throw error; }
 }
 
@@ -27,13 +25,13 @@ export async function savePending(kind: QuickReportKind, key: string, payload: R
   void globalThis.navigator?.storage?.persist?.().catch(() => {});
   const created = await insertPending(kind, key, payload, draftToken);
   storageError = false;
-  changed();
+  notifyPendingChange();
   return created;
 }
 
 export async function readPending(key: string): Promise<Record<string, unknown>> {
   try { return (await readPendingRecord(key)).payload; }
-  catch (error) { changed(); throw error; }
+  catch (error) { notifyPendingChange(); throw error; }
 }
 
 async function sendOne(key: string): Promise<void> {
@@ -72,11 +70,11 @@ async function sendAll(): Promise<void> {
 export function sendPending(): Promise<void> {
   if (active) return active;
   sending = true;
-  changed();
+  notifyPendingChange();
   active = sendAll().catch((error) => { storageFailed(); throw error; }).finally(() => {
     active = undefined;
     sending = false;
-    changed();
+    notifyPendingChange();
   });
   return active;
 }
@@ -114,14 +112,14 @@ export function usePending(): PendingState {
         }
       });
     };
-    window.addEventListener(CHANGED, read);
+    window.addEventListener(PENDING_CHANGED, read);
     window.addEventListener('online', retry);
     document.addEventListener('visibilitychange', retry);
     const timer = window.setInterval(retry, RETRY_MS);
     retry();
     return () => {
       alive = false;
-      window.removeEventListener(CHANGED, read);
+      window.removeEventListener(PENDING_CHANGED, read);
       window.removeEventListener('online', retry);
       document.removeEventListener('visibilitychange', retry);
       window.clearInterval(timer);

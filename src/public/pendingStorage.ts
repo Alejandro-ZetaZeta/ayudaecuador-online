@@ -4,6 +4,8 @@ import { deleteDraft, getDraftInfo, updateHelpReservation } from './draftStorage
 import { localTransaction, openContent, sealContent, storageUnavailable as unavailable, type SealedContent } from './localStorage';
 
 export const DRAFT_SENT = 'ayudaec-borrador-enviado';
+export const PENDING_CHANGED = 'ayudaec-pendientes';
+export const notifyPendingChange = () => globalThis.window?.dispatchEvent(new Event(PENDING_CHANGED));
 
 export interface PendingReport {
   key: string;
@@ -185,7 +187,11 @@ export async function submitHelpDraft(
   const locks = globalThis.navigator?.locks;
   const run = async () => {
     const queued = await queuedDraftState('ayuda', key, payload).catch(() => 'absent');
-    if (queued === 'existing') return 'existing' as const;
+    if (queued === 'existing') {
+      // El evento de la pestaña que guardó el pedido no llega a esta ventana.
+      notifyPendingChange();
+      return 'existing' as const;
+    }
     const reservation = !locks && queued === 'absent' ? await updateHelpReservation(token).catch(() => undefined) : undefined;
     if (reservation === 'busy') throw new Error('Ya se está enviando este borrador en otra pestaña. Si la cerraste, vuelve a intentarlo en tres minutos.');
     const current = reservation === undefined ? await getDraftInfo('ayuda').catch(() => undefined) : undefined;
