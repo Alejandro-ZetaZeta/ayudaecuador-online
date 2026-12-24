@@ -3,7 +3,7 @@ import * as L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { LatLng } from '../data/roadStretches';
 import type { Point } from './data';
-import { COUNTRY, group, LINE, mean, STREET_ZOOM, stretchOf, toFrame, type PublicMapProps } from './mapShared';
+import { COUNTRY, group, groupTitle, LINE, mean, STREET_ZOOM, stretchOf, toFrame, type PublicMapProps } from './mapShared';
 
 const SIGN = { center: '+', closed: '×', trouble: '!' };
 
@@ -81,7 +81,7 @@ export default function PublicOsmMap({ points, from, fit, selected, onSelect, wh
     for (const members of group(points, zoom, selected)) {
       const [first] = members;
       if (members.length > 1) {
-        L.marker(mean(members), { icon: pin(`pub-pin pub-pin--${first.kind} pub-pin--group`, String(members.length), 44), title: `${members.length} lugares. Toca para acercar.` })
+        L.marker(mean(members), { icon: pin(`pub-pin pub-pin--${first.kind} pub-pin--group`, String(members.length), 44), title: groupTitle(members) })
           .on('click', () => frame(map, members))
           .addTo(layer);
         continue;

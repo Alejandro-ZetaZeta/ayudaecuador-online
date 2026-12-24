@@ -28,7 +28,7 @@ export const readPlaces = (body: any): Item[] =>
  * esconde al pasar su plazo: se avisa de cuándo es el dato.
  */
 export const asShelter = (i: Item): Item => ({
-  ...i, gives: ['techo'], dated: true,
+  ...i, gives: ['techo', ...(i.gives ?? []).filter((t) => t !== 'techo')], dated: true,
   state: isOld(i) ? { tone: 'warn', label: i.at ? `Dato de ${formatAge(i.at)}` : 'Dato sin fecha' } : i.state,
 });
 
