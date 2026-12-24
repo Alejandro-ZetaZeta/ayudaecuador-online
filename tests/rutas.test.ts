@@ -97,6 +97,10 @@ describe('troncales con número en el mapa', { timeout: 60000 }, () => {
       assert.equal((body.items as any[]).find((i) => i.id === 'in_seed_v-22')?.route_ref, 'E20');
       const vias = (await jsonFetch(`${server.baseUrl}/api/v1/infrastructure`)).body.reports as any[];
       assert.equal(vias.find((r) => r.id === 'inf_seed_v-05')?.route_ref, 'E15');
+      // La lista pública lee los registros revisados: cada vía con troncal llega con su número.
+      const lista = (await jsonFetch(`${server.baseUrl}/api/public/reviewed`)).body.items as any[];
+      const numeros = Object.fromEntries(lista.filter((i) => i.route_ref).map((i) => [i.id, i.route_ref]));
+      assert.deepEqual(numeros, { 'in_seed_v-05': 'E15', 'in_seed_v-15': 'E582', 'in_seed_v-22': 'E20' });
     } finally {
       await server.stop();
       await fsp.rm(dir, { recursive: true, force: true });
