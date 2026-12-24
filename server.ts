@@ -5640,6 +5640,10 @@ app.post('/api/v1/paquidermus/apps', (req, res) => {
     notes: typeof req.body?.notes === 'string' ? req.body.notes : '',
     created_by_role: actorRole,
   });
+  if (created === 'not_saved') {
+    res.status(503).json({ error: 'No se pudo guardar la app, así que no se creó. Vuelve a intentarlo.' });
+    return;
+  }
 
   res.status(201).json({
     ...created,
@@ -5658,6 +5662,10 @@ app.post('/api/v1/paquidermus/apps/:id/rotate', (req, res) => {
   const rotated = rotatePaquidermusAppToken(req.params.id);
   if (!rotated) {
     res.status(404).json({ error: 'App no encontrada.' });
+    return;
+  }
+  if (rotated === 'not_saved') {
+    res.status(503).json({ error: 'No se pudo guardar la clave nueva. La anterior sigue igual. Vuelve a intentarlo.' });
     return;
   }
   res.json({
@@ -5679,7 +5687,13 @@ app.post('/api/v1/paquidermus/apps/:id/revoke', (req, res) => {
     res.status(404).json({ error: 'App no encontrada.' });
     return;
   }
-  res.json({ app: revoked });
+  if (!revoked.saved) {
+    res.status(503).json({
+      error: 'La app ya no tiene acceso, pero no se pudo guardar el cambio. Quítale el acceso otra vez para que se mantenga al reiniciar.',
+    });
+    return;
+  }
+  res.json({ app: revoked.app });
 });
 
 app.post('/api/v1/paquidermus/verify-token', (req, res) => {
