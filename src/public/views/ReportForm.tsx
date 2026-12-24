@@ -433,7 +433,7 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
         <div className="pub-stack">
           <p className="pub-hint">{copy.privacy}</p>
           <ConsentCheck
-            use={kind === 'reporte' ? 'confirmar el daño y avisar a la gente' : 'coordinar la ayuda y contactarte'}
+            use={kind === 'reporte' ? 'confirmar el daño y avisar a la gente' : 'coordinar la ayuda y contactarme'}
             checked={draft.consent}
             onChange={(consent) => set({ consent })}
             error={errors.consent}
