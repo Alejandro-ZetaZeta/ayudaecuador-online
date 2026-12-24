@@ -14,6 +14,7 @@ import {
 import { verifyOntologyEdgesAgainstData } from './graphVerify.ts';
 import { redactSensitiveData } from './sourcesStore.ts';
 import { loadPersisted, mergeSavedWithSeeds, refreshUntouched, savePersisted } from './persistence.ts';
+import { BANK_ACCOUNT, ID_CARD } from './plainText.ts';
 
 export type IntakeFlow = 'centros' | 'necesidades' | 'vias_alertas';
 
@@ -237,8 +238,8 @@ function detectProvinceFromText(text: string): { province: string; city: string 
 function sanitizeOperationalContact(raw: string | null | undefined): string | null {
   if (!raw) return null;
   const cleaned = raw
-    .replace(/(cuenta\s*(?:de\s*)?(?:ahorros?|corriente)?\s*[:#-]?\s*)(\d[\d\s-]{6,18}\d)/gi, '[CUENTA OMITIDA]')
-    .replace(/(c\.?\s?i\.?\s*[:#-]?\s*)(\d{10})/gi, '[C.I. OMITIDA]')
+    .replace(BANK_ACCOUNT, '[CUENTA OMITIDA]')
+    .replace(ID_CARD, '[C.I. OMITIDA]')
     .trim();
   return cleaned ? cleaned.slice(0, 120) : null;
 }

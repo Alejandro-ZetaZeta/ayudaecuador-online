@@ -28,3 +28,16 @@ No hay teléfonos, correos, cuentas, nombres de personas ni datos de salud de al
 ## Cuándo vence
 
 Los datos son un corte. La app muestra cada registro con su antigüedad y, pasado su plazo, con «Puede haber cambiado». El equipo lo actualiza o lo cierra desde la curación. El paso controlado de `v-33` vence el 27 de diciembre, según la fuente.
+
+## Reportes de la mañana del 24 de diciembre
+
+Tres vías toman el estado que publicaron los medios la mañana del 24, también con fuente «Polimétrica». Las comprueba `tests/vias-manana-del-24.test.ts`.
+
+| Registro | Antes | Ahora |
+|---|---|---|
+| `v-03` | Alóag – Santo Domingo cerrada en los km 82 y 83 | `paso_parcial`: livianos y buses de 06:00 a 18:00, por turnos en el km 83 |
+| `v-18` | Rumisitana – Las Antenas, por confirmar | `cerrada_total`, por un deslizamiento |
+| `v-35` | No estaba | `cerrada_total`: Balsapamba – Chimbo, por El Torneado |
+
+- **`v-03`.** El paso de la carga pesada, desde el 25 de diciembre de 06:00 a 12:00, es un anuncio: por eso la ficha dice «tiene anunciado». Lo que decía antes queda en `earlier`.
+- **`v-35`.** No lleva punto ni códigos del DPA: la fuente nombra un tramo entre dos cantones.

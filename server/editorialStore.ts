@@ -13,6 +13,7 @@ import type {
   RegisteredEmergency,
 } from '../src/types/sitedeck.ts';
 import { loadPersisted, mergeSavedWithSeeds, refreshUntouched, savePersisted } from './persistence.ts';
+import { asText } from './plainText.ts';
 
 const VALID_EMERGENCY_TYPES = new Set<EmergencyTypeId>([
   'inundaciones',
@@ -217,23 +218,23 @@ if (savedEditorial) {
 }
 
 export function isValidEmergencyType(raw: unknown): raw is EmergencyTypeId {
-  return VALID_EMERGENCY_TYPES.has(String(raw || '') as EmergencyTypeId);
+  return VALID_EMERGENCY_TYPES.has(asText(raw) as EmergencyTypeId);
 }
 
 export function isValidAlertLevel(raw: unknown): raw is EmergencyAlertLevel {
-  return VALID_ALERT_LEVELS.has(String(raw || '') as EmergencyAlertLevel);
+  return VALID_ALERT_LEVELS.has(asText(raw) as EmergencyAlertLevel);
 }
 
 export function isValidEmergencyStatus(raw: unknown): raw is EmergencyStatus {
-  return VALID_EMERGENCY_STATUSES.has(String(raw || '') as EmergencyStatus);
+  return VALID_EMERGENCY_STATUSES.has(asText(raw) as EmergencyStatus);
 }
 
 export function isValidMediaKind(raw: unknown): raw is FactCheckMediaKind {
-  return VALID_MEDIA_KINDS.has(String(raw || '') as FactCheckMediaKind);
+  return VALID_MEDIA_KINDS.has(asText(raw) as FactCheckMediaKind);
 }
 
 export function isValidVerdict(raw: unknown): raw is FactCheckVerdict {
-  return VALID_VERDICTS.has(String(raw || '') as FactCheckVerdict);
+  return VALID_VERDICTS.has(asText(raw) as FactCheckVerdict);
 }
 
 export function listEmergencies(filters?: {

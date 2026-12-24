@@ -5,6 +5,7 @@ import { ASAMBLEA_OFFICIAL_URL, ASAMBLEA_POSTER_ASSET } from '../src/data/offici
 import { MTDH_2026_PDF_URL } from '../src/data/officialMtdhCenters.ts';
 import { getOrCreateShortLink, revokeShortLink, restoreShortLink } from './shortLinksStore.ts';
 import { loadPersisted, savePersisted } from './persistence.ts';
+import { BANK_ACCOUNT, ID_CARD } from './plainText.ts';
 
 export type TrustTier = 1 | 2 | 3 | 4;
 export type SourceOriginKind =
@@ -98,17 +99,17 @@ export function redactSensitiveData(rawText: string): {
   }
 
   // Bank account numbers with context keywords
-  const bankRegex = /(cuenta\s*(?:de\s*)?(?:ahorros?|corriente)?\s*[:#-]?\s*)(\d[\d\s-]{6,18}\d)/gi;
-  if (bankRegex.test(sanitized)) {
+  const withoutAccounts = sanitized.replace(BANK_ACCOUNT, '$1[CUENTA REDACTADA]');
+  if (withoutAccounts !== sanitized) {
     flags.add('cuenta_bancaria_redactada');
-    sanitized = sanitized.replace(bankRegex, '$1[CUENTA REDACTADA]');
+    sanitized = withoutAccounts;
   }
 
   // Ecuadorian national ID (C.I.)
-  const ciRegex = /(c\.?\s?i\.?\s*[:#-]?\s*)(\d{10})/gi;
-  if (ciRegex.test(sanitized)) {
+  const withoutIds = sanitized.replace(ID_CARD, '$1[C.I. REDACTADA]');
+  if (withoutIds !== sanitized) {
     flags.add('cedula_redactada');
-    sanitized = sanitized.replace(ciRegex, '$1[C.I. REDACTADA]');
+    sanitized = withoutIds;
   }
 
   return { sanitized, flags: Array.from(flags) };
