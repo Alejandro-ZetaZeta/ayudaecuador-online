@@ -49,6 +49,7 @@ import {
   exportSourcesLnd,
   getSourceByCodeOrId,
   listSources,
+  redactSensitiveData,
   reviewSourceRecord,
   type SourceOriginKind,
   type TrustTier,
@@ -5976,6 +5977,67 @@ function validateFlyerDataUrl(raw: unknown): string | null {
   if (trimmed.length > 2_000_000) return null; // ~1.5 MB binary max
   return trimmed;
 }
+
+function redactPublicContacts(value: string) {
+  return redactSensitiveData(value).sanitized
+    .replace(/\+\d(?:[\s().-]*\d){7,14}\b/g, '[TELÉFONO REDACTADO]')
+    .replace(/(?:\+?593[\s().-]*|\b0)(?:9(?:[\s().-]*\d){8}|[2-7](?:[\s().-]*\d){7})\b/g, '[TELÉFONO REDACTADO]')
+    .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, '[CORREO OMITIDO]');
+}
+
+function publicListText(value: string | null): string | null {
+  if (!value) return value;
+  return redactPublicContacts(value.replace(/(?:https?:\/\/|(?:www\.)?wa\.me\/)\S+/gi, '[ENLACE OMITIDO]'));
+}
+
+app.get('/api/public/reviewed', (_req, res) => {
+  const { items } = listIntakeItems({ curation_state: 'aprobado', include_discarded: false });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    generated_at: new Date().toISOString(),
+    items: items
+      .filter((i) =>
+        ((i.category === 'albergue' || i.category === 'acopio') && i.operational_status === 'activo') ||
+        (i.category === 'necesidad' && i.operational_status === 'abierta') ||
+        (i.category === 'via' && ['cerrada', 'cerrada_total', 'paso_parcial'].includes(i.operational_status))
+      )
+      .map((i) => {
+        const source = i.sources.find(({ url }) => {
+          try {
+            const parsed = new URL(url);
+            if (!['https:', 'http:'].includes(parsed.protocol) || parsed.username || parsed.password) return false;
+            if (/(^|\.)(wa\.me|whatsapp\.com)\.?$/i.test(parsed.hostname)) return false;
+            const decoded = decodeURIComponent(url);
+            const query = [...parsed.searchParams.values()].join(' ');
+            return redactPublicContacts(decoded) === decoded && redactPublicContacts(query) === query;
+          } catch {
+            return false;
+          }
+        });
+        return {
+          id: i.id,
+          category: i.category,
+          operational_status: i.operational_status,
+          curation_state: 'aprobado',
+          title: publicListText(i.title),
+          summary: publicListText(i.summary),
+          city: publicListText(i.city),
+          province: publicListText(i.province),
+          address_or_ref: publicListText(i.address_or_ref),
+          latitude: i.latitude,
+          longitude: i.longitude,
+          items_or_capacity: publicListText(i.items_or_capacity),
+          verification_tier: i.verification_tier,
+          last_confirmed_at: i.last_confirmed_at,
+          ttl_hours: i.ttl_hours,
+          operating_hours: publicListText(i.operating_hours),
+          alternate_route: publicListText(i.alternate_route),
+          sources: source ? [{ url: source.url }] : [],
+          help_types: i.help_types ?? null,
+        };
+      }),
+  });
+});
 
 app.get('/api/v1/intake', (req, res) => {
   const flow = typeof req.query.flow === 'string' ? req.query.flow : undefined;
