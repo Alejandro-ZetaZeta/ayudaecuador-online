@@ -1,103 +1,40 @@
 import assert from 'node:assert/strict';
-import { afterEach, beforeEach, test } from 'node:test';
-import { authorizePending, removePending, savePending, sendPending } from '../src/public/pending';
+import { afterEach, beforeEach, mock, test } from 'node:test';
+import { removePending, savePending, sendPending } from '../src/public/pending';
 import {
-  changePending, consentPending, deletePending, insertPending, openPending,
+  changePending, deletePending, insertPending, openPending,
   pendingSnapshot, readPendingRecord, sealPending, type StoredPending,
 } from '../src/public/pendingStorage';
-
-function memoryDatabase(initial: StoredPending[] = []) {
-  let data = new Map(initial.map((item) => [item.key, structuredClone(item)]));
-  let tail = Promise.resolve();
-  const factory = {
-    open() {
-      const request: any = {};
-      queueMicrotask(() => {
-        request.result = {
-          close() {},
-          transaction() {
-            const tx: any = { error: null };
-            let local: Map<string, StoredPending>;
-            let aborted = false;
-            let complete = false;
-            let pending = 0;
-            let release: () => void;
-            const turn = tail;
-            tail = new Promise<void>((resolve) => { release = resolve; });
-            const ready = turn.then(() => { local = structuredClone(data); });
-            const finish = () => queueMicrotask(() => {
-              if (pending || aborted || complete) return;
-              complete = true;
-              data = local;
-              tx.oncomplete?.();
-              release();
-            });
-            tx.abort = () => {
-              if (aborted) return;
-              aborted = true;
-              ready.then(() => { tx.onabort?.(); release(); });
-            };
-            const operation = (run: () => unknown) => {
-              const req: any = {};
-              pending++;
-              ready.then(() => {
-                if (aborted) return;
-                try { req.result = structuredClone(run()); req.onsuccess?.(); }
-                catch (error) { tx.error = error; tx.abort(); }
-                pending--;
-                finish();
-              });
-              return req;
-            };
-            tx.objectStore = () => ({
-              getAll: () => operation(() => [...local.values()]),
-              get: (key: string) => operation(() => local.get(key)),
-              put: (item: StoredPending) => operation(() => { local.set(item.key, structuredClone(item)); return item.key; }),
-              add: (item: StoredPending) => operation(() => {
-                if (local.has(item.key)) throw new DOMException('duplicado', 'ConstraintError');
-                local.set(item.key, structuredClone(item));
-                return item.key;
-              }),
-              delete: (key: string) => operation(() => { local.delete(key); }),
-            });
-            ready.then(finish);
-            return tx;
-          },
-        };
-        request.onsuccess?.();
-      });
-      return request;
-    },
-  };
-  Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: factory });
-  return { rows: () => structuredClone([...data.values()]) };
-}
+import { memoryDatabase } from './memory-database';
 
 const idb = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
 const windowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window');
 const xhrDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'XMLHttpRequest');
 const cryptoDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
-const now = Date.now;
+const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
 const fixed = Date.parse('2026-12-23T12:00:00Z');
 const saved_at = new Date(fixed).toISOString();
 const payload = (key: string) => ({
   kind: 'ayuda', idempotency_key: key, written_at: saved_at,
   phone: '0991234567', details: 'Necesito medicina', photos: ['data:image/jpeg;base64,privada'],
 });
+const DAY = 86_400_000;
+const after = (ms: number) => mock.timers.setTime(fixed + ms);
 const legacy = (key: string): StoredPending => ({ key, kind: 'ayuda', saved_at, payload: payload(key) });
 
 beforeEach(() => {
-  Date.now = () => fixed;
+  mock.timers.enable({ apis: ['Date'], now: fixed });
   Object.defineProperty(globalThis, 'window', { configurable: true, value: new EventTarget() });
 });
 afterEach(() => {
-  Date.now = now;
+  mock.timers.reset();
   if (idb) Object.defineProperty(globalThis, 'indexedDB', idb);
   else Reflect.deleteProperty(globalThis, 'indexedDB');
   if (windowDescriptor) Object.defineProperty(globalThis, 'window', windowDescriptor);
   else Reflect.deleteProperty(globalThis, 'window');
   if (xhrDescriptor) Object.defineProperty(globalThis, 'XMLHttpRequest', xhrDescriptor);
   else Reflect.deleteProperty(globalThis, 'XMLHttpRequest');
+  if (navigatorDescriptor) Object.defineProperty(globalThis, 'navigator', navigatorDescriptor);
   if (cryptoDescriptor) Object.defineProperty(globalThis, 'crypto', cryptoDescriptor);
   else Reflect.deleteProperty(globalThis, 'crypto');
 });
@@ -135,55 +72,72 @@ test('cifra todo el contenido con una clave no exportable por registro y valida 
   await assert.rejects(openPending(first, { ...item, saved_at: '2026-12-22T12:00:00Z' }), { name: 'DataError' });
 });
 
-test('guardar requiere permiso explícito y nunca sobrescribe una clave existente', async () => {
+test('guardar cifra sin pedir otro permiso y nunca sobrescribe una clave existente', async () => {
   const db = memoryDatabase();
-  await assert.rejects(insertPending('ayuda', 'nuevo', payload('nuevo'), false), { name: 'NotAllowedError' });
-  assert.deepEqual(db.rows(), []);
-  await insertPending('ayuda', 'nuevo', payload('nuevo'), true);
+  await insertPending('ayuda', 'nuevo', payload('nuevo'));
   const stored = db.rows()[0];
   assert.equal(stored.payload, undefined);
   assert.ok(stored.sealed);
-  await assert.rejects(insertPending('ayuda', 'nuevo', { ...payload('nuevo'), details: 'cambio' }, true), { name: 'ConstraintError' });
+  await assert.rejects(insertPending('ayuda', 'nuevo', { ...payload('nuevo'), details: 'cambio' }), { name: 'ConstraintError' });
   assert.equal((await readPendingRecord('nuevo')).payload.details, 'Necesito medicina');
 });
 
-test('migrar conserva idempotencia, fecha original y comprobantes, sin autorizar otros registros', async () => {
-  const receipt: StoredPending = { key: 'recibo', kind: 'ayuda', saved_at, payload: null, sent: { id: 'AE-123', no_photos: true } };
-  const db = memoryDatabase([legacy('uno'), legacy('dos'), receipt]);
-  const snapshot = await pendingSnapshot();
-  assert.equal(snapshot.storageError, false);
-  assert.equal(snapshot.items.length, 3);
-  assert.equal(snapshot.items.find((item) => item.key === 'uno')?.needsConsent, true);
-  assert.equal(JSON.stringify(snapshot.items).includes('Necesito medicina'), false);
-  assert.equal(JSON.stringify(db.rows()).includes('Necesito medicina'), false);
-  const migrated = await readPendingRecord('uno');
-  assert.equal(migrated.payload.idempotency_key, 'uno');
-  assert.equal(migrated.payload.written_at, saved_at);
-  assert.deepEqual(snapshot.items.find((item) => item.key === 'recibo')?.sent, receipt.sent);
-  await consentPending('uno');
-  const items = (await pendingSnapshot()).items;
-  assert.equal(items.find((item) => item.key === 'uno')?.needsConsent, undefined);
-  assert.equal(items.find((item) => item.key === 'dos')?.needsConsent, true);
+test('guardar pide al navegador conservar la copia, y sin espacio avisa a quien llama', async () => {
+  const db = memoryDatabase();
+  let asked = 0;
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { storage: { persist: async () => { asked++; throw new Error('no se puede'); } } } });
+  await savePending('ayuda', 'uno', payload('uno'));
+  assert.equal(asked, 1);
+  db.faults.full = true;
+  await assert.rejects(savePending('ayuda', 'dos', payload('dos')), { name: 'QuotaExceededError' });
+  assert.deepEqual(db.rows().map((item) => item.key), ['uno']);
 });
 
-test('contenido vence a las 24 horas y avisos y comprobantes se borran a las 48 incluso sin conexión', async () => {
-  const db = memoryDatabase([legacy('vence'), { key: 'recibo', kind: 'ayuda', saved_at, sent: { id: 'AE-123', no_photos: false } }]);
-  await pendingSnapshot();
-  Date.now = () => fixed + 24 * 60 * 60 * 1000;
-  const expired = await pendingSnapshot();
-  assert.equal(expired.items.find((item) => item.key === 'vence')?.expired, true);
-  assert.ok(expired.items.find((item) => item.key === 'recibo')?.sent);
-  assert.equal(db.rows().find((item) => item.key === 'vence')?.sealed, undefined);
-  await assert.rejects(readPendingRecord('vence'), { name: 'DataError' });
-  await assert.rejects(consentPending('vence'), { name: 'DataError' });
-  Date.now = () => fixed + 48 * 60 * 60 * 1000;
+test('lo pendiente de la versión anterior se cifra y se envía solo, con su clave y su hora originales', async () => {
+  const receipt: StoredPending = { key: 'recibo', kind: 'ayuda', saved_at, payload: null, sent: { id: 'AE-1', no_photos: true } };
+  const db = memoryDatabase([legacy('uno'), legacy('dos'), receipt]);
+  after(3 * DAY);
+  const snapshot = await pendingSnapshot();
+  assert.equal(snapshot.storageError, false);
+  assert.deepEqual(snapshot.items.map(({ key, saved_at: at, sent }) => ({ key, at, sent })), [
+    { key: 'uno', at: saved_at, sent: undefined }, { key: 'dos', at: saved_at, sent: undefined }, { key: 'recibo', at: saved_at, sent: receipt.sent },
+  ]);
+  assert.equal(JSON.stringify(snapshot.items).includes('Necesito medicina'), false);
+  assert.equal(JSON.stringify(db.rows()).includes('Necesito medicina'), false);
+  const requests = network();
+  await sendPending();
+  assert.deepEqual(requests.map((body) => [body.idempotency_key, body.written_at]), [['uno', saved_at], ['dos', saved_at]]);
+  for (const item of db.rows().filter(({ key }) => key !== 'recibo')) {
+    assert.equal(item.sent?.id, 'AE-123');
+    assert.equal(item.sealed, undefined);
+    assert.equal(item.payload, undefined);
+  }
+});
+
+test('lo que falta enviar no vence nunca; el código vence 48 horas después de la entrega', async () => {
+  const db = memoryDatabase([legacy('vieja'), { key: 'recibo', kind: 'ayuda', saved_at, sent: { id: 'AE-1', no_photos: false } }]);
+  await insertPending('ayuda', 'nueva', payload('nueva'));
+  for (const days of [1, 2, 30, 400]) {
+    after(days * DAY);
+    const { items } = await pendingSnapshot();
+    for (const key of ['vieja', 'nueva']) {
+      assert.deepEqual(items.find((item) => item.key === key), { key, kind: 'ayuda', saved_at }, `${days} días`);
+      assert.deepEqual((await readPendingRecord(key)).payload, payload(key));
+    }
+  }
+  network();
+  await sendPending();
+  // Llegó 400 días después: el código se ve 48 horas desde ese momento, no desde que se guardó.
+  after(400 * DAY + 2 * DAY - 1);
+  assert.deepEqual((await pendingSnapshot()).items.map((item) => item.sent?.id), ['AE-123', 'AE-123']);
+  after(400 * DAY + 2 * DAY);
   assert.deepEqual((await pendingSnapshot()).items, []);
   assert.deepEqual(db.rows(), []);
 });
 
 test('si se cancela durante el cifrado no reaparece el envío', async () => {
   const db = memoryDatabase();
-  const save = insertPending('ayuda', 'cifrando', payload('cifrando'), true);
+  const save = insertPending('ayuda', 'cifrando', payload('cifrando'));
   await deletePending('cifrando');
   await assert.rejects(save, { name: 'AbortError' });
   assert.deepEqual(db.rows(), []);
@@ -191,12 +145,12 @@ test('si se cancela durante el cifrado no reaparece el envío', async () => {
 
 test('borrado concurrente impide restaurar un registro o pisar su reemplazo con un resultado antiguo', async () => {
   const db = memoryDatabase();
-  await insertPending('ayuda', 'cancela', payload('cancela'), true);
+  await insertPending('ayuda', 'cancela', payload('cancela'));
   const { item } = await readPendingRecord('cancela');
   await deletePending('cancela');
   assert.equal(await changePending(item, { ...item, sent: { id: 'AE-123', no_photos: false } }), false);
   assert.deepEqual(db.rows(), []);
-  await insertPending('ayuda', 'cancela', { ...payload('cancela'), details: 'reemplazo' }, true);
+  await insertPending('ayuda', 'cancela', { ...payload('cancela'), details: 'reemplazo' });
   assert.equal(await changePending(item, { ...item, error: 'viejo' }), false);
   assert.equal((await readPendingRecord('cancela')).payload.details, 'reemplazo');
 });
@@ -209,18 +163,30 @@ test('una migración que termina después de borrar no vuelve a crear el registr
   assert.deepEqual(db.rows(), []);
 });
 
-test('corrupción se muestra ilegible y se puede borrar sin exponer datos', async () => {
+test('una copia que no abre se avisa, no se borra sola y se envía si vuelve a abrir', async () => {
   const db = memoryDatabase();
-  await insertPending('ayuda', 'roto', payload('roto'), true);
+  await insertPending('ayuda', 'roto', payload('roto'));
+  await insertPending('ayuda', 'sano', payload('sano'));
   const { item } = await readPendingRecord('roto');
-  const corrupt = { ...item, sealed: { ...item.sealed!, ciphertext: new ArrayBuffer(0) } };
-  await changePending(item, corrupt);
+  const good = item.sealed!;
+  await changePending(item, { ...item, sealed: { ...good, ciphertext: new ArrayBuffer(0) } });
+  const requests = network();
+  await sendPending();
+  assert.deepEqual(requests.map((body) => body.idempotency_key), ['sano']);
   await assert.rejects(readPendingRecord('roto'), { name: 'DataError' });
-  const snapshot = await pendingSnapshot();
-  assert.equal(snapshot.items[0].unreadable, true);
-  assert.equal(db.rows()[0].sealed, undefined);
+  after(30 * DAY);
+  const broken = (await pendingSnapshot()).items.find(({ key }) => key === 'roto');
+  assert.equal(broken?.unreadable, true);
+  const row = db.rows().find(({ key }) => key === 'roto')!;
+  assert.ok(row.sealed);
+  await changePending(row, { ...row, sealed: good });
+  await sendPending();
+  assert.deepEqual(requests.map((body) => body.idempotency_key), ['sano', 'roto']);
+  const sent = (await pendingSnapshot()).items.find(({ key }) => key === 'roto');
+  assert.equal(sent?.sent?.id, 'AE-123');
+  assert.equal(sent?.unreadable, undefined);
   await deletePending('roto');
-  assert.deepEqual((await pendingSnapshot()).items, []);
+  assert.deepEqual((await pendingSnapshot()).items.map(({ key }) => key), []);
 });
 
 test('almacenamiento bloqueado falla pronto y cierra una apertura que llegue tarde', async () => {
@@ -236,41 +202,63 @@ test('almacenamiento bloqueado falla pronto y cierra una apertura que llegue tar
   assert.equal(closed, true);
 });
 
-test('sin criptografía una migración fallida sigue visible y borrable, y el plazo aún elimina el contenido', async () => {
-  const db = memoryDatabase([legacy('sin-cifrado'), legacy('vence-sin-cifrado')]);
-  Object.defineProperty(globalThis, 'crypto', { configurable: true, value: undefined });
-  const snapshot = await pendingSnapshot();
-  assert.equal(snapshot.storageError, true);
-  assert.equal(snapshot.items.length, 2);
-  assert.equal(snapshot.items[0].unreadable, true);
-  assert.equal(JSON.stringify(snapshot.items).includes('Necesito medicina'), false);
-  assert.equal(db.rows()[0].payload?.details, 'Necesito medicina');
-  await deletePending('sin-cifrado');
-  Date.now = () => fixed + 24 * 60 * 60 * 1000;
-  const expired = await pendingSnapshot();
-  assert.equal(expired.items[0].expired, true);
-  assert.equal(db.rows()[0].payload, undefined);
+test('si no se puede cifrar lo de la versión anterior, se conserva como estaba y se envía igual', async () => {
+  for (const fault of ['sin cifrado', 'sin espacio'] as const) {
+    const db = memoryDatabase([legacy('uno'), legacy('dos')]);
+    if (fault === 'sin cifrado') Object.defineProperty(globalThis, 'crypto', { configurable: true, value: undefined });
+    else db.faults.full = true;
+    const snapshot = await pendingSnapshot();
+    assert.equal(snapshot.storageError, false, fault);
+    assert.deepEqual(snapshot.items, ['uno', 'dos'].map((key) => ({ key, kind: 'ayuda', saved_at })), fault);
+    assert.deepEqual(db.rows(), [legacy('uno'), legacy('dos')], fault);
+    if (fault === 'sin espacio') {
+      // El servidor lo recibe aunque el teléfono no pueda anotarlo: el siguiente intento usa la misma clave.
+      const requests = network();
+      await assert.rejects(sendPending(), { name: 'QuotaExceededError' });
+      assert.deepEqual(requests.map((body) => body.idempotency_key), ['uno', 'dos']);
+      db.faults.full = false;
+    } else {
+      network((xhr) => xhr.respond(503, { error: 'ocupado' }));
+      await sendPending();
+      Object.defineProperty(globalThis, 'crypto', cryptoDescriptor!);
+    }
+    await pendingSnapshot();
+    assert.ok(db.rows().every((item) => item.sealed && !item.payload), 'se cifra en cuanto se puede');
+    assert.deepEqual((await readPendingRecord('uno')).payload, payload('uno'));
+  }
 });
 
-test('enviar ahora no transmite registros antiguos; autorizar solo transmite el elegido', async () => {
-  const db = memoryDatabase([legacy('uno'), legacy('dos')]);
+test('uno que falla no detiene el envío de los demás', async () => {
+  const db = memoryDatabase([legacy('uno'), legacy('dos'), legacy('tres')]);
+  await pendingSnapshot();
+  let count = 0;
+  const requests = network((xhr) => {
+    // El primero llega, pero su código no se puede guardar.
+    db.faults.full = ++count === 1;
+    xhr.respond(200, { id: `AE-${count}`, photos_saved: 1 });
+  });
+  await assert.rejects(sendPending(), { name: 'QuotaExceededError' });
+  assert.deepEqual(requests.map((body) => body.idempotency_key), ['uno', 'dos', 'tres']);
+  assert.deepEqual(db.rows().map((item) => item.sent?.id), [undefined, 'AE-2', 'AE-3']);
+});
+
+test('borrarlo mientras se abre la copia impide que salga', async () => {
+  memoryDatabase();
+  await insertPending('ayuda', 'arrepentido', payload('arrepentido'));
   const requests = network();
-  await sendPending();
-  assert.equal(requests.length, 0);
-  await authorizePending('uno');
-  assert.deepEqual(requests.map((body) => body.idempotency_key), ['uno']);
-  const snapshot = await pendingSnapshot();
-  assert.equal(snapshot.items.find((item) => item.key === 'uno')?.sent?.id, 'AE-123');
-  assert.equal(snapshot.items.find((item) => item.key === 'dos')?.needsConsent, true);
-  const sent = db.rows().find((item) => item.key === 'uno')!;
-  assert.equal(sent.sealed, undefined);
-  assert.equal(sent.payload, undefined);
+  const decrypt = crypto.subtle.decrypt.bind(crypto.subtle);
+  mock.method(crypto.subtle, 'decrypt', async (...args: Parameters<typeof decrypt>) => {
+    await deletePending('arrepentido');
+    return decrypt(...args);
+  });
+  try { await sendPending(); } finally { mock.restoreAll(); }
+  assert.deepEqual(requests, []);
 });
 
-test('guardar inicia el plazo hoy y reintentar conserva la clave y written_at original', async () => {
+test('reintentar conserva la clave y la hora original', async () => {
   const db = memoryDatabase();
   const written_at = new Date(fixed - 2 * 60 * 60 * 1000).toISOString();
-  await savePending('ayuda', 'reintento', { ...payload('reintento'), written_at }, true);
+  await savePending('ayuda', 'reintento', { ...payload('reintento'), written_at });
   assert.equal(db.rows()[0].saved_at, saved_at);
   assert.equal((await readPendingRecord('reintento')).payload.written_at, written_at);
   let attempt = 0;
@@ -280,6 +268,7 @@ test('guardar inicia el plazo hoy y reintentar conserva la clave y written_at or
   });
   await sendPending();
   assert.equal((await pendingSnapshot()).items[0].error, undefined);
+  after(20 * DAY);
   await sendPending();
   assert.deepEqual(requests.map((body) => [body.idempotency_key, body.written_at]), [
     ['reintento', written_at], ['reintento', written_at],
@@ -289,7 +278,7 @@ test('guardar inicia el plazo hoy y reintentar conserva la clave y written_at or
 
 test('un rechazo conserva el contenido para corregir y solo persiste un aviso neutro', async () => {
   const db = memoryDatabase();
-  await savePending('ayuda', 'rechazado', payload('rechazado'), true);
+  await savePending('ayuda', 'rechazado', payload('rechazado'));
   network((xhr) => xhr.respond(400, { error: 'No es válido el teléfono 0991234567' }));
   await sendPending();
   const item = (await pendingSnapshot()).items[0];
@@ -300,7 +289,7 @@ test('un rechazo conserva el contenido para corregir y solo persiste un aviso ne
 
 test('cancelar mientras hay una petición en curso no restaura el registro al llegar la respuesta', async () => {
   const db = memoryDatabase();
-  await savePending('ayuda', 'en-curso', payload('en-curso'), true);
+  await savePending('ayuda', 'en-curso', payload('en-curso'));
   let respond: () => void;
   let started: () => void;
   const sent = new Promise<void>((resolve) => { started = resolve; });
@@ -313,31 +302,20 @@ test('cancelar mientras hay una petición en curso no restaura el registro al ll
   assert.deepEqual(db.rows(), []);
 });
 
-test('no inicia una petición cuando el contenido acaba de vencer', async () => {
-  memoryDatabase([legacy('vencido')]);
-  await pendingSnapshot();
-  Date.now = () => fixed + 24 * 60 * 60 * 1000;
-  const requests = network();
-  await sendPending();
-  assert.deepEqual(requests, []);
-  assert.equal((await pendingSnapshot()).items[0].expired, true);
-});
-
-test('la confirmación en curso puede llegar después de vencer sin restaurar datos ni avisos borrados', async () => {
+test('la confirmación que llega días después guarda el código, salvo que la persona ya lo borró', async () => {
   for (const borrar of [false, true]) {
     const db = memoryDatabase();
-    Date.now = () => fixed;
-    await savePending('ayuda', 'en-vuelo', payload('en-vuelo'), true);
-    Date.now = () => fixed + 86_400_000 - 10_000;
+    after(0);
+    await savePending('ayuda', 'en-vuelo', payload('en-vuelo'));
+    after(3 * DAY);
     let respond!: () => void;
     let started!: () => void;
     const sent = new Promise<void>((resolve) => { started = resolve; });
     const requests = network((xhr) => { respond = () => xhr.respond(200, { id: 'AE-123', photos_saved: 1 }); started(); });
     const sending = sendPending();
     await sent;
-    Date.now = () => fixed + 86_400_000;
-    assert.equal((await pendingSnapshot()).items[0].expired, true);
-    assert.equal(db.rows()[0].sealed, undefined);
+    after(5 * DAY);
+    assert.deepEqual((await pendingSnapshot()).items, [{ key: 'en-vuelo', kind: 'ayuda', saved_at }]);
     if (borrar) await removePending('en-vuelo');
     respond();
     await sending;
@@ -345,7 +323,6 @@ test('la confirmación en curso puede llegar después de vencer sin restaurar da
     if (borrar) assert.deepEqual(db.rows(), []);
     else {
       assert.equal(db.rows()[0].sent?.id, 'AE-123');
-      assert.equal(db.rows()[0].expired, undefined);
       assert.equal(db.rows()[0].sealed, undefined);
     }
   }
