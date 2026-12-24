@@ -148,7 +148,7 @@ export default function PublicOsmMap({ points, from, fit, province, zone, area, 
     if (!map || !area?.length) return;
     const layer = L.featureGroup().addTo(map);
     for (const { polygons, severity } of area) {
-      L.polygon(polygons.map((ring) => [ring]), { pane: 'zona', interactive: false, color: ZONE.edge, weight: 1.5, opacity: 0.6, fillColor: LEVEL[severity], fillOpacity: 0.4 }).addTo(layer);
+      L.polygon(polygons.map((ring) => [ring]), { pane: 'zona', interactive: false, color: ZONE.edge, weight: 1.5, opacity: 0.6, fillColor: LEVEL[severity], fillOpacity: severity === 'Extreme' ? 0.65 : 0.4 }).addTo(layer);
     }
     map.fitBounds(layer.getBounds(), { padding: [24, 24], animate: false });
     return () => { layer.remove(); };
