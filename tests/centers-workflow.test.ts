@@ -33,6 +33,23 @@ describe('centros: solicitudes, cambios y avisos se guardan', { timeout: 60000 }
     return { status: res.status, body: data as Any };
   };
   const centers = async () => (await call('GET', '/api/public/centers')).body.centers as Any[];
+  /**
+   * Una carpeta con el nombre del archivo hace fallar el guardado, igual en Linux que en Windows y también si las pruebas
+   * corren como root. El archivo se aparta antes y vuelve después, sin cambios.
+   */
+  const withoutDisk = async (step: () => Promise<void>) => {
+    const file = path.join(dir, 'centers.json');
+    const aside = `${file}.aparte`;
+    const existed = fs.existsSync(file);
+    if (existed) fs.renameSync(file, aside);
+    fs.mkdirSync(file);
+    try {
+      await step();
+    } finally {
+      fs.rmdirSync(file);
+      if (existed) fs.renameSync(aside, file);
+    }
+  };
 
   before(boot);
   after(async () => {
@@ -206,13 +223,10 @@ describe('centros: solicitudes, cambios y avisos se guardan', { timeout: 60000 }
   });
 
   it('si no se puede guardar, lo dice y no cambia nada', async () => {
-    fs.chmodSync(dir, 0o500);
-    try {
+    await withoutDisk(async () => {
       const failed = await call('PATCH', `/api/v1/centers/${other}`, { operational_status: 'cerrado_temporal' }, 'coordinator');
       assert.equal(failed.status, 503);
-    } finally {
-      fs.chmodSync(dir, 0o700);
-    }
+    });
     assert.equal((await centers()).find((c) => c.slug === other)!.operational_status, 'activo');
   });
 });
