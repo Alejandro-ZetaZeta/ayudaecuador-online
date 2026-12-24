@@ -7,9 +7,8 @@ export interface PendingReport {
   saved_at: string;
   sent?: { id: string; no_photos: boolean };
   error?: string;
-  expired?: boolean;
+  /** La copia cifrada no se pudo abrir. Se conserva y se vuelve a intentar. */
   unreadable?: boolean;
-  needsConsent?: boolean;
 }
 
 export interface SealedPending {
@@ -20,14 +19,15 @@ export interface SealedPending {
 
 export interface StoredPending extends PendingReport {
   token?: string;
-  expiredFrom?: string;
   sealed?: SealedPending;
-  /** Solo existe en registros de la versión anterior, hasta su migración. */
+  /** Cuándo se confirmó la entrega: desde ahí cuenta el plazo del código. */
+  sent_at?: string;
+  /** Solo existe en registros de la versión anterior, hasta que se logran cifrar. */
   payload?: Record<string, unknown> | null;
 }
 
-const CONTENT_MS = 24 * 60 * 60 * 1000;
-const NOTICE_MS = 48 * 60 * 60 * 1000;
+/** Solo vence el código de lo que ya llegó. Lo que falta enviar no vence nunca. */
+const RECEIPT_MS = 48 * 60 * 60 * 1000;
 const STORAGE_MS = 10_000;
 export const REJECTED = 'No se pudo enviar. Revisa los datos antes de volver a intentarlo.';
 const unavailable = () => new DOMException('No se pudo usar el almacenamiento de este teléfono.', 'InvalidStateError');
@@ -142,9 +142,7 @@ export function changePending(expected: StoredPending, next: StoredPending | nul
     const request = store.get(expected.key);
     request.onsuccess = () => {
       const current: StoredPending | undefined = request.result;
-      // Un envío iniciado antes de vencer aún puede recibir su código, sin recuperar el contenido.
-      const lateReceipt = next?.sent && current?.expired && expected.token && current.expiredFrom === expected.token;
-      if (!current || (!lateReceipt && !same(current, expected))) { done(false); return; }
+      if (!current || !same(current, expected)) { done(false); return; }
       if (next) store.put({ ...next, token });
       else store.delete(expected.key);
       done(true);
@@ -152,74 +150,59 @@ export function changePending(expected: StoredPending, next: StoredPending | nul
   });
 }
 
+const validDate = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : undefined;
+
 export function pendingMetadata(item: StoredPending): PendingReport {
   return {
-    key: item.key, kind: item.kind, saved_at: item.saved_at,
+    key: item.key, kind: item.kind, saved_at: validDate(item.saved_at) ?? new Date().toISOString(),
     ...(item.sent ? { sent: { id: item.sent.id, no_photos: item.sent.no_photos } } : {}),
     ...(item.error ? { error: REJECTED } : {}),
-    ...(item.expired ? { expired: true } : {}),
     ...(item.unreadable ? { unreadable: true } : {}),
-    ...(item.needsConsent || item.payload ? { needsConsent: true } : {}),
   };
 }
 
+/** Lo que se envía de un registro de la versión anterior, con su clave y su hora originales. */
+const legacyPayload = (item: StoredPending) => ({
+  ...item.payload, kind: item.kind, idempotency_key: item.key,
+  written_at: validDate(item.payload?.written_at) ?? validDate(item.saved_at) ?? new Date().toISOString(),
+});
+
 async function maintain(item: StoredPending): Promise<void> {
-  const age = Date.now() - Date.parse(item.saved_at);
-  if (age >= NOTICE_MS) { await changePending(item, null); return; }
-  if (!Number.isFinite(age) || age >= CONTENT_MS) {
-    if (item.sealed || item.payload || !Number.isFinite(age)) {
-      const metadata = pendingMetadata(item);
-      await changePending(item, {
-        ...metadata, saved_at: Number.isFinite(age) ? item.saved_at : new Date(Date.now()).toISOString(),
-        ...(item.sent ? {} : { expired: true, expiredFrom: item.token }), needsConsent: false,
-      });
-    }
-    return;
-  }
   if (item.sent) {
-    if (item.payload || item.sealed || item.error) {
-      const { error: _error, needsConsent: _consent, ...metadata } = pendingMetadata(item);
-      await changePending(item, metadata);
+    if (Date.now() - Date.parse(item.sent_at ?? '') >= RECEIPT_MS) await changePending(item, null);
+    else if (!validDate(item.sent_at) || item.payload || item.sealed) {
+      const { key, kind, saved_at, sent } = pendingMetadata(item);
+      await changePending(item, { key, kind, saved_at, sent, sent_at: validDate(item.sent_at) ?? new Date().toISOString() });
     }
-    return;
-  }
-  if (item.payload) {
-    const payload = { ...item.payload, written_at: validWrittenAt(item.payload.written_at) ?? item.saved_at };
-    const sealed = await sealPending(payload, item);
-    await changePending(item, { ...pendingMetadata(item), needsConsent: true, sealed });
-    return;
-  }
-  if (!item.expired && !item.unreadable && !item.sealed) {
-    await changePending(item, { ...pendingMetadata(item), unreadable: true });
+  } else if (item.payload) {
+    const metadata = pendingMetadata(item);
+    let sealed: SealedPending;
+    // Si este navegador no puede cifrarlo, el pedido se conserva como estaba y se envía igual.
+    try { sealed = await sealPending(legacyPayload(item), metadata); } catch { return; }
+    await changePending(item, { ...metadata, sealed }).catch(() => {});
+  } else if (!item.sealed && !item.unreadable) {
+    await changePending(item, { ...item, unreadable: true });
   }
 }
-
-const validWrittenAt = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : undefined;
 
 export async function pendingSnapshot(): Promise<{ items: PendingReport[]; storageError: boolean }> {
   let storageError = false;
-  const failed = new Set<string>();
   for (const item of await rows()) {
-    try { await maintain(item); }
-    catch { storageError = true; failed.add(item.key); }
+    try { await maintain(item); } catch { storageError = true; }
   }
-  return {
-    items: (await rows()).map((item) => ({ ...pendingMetadata(item), ...(failed.has(item.key) ? { unreadable: true } : {}) })),
-    storageError,
-  };
+  return { items: (await rows()).map(pendingMetadata), storageError };
 }
 
 const saving = new Map<string, symbol>();
 
-export async function insertPending(kind: QuickReportKind, key: string, payload: Record<string, unknown>, authorized: boolean): Promise<void> {
-  if (authorized !== true) throw new DOMException('Autoriza guardar este envío en el teléfono.', 'NotAllowedError');
+export async function insertPending(kind: QuickReportKind, key: string, payload: Record<string, unknown>): Promise<void> {
   if (saving.has(key)) throw new DOMException('Este envío ya se está guardando.', 'ConstraintError');
   const started = Symbol();
   saving.set(key, started);
   try {
-    const saved_at = new Date(Date.now()).toISOString();
+    const saved_at = new Date().toISOString();
     const item: StoredPending = { key, kind, saved_at, token: newKey() };
-    const sealed = await sealPending({ ...payload, written_at: validWrittenAt(payload.written_at) ?? saved_at }, item);
+    const sealed = await sealPending({ ...payload, written_at: validDate(payload.written_at) ?? saved_at }, item);
     await transaction<void>('readwrite', (store, done) => {
       if (saving.get(key) !== started) throw new DOMException('Se canceló el envío.', 'AbortError');
       store.add({ ...item, sealed });
@@ -236,26 +219,23 @@ export async function deletePending(key: string): Promise<void> {
 }
 
 export async function readPendingRecord(key: string): Promise<{ item: StoredPending; payload: Record<string, unknown> }> {
-  let item = await get(key);
-  if (!item) throw unreadable();
-  await maintain(item);
-  item = await get(key);
-  if (!item || item.sent || item.expired || item.unreadable || !item.sealed) throw unreadable();
+  const item = await get(key);
+  if (!item || item.sent) throw unreadable();
+  if (item.payload) return { item, payload: legacyPayload(item) };
+  if (!item.sealed) throw unreadable();
   let payload: Record<string, unknown>;
   try { payload = await openPending(item.sealed, item); }
   catch (error) {
-    if (error instanceof DOMException && error.name === 'DataError') {
-      await changePending(item, { ...pendingMetadata(item), unreadable: true });
-    }
+    // La copia no se borra: puede abrir en otro intento, y solo la persona decide descartarla.
+    if (!item.unreadable && error instanceof DOMException && error.name === 'DataError') await changePending(item, { ...item, unreadable: true });
     throw error;
   }
+  if (item.unreadable) {
+    const { unreadable: _unreadable, ...readable } = item;
+    await changePending(item, readable);
+    return readPendingRecord(key);
+  }
   const current = await get(key);
-  if (!current || !same(current, item) || Date.now() - Date.parse(item.saved_at) >= CONTENT_MS) throw unreadable();
+  if (!current || !same(current, item)) throw unreadable();
   return { item, payload };
-}
-
-export async function consentPending(key: string): Promise<void> {
-  const { item } = await readPendingRecord(key);
-  const { error: _error, unreadable: _unreadable, needsConsent: _consent, ...next } = item;
-  if (!await changePending(item, next)) throw new DOMException('El envío ya cambió o se borró.', 'AbortError');
 }

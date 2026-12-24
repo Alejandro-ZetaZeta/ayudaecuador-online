@@ -19,9 +19,10 @@ Qué puede hacer cada persona y dónde está en la app. Para temas técnicos, le
 
 - Los pedidos de ayuda son privados: solo los ven coordinación y administración.
 - Al enviar un pedido sale un código. Sirve para identificarlo si hablas con el equipo. Todavía no se puede consultar el estado en la app.
-- Si pierdes la señal y falta la confirmación, puedes reintentar o autorizar que el navegador guarde el pedido y sus fotos cifrados. Para guardarlo, marca la casilla y pulsa **Guardar y enviar al volver la señal**.
-- Deja la página abierta o vuelve a abrirla en el mismo navegador con internet antes de 24 horas. Si el envío vence, tendrás que llenar el formulario de nuevo. Si hay un envío de la versión anterior, revisa el aviso y elige **Autorizar y enviar** o **Borrar**.
-- Mientras esperas, puedes pulsar **Borrar** y confirmar para detener los reintentos. Si aparece un código, el equipo ya recibió el envío. Anótalo antes de borrar el comprobante.
+- Si pierdes la señal al enviar, una copia del pedido y sus fotos queda cifrada en tu teléfono. No tienes que hacer nada para guardarla. Verás «Falta confirmar la entrega».
+- Se envía al volver la señal, **con la página abierta**. Si la cierras, vuelve a abrirla en el mismo navegador, aunque hayan pasado días: lo que falta enviar no vence. No borres los datos del navegador, porque también borras esa copia.
+- Cualquiera que use ese navegador puede abrir la copia. Si compartes el teléfono, puedes borrarla en el mismo aviso.
+- Pulsa **Borrar** y confirma para detener los reintentos. Si aparece un código, el equipo ya recibió el envío. Anótalo: se borra a las 48 horas.
 
 ### Registrar un centro
 

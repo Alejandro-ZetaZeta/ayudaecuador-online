@@ -12,6 +12,7 @@ import { ItemList } from '../ItemList';
 import { savePending, usePending } from '../pending';
 import { newKey, SendError, sendReport, shrinkPhoto } from '../submit';
 import LegalLine from '../LegalLine';
+import PendingCopy, { forget } from '../PendingCopy';
 
 const COPY = {
   ayuda: {
@@ -42,7 +43,11 @@ const COPY = {
   },
 } satisfies Record<QuickReportKind, Record<string, string>>;
 
-export interface Draft { topic: string; province: string; place: string; details: string; phone: string; at: Coords | null }
+export interface Draft {
+  topic: string; province: string; place: string; details: string; phone: string; at: Coords | null;
+  /** Clave de la copia rechazada que este borrador corrige. Se borra cuando la corregida ya se envió o se guardó. */
+  fixes?: string;
+}
 type ErrorKey = 'topic' | 'province' | 'place' | 'details' | 'phone';
 type Errors = Partial<Record<ErrorKey, string>>;
 const EMPTY: Draft = { topic: '', province: '', place: '', details: '', phone: '', at: null };
@@ -148,17 +153,14 @@ function Waiting({ id }: { id: string }) {
   const title = !loaded || storageError ? 'Estado de tu envío'
     : item?.sent ? 'Listo, ya lo recibimos'
     : !item ? 'Este envío ya no está guardado'
-    : item.expired ? 'El envío venció sin confirmación'
-    : item.unreadable || item.error || item.needsConsent ? 'Tu envío necesita atención'
+    : item.unreadable || item.error ? 'Tu envío necesita atención'
     : 'Lo guardamos en tu teléfono';
   const message = storageError ? 'No pudimos consultar el estado. Vuelve a intentarlo antes de enviar un pedido nuevo.'
     : !loaded ? 'Estamos consultando el estado de tu envío.'
     : item?.sent ? 'Una persona del equipo tiene que leerlo. No sabemos cuánto va a tardar.'
     : !item ? 'Se borró de este dispositivo. Si no anotaste un código, no podemos confirmar si llegó.'
-    : item.expired ? 'Pasaron 24 horas y ya no intentaremos enviarlo. El contenido se borró del dispositivo.'
-    : item.unreadable ? 'No pudimos leer el contenido guardado. Puedes borrarlo en el aviso de arriba.'
-    : item.error || item.needsConsent ? 'Revisa el aviso de arriba para corregir, autorizar o borrar este envío.'
-    : 'Deja esta página abierta, o vuelve a abrirla con señal en las próximas 24 horas. Arriba verás tu código cuando llegue. Puedes cancelar con «Borrar» en el aviso de arriba.';
+    : item.unreadable || item.error ? 'El aviso de arriba dice qué pasó y qué puedes hacer.'
+    : 'Todavía no confirmamos que llegó. Una copia quedó en este teléfono y se enviará cuando vuelva la señal. Deja esta página abierta, o vuelve a abrirla con señal en este navegador. Arriba verás tu código cuando llegue.';
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -169,6 +171,7 @@ function Waiting({ id }: { id: string }) {
       <h1 className="pub-h1" tabIndex={-1} ref={heading}>{title}</h1>
       <div className="pub-stack">
         <p>{message}</p>
+        {item && !item.sent && <PendingCopy id={id} />}
         <p><strong>Esto no avisa al ECU 911.</strong> Si hay peligro, llama ahora. La llamada puede funcionar aunque no tengas internet.</p>
       </div>
       <div className="pub-pair">
@@ -190,10 +193,6 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
   const [errors, setErrors] = useState<Errors>({});
   const [progress, setProgress] = useState<number | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [deferred, setDeferred] = useState<{ key: string; payload: Record<string, unknown> } | null>(null);
-  const [authorized, setAuthorized] = useState(false);
-  const [consentError, setConsentError] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [done, setDone] = useState<{ id: string; noPhotos: boolean } | null>(null);
   const [waiting, setWaiting] = useState(false);
   const attempt = useRef({ body: '', key: '', written_at: '' });
@@ -206,9 +205,6 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
     const next = { ...draft, ...patch };
     setDraft(next);
     saveDraft(kind, next);
-    setDeferred(null);
-    setAuthorized(false);
-    setConsentError(false);
     // Un error ya mostrado se corrige en cuanto el dato queda bien.
     if (Object.keys(errors).length) {
       const now = check(kind, next, photos.length);
@@ -236,9 +232,6 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
 
   const addPhotos = async (files: File[]) => {
     if (!files.length || photoBusy || busy.current || completed.current) return;
-    setDeferred(null);
-    setAuthorized(false);
-    setConsentError(false);
     setPhotoBusy(true);
     setPhotoError(undefined);
     const room = MAX_PHOTOS - photos.length;
@@ -278,7 +271,7 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
       });
       return;
     }
-    const { at, ...text } = draft;
+    const { at, fixes, ...text } = draft;
     const report = {
       kind, ...text, province: at ? '' : text.province, photos, ...(at && { latitude: at.lat, longitude: at.lng }),
     };
@@ -288,43 +281,24 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
     const { key, written_at } = attempt.current;
     const payload = { ...report, lopdp_consent_accepted: true, idempotency_key: key, written_at };
     busy.current = true;
-    setDeferred(null);
-    setAuthorized(false);
-    setConsentError(false);
     setProgress(0);
     try {
-      const sent = await sendReport(payload, setProgress);
+      const sent = await sendReport(payload, setProgress).catch(async (err) => {
+        if (!(err instanceof SendError) || !err.retry) throw err;
+        await savePending(kind, key, payload).catch(() => {
+          throw new Error('No se pudo enviar, y este teléfono no pudo guardar una copia. No cierres esta página e inténtalo otra vez.');
+        });
+      });
       completed.current = true;
       saveDraft(kind, null);
-      setDone({ id: sent.id, noPhotos: photos.length > 0 && sent.photos_saved === 0 });
+      if (fixes) forget(fixes);
+      if (sent) setDone({ id: sent.id, noPhotos: photos.length > 0 && sent.photos_saved === 0 });
+      else setWaiting(true);
     } catch (err) {
       setFailure((err as Error).message);
-      if (err instanceof SendError && err.retry) setDeferred({ key, payload });
     } finally {
       busy.current = false;
       setProgress(null);
-    }
-  };
-
-  const saveForLater = async () => {
-    if (busy.current || completed.current || photoBusy || !deferred) return;
-    if (!authorized) {
-      setConsentError(true);
-      form.current?.querySelector<HTMLInputElement>('[name="deferred-consent"]')?.focus();
-      return;
-    }
-    busy.current = true;
-    setSaving(true);
-    try {
-      await savePending(kind, deferred.key, deferred.payload, true);
-      completed.current = true;
-      saveDraft(kind, null);
-      setWaiting(true);
-    } catch {
-      setFailure('No pudimos guardar el envío en este dispositivo. Libera espacio o intenta enviarlo con conexión.');
-    } finally {
-      busy.current = false;
-      setSaving(false);
     }
   };
 
@@ -414,9 +388,6 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
           onRemove={(i) => {
             if (busy.current || completed.current) return;
             setPhotos((old) => old.filter((_, n) => n !== i));
-            setDeferred(null);
-            setAuthorized(false);
-            setConsentError(false);
             setPhotoError(undefined);
             requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[data-photo-button]')?.focus());
           }}
@@ -452,32 +423,11 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
               <p>No perdiste nada: tus datos siguen aquí.</p>
             </Notice>
           )}
-          <Button type="submit" wide busy={progress !== null || photoBusy || saving}>
+          <Button type="submit" wide busy={progress !== null || photoBusy}>
             {progress !== null
               ? progress < 100 && photos.length ? `Enviando… ${progress} %` : 'Enviando…'
               : failure ? 'Intentar otra vez' : copy.submit}
           </Button>
-          {deferred && (
-            <div className="pub-stack">
-              <p id="deferred-help">No pudimos confirmar si llegó. Puedes reintentar ahora o guardar el mismo envío sin duplicarlo. Si lo guardas, abre esta página con señal dentro de 24 horas. Puedes cancelar con «Borrar» en el aviso de arriba. Esto no avisa al ECU 911.</p>
-              <label className="pub-choice">
-                <input
-                  type="checkbox"
-                  name="deferred-consent"
-                  checked={authorized}
-                  aria-describedby={`deferred-help${consentError ? ' deferred-error' : ''}`}
-                  aria-invalid={consentError || undefined}
-                  disabled={saving}
-                  onChange={(e) => { setAuthorized(e.target.checked); setConsentError(false); }}
-                />
-                Autorizo que se guarden mis datos y fotos en este dispositivo y se envíen al recuperar la conexión.
-              </label>
-              <FieldError id="deferred-error">{consentError ? 'Marca la casilla si quieres guardar y enviar después.' : undefined}</FieldError>
-              <Button variant="quiet" wide busy={saving || photoBusy} onClick={saveForLater}>
-                {saving ? 'Guardando en este dispositivo…' : 'Guardar y enviar al volver la señal'}
-              </Button>
-            </div>
-          )}
         </div>
       </div>
     </form>

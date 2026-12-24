@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { QuickReportKind } from '../types/quickReports';
 import { SendError, sendReport } from './submit';
 import {
-  changePending, consentPending, deletePending, insertPending, pendingMetadata,
+  changePending, deletePending, insertPending, pendingMetadata,
   pendingSnapshot, readPendingRecord, REJECTED, type PendingReport,
 } from './pendingStorage';
 
@@ -22,9 +22,12 @@ export async function removePending(key: string): Promise<void> {
   catch (error) { storageFailed(); throw error; }
 }
 
-export async function savePending(kind: QuickReportKind, key: string, payload: Record<string, unknown>, authorized: boolean): Promise<void> {
-  try { await insertPending(kind, key, payload, authorized); storageError = false; changed(); }
-  catch (error) { storageFailed(); throw error; }
+export async function savePending(kind: QuickReportKind, key: string, payload: Record<string, unknown>): Promise<void> {
+  // Pide al navegador no borrar esta copia si le falta espacio. Puede negarse, y se guarda igual.
+  void globalThis.navigator?.storage?.persist?.().catch(() => {});
+  await insertPending(kind, key, payload);
+  storageError = false;
+  changed();
 }
 
 export async function readPending(key: string): Promise<Record<string, unknown>> {
@@ -32,57 +35,46 @@ export async function readPending(key: string): Promise<Record<string, unknown>>
   catch (error) { changed(); throw error; }
 }
 
-async function sendSelection(keys?: string[]): Promise<void> {
-  const snapshot = await pendingSnapshot();
-  storageError = snapshot.storageError;
-  for (const metadata of snapshot.items) {
-    if ((keys && !keys.includes(metadata.key)) || metadata.sent || metadata.expired || metadata.unreadable || metadata.needsConsent || metadata.error) continue;
-    let ready: Awaited<ReturnType<typeof readPendingRecord>>;
-    try { ready = await readPendingRecord(metadata.key); }
-    catch (error) {
-      if (error instanceof DOMException && error.name === 'DataError') continue;
-      throw error;
-    }
-    if (ready.item.needsConsent || ready.item.error) continue;
-    const { item, payload } = ready;
-    try {
-      const result = await sendReport(payload, () => {});
-      const photos = Array.isArray(payload.photos) ? payload.photos.length : 0;
-      await changePending(item, {
-        ...pendingMetadata(item),
-        sent: { id: result.id, no_photos: photos > 0 && result.photos_saved === 0 },
-      });
-    } catch (error) {
-      if (!(error instanceof SendError)) throw error;
-      if (!error.retry) await changePending(item, { ...item, error: REJECTED });
-    }
+async function sendOne(key: string): Promise<void> {
+  const { item, payload } = await readPendingRecord(key);
+  try {
+    const result = await sendReport(payload, () => {});
+    const photos = Array.isArray(payload.photos) ? payload.photos.length : 0;
+    await changePending(item, {
+      ...pendingMetadata(item),
+      sent: { id: result.id, no_photos: photos > 0 && result.photos_saved === 0 }, sent_at: new Date().toISOString(),
+    });
+  } catch (error) {
+    if (!(error instanceof SendError)) throw error;
+    if (!error.retry) await changePending(item, { ...item, error: REJECTED });
   }
 }
 
-function startSending(keys?: string[]): Promise<void> {
-  if (active) return active.then(() => startSending(keys));
+const waiting = (item: PendingReport) => !item.sent && !item.error;
+
+async function sendAll(): Promise<void> {
+  const snapshot = await pendingSnapshot();
+  storageError = snapshot.storageError;
+  let failure: unknown;
+  for (const { key } of snapshot.items.filter(waiting)) {
+    // Uno que falla no detiene a los demás. El que no se pudo abrir ya queda marcado en la lista.
+    try { await sendOne(key); }
+    catch (error) { if (!(error instanceof DOMException && error.name === 'DataError')) failure ??= error; }
+  }
+  if (failure) throw failure;
+}
+
+/** Envía lo que espera. Repetir es seguro: el servidor reconoce la clave y no lo duplica. */
+export function sendPending(): Promise<void> {
+  if (active) return active;
   sending = true;
   changed();
-  active = sendSelection(keys).catch((error) => { storageFailed(); throw error; }).finally(() => {
+  active = sendAll().catch((error) => { storageFailed(); throw error; }).finally(() => {
     active = undefined;
     sending = false;
     changed();
   });
   return active;
-}
-
-/** Reintenta solo los registros cuya conservación y envío fueron autorizados. */
-export function sendPending(): Promise<void> {
-  return active ?? startSending();
-}
-
-/** La autorización de un registro antiguo nunca autoriza los demás. */
-export async function authorizePending(key: string): Promise<void> {
-  try {
-    await consentPending(key);
-    changed();
-    await startSending([key]);
-  } catch (error) { storageFailed(); throw error; }
 }
 
 interface PendingState {
@@ -112,7 +104,7 @@ export function usePending(): PendingState {
     };
     const retry = () => {
       void read().then((items) => {
-        if (alive && !document.hidden && navigator.onLine && items.some((item) => !item.sent && !item.expired && !item.unreadable && !item.needsConsent && !item.error)) {
+        if (alive && !document.hidden && navigator.onLine && items.some(waiting)) {
           void sendPending().catch(() => {});
         }
       });
