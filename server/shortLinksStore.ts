@@ -63,8 +63,8 @@ export function resolvePublicOrigin(req?: Request): string {
   if (req) {
     const xfProto = (req.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim();
     const proto = xfProto === 'https' || xfProto === 'http' ? xfProto : req.protocol || 'http';
-    const xfHost = (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim();
-    const host = (xfHost || req.get('host') || '').trim();
+    // X-Forwarded-Host lo puede escribir cualquiera: con él, un enlace nuestro llevaría a otro sitio.
+    const host = (req.get('host') || '').trim();
     if (host && /^[a-z0-9.-]+(:\d+)?$/i.test(host)) {
       return `${proto}://${host}`;
     }
