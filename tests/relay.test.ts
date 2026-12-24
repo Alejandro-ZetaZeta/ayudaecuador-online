@@ -165,6 +165,40 @@ describe('relevo: pedidos que trae otra persona', { timeout: 60000 }, () => {
     }
   });
 
+  it('si las fotos llegan y no se pueden guardar, el equipo sigue viendo cuántas faltan', async () => {
+    const jpeg = Buffer.alloc(900_000, 1);
+    jpeg.set([0xff, 0xd8, 0xff]);
+    const photo = `data:image/jpeg;base64,${jpeg.toString('base64')}`;
+    const r = request('sin-espacio', { details: 'Necesitamos agua para varias familias. '.repeat(25).trim(), photos: [photo, photo] });
+    const { packet, cut } = await sealRequest(serverKey, r);
+    assert.equal(cut, true);
+    await server.stop();
+    server = await start({ RELAY_PRIVATE_KEY: KEY, UPLOADS_MAX_MB: '1' });
+    assert.equal((await deliver(packet)).res.status, 200);
+
+    // Llega el teléfono original, y repite porque se cortó la respuesta. Otra persona lo trae tarde.
+    for (const send of [() => direct(r), () => direct(r), () => deliver(packet)]) {
+      assert.equal((await send()).res.status, 200);
+      const [saved, ...others] = await stored('sin-espacio');
+      assert.equal(others.length, 0);
+      assert.equal(saved.details, r.details, 'el texto sí se completa');
+      assert.equal(saved.photos.length, 0);
+      assert.equal(saved.relayed?.photos, 2, 'el equipo sabe que faltan 2 fotos');
+      assert.equal(saved.relayed.cut, false);
+      assert.equal(saved.relayed.lost, true, 'y que el teléfono ya no las volverá a enviar');
+      assert.deepEqual(saved.history.map((h: { action: string }) => h.action), ['completado_sin_fotos']);
+    }
+
+    // Si se repite cuando ya hay espacio, se guardan y el aviso se quita.
+    await server.stop();
+    server = await start();
+    assert.equal((await direct(r)).body.photos_saved, 2);
+    const [full] = await stored('sin-espacio');
+    assert.equal(full.photos.length, 2);
+    assert.equal(full.relayed, undefined);
+    assert.equal(full.history.at(-1).action, 'completado');
+  });
+
   it('un pedido con textos muy largos cabe en un QR fácil de leer', async () => {
     const { packet, cut } = await sealRequest(serverKey, request('largo', { place: 'ñ'.repeat(220), details: '"á😀'.repeat(250), phone: '+593 99 000 0111' }));
     assert.equal(cut, true);

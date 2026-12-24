@@ -40,13 +40,13 @@ export interface QuickReport {
   /** Cuándo se escribió, si esperó sin señal en el teléfono. */
   written_at?: string;
   updated_at: string;
-  /** Lo trajo otra persona en un QR. Dice qué se quedó en el teléfono de quien lo escribió. */
-  relayed?: { at: string; photos: number; cut: boolean };
+  /** Lo trajo otra persona en un QR. Dice qué falta. `lost`: las fotos ya llegaron, pero no se pudieron guardar. */
+  relayed?: { at: string; photos: number; cut: boolean; lost?: boolean };
   /** Aviso de privacidad que aceptó al enviar. */
   consent?: { version: string; accepted_at: string };
   /** Archivado: sale de la bandeja, pero se conserva. */
   archived_at?: string | null;
-  history?: { at: string; by: string; action: QuickReportStatus | 'archivado' | 'recuperado' | 'a_revision' | 'completado' }[];
+  history?: { at: string; by: string; action: QuickReportStatus | 'archivado' | 'recuperado' | 'a_revision' | 'completado' | 'completado_sin_fotos' }[];
 }
 
 export function topicLabel(kind: QuickReportKind, topic: string): string {

@@ -68,3 +68,9 @@ Con un teléfono que pierde la señal. Cómo se usan: [README](README.md).
 - **Rol:** visitante
 - **Pasos:** en «Necesito ayuda», abrir «¿Sin señal? Otra persona puede llevar tu pedido» y leer los pasos. Cortar la conexión, entrar otra vez y seguirlos.
 - **Resultado esperado:** con señal, la explicación sale plegada; sin señal, sale abierta. Los botones se llaman igual que en los pasos. En «Reportar» no sale.
+
+## SIN-15 · El equipo sabe qué fotos no se pudieron guardar
+
+- **Rol:** visitante y coordinación
+- **Pasos:** con el servidor sin espacio para fotos, otra persona trae un pedido que tenía una foto. Después, el teléfono original recupera la señal y la envía.
+- **Resultado esperado:** la bandeja sigue diciendo «Falta 1 foto», avisa que no se pudo guardar y ya no promete que se completará.

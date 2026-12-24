@@ -175,10 +175,17 @@ async function createReport(draft: Draft, photos: Photo[], left?: Left): Promise
 /** Lo que no cupo en el QR de un pedido que trajo otra persona. */
 type Left = { photos: number; cut: boolean };
 
-/** Llegó el teléfono original de un pedido que otra persona trajo antes: se agrega lo que no cupo en el QR. */
-async function complete(id: string, draft: Draft, photos: Photo[]): Promise<QuickReport | null> {
+/**
+ * Llegó el teléfono original de un pedido que otra persona trajo antes: se agrega lo que no cupo en el QR.
+ * `missing`: fotos que envió y no se guardaron. El teléfono ya no las repite, así que el aviso se queda.
+ */
+async function complete(id: string, draft: Draft, photos: Photo[], missing: number): Promise<QuickReport | null> {
   const stored = await storePhotos(id, photos);
-  return change(id, 'el teléfono original', (r) => (r.relayed ? { set: { details: draft.details, photos: stored, relayed: undefined }, action: 'completado' } : null));
+  return change(id, 'el teléfono original', (r) => {
+    if (!r.relayed || (missing && r.relayed.lost)) return null;
+    const relayed = missing ? { ...r.relayed, photos: missing, cut: false, lost: true } : undefined;
+    return { set: { details: draft.details, photos: stored, relayed }, action: missing ? 'completado_sin_fotos' : 'completado' };
+  });
 }
 
 /** Guarda un pedido o reporte una sola vez, llegue por donde llegue. `left`: lo trajo otra persona (ver relay.ts). */
@@ -204,7 +211,9 @@ export async function submitQuickReport(raw: unknown, ip: string, left?: Left): 
     }
   }
   const report = await pending;
-  const full = report.relayed && !left ? await complete(report.id, draft, await allowed()) : null;
+  if (!report.relayed || left) return { report, created: !existing };
+  const kept = await allowed();
+  const full = await complete(report.id, draft, kept, photos.length - kept.length);
   return { report: full ?? report, created: !existing };
 }
 

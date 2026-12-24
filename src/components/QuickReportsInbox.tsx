@@ -18,6 +18,7 @@ const STATUSES = Object.keys(STATUS_LABEL) as QuickReportStatus[];
 
 const ACTION_LABEL: Record<NonNullable<QuickReport['history']>[number]['action'], string> = {
   ...STATUS_LABEL, archivado: 'Archivado', recuperado: 'Recuperado', a_revision: 'Pasado a revisión pública', completado: 'Se completó con el texto y las fotos',
+  completado_sin_fotos: 'Llegó el texto completo, pero no las fotos',
 };
 
 const when = new Intl.DateTimeFormat('es-EC', {
@@ -41,6 +42,14 @@ async function call(path: string, init: { method?: string; body?: unknown } = {}
   if (res.status === 401 || res.status === 403) throw new Error('Tu sesión ya no permite ver estos reportes. Entra de nuevo.');
   if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : 'No se pudo completar la acción.');
   return body;
+}
+
+/** Qué falta de un pedido que trajo otra persona, y si todavía puede llegar. */
+function relayNote({ photos, cut, lost }: NonNullable<QuickReport['relayed']>): string {
+  const missing = [photos > 0 && (photos === 1 ? 'Falta 1 foto' : `Faltan ${photos} fotos`), cut && 'el texto está recortado'].filter(Boolean).join(' y ');
+  if (!missing) return '';
+  if (!lost) return `${missing}: se completará si el teléfono original recupera la señal.`;
+  return photos === 1 ? `${missing}: llegó, pero no se pudo guardar. Pídela al llamar.` : `${missing}: llegaron, pero no se pudieron guardar. Pídelas al llamar.`;
 }
 
 /** La foto es privada: se pide con la credencial y se olvida al salir. */
@@ -137,13 +146,7 @@ function ReportItem({
       defaultOpen={defaultOpen}
     >
       {r.written_at && <p className="pub-hint">Se escribió el {when.format(new Date(r.written_at))}, sin señal. Llegó después: confirma si todavía hace falta.</p>}
-      {r.relayed && (
-        <p className="pub-hint">
-          Lo trajo otra persona en su teléfono.{' '}
-          {[r.relayed.photos > 0 && (r.relayed.photos === 1 ? 'Falta 1 foto' : `Faltan ${r.relayed.photos} fotos`), r.relayed.cut && 'el texto está recortado'].filter(Boolean).join(' y ')}
-          {(r.relayed.photos > 0 || r.relayed.cut) && ': se completará si el teléfono original recupera la señal.'}
-        </p>
-      )}
+      {r.relayed && <p className="pub-hint">Lo trajo otra persona en su teléfono. {relayNote(r.relayed)}</p>}
       {place && r.province && place.province !== r.province && (
         <p className="pub-hint">Escribió {r.province}, pero el punto del mapa cae en {place.province}. Confirma el lugar al llamar.</p>
       )}

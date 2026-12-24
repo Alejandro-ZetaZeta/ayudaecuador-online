@@ -164,6 +164,39 @@ test.describe('con el relevo sin configurar', () => {
   });
 });
 
+test.describe('con el servidor sin espacio para fotos', () => {
+  test.use({ entorno: { UPLOADS_MAX_MB: '0.00001' } });
+
+  test('SIN-15 · El equipo sabe qué fotos no se pudieron guardar', async ({ page, context, app, abrir, entrar, otraPersona }) => {
+    const vecina = await otraPersona();
+    await abrir('ayuda');
+    await page.waitForLoadState('networkidle');
+    await context.setOffline(true);
+    await llenarPedido(page, PRIVADO.detalle);
+    await subirFoto(page);
+    await expect(page.getByRole('img', { name: /Foto 1/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Pedir ayuda' }).click();
+    await vecina.goto(await mostrarCodigo(page));
+    await vecina.getByRole('button', { name: 'Llevar el pedido' }).click();
+    await expect(lleva(vecina)).toContainText('Entregaste 1 pedido de ayuda');
+
+    const equipo = await otraPersona();
+    await entrar('coordinator', equipo);
+    await abrir('reportes', equipo);
+    const bandeja = equipo.getByRole('main');
+    await expect(bandeja).toContainText('Falta 1 foto: se completará si el teléfono original recupera la señal.');
+
+    // El teléfono original recupera la señal y envía la foto, pero no hay dónde guardarla.
+    await context.setOffline(false);
+    await expect(espera(page)).toContainText('Tu pedido de ayuda ya llegó');
+    expect((await pedidos(app))[0].photos).toHaveLength(0);
+    await equipo.reload();
+    await expect(bandeja).toContainText('Falta 1 foto: llegó, pero no se pudo guardar. Pídela al llamar.');
+    await expect(bandeja).not.toContainText('se completará');
+    await expect(bandeja).toContainText('Llegó el texto completo, pero no las fotos');
+  });
+});
+
 test('SIN-11 · Saber cómo pedir ayuda sin señal', async ({ page, context, abrir }) => {
   const explica = page.getByRole('group').filter({ hasText: 'Otra persona puede llevar tu pedido' });
   const pasos = explica.getByRole('listitem');
