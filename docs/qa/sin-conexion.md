@@ -54,8 +54,8 @@ Con un teléfono que pierde la señal. Cómo se usan: [README](README.md).
 ## SIN-09 · Sin configurar, el relevo no se ofrece
 
 - **Rol:** visitante
-- **Pasos:** con el servidor sin `RELAY_PRIVATE_KEY`, dejar un pedido en espera y abrir `#relevo`.
-- **Resultado esperado:** el pedido en espera funciona como siempre y no aparece «Que otra persona lo lleve». La página dice que todavía no está disponible y la portada no la ofrece.
+- **Pasos:** con el servidor sin `RELAY_PRIVATE_KEY`, abrir «Necesito ayuda», dejar un pedido en espera y abrir `#relevo`.
+- **Resultado esperado:** el pedido en espera funciona como siempre y no aparece «Que otra persona lo lleve». «Necesito ayuda» no lo explica y la página dice que todavía no está disponible.
 
 ## SIN-10 · Ver dónde hay ayuda sin señal
 
@@ -66,5 +66,5 @@ Con un teléfono que pierde la señal. Cómo se usan: [README](README.md).
 ## SIN-11 · Saber cómo pedir ayuda sin señal
 
 - **Rol:** visitante
-- **Pasos:** en la portada, abrir «Pedir ayuda sin señal» y leer los pasos. Pulsar «Escribir mi pedido» y seguirlos sin conexión.
-- **Resultado esperado:** la página explica qué hace, los pasos de quien pide ayuda y los de quien lleva el pedido. Los botones se llaman igual que en la explicación.
+- **Pasos:** en «Necesito ayuda», abrir «¿Sin señal? Otra persona puede llevar tu pedido» y leer los pasos. Cortar la conexión, entrar otra vez y seguirlos.
+- **Resultado esperado:** con señal, la explicación sale plegada; sin señal, sale abierta. Los botones se llaman igual que en los pasos. En «Reportar» no sale.

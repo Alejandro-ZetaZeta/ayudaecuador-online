@@ -41,7 +41,7 @@ export const PUBLIC_VIEWS = {
   provincias: 'Tu provincia',
   'ya-ayude': 'Ya ayudé',
   muro: 'Así estamos ayudando',
-  relevo: 'Pedir ayuda sin señal',
+  relevo: 'Lleva pedidos de ayuda',
   'quienes-somos': 'Quiénes somos',
   terminos: 'Términos de uso',
   privacidad: 'Política de privacidad',
@@ -153,7 +153,7 @@ export default function PublicApp({ view, packet }: { view: PublicView; packet?:
               <a className="pub-link" href="#provincias">Tu provincia</a>
               <a className="pub-link" href="#datos">Datos para medios e instituciones</a>
               <a className="pub-link" href="#muro">Así estamos ayudando</a>
-              {serverKey && <a className="pub-link" href="#relevo">Pedir ayuda sin señal</a>}
+              {serverKey && <a className="pub-link" href="#relevo">Llevar pedidos desde zonas sin señal</a>}
               <a className="pub-link" href="#quienes-somos">Quiénes somos</a>
               <a className="pub-link" href="#terminos">Términos de uso</a>
               <a className="pub-link" href="#privacidad">Privacidad</a>

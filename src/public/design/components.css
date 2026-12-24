@@ -210,6 +210,15 @@ textarea.pub-input { min-height: 8rem; resize: vertical; }
 .pub-notes { display: grid; gap: var(--pub-s2); padding-left: 1.25rem; list-style: disc; }
 ol.pub-notes { gap: var(--pub-s4); padding-left: 1.5rem; list-style: decimal; }
 
+/* Explicación plegada: una línea hasta que alguien la abre. */
+.pub-fold { border: 1px solid var(--pub-line); border-radius: var(--pub-r-control); background: var(--pub-sunken); }
+.pub-fold summary { display: flex; align-items: center; gap: var(--pub-s3); min-height: 3rem; padding: var(--pub-s3) var(--pub-s4); line-height: 1.25; font-weight: 750; cursor: pointer; list-style: none; }
+.pub-fold summary::-webkit-details-marker { display: none; }
+.pub-fold summary svg { flex: none; }
+.pub-fold summary svg:last-child { margin-left: auto; }
+.pub-fold[open] summary svg:last-child { transform: rotate(180deg); }
+.pub-fold > div { padding: var(--pub-s2) var(--pub-s4) var(--pub-s4); }
+
 /* Relevo: el código ocupa todo el ancho para que otra cámara lo lea. Blanco también en pantalla oscura. */
 .pub-relay h2 { scroll-margin-top: 5rem; }
 .pub-relay-qr { display: block; width: 100%; max-width: 30rem; border-radius: var(--pub-r-control); background: #fff; }
@@ -229,6 +238,7 @@ ol.pub-notes { gap: var(--pub-s4); padding-left: 1.5rem; list-style: decimal; }
 .pub-entry__name { display: block; font-size: var(--pub-t-row); line-height: 1.2; font-weight: 750; }
 .pub-entry__sub { display: block; margin-top: 0.15rem; font-size: var(--pub-t-meta); line-height: 1.35; color: var(--pub-ink-2); }
 .pub-form { display: grid; gap: var(--pub-s5); }
+.pub-form__aside { display: grid; gap: var(--pub-s4); }
 .pub-form__steps { display: grid; gap: var(--pub-s7); }
 .pub-split { display: grid; gap: var(--pub-s6); }
 .pub [hidden] { display: none; }
@@ -335,6 +345,7 @@ ol.pub-notes { gap: var(--pub-s4); padding-left: 1.5rem; list-style: decimal; }
   .pub-form { grid-template-columns: minmax(0, 40rem) minmax(18rem, 24rem); column-gap: 5rem; justify-content: space-between; }
   .pub-form__head { grid-column: 1 / -1; }
   .pub-form__aside { grid-column: 2; grid-row: 2; position: sticky; top: calc(var(--pub-header) + 2rem); align-self: start; }
+  .pub-form__aside:has(.pub-fold[open]) { position: static; }
   .pub-form__steps { grid-column: 1; grid-row: 2; }
 }
 

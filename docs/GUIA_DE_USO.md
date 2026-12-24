@@ -15,7 +15,8 @@ Qué puede hacer cada persona y dónde está en la app. Para temas técnicos, le
 | Ver vías, albergues, alertas y centros | **Ver el mapa de la emergencia** |
 | Buscar a una persona o mascota | **Busco a una persona**, al final de la página |
 | Contar que ayudé, con una foto | **Contar que ayudé** |
-| Pedir ayuda sin señal, o llevar el pedido de otra persona | **Pedir ayuda sin señal**, en la portada |
+| Pedir ayuda sin señal | **Necesito ayuda** → **¿Sin señal? Otra persona puede llevar tu pedido** |
+| Sacar pedidos de una zona sin señal | **Llevar pedidos desde zonas sin señal**, al final de la página |
 | Registrar un centro de acopio | **Panel de información** → Centros y mapa → **Registrar un centro** |
 
 - Los pedidos de ayuda son privados: solo los ven coordinación y administración.

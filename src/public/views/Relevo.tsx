@@ -70,39 +70,20 @@ function HowTo() {
   }
   return (
     <>
-      <h1 className="pub-h1" tabIndex={-1}>Pedir ayuda sin señal</h1>
-      <p>Otra persona puede llevar tu pedido en su teléfono, aunque ninguno de los dos tenga internet. Llega al equipo cuando esa persona abre la página en un lugar con señal.</p>
-      {!serverKey ? <Notice tone="info" title="Todavía no está disponible"><p>Abre esta página con internet para comprobarlo otra vez.</p></Notice> : (
+      <h1 className="pub-h1" tabIndex={-1}>Lleva pedidos de ayuda</h1>
+      <p>Si vas a un lugar sin señal, puedes sacar los pedidos de la gente en tu teléfono. Nadie necesita internet para pasártelos.</p>
+      {serverKey ? (
         <>
+          <ol className="pub-notes">
+            <li><strong>Antes de ir,</strong> abre esta página con internet. Así funcionará allá sin señal.</li>
+            <li><strong>Allá,</strong> cada persona escribe su pedido en «Necesito ayuda», en su teléfono, y pulsa «Que otra persona lo lleve». Escanea su código con tu cámara.</li>
+            <li><strong>Al volver,</strong> abre esta página. Los pedidos se envían solos.</li>
+          </ol>
           {ready && <Notice tone="success" icon={Check} title="Tu teléfono está listo"><p>Ya puede abrir esta página sin señal.</p></Notice>}
-          <section className="pub-stack" aria-labelledby="relevo-pedir">
-            <h2 className="pub-h2" id="relevo-pedir">Si necesitas ayuda</h2>
-            <ol className="pub-notes">
-              <li><strong>Prepárate antes.</strong> Abre esta página una vez con internet. No hay que instalar ni activar nada.</li>
-              <li><strong>Sin señal, escribe tu pedido</strong> en «Necesito ayuda» y envíalo. Queda guardado en tu teléfono.</li>
-              <li><strong>Pulsa «Que otra persona lo lleve».</strong> El botón sale solo cuando tu pedido no se pudo enviar. Verás un código en la pantalla.</li>
-              <li><strong>Muestra el código</strong> a alguien que vaya a salir. Lo escanea con la cámara de su teléfono.</li>
-            </ol>
-            <div><ButtonLink href="#ayuda">Escribir mi pedido</ButtonLink></div>
-          </section>
-          <section className="pub-stack" aria-labelledby="relevo-llevar">
-            <h2 className="pub-h2" id="relevo-llevar">Si vas a salir a donde hay señal</h2>
-            <ol className="pub-notes">
-              <li><strong>Escanea el código</strong> de cada persona con tu cámara y abre el enlace.</li>
-              <li><strong>Pulsa «Llevar el pedido».</strong> Puedes llevar los de varias personas.</li>
-              <li><strong>Cuando tengas señal,</strong> abre esta página. Los pedidos se envían solos.</li>
-            </ol>
-          </section>
-          <section className="pub-stack" aria-labelledby="relevo-saber">
-            <h2 className="pub-h2" id="relevo-saber">Qué debes saber</h2>
-            <ul className="pub-notes">
-              <li><strong>Quien lo lleva no puede leerlo.</strong> Va cifrado y solo lo abre el equipo. Se borra de su teléfono al entregarlo, o a los 7 días.</li>
-              <li>Puedes mostrar el código a varias personas. Tu pedido no se duplica.</li>
-              <li><strong>No avisa al ECU 911.</strong> Si hay peligro, llama. La llamada puede funcionar sin internet.</li>
-            </ul>
-          </section>
+          <p>Los pedidos van cifrados: tú no puedes leerlos. Se borran de tu teléfono al entregarlos, o a los 7 días.</p>
+          <p>¿La ayuda la necesitas tú? Los pasos están en <a href="#ayuda">Necesito ayuda</a>.</p>
         </>
-      )}
+      ) : <Notice tone="info" title="Todavía no está disponible"><p>Abre esta página con internet para comprobarlo otra vez.</p></Notice>}
     </>
   );
 }

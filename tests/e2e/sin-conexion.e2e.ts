@@ -152,6 +152,7 @@ test.describe('con el relevo sin configurar', () => {
     const llave = page.waitForResponse((r) => r.url().endsWith('/api/v1/relevo'));
     await abrir('ayuda');
     await llave;
+    await expect(page.getByText('¿Sin señal?')).toHaveCount(0);
     await pedirSinSenal(page);
     await expect(espera(page).getByRole('button', { name: 'Enviar ahora' })).toBeVisible();
     await expect(espera(page).getByRole('button', { name: 'Que otra persona lo lleve' })).toBeHidden();
@@ -159,27 +160,30 @@ test.describe('con el relevo sin configurar', () => {
     await abrir('relevo');
     await expect(page.getByText('Todavía no está disponible')).toBeVisible();
     await expect(page.getByRole('main').getByRole('list')).toHaveCount(0);
-    await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Pedir ayuda sin señal' })).toBeHidden();
-    await abrir();
-    await expect(page.getByRole('main').getByRole('link', { name: /^Pedir ayuda sin señal/ })).toBeHidden();
+    await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Llevar pedidos desde zonas sin señal' })).toBeHidden();
   });
 });
 
 test('SIN-11 · Saber cómo pedir ayuda sin señal', async ({ page, context, abrir }) => {
-  await abrir();
-  await page.getByRole('main').getByRole('link', { name: /^Pedir ayuda sin señal/ }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Pedir ayuda sin señal' })).toBeVisible();
-  await expect(page.getByText('Otra persona puede llevar tu pedido en su teléfono')).toBeVisible();
-  const pasos = (nombre: string) => page.getByRole('region', { name: nombre }).getByRole('listitem');
-  await expect(pasos('Si necesitas ayuda')).toHaveCount(4);
-  await expect(pasos('Si vas a salir a donde hay señal')).toHaveCount(3);
-  await expect(page.getByRole('main')).toContainText('No avisa al ECU 911');
+  const explica = page.getByRole('group').filter({ hasText: 'Otra persona puede llevar tu pedido' });
+  const pasos = explica.getByRole('listitem');
+  await abrir('reportar');
+  await expect(page.getByRole('heading', { level: 1, name: 'Reportar' })).toBeVisible();
+  await expect(explica).toHaveCount(0);
 
-  // Lo que dice la explicación tiene que pasar de verdad, con los mismos nombres.
-  await expect(pasos('Si necesitas ayuda').nth(2)).toContainText('Que otra persona lo lleve');
-  await page.getByRole('main').getByRole('link', { name: 'Escribir mi pedido' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Necesito ayuda' })).toBeVisible();
-  await page.waitForLoadState('networkidle');
+  // Con señal sale plegada: no aleja el formulario.
+  await abrir('ayuda');
+  await expect(explica).toBeVisible();
+  await expect(pasos.first()).toBeHidden();
+  await page.getByText('¿Sin señal? Otra persona puede llevar tu pedido').click();
+  await expect(pasos).toHaveText([/«Pedir ayuda»/, /«Que otra persona lo lleve»/, /cámara de su teléfono/]);
+  await expect(explica).toContainText('no puede leer tu pedido');
+
+  // Quien entra sin señal la ve abierta. Lo que dice tiene que pasar de verdad, con los mismos nombres.
+  await abrir();
+  await context.setOffline(true);
+  await page.getByRole('navigation', { name: 'Qué quieres hacer' }).getByRole('link', { name: /^Necesito ayuda/ }).click();
+  await expect(pasos.first()).toBeVisible();
   await pedirSinSenal(page);
   await mostrarCodigo(page);
   await context.setOffline(false);
@@ -192,7 +196,7 @@ test.describe('con la app instalada en el teléfono', () => {
     const largo = `${PRIVADO.detalle}. ${'Somos varias familias en la casa comunal. '.repeat(22)}Fin del texto.`;
     const vecina = await otraPersona({ instalada: true });
     await abrir('relevo', vecina);
-    await expect(vecina.getByRole('heading', { level: 1, name: 'Pedir ayuda sin señal' })).toBeVisible();
+    await expect(vecina.getByRole('heading', { level: 1, name: 'Lleva pedidos de ayuda' })).toBeVisible();
     await abrir();
     await Promise.all([lista(page), lista(vecina)]);
 
