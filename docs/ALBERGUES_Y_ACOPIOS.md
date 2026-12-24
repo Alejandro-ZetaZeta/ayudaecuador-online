@@ -7,12 +7,14 @@ Estos son los lugares de `server/elNino2026Seed.ts` con fuente «Polimétrica»:
 - **Publicaciones del 17 al 22 de diciembre** de municipios, ministerios, medios y organizaciones. Cada lugar se leyó contra su publicación original, y el enlace es esa publicación. Si el lugar tuvo un reporte anterior, va en `earlier`.
 - **Fecha.** `published_at` es la fecha de la publicación citada. `reviewed_at` es la fecha en que se completó un registro que ya existía, sin una fuente nueva.
 - **Punto en el mapa.** `location_precision` dice qué marca el punto:
-  - `lugar`: el edificio mismo (8 lugares).
-  - `sector`: el barrio (1).
-  - `recinto`: el centro del recinto (1).
-  - Estos 10 puntos salen de OpenStreetMap (© colaboradores de OpenStreetMap, licencia ODbL).
-  - `ciudad`: la publicación no da la dirección (8). El registro guarda el centro de la ciudad solo para comprobar el cantón y la parroquia: no sale en el mapa ni en «Cerca de mí». El lugar va en la lista, con su dirección.
+  - `lugar`: el edificio mismo.
+  - `esquina`: el cruce de calles que nombra la publicación.
+  - `sector`: la cuadra o el barrio.
+  - `recinto`: el centro del recinto.
+  - Todos estos puntos salen de OpenStreetMap (© colaboradores de OpenStreetMap, licencia ODbL).
+  - `ciudad`: la publicación no da la dirección y no pudimos ubicarlo (solo `a-23`: la PUCE figura en tres sitios distintos). El registro guarda el centro de la ciudad solo para comprobar el cantón y la parroquia: no sale en el mapa ni en «Cerca de mí». El lugar va en la lista, con su dirección.
 - **Cantón y parroquia.** Los códigos del DPA (`dpa_canton`, `dpa_parroquia`) son los de `public/geo`, y la prueba comprueba que cada punto cae dentro de ellos.
+- **Repetidos.** `merged_into` une dos reportes del mismo lugar: `a-30` es el mismo coliseo que `a-29`. El repetido queda en el historial del equipo y su fuente pasa al que se muestra.
 - **Sin datos personales.** No hay teléfonos, correos, cuentas ni nombres de personas.
 
 ## Qué no se agregó
