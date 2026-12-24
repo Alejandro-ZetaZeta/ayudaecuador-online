@@ -17,7 +17,10 @@ function Item({ item, sending }: { item: PendingReport; sending: boolean }) {
     const p = await readPending(item.key).catch((): Record<string, unknown> => ({}));
     const text = (k: string) => (typeof p[k] === 'string' ? p[k] as string : '');
     const at = typeof p.latitude === 'number' && typeof p.longitude === 'number' ? { lat: p.latitude, lng: p.longitude, accuracy: 0 } : null;
-    const draft = { topic: text('topic'), province: text('province'), place: text('place'), details: text('details'), phone: text('phone'), at, fixes: item.key };
+    const draft = {
+      topic: text('topic'), province: text('province'), place: text('place'), details: text('details'), phone: text('phone'), at,
+      consent: p.lopdp_consent_accepted === true, fixes: item.key,
+    };
     if (!draft.topic || !saveDraft(item.kind, draft)) {
       setFailure('No pudimos abrirlo para corregirlo. La copia sigue en este teléfono.');
       return;

@@ -5,7 +5,7 @@ import { ECUADOR_PROVINCES } from '../../types/sitedeck';
 import type { HelpType } from '../../types/centerHelp';
 import { askPosition, inEcuador, type Coords } from '../data';
 import {
-  Button, ButtonLink, Call911, ChoiceGroup, Field, FieldError, Notice, PhotoPicker, Skeleton,
+  Button, ButtonLink, Call911, ChoiceGroup, ConsentCheck, Field, FieldError, Notice, PhotoPicker, Skeleton,
 } from '../design/ui';
 import { pickHelp, useHelp } from '../help';
 import { ItemList } from '../ItemList';
@@ -44,13 +44,13 @@ const COPY = {
 } satisfies Record<QuickReportKind, Record<string, string>>;
 
 export interface Draft {
-  topic: string; province: string; place: string; details: string; phone: string; at: Coords | null;
+  topic: string; province: string; place: string; details: string; phone: string; at: Coords | null; consent: boolean;
   /** Clave de la copia rechazada que este borrador corrige. Se borra cuando la corregida ya se envió o se guardó. */
   fixes?: string;
 }
-type ErrorKey = 'topic' | 'province' | 'place' | 'details' | 'phone';
+type ErrorKey = 'topic' | 'province' | 'place' | 'details' | 'phone' | 'consent';
 type Errors = Partial<Record<ErrorKey, string>>;
-const EMPTY: Draft = { topic: '', province: '', place: '', details: '', phone: '', at: null };
+const EMPTY: Draft = { topic: '', province: '', place: '', details: '', phone: '', at: null, consent: false };
 
 /** Android puede cerrar la pestaña al abrir la cámara: el texto se guarda mientras dure la pestaña. */
 const draftKey = (kind: QuickReportKind) => `ayudaec_borrador_${kind}`;
@@ -80,6 +80,9 @@ function check(kind: QuickReportKind, d: Draft, photos: number): Errors {
     if (d.place.trim().length < 3) errors.place = 'Escribe el barrio, la calle o un lugar conocido.';
   }
   if (kind === 'reporte' && !d.details.trim() && !photos) errors.details = 'Escribe qué pasa o sube una foto.';
+  if (!d.consent) errors.consent = kind === 'reporte'
+    ? 'Marca que aceptas el uso de tus datos para enviar el reporte.'
+    : 'Marca que aceptas el uso de tus datos para pedir ayuda.';
   const digits = d.phone.replace(/\D/g, '').length;
   if (kind === 'ayuda' && !d.phone.trim()) errors.phone = 'Escribe un teléfono para poder comunicarnos.';
   else if (d.phone.trim() && (digits < 7 || digits > 13)) errors.phone = 'Revisa el número: le faltan o le sobran dígitos.';
@@ -271,7 +274,7 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
       });
       return;
     }
-    const { at, fixes, ...text } = draft;
+    const { at, consent, fixes, ...text } = draft;
     const report = {
       kind, ...text, province: at ? '' : text.province, photos, ...(at && { latitude: at.lat, longitude: at.lng }),
     };
@@ -279,7 +282,7 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
     const body = JSON.stringify(report);
     if (attempt.current.body !== body) attempt.current = { body, key: newKey(), written_at: new Date().toISOString() };
     const { key, written_at } = attempt.current;
-    const payload = { ...report, lopdp_consent_accepted: true, idempotency_key: key, written_at };
+    const payload = { ...report, lopdp_consent_accepted: consent, idempotency_key: key, written_at };
     busy.current = true;
     setProgress(0);
     try {
@@ -417,7 +420,13 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
 
         <div className="pub-stack">
           <p className="pub-hint">{copy.privacy}</p>
-          <LegalLine sending="Al enviar, aceptas que el equipo use estos datos para atenderte y contactarte." />
+          <ConsentCheck
+            use={kind === 'reporte' ? 'confirmar el daño y avisar a la gente' : 'coordinar la ayuda y contactarte'}
+            checked={draft.consent}
+            onChange={(consent) => set({ consent })}
+            error={errors.consent}
+          />
+          <LegalLine />
           {failure && (
             <Notice tone="danger" icon={TriangleAlert} title={failure} live="alert">
               <p>No perdiste nada: tus datos siguen aquí.</p>

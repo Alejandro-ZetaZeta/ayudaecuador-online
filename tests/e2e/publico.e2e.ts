@@ -51,6 +51,7 @@ test('PUB-03 · Errores del formulario de ayuda', async ({ page, app, abrir }) =
   await enviar.click();
   for (const error of [
     'Elige una opción.', 'Elige la provincia, o usa tu ubicación.', 'Escribe el barrio, la calle o un lugar conocido.', 'Escribe un teléfono para poder comunicarnos.',
+    'Marca que aceptas el uso de tus datos para pedir ayuda.',
   ]) await expect(page.getByText(error)).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('name'))).toBe('topic');
 
@@ -67,6 +68,7 @@ test('PUB-03 · Errores del formulario de ayuda', async ({ page, app, abrir }) =
   expect(await pedidos(app)).toHaveLength(0);
 
   await page.getByLabel('Tu teléfono', { exact: true }).fill(PRIVADO.telefono);
+  await page.getByRole('checkbox', { name: /^Acepto que usen mis datos para coordinar la ayuda/ }).check();
   await enviar.click();
   await expect(page.getByRole('heading', { level: 1, name: 'Guardamos tu pedido' })).toBeVisible();
   expect(await pedidos(app)).toHaveLength(1);
@@ -82,6 +84,7 @@ test('PUB-04 · Reportar con foto', async ({ page, app, abrir }) => {
   await expect(page.getByText('Escribe qué pasa o sube una foto.')).toBeVisible();
   await subirFoto(page);
   await expect(page.getByRole('main').getByRole('img')).toHaveCount(1);
+  await page.getByRole('checkbox', { name: /^Acepto que usen mis datos para confirmar el daño/ }).check();
   await enviar.click();
   await expect(page.getByRole('heading', { level: 1, name: 'Guardamos tu reporte' })).toBeVisible();
 
@@ -102,6 +105,7 @@ test('PUB-05 · Usar mi ubicación', async ({ page, context, app, abrir }) => {
   await expect(page.getByText('Tenemos tu ubicación')).toBeVisible();
   await expect(page.getByLabel('Provincia', { exact: true })).toBeHidden();
   await page.getByLabel('Tu teléfono', { exact: true }).fill(PRIVADO.telefono);
+  await page.getByRole('checkbox', { name: /^Acepto que usen mis datos para coordinar la ayuda/ }).check();
   await page.getByRole('button', { name: 'Pedir ayuda' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Guardamos tu pedido' })).toBeVisible();
   expect((await pedidos(app))[0]).toMatchObject({ latitude: -0.95, longitude: -80.72 });
@@ -198,7 +202,7 @@ test('PUB-09 · Contar que ayudé', async ({ page, app, abrir }) => {
   await abrir('ya-ayude');
   const enviar = page.getByRole('button', { name: 'Enviar', exact: true });
   await enviar.click();
-  for (const error of ['Elige una opción.', 'Cuenta qué entregaste.', 'Elige la provincia.', 'Sube al menos una foto de la entrega.']) {
+  for (const error of ['Elige una opción.', 'Cuenta qué entregaste.', 'Elige la provincia.', 'Sube al menos una foto de la entrega.', 'Marca que aceptas el uso de tus datos para enviar tu publicación.']) {
     await expect(page.getByText(error)).toBeVisible();
   }
   await page.getByRole('radio', { name: 'Ayudé directo a la gente' }).check({ force: true });
@@ -208,6 +212,7 @@ test('PUB-09 · Contar que ayudé', async ({ page, app, abrir }) => {
   await enviar.click();
   await expect(page.getByText('Marca esta casilla para poder enviar las fotos.')).toBeVisible();
   await page.getByRole('checkbox', { name: /Las personas que salen están de acuerdo/ }).check();
+  await page.getByRole('checkbox', { name: /^Acepto que usen mis datos para mostrar cómo se está ayudando/ }).check();
   await enviar.click();
   await expect(page.getByRole('heading', { level: 1, name: 'Gracias por ayudar' })).toBeVisible();
 
