@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
+import type { QuickReport } from '../src/types/quickReports.ts';
 import { TEST_ADMIN_TOKEN, TEST_CURATOR_TOKEN, curatorTokenHeader, jsonFetch, startTestServer, type StartedServer } from './helpers.ts';
 
 const PNG =
@@ -134,5 +135,51 @@ describe('reportes rápidos privados', { timeout: 60000 }, () => {
     assert.equal((await patch({ status: 'en_atencion' })).res.status, 200);
     assert.equal((await summary()).waiting, before.waiting);
     assert.equal((await jsonFetch(`${url}/${body.id}`, { method: 'PATCH', headers: { ...admin.headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ archived: true }) })).res.status, 200);
+  });
+
+  it('conserva el aviso aceptado sin conexión aunque cambie antes de la entrega o del reintento', async () => {
+    const written_at = new Date(Date.now() - 86_400_000).toISOString();
+    const pedido = {
+      ...help, photos: [], idempotency_key: 'aviso-anterior', written_at,
+      lopdp_consent_accepted: true, lopdp_consent_version: 'lopdp-ec-2026.2',
+    };
+    const first = await post(pedido);
+    assert.equal(first.res.status, 201);
+    assert.equal('consent' in first.body, false);
+    const stored = async () => {
+      const { body } = await jsonFetch(url, admin);
+      return (body.reports as QuickReport[]).find((report) => report.id === first.body.id);
+    };
+    const original = await stored();
+    assert.equal(original?.consent?.version, 'lopdp-ec-2026.2');
+    assert.equal(original?.written_at, written_at);
+    assert.ok(Date.parse(original.consent.accepted_at) > Date.parse(written_at));
+    const retry = await post({ ...pedido, lopdp_consent_version: 'lopdp-ec-2026.3' });
+    assert.equal(retry.res.status, 200);
+    assert.equal(retry.body.id, first.body.id);
+    assert.deepEqual((await stored())?.consent, original.consent);
+  });
+
+  it('entrega reportes antiguos sin atribuirles otro aviso ni inventar una aceptación', async () => {
+    const reporte = {
+      kind: 'reporte', topic: 'via_cerrada', details: 'Vía cerrada', province: 'Manabí', place: 'Entrada al pueblo',
+      written_at: new Date().toISOString(), lopdp_consent_accepted: true,
+    };
+    const cases = [
+      [{}, 'desconocida'],
+      [{ lopdp_consent_version: 'lopdp-ec-2099.1' }, 'desconocida'],
+      [{ lopdp_consent_version: ['lopdp-ec-2026.2'] }, 'desconocida'],
+      [{ lopdp_consent_version: 'lopdp-ec-2026.3' }, 'lopdp-ec-2026.3'],
+      [{ lopdp_consent_accepted: false, lopdp_consent_version: 'lopdp-ec-2026.2' }, undefined],
+    ] as const;
+    for (const [fields, version] of cases) {
+      const { res, body } = await post({ ...reporte, ...fields });
+      assert.equal(res.status, 201);
+      const reports = (await jsonFetch(url, admin)).body.reports as QuickReport[];
+      const saved = reports.find((report) => report.id === body.id);
+      assert.ok(saved);
+      if (version) assert.equal(saved.consent?.version, version);
+      else assert.equal(saved.consent, undefined);
+    }
   });
 });
