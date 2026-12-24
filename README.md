@@ -145,6 +145,8 @@ portable/          Paquetes para llevar a otro servidor
 5. En el PR explica el problema, qué cambia para la persona y cómo probarlo.
 6. No subas claves, datos personales reales ni fotos de víctimas.
 
+Si encontraste una vulnerabilidad, no abras un issue: sigue la [política de seguridad](SECURITY.md).
+
 Los PR pequeños, de un solo tema, entran más rápido.
 
 ## Licencia

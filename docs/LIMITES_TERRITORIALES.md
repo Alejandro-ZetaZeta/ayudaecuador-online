@@ -53,6 +53,20 @@ Cuando el Ministerio publique un corte nuevo:
 2. Corre `node scripts/limites-territoriales.mjs "ruta/ORGANIZACION_TERRITORIAL_PARROQUIAL.shp"`. Necesita internet: instala mapshaper en una carpeta temporal y no lo agrega a las dependencias.
 3. Actualiza la fecha del corte en el script, corre `npm test` y revisa el diff: cada entidad va en su propia línea.
 
+## En el mapa público
+
+`src/public/boundaries.ts` baja el archivo de la provincia elegida, separa los bordes de provincia, cantón y parroquia, y dice en qué cantón y parroquia cae un punto. Los dibuja `PublicOsmMap.tsx`. Las cajas de cada provincia están copiadas ahí para acercar el mapa sin esperar la descarga: al regenerar las capas, una prueba avisa si cambiaron.
+
+La zona en estudio Juval no se dibuja ni se asigna a ninguna provincia.
+
+## En las alertas
+
+`readZone` busca en el texto de la alerta los cantones y parroquias rurales que nombra, solo dentro de sus provincias y por su nombre completo. Lo que va entre paréntesis no cuenta. Si un nombre no se reconoce o puede ser de dos lugares, no se pinta. Si no reconoce ninguno, se pintan las provincias enteras.
+
+## En los pedidos de ayuda
+
+La bandeja de coordinación dice en qué cantón y parroquia cae cada pedido con ubicación, y deja filtrar por cantón. Lo calcula `locate` en el navegador de quien atiende: el punto no se envía a ningún lado y el resultado no se guarda. Un pedido sin ubicación sale como «Sin cantón conocido»: no se adivina por el texto. Como la costa está simplificada, un punto hasta 300 m fuera toma el cantón más cercano.
+
 ## Ejemplo con Leaflet
 
 ```ts
