@@ -377,6 +377,7 @@ function readReviewed(body: any): { centros: Item[]; albergues: Item[]; vias: It
       out.albergues.push({
         ...base,
         title: String(i.title).replace(/\s*\([^)]*\)$/, ''),
+        ...(Array.isArray(i.help_types) ? { gives: i.help_types } : {}),
         action: { label: 'Buscar en Google Maps', href: searchUrl(`${where}, Ecuador`) },
       });
     } else if (i.category === 'acopio' && i.operational_status === 'activo') {

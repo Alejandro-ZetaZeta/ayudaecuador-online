@@ -316,7 +316,14 @@ test('PUB-15 · Saber dónde hay ayuda', async ({ page, context, app, abrir }, i
   await expect(lista(/cerca de ti$/).first()).toContainText('Quito');
   if (info.project.name === 'celular') await page.getByRole('button', { name: 'Ver mapa' }).click();
   const mapa = page.getByRole('region', { name: 'Mapa: dónde hay ayuda' });
-  await mapa.getByTitle(NOMBRE_CENTRO).click();
+  // Hay albergues reales en Manta: el centro de prueba puede salir dentro de un grupo, que se toca para acercar.
+  const pin = mapa.getByTitle(NOMBRE_CENTRO, { exact: true });
+  const grupo = mapa.getByTitle(new RegExp(`^\\d+ lugares: .*${NOMBRE_CENTRO}`));
+  for (let i = 0; i < 3 && !(await pin.isVisible()); i++) {
+    await expect(pin.or(grupo)).toBeVisible();
+    if (await grupo.isVisible()) await grupo.click();
+  }
+  await pin.click();
   // En el celular lo dice la tarjeta del mapa; en la computadora se abre su fila, al lado.
   const elegido = info.project.name === 'celular' ? mapa.getByRole('status') : lista(/cerca de ti$/).filter({ hasText: NOMBRE_CENTRO });
   for (const texto of ['Agua y comida', 'Todos los días, de 9:00 a 13:00']) await expect(elegido).toContainText(texto);
