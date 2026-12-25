@@ -735,6 +735,16 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     source_name: 'Polimétrica', source_uri: 'https://x.com/i/status/2135002107006636299',
     published_at: '2026-12-21T08:19:00-05:00', is_public: true,
   },
+  {
+    id: 'n-22', category: 'necesidad', title: 'Sin agua potable en el barrio 15 de Septiembre, Manta',
+    summary: 'Pedido de una vecina del barrio: falta agua potable. Un medio lo confirma y reporta también roedores, moscas y mosquitos en el sector.',
+    province: 'Manabí', city: 'Manta', address_or_ref: 'Barrio 15 de Septiembre',
+    public_contact: null, operating_hours: null, items_or_capacity: 'Agua potable', confidence: 'alta', verification_status: 'reportado_medio',
+    needs_verification: false, verification_note: null, alternate_route: null, operational_status: 'abierta',
+    location_precision: 'ciudad', dpa_canton: '1308',
+    source_name: 'Polimétrica', source_uri: 'https://www.rts.com.ec/noticia/inundaciones-en-manta-afectan-a-mas-de-20-mil-personas/',
+    published_at: '2026-12-23T13:45:49-05:00', is_public: true,
+  },
 
   // ── Organizaciones activas ─────────────────────────────────────────────
   {
@@ -1010,6 +1020,17 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     source_name: 'Polimétrica', source_uri: 'https://www.eluniverso.com/comunidad/quito/estado-de-las-vias-en-pichincha-este-24-de-diciembre-de-2026-cierres-y-carreteras-habilitadas-nota/',
     published_at: '2026-12-24T10:25:49-05:00', is_public: true,
     earlier: [{ title: 'Rumisitana – Las Antenas (Nanegalito)', source_name: 'ECU 911 Quito', source_uri: 'https://x.com/ECU911Quito/status/2135713350780674316', published_at: '2026-12-23T07:25:17-05:00' }],
+  },
+  {
+    id: 'v-39', category: 'via', title: 'Socavón en el malecón Jaime Chávez Gutiérrez, Manta',
+    summary: 'El hueco está en el sentido hacia la parroquia Tarqui. El Municipio puso conos para avisar del peligro. Circula con precaución.',
+    province: 'Manabí', city: 'Manta', address_or_ref: 'Malecón Jaime Chávez Gutiérrez, hacia Tarqui',
+    public_contact: null, operating_hours: null, items_or_capacity: 'Paso con precaución',
+    confidence: 'media', verification_status: 'reportado_medio', needs_verification: false,
+    verification_note: null, alternate_route: null, operational_status: 'paso_parcial',
+    location_precision: 'ciudad', dpa_canton: '1308',
+    source_name: 'Polimétrica', source_uri: 'https://www.instagram.com/p/DhTxLULoovw/',
+    published_at: '2026-12-23T18:06:00-05:00', is_public: true,
   },
   {
     id: 'v-19', category: 'via', title: 'Socavón en el redondel de Vuelta Larga',
