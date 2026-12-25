@@ -117,7 +117,7 @@ export default function Mapa({ near, initial }: { near: Near; initial: LayerId }
               {offMap > 0 && `${offMap} ${offMap === 1 ? 'lugar no tiene' : 'lugares no tienen'} punto exacto: ${offMap === 1 ? 'está' : 'están'} solo en la lista.`}
             </p>
           )}
-          {mode !== 'none' && active === 'alertas' && sorted?.some((i) => i.zone) && <p className="pub-item__meta">Elige una alerta para ver su zona en el mapa.</p>}
+          {mode !== 'none' && active === 'alertas' && sorted?.some((i) => i.zone || i.area) && <p className="pub-item__meta">Elige una alerta para ver su zona en el mapa.</p>}
           {mode !== 'none' && province && <p className="pub-item__meta">Toca el mapa para saber en qué cantón y parroquia está un lugar.</p>}
           {near.at && hasPoints && <p className="pub-item__meta">Distancia en línea recta. Por carretera puede ser más.</p>}
           {near.at && !hasPoints && !!sorted?.length && <p className="pub-item__meta">No podemos ordenarlos por cercanía. Elige tu provincia.</p>}

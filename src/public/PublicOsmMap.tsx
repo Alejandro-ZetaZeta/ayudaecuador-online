@@ -3,7 +3,7 @@ import * as L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { LatLng } from '../data/roadStretches';
 import { loadBoundaries, loadZone, placeAt, polygonsOf, PROVINCES, readBoundaries, type Boundaries, type Painted } from './boundaries';
-import type { Point } from './data';
+import { SEVERITY, type Point } from './data';
 import { loadRoute } from './routes';
 import { COUNTRY, group, groupTitle, LINE, mean, STREET_ZOOM, stretchOf, toFrame, type PublicMapProps } from './mapShared';
 
@@ -13,6 +13,8 @@ const PARISH_ZOOM = 10;
 const LIMIT = '#000000';
 /** Ámbar con borde café: no se confunde con el agua, los parques ni el rojo de las vías cerradas. */
 const ZONE = { fill: '#f5a300', edge: '#7a4b00' };
+/** Más oscuro cuanto más grave. La ficha del mapa dice qué lugar tiene cada severidad: el color no va solo. */
+const LEVEL = { Minor: '#ffe08a', Moderate: '#ffcf4d', Severe: '#f08c00', Extreme: '#b3261e' };
 /** Gris azulado y ancho: se lee como carretera, no como el tramo cortado, que va en rojo o café encima. */
 const ROAD = '#5b6b7a';
 const LIMITS_CREDIT = 'Límites aproximados: <a href="https://www.datosabiertos.gob.ec/dataset/organizacion-territorial-parroquial" target="_blank" rel="noreferrer">Ministerio de Gobierno</a> (CC BY)';
@@ -33,7 +35,7 @@ function pin(className: string, text: string, size: number): L.DivIcon {
 }
 
 /** Mapa de OpenStreetMap: sin clave ni costo. */
-export default function PublicOsmMap({ points, from, fit, province, zone, route, selected, onSelect, wheelZoom }: PublicMapProps) {
+export default function PublicOsmMap({ points, from, fit, province, zone, area, route, selected, onSelect, wheelZoom }: PublicMapProps) {
   const box = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<L.Map | null>(null);
   const [zoom, setZoom] = useState(7);
@@ -142,6 +144,16 @@ export default function PublicOsmMap({ points, from, fit, province, zone, route,
     };
   }, [map, areas]);
 
+  useEffect(() => {
+    if (!map || !area?.length) return;
+    const layer = L.featureGroup().addTo(map);
+    for (const { polygons, severity } of area) {
+      L.polygon(polygons.map((ring) => [ring]), { pane: 'zona', interactive: false, color: ZONE.edge, weight: 1.5, opacity: 0.6, fillColor: LEVEL[severity], fillOpacity: severity === 'Extreme' ? 0.65 : 0.4 }).addTo(layer);
+    }
+    map.fitBounds(layer.getBounds(), { padding: [24, 24], animate: false });
+    return () => { layer.remove(); };
+  }, [map, area]);
+
   const near = zoom >= PARISH_ZOOM;
   useEffect(() => {
     if (!map || !limits) return;
@@ -234,6 +246,16 @@ export default function PublicOsmMap({ points, from, fit, province, zone, route,
             ? 'No pudimos cargar la zona. Revisa tu conexión y vuelve a elegir la alerta.'
             : `En color: ${painted.areas.map((a) => a.name).join(', ')}. ${painted.whole ? `La fuente no nombra cantones, por eso ${painted.areas.length > 1 ? 'van las provincias enteras' : 'va la provincia entera'}. ` : ''}Lo que queda sin color también puede tener riesgo.`}
         </p>
+      )}
+      {!!area?.length && (
+        <div className="pub-map__card" role="status">
+          {(Object.keys(SEVERITY) as (keyof typeof SEVERITY)[]).reverse().filter((s) => area.some((a) => a.severity === s)).map((s) => (
+            <span key={s}>
+              <span className="pub-map__level" style={{ background: LEVEL[s] }} aria-hidden="true" /> <strong>{SEVERITY[s]}:</strong> {[...new Set(area.filter((a) => a.severity === s).map((a) => a.name))].join('; ')}
+            </span>
+          ))}
+          <span className="pub-item__meta">Zonas aproximadas que publicó el INAMHI. Lo que queda sin color también puede tener riesgo.</span>
+        </div>
       )}
       {road && route && (
         <p className="pub-map__card" role="status">

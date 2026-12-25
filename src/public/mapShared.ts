@@ -1,5 +1,5 @@
 import { ROAD_STRETCHES } from '../data/roadStretches';
-import type { Point, Zone } from './data';
+import type { Area, Point, Zone } from './data';
 import type { Route } from './routes';
 
 export interface MapPoint extends Point { id: string; title: string; kind: 'center' | 'closed' | 'trouble'; stretch?: string }
@@ -12,6 +12,8 @@ export interface PublicMapProps {
   province?: string;
   /** Zona de la alerta elegida: se pinta y se encuadra. */
   zone?: Zone;
+  /** Contornos propios de la alerta elegida: se pintan según su severidad y se encuadran. */
+  area?: Area[];
   /** Troncal de la vía elegida: se dibuja tenue, debajo de su punto o su tramo. */
   route?: Route;
   selected?: string | null;
