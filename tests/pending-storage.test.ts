@@ -275,10 +275,14 @@ test('borrarlo mientras se abre la copia impide que salga', async () => {
   assert.deepEqual(requests, []);
 });
 
-test('reintentar conserva la clave y la hora original', async () => {
+test('reintentar conserva la clave, la hora y la versión del aviso original', async () => {
   const db = memoryDatabase();
   const written_at = new Date(fixed - 2 * 60 * 60 * 1000).toISOString();
-  await savePending('ayuda', 'reintento', { ...payload('reintento'), written_at });
+  const original = {
+    ...payload('reintento'), written_at, tracking_hash: 'ab'.repeat(32),
+    lopdp_consent_accepted: true, lopdp_consent_version: 'lopdp-ec-2026.3',
+  };
+  await savePending('ayuda', 'reintento', original);
   assert.equal(db.rows()[0].saved_at, saved_at);
   assert.equal((await readPendingRecord('reintento')).payload.written_at, written_at);
   let attempt = 0;
@@ -290,9 +294,7 @@ test('reintentar conserva la clave y la hora original', async () => {
   assert.equal((await pendingSnapshot()).items[0].error, undefined);
   after(20 * DAY);
   await sendPending();
-  assert.deepEqual(requests.map((body) => [body.idempotency_key, body.written_at]), [
-    ['reintento', written_at], ['reintento', written_at],
-  ]);
+  assert.deepEqual(requests, [original, original]);
   assert.deepEqual((await pendingSnapshot()).items[0].sent, { id: 'AE-123', no_photos: true });
 });
 
