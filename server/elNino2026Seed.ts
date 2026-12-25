@@ -1515,6 +1515,17 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     source_name: 'Teleamazonas', source_uri: 'https://www.teleamazonas.com/actualidad/noticias/ecuador/lluvias-navidad-inundaciones-cierres-viales-esmeraldas-136914/',
     published_at: '2026-12-25T11:18:02-05:00', is_public: true,
   },
+  {
+    id: 'v-59', category: 'via', title: 'Socavón en el desvío a Sabana Grande, Progreso (Guayaquil)',
+    summary: 'Se desprendió parte de la vía y quedó una tubería expuesta. La nota no dice si hay paso: confirma antes de ir. En Progreso también hay tramos inundados en la vía San Juan, la vía principal, el sector Pastor Macías y los barrios Ecuador y Primavera.',
+    province: 'Guayas', city: 'Juan Gómez Rendón', address_or_ref: 'Desvío al recinto Sabana Grande, parroquia Progreso (Juan Gómez Rendón)',
+    public_contact: null, operating_hours: null, items_or_capacity: 'Socavón',
+    confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
+    verification_note: null, alternate_route: null, operational_status: 'en_evaluacion',
+    location_precision: 'ciudad', dpa_canton: '0901', dpa_parroquia: '090152',
+    source_name: 'El Universo', source_uri: 'https://www.eluniverso.com/comunidad/guayaquil/socavon-se-registra-en-una-via-de-progreso-tras-fuerte-lluvia-nota/',
+    published_at: '2026-12-25T12:33:32-05:00', is_public: true,
+  },
 
   // ── 3 Casos protegidos (SOLO Fase 2, jamás en APIs/RSS/.lnd públicos) ────
   {
