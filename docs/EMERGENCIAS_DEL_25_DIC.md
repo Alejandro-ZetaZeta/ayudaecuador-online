@@ -1,6 +1,6 @@
 # Emergencias del 25 de diciembre
 
-Ocho registros nuevos de Esmeraldas y uno al día de Guayaquil. Recopilado por Polimétrica; cada registro lleva como fuente al medio que lo publicó. Los comprueba `tests/emergencias-del-25.test.ts`.
+Ocho registros nuevos de Esmeraldas, uno nuevo de Progreso y uno al día de Guayaquil. Recopilado por Polimétrica; cada registro lleva como fuente al medio que lo publicó. Los comprueba `tests/emergencias-del-25.test.ts`.
 
 | Registro | Qué dice | Estado |
 |---|---|---|
@@ -12,9 +12,10 @@ Ocho registros nuevos de Esmeraldas y uno al día de Guayaquil. Recopilado por P
 | `v-56` | Siete sectores inundados en Esmeraldas | `vigente` |
 | `v-57` | Río Atacames y estero Same desbordados | `vigente` |
 | `v-58` | Ríos Repartidero y Sálima desbordados, Muisne | `vigente` |
+| `v-59` | Socavón en el desvío a Sabana Grande, Progreso (Guayaquil) | `en_evaluacion` |
 | `v-26` | Guayaquil: unos 20 sectores con agua. Lo anterior queda en `earlier` | `en_monitoreo` |
 
-- **De quién es el dato.** Esmeraldas: reporte de la Secretaría de Gestión de Riesgos, publicado por Teleamazonas a las 11:18. El Universo y Extra publicaron el mismo reporte. Guayaquil: El Universo, a las 09:03.
-- **Qué confirmar primero.** Los cierres de la E15 (`v-51` y `v-52`): pueden abrirse el mismo día.
+- **De quién es el dato.** Esmeraldas: reporte de la Secretaría de Gestión de Riesgos, publicado por Teleamazonas a las 11:18. El Universo y Extra publicaron el mismo reporte. Guayaquil: El Universo, a las 09:03. Progreso: El Universo, a las 12:33.
+- **Qué confirmar primero.** Los cierres de la E15 (`v-51` y `v-52`): pueden abrirse el mismo día. De `v-59` la nota no dice si hay paso: por eso va «en evaluación».
 - **Ruta alterna.** Extra menciona la vía Refinería para `v-53`, pero también dice que se suspendió el paso cerca de la Refinería por el agua. Por eso no se anota.
 - **Sin punto.** Las fuentes nombran sectores, no un lugar exacto. El mapa pinta el cantón o la parroquia.
