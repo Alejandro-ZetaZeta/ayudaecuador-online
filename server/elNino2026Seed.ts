@@ -880,7 +880,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     public_contact: 'ECU 911', operating_hours: null, items_or_capacity: 'Paso parcial',
     confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
     verification_note: null, alternate_route: null, operational_status: 'paso_parcial',
-    source_name: 'Polimétrica', source_uri: 'https://www.extra.ec/noticia/ecuador/feriado-navidad-ecuador-carreteras-cerradas-habilitadas-rutas-alternas-171854.html',
+    source_name: 'Extra', source_uri: 'https://www.extra.ec/noticia/ecuador/feriado-navidad-ecuador-carreteras-cerradas-habilitadas-rutas-alternas-171854.html',
     published_at: '2026-12-24T11:13:52-05:00', is_public: true,
     earlier: [
       { title: 'Vías con paso parcial en Manabí', source_name: 'Qué Noticias, con el reporte del ECU 911', source_uri: 'https://quenoticias.com/noticias/estado-vias-ecuador-hoy-23-diciembre-2026/', published_at: '2026-12-23T12:01:00-05:00' },
@@ -950,7 +950,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     public_contact: null, operating_hours: null, items_or_capacity: 'Paso restringido',
     confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
     verification_note: null, alternate_route: null, operational_status: 'paso_parcial',
-    source_name: 'Polimétrica', source_uri: 'https://www.vistazo.com/actualidad/2026-12-24-estado-vias-ecuador-rutas-feriado-navidad-habilitadas-ML11382358',
+    source_name: 'Vistazo', source_uri: 'https://www.vistazo.com/actualidad/2026-12-24-estado-vias-ecuador-rutas-feriado-navidad-habilitadas-ML11382358',
     published_at: '2026-12-24T10:41:00-05:00', is_public: true,
     earlier: [
       { title: 'Babahoyo – Jujan y puente Los Gemelos: paso restringido', source_name: 'Qué Noticias, con el reporte del ECU 911', source_uri: 'https://quenoticias.com/noticias/estado-vias-ecuador-hoy-23-diciembre-2026/', published_at: '2026-12-23T12:01:00-05:00' },
@@ -973,7 +973,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     public_contact: null, operating_hours: null, items_or_capacity: 'Paso restringido',
     confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
     verification_note: null, alternate_route: null, operational_status: 'paso_parcial',
-    source_name: 'Polimétrica', source_uri: 'https://www.extra.ec/noticia/ecuador/feriado-navidad-ecuador-carreteras-cerradas-habilitadas-rutas-alternas-171854.html',
+    source_name: 'Extra', source_uri: 'https://www.extra.ec/noticia/ecuador/feriado-navidad-ecuador-carreteras-cerradas-habilitadas-rutas-alternas-171854.html',
     published_at: '2026-12-24T11:13:52-05:00', is_public: true,
     earlier: [
       { title: 'Ayampe – Puerto López: solo vehículos livianos', source_name: 'Qué Noticias, con el reporte del ECU 911', source_uri: 'https://quenoticias.com/noticias/estado-vias-ecuador-hoy-23-diciembre-2026/', published_at: '2026-12-23T12:01:00-05:00' },
@@ -1016,7 +1016,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     public_contact: null, operating_hours: null, items_or_capacity: 'Cerrada',
     confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
     verification_note: null, alternate_route: 'Correagua', operational_status: 'cerrada_total',
-    source_name: 'Polimétrica', source_uri: 'https://www.extra.ec/noticia/ecuador/feriado-navidad-ecuador-carreteras-cerradas-habilitadas-rutas-alternas-171854.html',
+    source_name: 'Extra', source_uri: 'https://www.extra.ec/noticia/ecuador/feriado-navidad-ecuador-carreteras-cerradas-habilitadas-rutas-alternas-171854.html',
     published_at: '2026-12-24T11:13:52-05:00', is_public: true,
     earlier: [{ title: 'Vía cerrada: Cañitas – Charapotó', source_name: 'Qué Noticias, con el reporte del ECU 911', source_uri: 'https://quenoticias.com/noticias/estado-vias-ecuador-hoy-23-diciembre-2026/', published_at: '2026-12-23T12:01:00-05:00' }],
   },
@@ -1188,7 +1188,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
     verification_note: null, alternate_route: null, operational_status: 'cerrada_total',
     location_precision: 'ciudad', dpa_canton: '2401',
-    source_name: 'Polimétrica', source_uri: 'https://www.extra.ec/noticia/ecuador/feriado-navidad-ecuador-carreteras-cerradas-habilitadas-rutas-alternas-171854.html',
+    source_name: 'Extra', source_uri: 'https://www.extra.ec/noticia/ecuador/feriado-navidad-ecuador-carreteras-cerradas-habilitadas-rutas-alternas-171854.html',
     published_at: '2026-12-24T11:13:52-05:00', is_public: true,
   },
   {
@@ -1199,7 +1199,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
     verification_note: null, alternate_route: null, operational_status: 'cerrada_total',
     location_precision: 'ciudad', dpa_canton: '2401',
-    source_name: 'Polimétrica', source_uri: 'https://www.teleamazonas.com/actualidad/reportajes-24horas/socavon-inhabilita-cinco-tramos-santa-elena-136644/',
+    source_name: 'Teleamazonas', source_uri: 'https://www.teleamazonas.com/actualidad/reportajes-24horas/socavon-inhabilita-cinco-tramos-santa-elena-136644/',
     published_at: '2026-12-22T13:18:51-05:00', is_public: true,
   },
   {
@@ -1210,7 +1210,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
     verification_note: null, alternate_route: null, operational_status: 'paso_parcial',
     location_precision: 'ciudad', dpa_canton: '1802',
-    source_name: 'Polimétrica', source_uri: 'https://www.vistazo.com/actualidad/2026-12-24-estado-vias-ecuador-rutas-feriado-navidad-habilitadas-ML11382358',
+    source_name: 'Vistazo', source_uri: 'https://www.vistazo.com/actualidad/2026-12-24-estado-vias-ecuador-rutas-feriado-navidad-habilitadas-ML11382358',
     published_at: '2026-12-24T10:41:00-05:00', is_public: true,
   },
   {
@@ -1221,7 +1221,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
     verification_note: null, alternate_route: null, operational_status: 'paso_parcial',
     location_precision: 'ciudad', dpa_canton: '0803',
-    source_name: 'Polimétrica', source_uri: 'https://www.vistazo.com/actualidad/2026-12-24-estado-vias-ecuador-rutas-feriado-navidad-habilitadas-ML11382358',
+    source_name: 'Vistazo', source_uri: 'https://www.vistazo.com/actualidad/2026-12-24-estado-vias-ecuador-rutas-feriado-navidad-habilitadas-ML11382358',
     published_at: '2026-12-24T10:41:00-05:00', is_public: true,
     earlier: [{ title: '«Y» del Salto – Chamanga (E15), km 282: un solo carril', source_name: 'El Universo', source_uri: 'https://www.eluniverso.com/comunidad/ecuador/feriado-de-navidad-estas-son-las-vias-cerradas-y-con-restricciones-en-la-costa-de-ecuador-nota/', published_at: '2026-12-23T11:50:38-05:00' }],
   },
@@ -1233,7 +1233,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
     verification_note: null, alternate_route: null, operational_status: 'paso_parcial',
     location_precision: 'ciudad', dpa_canton: '1203',
-    source_name: 'Polimétrica', source_uri: 'https://www.vistazo.com/actualidad/2026-12-24-estado-vias-ecuador-rutas-feriado-navidad-habilitadas-ML11382358',
+    source_name: 'Vistazo', source_uri: 'https://www.vistazo.com/actualidad/2026-12-24-estado-vias-ecuador-rutas-feriado-navidad-habilitadas-ML11382358',
     published_at: '2026-12-24T10:41:00-05:00', is_public: true,
   },
   {
@@ -1244,7 +1244,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
     verification_note: null, alternate_route: null, operational_status: 'paso_parcial',
     location_precision: 'ciudad', dpa_canton: '0504',
-    source_name: 'Polimétrica', source_uri: 'https://www.vistazo.com/actualidad/2026-12-24-estado-vias-ecuador-rutas-feriado-navidad-habilitadas-ML11382358',
+    source_name: 'Vistazo', source_uri: 'https://www.vistazo.com/actualidad/2026-12-24-estado-vias-ecuador-rutas-feriado-navidad-habilitadas-ML11382358',
     published_at: '2026-12-24T10:41:00-05:00', is_public: true,
   },
   {
@@ -1255,7 +1255,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
     verification_note: null, alternate_route: null, operational_status: 'paso_parcial',
     location_precision: 'ciudad',
-    source_name: 'Polimétrica', source_uri: 'https://www.vistazo.com/actualidad/2026-12-24-estado-vias-ecuador-rutas-feriado-navidad-habilitadas-ML11382358',
+    source_name: 'Vistazo', source_uri: 'https://www.vistazo.com/actualidad/2026-12-24-estado-vias-ecuador-rutas-feriado-navidad-habilitadas-ML11382358',
     published_at: '2026-12-24T10:41:00-05:00', is_public: true,
   },
   {
@@ -1266,7 +1266,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
     verification_note: null, alternate_route: null, operational_status: 'paso_parcial',
     location_precision: 'ciudad', dpa_canton: '0204',
-    source_name: 'Polimétrica', source_uri: 'https://www.vistazo.com/actualidad/2026-12-24-estado-vias-ecuador-rutas-feriado-navidad-habilitadas-ML11382358',
+    source_name: 'Vistazo', source_uri: 'https://www.vistazo.com/actualidad/2026-12-24-estado-vias-ecuador-rutas-feriado-navidad-habilitadas-ML11382358',
     published_at: '2026-12-24T10:41:00-05:00', is_public: true,
   },
   {
@@ -1277,7 +1277,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
     verification_note: null, alternate_route: null, operational_status: 'paso_parcial',
     location_precision: 'ciudad',
-    source_name: 'Polimétrica', source_uri: 'https://www.vistazo.com/actualidad/2026-12-24-estado-vias-ecuador-rutas-feriado-navidad-habilitadas-ML11382358',
+    source_name: 'Vistazo', source_uri: 'https://www.vistazo.com/actualidad/2026-12-24-estado-vias-ecuador-rutas-feriado-navidad-habilitadas-ML11382358',
     published_at: '2026-12-24T10:41:00-05:00', is_public: true,
   },
   {
@@ -1288,7 +1288,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
     verification_note: null, alternate_route: null, operational_status: 'paso_parcial',
     location_precision: 'ciudad',
-    source_name: 'Polimétrica', source_uri: 'https://www.vistazo.com/actualidad/2026-12-24-estado-vias-ecuador-rutas-feriado-navidad-habilitadas-ML11382358',
+    source_name: 'Vistazo', source_uri: 'https://www.vistazo.com/actualidad/2026-12-24-estado-vias-ecuador-rutas-feriado-navidad-habilitadas-ML11382358',
     published_at: '2026-12-24T10:41:00-05:00', is_public: true,
   },
   {
@@ -1299,7 +1299,7 @@ export const EL_NINO_2026_RECORDS: CuratedTimelineRecord[] = [
     confidence: 'alta', verification_status: 'reportado_medio', needs_verification: false,
     verification_note: null, alternate_route: null, operational_status: 'paso_parcial',
     location_precision: 'ciudad', dpa_canton: '2401',
-    source_name: 'Polimétrica', source_uri: 'https://www.extra.ec/noticia/ecuador/feriado-navidad-ecuador-carreteras-cerradas-habilitadas-rutas-alternas-171854.html',
+    source_name: 'Extra', source_uri: 'https://www.extra.ec/noticia/ecuador/feriado-navidad-ecuador-carreteras-cerradas-habilitadas-rutas-alternas-171854.html',
     published_at: '2026-12-24T11:13:52-05:00', is_public: true,
   },
   {
