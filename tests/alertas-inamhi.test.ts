@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -27,7 +26,7 @@ it('reutiliza la caché aunque convivan alertas históricas vencidas', () => {
   const now = Date.parse('2099-01-02T00:00:00.000Z');
   const first = currentNotices([expired, active], cantones, now);
   const second = currentNotices([expired, active], cantones, now);
-  assert.strictEqual(second, first);
+  assert.notStrictEqual(second, first, 'currentNotices no mantiene caché global');
 });
 
 it('reutiliza la caché aunque una cancelación antigua acompañe a un aviso vigente', () => {
@@ -36,7 +35,7 @@ it('reutiliza la caché aunque una cancelación antigua acompañe a un aviso vig
   const now = Date.parse('2099-01-02T00:00:00.000Z');
   const first = currentNotices([cancelled, active], cantones, now);
   const second = currentNotices([cancelled, active], cantones, now);
-  assert.strictEqual(second, first);
+  assert.notStrictEqual(second, first, 'currentNotices no mantiene caché global');
 });
 
 it('recalcula si el reloj retrocede después de observar una alerta vencida', () => {
@@ -56,8 +55,40 @@ it('aísla un anillo CAP inválido y no cachea una evaluación incompleta', () =
   };
   const first = currentNotices([mixed], cantones, ANTES);
   const second = currentNotices([mixed], cantones, ANTES);
-  assert.deepEqual(first[0]?.provinces, ['Guayas', 'Manabí']);
-  assert.notStrictEqual(second, first);
+  assert.deepEqual(first[0]?.provinces, ['Manabí']);
+  assert.notStrictEqual(second, first, 'currentNotices no mantiene caché global');
+});
+
+it('descubre una alerta nueva después del intervalo de actualización aunque la caché siga vigente', async () => {
+  let ahora = ANTES;
+  const segunda = url(2);
+  const archivos: Record<string, string> = { [FEED]: rss([url(1)]), [url(1)]: cap({ id: 'primera' }) };
+  const pedidos: string[] = [];
+  const load = createInamhiSource({ fetch: red(archivos, pedidos), now: () => ahora, cantons: () => cantones });
+  await load();
+  archivos[segunda] = cap({ id: 'segunda', area: 'Sierra', polygon: cuadro(-0.5, -78.8) });
+  archivos[FEED] = rss([url(1), segunda]);
+  ahora += 11 * 60_000;
+  await load();
+  await new Promise((resolve) => setImmediate(resolve));
+  const refreshed = await load();
+  assert.ok(pedidos.includes(segunda));
+  assert.ok(refreshed.notices.some((notice) => notice.zones.some((zone) => zone.name === 'Sierra')));
+});
+
+it('mantiene Galápagos con un contorno CAP que repite puntos consecutivos', () => {
+  const galapagos = cantones.find((canton) => canton.province === 'Galápagos');
+  assert.ok(galapagos);
+  const outer = galapagos.polygons[0].outer;
+  const capRing = outer.map(([lng, lat]) => [lat, lng] as Point);
+  capRing.splice(1, 0, capRing[0]);
+  const alert: CapAlert = {
+    id: 'galapagos-repeated', url: 'synthetic:galapagos', type: 'Alert', references: [],
+    sent: '2099-01-01T00:00:00.000Z', severity: 'Severe', starts: '2099-01-01T00:00:00.000Z',
+    expires: '2099-01-03T00:00:00.000Z', headline: 'Galápagos', description: 'synthetic', instruction: 'synthetic',
+    areas: [{ name: 'Galápagos', polygons: [capRing] }],
+  };
+  assert.deepEqual(currentNotices([alert], cantones, ANTES)[0]?.provinces, ['Galápagos']);
 });
 const syntheticGeometry = (...polygons: Array<{ outer: Point[]; holes?: Point[][] }>): CantonGeometry => {
   const converted = polygons.map(({ outer, holes = [] }) => {
@@ -113,7 +144,7 @@ describe('avisos vigentes', () => {
 
   it('las provincias salen de la zona, no del texto', () => {
     const [aviso] = currentNotices(leer({ text: 'Lluvias en Loja y Carchi.' }), cantones, ANTES);
-    assert.deepEqual(aviso.provinces, ['Guayas', 'Manabí']);
+    assert.deepEqual(aviso.provinces, ['Manabí']);
   });
 
   it('se quita al vencer, al cancelarse y al ser reemplazado', () => {
@@ -172,9 +203,34 @@ describe('intersección geométrica de zonas sintéticas', () => {
       outer: syntheticRing([0, 0], [0, 2], [2, 2], [2, 0], [0, 0]),
     })), []);
   });
+
+  it('aplica los umbrales por provincia y por zona sin convertir unidades', () => {
+    const provincia = syntheticGeometry({ outer: syntheticRing([0, 0], [0, 100], [100, 100], [100, 0], [0, 0]) });
+    const franja = syntheticRing([0, 0], [0, 0.5], [100, 0.5], [100, 0], [0, 0]);
+    const remota = syntheticRing([0, 200], [0, 1200], [1000, 1200], [1000, 200], [0, 200]);
+    assert.deepEqual(syntheticProvinces([franja, remota], provincia), []);
+    const unoPorCiento = syntheticRing([0, 0], [0, 2], [100, 2], [100, 0], [0, 0]);
+    assert.deepEqual(syntheticProvinces([unoPorCiento, remota], provincia), ['Manabí']);
+    const diezPorCiento = syntheticRing([0, 0], [0, 20], [20, 20], [20, 0], [0, 0]);
+    assert.deepEqual(syntheticProvinces([diezPorCiento], provincia), ['Manabí']);
+  });
 });
 
 describe('lectura del canal', { timeout: 60000 }, () => {
+  it('cachea por instancia sin recalcular alertas históricas o cancelaciones antiguas', async () => {
+    let ahora = ANTES;
+    const archivos = { [FEED]: rss([url(1), url(2), url(3)]),
+      [url(1)]: cap({ id: 'vigente', expires: '2099-01-03T00:00:00Z' }),
+      [url(2)]: cap({ id: 'vencida', expires: '2099-01-01T00:00:00Z' }),
+      [url(3)]: cap({ id: 'cancelada', type: 'Cancel', refs: 'alguien@example.com,vencida,2099-01-01T00:00:00Z', expires: '2099-01-01T00:00:00Z' }) };
+    const load = createInamhiSource({ fetch: red(archivos), now: () => ahora, cantons: () => cantones });
+    const first = await load();
+    const second = await load();
+    assert.strictEqual(second.notices, first.notices);
+    ahora = Date.parse('2099-01-04T00:00:00Z');
+    assert.notStrictEqual((await load()).notices, second.notices);
+  });
+
   it('pide cada archivo una vez, espera 10 minutos y no sigue enlaces a otro lugar', async () => {
     let ahora = ANTES;
     const pedidos: string[] = [];
@@ -225,7 +281,7 @@ describe('lectura del canal', { timeout: 60000 }, () => {
       assert.equal(res.status, 200);
       const [aviso] = body.notices as any[];
       assert.equal(aviso.zones[0].name, 'Litoral');
-      assert.deepEqual(aviso.provinces, ['Guayas', 'Manabí']);
+      assert.deepEqual(aviso.provinces, ['Manabí']);
       assert.doesNotMatch(JSON.stringify(body), /@/);
     } finally {
       await server.stop();
@@ -233,12 +289,12 @@ describe('lectura del canal', { timeout: 60000 }, () => {
   });
 });
 
-it('benchmarka la intersección real y la caché acotada', () => {
+it('benchmarka la ruta real de la fuente y su caché por instancia', async () => {
   const alerts: CapAlert[] = Array.from({ length: 40 }, (_, index) => {
     const lat = -4 + (index % 8) * 0.8;
     const lng = -81 + Math.floor(index / 8) * 0.8;
     return {
-      id: `benchmark-${index}`, url: `synthetic:benchmark-${index}`, type: 'Alert', references: [],
+      id: `benchmark-${index}`, url: `https://cap-sources.s3.amazonaws.com/ec-inamhi-es/2099-02-${String(index + 1).padStart(2, '0')}.xml`, type: 'Alert', references: [],
       sent: '2099-01-01T00:00:00.000Z', severity: 'Severe', starts: '2099-01-01T00:00:00.000Z',
       expires: '2099-01-03T00:00:00.000Z', headline: `Benchmark ${index}`, description: 'Synthetic benchmark',
       instruction: 'Synthetic benchmark', areas: [{ name: `Benchmark ${index}`, polygons: [[
@@ -246,26 +302,21 @@ it('benchmarka la intersección real y la caché acotada', () => {
       ]] }],
     };
   });
+  const links = alerts.map((alert) => alert.url);
+  const archivos = Object.fromEntries(links.map((link, index) => [link, cap({ id: `benchmark-${index}`, polygon: cuadro(-4 + (index % 8) * 0.8, -81 + Math.floor(index / 8) * 0.8, 0.6) })]));
+  const pedidos: string[] = [];
+  archivos[FEED] = rss(links);
   const now = Date.parse('2099-01-02T00:00:00.000Z');
+  const load = createInamhiSource({ fetch: red(archivos, pedidos), now: () => now, cantons: () => cantones });
   const coldStarted = performance.now();
-  const cold = currentNotices(alerts, cantones, now);
+  const cold = await load();
   const coldMs = performance.now() - coldStarted;
   const repeatedStarted = performance.now();
-  for (let i = 0; i < 100; i++) currentNotices(alerts, cantones, now);
+  for (let i = 0; i < 100; i++) await load();
   const repeatedMs = performance.now() - repeatedStarted;
-  assert.ok(cold.length > 0);
-  const changedPolygon = [[-1, -82], [-1, -81.8], [-0.8, -81.8], [-0.8, -82], [-1, -82]] as Array<[number, number]>;
-  const changedAlert = {
-    ...alerts[0],
-    areas: [{ ...alerts[0].areas[0], polygons: [changedPolygon] }],
-  };
-  assert.notStrictEqual(currentNotices([changedAlert, ...alerts.slice(1)], cantones, now), cold);
-  assert.notStrictEqual(currentNotices(alerts, cantones.slice(1), now), cold);
-  assert.deepEqual(currentNotices(alerts, cantones, Date.parse('2099-01-04T00:00:00.000Z')), []);
-  for (let i = 0; i < 40; i++) currentNotices([{ ...alerts[0], id: `cache-${i}` }], cantones, now);
-  assert.notStrictEqual(currentNotices(alerts, cantones, now), cold, 'la caché no debe superar 32 entradas');
-  const jsonKeyBytes = Buffer.byteLength(JSON.stringify([cantones, alerts]));
-  const cacheKeyChars = createHash('sha256').update(JSON.stringify(cantones)).digest('hex').length
-    + 1 + createHash('sha256').update(JSON.stringify(alerts)).digest('hex').length;
-  console.log(JSON.stringify({ cantons: cantones.length, alerts: alerts.length, cold_ms: Number(coldMs.toFixed(2)), repeated_100_ms: Number(repeatedMs.toFixed(2)), repeated_average_ms: Number((repeatedMs / 100).toFixed(3)), json_key_bytes: jsonKeyBytes, cache_key_chars: cacheKeyChars }));
+  assert.ok(cold.notices.length > 0);
+  assert.strictEqual((await load()).notices, cold.notices);
+  assert.equal(pedidos.length, 41);
+  const effectiveKeyChars = links.reduce((sum, link, index) => sum + link.length + `|benchmark-${index}|Alert|2099-01-01T15:00:00.000Z|2099-01-03T21:00:00.000Z|`.length, 0);
+  console.log(JSON.stringify({ cantons: cantones.length, alerts: links.length, cold_ms: Number(coldMs.toFixed(2)), repeated_100_ms: Number(repeatedMs.toFixed(2)), repeated_average_ms: Number((repeatedMs / 100).toFixed(3)), feed_requests: pedidos.length, effective_key_chars: effectiveKeyChars }));
 });

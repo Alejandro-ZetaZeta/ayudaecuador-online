@@ -117,24 +117,6 @@ const geometryBox = (ring: Ring): BBox => ring.reduce<BBox>((box, [x, y]) => [
   Math.min(box[0], x), Math.min(box[1], y), Math.max(box[2], x), Math.max(box[3], y),
 ], [Infinity, Infinity, -Infinity, -Infinity]);
 
-const boxesOverlap = (a: BBox, b: BBox) =>
-  a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
-
-const cross = (a: XY, b: XY, c: XY) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-const between = (value: number, a: number, b: number) => value >= Math.min(a, b) && value <= Math.max(a, b);
-const touches = (a: XY, b: XY, c: XY, d: XY) => {
-  const abC = cross(a, b, c); const abD = cross(a, b, d);
-  const cdA = cross(c, d, a); const cdB = cross(c, d, b);
-  const collinear = abC === 0 && abD === 0 && cdA === 0 && cdB === 0;
-  if (collinear) return between(c[0], a[0], b[0]) && between(c[1], a[1], b[1])
-    || between(d[0], a[0], b[0]) && between(d[1], a[1], b[1]);
-  return abC === 0 && between(c[0], a[0], b[0]) && between(c[1], a[1], b[1])
-    || abD === 0 && between(d[0], a[0], b[0]) && between(d[1], a[1], b[1])
-    || cdA === 0 && between(a[0], c[0], d[0]) && between(a[1], c[1], d[1])
-    || cdB === 0 && between(b[0], c[0], d[0]) && between(b[1], c[1], d[1])
-    || (abC > 0) !== (abD > 0) && (cdA > 0) !== (cdB > 0);
-};
-
 function normalizedRing(raw: unknown): Ring | null {
   if (!Array.isArray(raw)) return null;
   const points = raw.map((point) => Array.isArray(point) && point.length >= 2
@@ -146,10 +128,6 @@ function normalizedRing(raw: unknown): Ring | null {
   const area = points.slice(0, -1).reduce((sum, point, i) =>
     sum + point[0] * points[i + 1][1] - points[i + 1][0] * point[1], 0) / 2;
   if (points.length < 4 || area === 0) return null;
-  for (let i = 0; i < points.length - 1; i++) for (let j = i + 1; j < points.length - 1; j++) {
-    if (j - i <= 1 || i === 0 && j === points.length - 2) continue;
-    if (touches(points[i], points[i + 1], points[j], points[j + 1])) return null;
-  }
   return points;
 }
 
@@ -192,27 +170,43 @@ function capGeometry(rings: LatLng[][]) {
   return { polygons, invalid };
 }
 const cantonGeometry = (geometry: CantonGeometry): MultiPolygon => geometry.polygons.map(({ outer, holes }) => [outer, ...holes]);
-const hasPositiveArea = (result: MultiPolygon) => result.some((polygon) => {
-  const ring = polygon[0];
-  if (!ring || ring.length < 4) return false;
-  return ring.slice(0, -1).reduce((sum, point, i) => sum + point[0] * ring[i + 1][1] - ring[i + 1][0] * point[1], 0) / 2 !== 0;
-});
-const hashKey = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
-const geometryKey = (geometry: CantonGeometry[]) => hashKey(geometry);
-const alertKey = (alerts: CapAlert[]) => hashKey(alerts);
-const NOTICE_CACHE_LIMIT = 32;
-const noticeCache = new Map<string, { evaluatedAt: number; expiresAt: number; notices: InamhiNotice[] }>();
-
-function intersectsAlert(geometry: CantonGeometry, alertGeometry: MultiPolygon, alertBox: BBox) {
-  if (!boxesOverlap(geometry.bbox, alertBox)) return { matched: false, failed: false };
-  try {
-    return { matched: hasPositiveArea(polygonClipping.intersection(cantonGeometry(geometry), alertGeometry)), failed: false };
-  } catch (error) {
-    console.warn(`[inamhi] No se pudo cruzar la geometría del cantón ${geometry.province}.`, error);
-    return { matched: false, failed: true };
+interface ProvinceArea { shape: MultiPolygon; areaM2: number }
+const EARTH_RADIUS_M = 6_371_008.8;
+const ringAreaM2 = (ring: Ring) => Math.abs(ring.slice(0, -1).reduce((sum, [lng, lat], i) => {
+  const next = ring[i + 1];
+  return sum + (next[0] * Math.PI / 180 - lng * Math.PI / 180)
+    * (2 + Math.sin(lat * Math.PI / 180) + Math.sin(next[1] * Math.PI / 180));
+}, 0) * EARTH_RADIUS_M ** 2 / 2);
+const multiAreaM2 = (multi: MultiPolygon) => multi.reduce((sum, polygon) =>
+  sum + ringAreaM2(polygon[0]) - polygon.slice(1).reduce((holes, hole) => holes + ringAreaM2(hole), 0), 0);
+const union = (polygons: MultiPolygon[]) => {
+  if (!polygons.length) return [];
+  return polygons.slice(1).reduce((merged, next) => polygonClipping.union(merged, next), polygons[0]);
+};
+const safeUnion = (polygons: MultiPolygon[], label: string) => {
+  try { return union(polygons); } catch (error) {
+    console.warn(`[inamhi] No se pudo unir la geometría ${label}.`, error);
+    return [] as MultiPolygon;
   }
-}
-
+};
+const buildProvinceAreas = (cantons: CantonGeometry[]) => {
+  const groups = new Map<string, MultiPolygon[]>();
+  for (const canton of cantons) groups.set(canton.province, [...(groups.get(canton.province) ?? []), cantonGeometry(canton)]);
+  return new Map([...groups].map(([province, shapes]) => {
+    const shape = safeUnion(shapes, province);
+    return [province, { shape, areaM2: multiAreaM2(shape) }];
+  }));
+};
+const relevantAlertKey = (alerts: CapAlert[], now: number) => {
+  const replaced = new Set(alerts.filter((a) => a.type !== 'Alert').flatMap((a) => a.references));
+  return alerts.filter((a) => a.type !== 'Cancel' && !replaced.has(a.id) && Date.parse(a.expires) > now)
+    .map((a) => `${a.url}|${a.id}|${a.type}|${a.sent}|${a.expires}|${a.severity}|${a.headline}|${a.description}|${a.instruction}|${a.references.join(',')}|${a.areas.map((area) => `${area.name}:${area.polygons.length}`).join(';')}`).sort().join('\n');
+};
+const relevantExpiry = (alerts: CapAlert[], now: number) => {
+  const replaced = new Set(alerts.filter((a) => a.type !== 'Alert').flatMap((a) => a.references));
+  return alerts.filter((a) => a.type !== 'Cancel' && !replaced.has(a.id) && Date.parse(a.expires) > now)
+    .reduce((value, alert) => Math.min(value, Date.parse(alert.expires)), Infinity);
+};
 const rank = (s: Severity) => SEVERITIES.indexOf(s);
 const sentence = (s: string) => (s === s.toUpperCase() ? s.charAt(0) + s.slice(1).toLowerCase() : s);
 
@@ -220,20 +214,14 @@ const sentence = (s: string) => (s === s.toUpperCase() ? s.charAt(0) + s.slice(1
  * El INAMHI publica un mismo aviso como varias alertas, una por zona y severidad. Se juntan las que comparten
  * texto y vencimiento; si una misma zona viene con dos severidades, queda la mayor.
  */
-export function currentNotices(alerts: CapAlert[], cantons: CantonGeometry[], now: number): InamhiNotice[] {
-  const key = `${geometryKey(cantons)}:${alertKey(alerts)}`;
+export function currentNotices(alerts: CapAlert[], cantons: CantonGeometry[], now: number, provinceAreas = buildProvinceAreas(cantons)): InamhiNotice[] {
   const replaced = new Set(alerts.filter((a) => a.type !== 'Alert').flatMap((a) => a.references));
-  const relevant = alerts.filter((a) => a.type !== 'Cancel' && !replaced.has(a.id) && Date.parse(a.expires) > now);
-  const expiresAt = relevant.reduce((value, alert) => Math.min(value, Date.parse(alert.expires)), Infinity);
-  const cached = noticeCache.get(key);
-  if (cached && now >= cached.evaluatedAt && now < cached.expiresAt) return cached.notices;
   const groups = new Map<string, CapAlert[]>();
   for (const a of alerts) {
     if (a.type === 'Cancel' || replaced.has(a.id) || Date.parse(a.expires) <= now) continue;
     const key = JSON.stringify([a.headline, a.description, a.instruction, a.expires]);
     groups.set(key, [...(groups.get(key) ?? []), a]);
   }
-  let geometryFailure = false;
   const result = [...groups.entries()].map(([key, group]) => {
     const zones = new Map<string, InamhiNotice['zones'][number]>();
     for (const a of group) {
@@ -243,13 +231,12 @@ export function currentNotices(alerts: CapAlert[], cantons: CantonGeometry[], no
         if (!known || rank(a.severity) > rank(known.severity)) zones.set(shape, { name, severity: a.severity, polygons });
       }
     }
-    const rings = [...zones.values()].flatMap((z) => z.polygons);
-    const alertShape = capGeometry(rings);
-    const alertBox = alertShape.polygons.flatMap((polygon) => polygon[0]).reduce((box, [lng, lat]) => {
-      return [Math.min(box[0], lng), Math.min(box[1], lat), Math.max(box[2], lng), Math.max(box[3], lat)] as BBox;
-    }, [Infinity, Infinity, -Infinity, -Infinity] as BBox);
-    geometryFailure ||= alertShape.invalid > 0;
-    if (alertShape.invalid) console.warn(`[inamhi] Se descartaron ${alertShape.invalid} anillos CAP inválidos.`);
+    const zoneShapes = [...zones.values()].map((zone) => {
+      const shape = capGeometry(zone.polygons);
+      if (shape.invalid) console.warn(`[inamhi] Se descartaron ${shape.invalid} anillos CAP inválidos.`);
+      const unionShape = safeUnion([shape.polygons], zone.name);
+      return { shape: unionShape, areaM2: multiAreaM2(unionShape) };
+    });
     const dates = (pick: (a: CapAlert) => string) => group.map(pick).sort();
     const latest = group.reduce((a, b) => (b.sent > a.sent ? b : a));
     return {
@@ -262,18 +249,24 @@ export function currentNotices(alerts: CapAlert[], cantons: CantonGeometry[], no
       description: latest.description,
       instruction: latest.instruction,
       url: latest.url,
-      provinces: ECUADOR_PROVINCES.filter((p) => cantons.some((c) => {
-        if (c.province !== p) return false;
-        const match = intersectsAlert(c, alertShape.polygons, alertBox);
-        geometryFailure ||= match.failed;
-        return match.matched;
-      })),
+      provinces: ECUADOR_PROVINCES.filter((p) => {
+        const province = provinceAreas.get(p);
+        if (!province || province.areaM2 <= 0) return false;
+        return zoneShapes.some((zone) => {
+          if (!zone.areaM2) return false;
+          try {
+            const area = multiAreaM2(polygonClipping.intersection(province.shape, zone.shape));
+            return area / province.areaM2 >= 0.01 || area / zone.areaM2 >= 0.10;
+          } catch (error) {
+            console.warn(`[inamhi] No se pudo cruzar la provincia ${p}.`, error);
+            return false;
+          }
+        });
+      }),
       // La más grave al final: se dibuja encima
       zones: [...zones.values()].sort((a, b) => rank(a.severity) - rank(b.severity)),
     };
   }).sort((a, b) => rank(b.severity) - rank(a.severity) || b.sent_at.localeCompare(a.sent_at));
-  if (!geometryFailure) noticeCache.set(key, { evaluatedAt: now, expiresAt, notices: result });
-  while (noticeCache.size > NOTICE_CACHE_LIMIT) noticeCache.delete(noticeCache.keys().next().value!);
   return result;
 }
 
@@ -286,6 +279,8 @@ export function createInamhiSource({ fetch: get = (...args) => fetch(...args), n
   let nextAt = 0;
   let running: Promise<void> | null = null;
   let places: CantonGeometry[] | null = null;
+  let provinceAreas: Map<string, ProvinceArea> | null = null;
+  let cached: { effectiveKey: string; evaluatedAt: number; expiresAt: number; notices: InamhiNotice[] } | null = null;
 
   async function read(url: string): Promise<string> {
     const res = await get(url, {
@@ -337,13 +332,28 @@ export function createInamhiSource({ fetch: get = (...args) => fetch(...args), n
     // La primera visita espera; las demás reciben lo que ya hay mientras se actualiza
     if (running && !alerts.size) await running;
     if (!places) {
-      try { places = cantons(); } catch { places = []; }
+      try {
+        places = cantons();
+        provinceAreas = buildProvinceAreas(places);
+      } catch {
+        places = [];
+        provinceAreas = new Map();
+      }
     }
+    const timestamp = now();
+    const snapshot = [...alerts.values()].filter((a): a is CapAlert => a !== null);
+    const effectiveKey = relevantAlertKey(snapshot, timestamp);
+    const expiresAt = relevantExpiry(snapshot, timestamp);
+    if (cached && cached.effectiveKey === effectiveKey && timestamp >= cached.evaluatedAt && timestamp < cached.expiresAt) {
+      return { source: 'INAMHI', source_url: INAMHI_FEED, checked_at: checkedAt && new Date(checkedAt).toISOString(), notices: cached.notices };
+    }
+    const notices = currentNotices(snapshot, places, timestamp, provinceAreas ?? new Map());
+    cached = { effectiveKey, evaluatedAt: timestamp, expiresAt, notices };
     return {
       source: 'INAMHI',
       source_url: INAMHI_FEED,
       checked_at: checkedAt && new Date(checkedAt).toISOString(),
-      notices: currentNotices([...alerts.values()].filter((a): a is CapAlert => a !== null), places, now()),
+      notices,
     };
   };
 }
