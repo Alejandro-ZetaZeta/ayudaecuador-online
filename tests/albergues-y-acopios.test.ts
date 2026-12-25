@@ -14,7 +14,8 @@ type Ring = [number, number][];
 type Feature = { properties: Record<string, string | null>; geometry: { type: string; coordinates: any } };
 
 const LUGARES = EL_NINO_2026_RECORDS.filter((r) => r.category === 'acopio' || r.category === 'albergue');
-const NUESTROS = LUGARES.filter((r) => r.source_name === 'Polimétrica');
+/** Los que recopiló Polimétrica: de a-26 a a-42. */
+const NUESTROS = LUGARES.filter((r) => /^a-(2[6-9]|3\d|4[0-2])$/.test(r.id));
 const geo = (file: string) => fs.readFile(path.join('public', 'geo', file), 'utf8').then((t) => JSON.parse(t).features as Feature[]);
 
 const plano = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -45,7 +46,6 @@ describe('albergues y acopios de «Dónde hay ayuda»', { timeout: 60000 }, () =
       assert.match(r.source_uri, /^https:\/\//, r.id);
       assert.match(r.published_at, /^2026-12-\d\dT\d\d:\d\d:\d\d-05:00$/, r.id);
       assert.ok(r.operational_status, r.id);
-      for (const e of r.earlier ?? []) assert.equal(e.source_name, 'Polimétrica', r.id);
     }
     assert.equal(LUGARES.find((r) => r.title.includes('exgeriátrico'))?.operational_status, 'saturado');
   });

@@ -259,6 +259,64 @@ test('PUB-21 · Ver una alerta del INAMHI con su zona', async ({ page, abrir }, 
   await expect(fila).toHaveCount(0);
 });
 
+test('PUB-22 · Ver la lluvia prevista en mi provincia', async ({ page, abrir }) => {
+  const hora = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
+  const fecha = (dias: number) => new Date(Date.now() - 5 * 3_600_000 + dias * 86_400_000).toISOString().slice(0, 10);
+  const canton = (province: string, nombre: string, mm: number, level: string | null) => ({ province, canton: nombre, mm, level });
+  const pronostico = {
+    fetched_at: hora(-1), valid_until: hora(3),
+    days: [
+      { date: fecha(0), cantons: [canton('Manabí', 'Chone', 45, 'muy_alto'), canton('Manabí', 'Jama', 20, 'alto'), canton('Manabí', 'Manta', 0, null), canton('Loja', 'Loja', 3, null)] },
+      { date: fecha(1), cantons: [canton('Manabí', 'Chone', 4, null), canton('Manabí', 'Jama', 3, null), canton('Manabí', 'Manta', 0, null), canton('Loja', 'Loja', 9, 'medio')] },
+    ],
+  };
+  const aviso = {
+    id: 'inamhi-lluvia', title: 'Lluvias de prueba', severity: 'Severe', sent_at: hora(-10), starts_at: hora(-9), expires_at: hora(5),
+    description: 'Lluvias fuertes.', instruction: '', url: 'https://example.com/aviso.xml', provinces: ['Manabí'], zones: [],
+  };
+  let datos: object = pronostico;
+  await page.route('**/api/public/rain-forecast', (r) => r.fulfill({ json: datos }));
+  await page.route('**/api/public/inamhi', (r) => r.fulfill({ json: { source: 'INAMHI', checked_at: hora(0), notices: [aviso] } }));
+
+  await abrir('provincias');
+  const titulo = page.getByRole('heading', { name: /^Lluvia prevista/ });
+  // Sin provincia elegida no hay pronóstico
+  await expect(titulo).toHaveCount(0);
+  await page.getByLabel('Provincia', { exact: true }).selectOption('Manabí');
+  const seccion = page.getByRole('region', { name: 'Lluvia prevista en Manabí' });
+  const etiqueta = seccion.getByText('Es un pronóstico, no una alerta oficial.');
+  await expect(etiqueta).toBeVisible();
+  await expect(seccion.getByText('Que se espere poca lluvia no significa que no haya peligro')).toBeVisible();
+  await expect(seccion.getByRole('heading', { name: /^Hoy, / })).toBeVisible();
+  await expect(seccion.getByRole('heading', { name: /^Mañana, / })).toBeVisible();
+  await expect(seccion.getByRole('listitem').filter({ hasText: 'Lluvia muy alta: 42 mm o más' })).toContainText('Chone');
+  await expect(seccion.getByRole('listitem').filter({ hasText: /^Lluvia alta/ })).toContainText('de 19 a 41 mm');
+  await seccion.getByText('Ver el cantón por debajo del nivel medio').click();
+  await expect(seccion.getByText('Manta', { exact: true })).toBeVisible();
+  await expect(seccion.getByText('Ningún cantón llega al nivel medio. Ver los cantones')).toBeVisible();
+  await expect(seccion.getByRole('link', { name: /^Open-Meteo/ })).toHaveAttribute('href', 'https://open-meteo.com/');
+  await expect(seccion.getByRole('link', { name: /^CC BY 4.0/ })).toBeVisible();
+
+  // La alerta oficial va antes que el pronóstico, y en otra provincia no sale
+  const oficial = seccion.getByText('Primero, la alerta oficial del INAMHI');
+  await expect(oficial).toBeVisible();
+  expect((await oficial.boundingBox())!.y).toBeLessThan((await etiqueta.boundingBox())!.y);
+  await page.getByLabel('Provincia', { exact: true }).selectOption('Loja');
+  await expect(page.getByRole('region', { name: 'Lluvia prevista en Loja' })).toContainText('Lluvia media: de 8 a 11 mm');
+  await expect(oficial).toHaveCount(0);
+
+  // Un dato vencido, o ninguno, no deja ni el título
+  for (const sinDato of [{ ...pronostico, valid_until: hora(-1) }, { fetched_at: null, valid_until: null, days: [] }]) {
+    datos = sinDato;
+    const llega = page.waitForResponse('**/api/public/rain-forecast');
+    await page.reload();
+    await page.getByLabel('Provincia', { exact: true }).selectOption('Manabí');
+    await llega;
+    await expect(page.getByRole('heading', { name: 'Zonas expuestas a El Niño en Manabí' })).toBeVisible();
+    await expect(titulo).toHaveCount(0);
+  }
+});
+
 test('PUB-09 · Contar que ayudé', async ({ page, app, abrir }) => {
   await abrir('ya-ayude');
   const enviar = page.getByRole('button', { name: 'Enviar', exact: true });

@@ -296,6 +296,7 @@ import {
 } from './server/messagingStore.ts';
 import { confirmDonationByQr } from './server/donationsStore.ts';
 import { createInamhiSource, readCantons } from './server/inamhiAlerts.ts';
+import { createRainSource, readCantonPoints } from './server/rainForecast.ts';
 import {
   listVisitorCases,
   addAudit,
@@ -836,6 +837,14 @@ app.get('/api/v1/openapi.json', (req, res) => {
           description: 'Sale del canal público del INAMHI (CAP 1.2), que se lee como mucho cada 10 minutos. `checked_at` es la última lectura completa; `null` si todavía no hubo.',
           security: [],
           responses: { '200': { description: 'Lista de avisos vigentes. Puede venir vacía.' } },
+        },
+      },
+      '/api/public/rain-forecast': {
+        get: {
+          summary: 'Lluvia prevista para hoy y mañana en cada cantón. Es un pronóstico, no una alerta oficial',
+          description: 'Datos de Open-Meteo (modelo ECMWF, CC BY 4.0), leídos como mucho cada 3 horas y clasificados con la tabla de lluvia diaria del INAMHI. `mm` son milímetros en el día. `level` es `medio`, `alto`, `muy_alto` o `null`; `null` es por debajo de medio y no significa que no haya peligro. `days` viene vacío si no hay un dato vigente y completo. No se debe mostrar después de `valid_until`.',
+          security: [],
+          responses: { '200': { description: 'Hoy y mañana con sus cantones. Puede venir vacío.' } },
         },
       },
       '/api/public/centers/help': {
@@ -6094,6 +6103,13 @@ const loadInamhi = createInamhiSource({ cantons: () => readCantons(path.join(pro
 app.get('/api/public/inamhi', async (_req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=60');
   res.json(await loadInamhi());
+});
+
+const loadRain = createRainSource({ cantons: () => readCantonPoints(path.join(process.cwd(), 'public/geo/cantones.geojson')) });
+/** Lluvia prevista por cantón. Las visitas leen lo guardado: no generan consultas a Open-Meteo. */
+app.get('/api/public/rain-forecast', async (_req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=60');
+  res.json(await loadRain());
 });
 
 app.get('/api/public/reviewed', (_req, res) => {
