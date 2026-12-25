@@ -59,7 +59,7 @@ Tres alertas nuevas y tres vías que siguen cerradas, con fuente «Polimétrica�
 
 ## Vías del feriado de Navidad
 
-Once vías que faltaban y cuatro al día con los reportes de la mañana del 24, con fuente «Polimétrica». Las comprueba `tests/vias-del-feriado.test.ts`.
+Once vías que faltaban y cuatro al día con los reportes de la mañana del 24. Las recopiló Polimétrica y cada una muestra como fuente al medio que la publicó. Las comprueba `tests/vias-del-feriado.test.ts`.
 
 | Registro | Qué dice | Estado |
 |---|---|---|
