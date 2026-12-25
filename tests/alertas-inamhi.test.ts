@@ -46,17 +46,19 @@ it('recalcula si el reloj retrocede después de observar una alerta vencida', ()
   assert.equal(currentNotices([alert], cantones, beforeExpiry).length, 1);
 });
 
-it('aísla un anillo CAP inválido y no cachea una evaluación incompleta', () => {
-  const base = leer({ id: 'mixed-invalid' })[0];
-  const valid = base.areas[0].polygons[0];
-  const mixed = {
-    ...base,
-    areas: [{ ...base.areas[0], polygons: [valid, [[-1, -80], [-1, -79], [-1, -80]] as Array<[number, number]>] }],
-  };
-  const first = currentNotices([mixed], cantones, ANTES);
-  const second = currentNotices([mixed], cantones, ANTES);
-  assert.deepEqual(first[0]?.provinces, ['Manabí']);
-  assert.notStrictEqual(second, first, 'currentNotices no mantiene caché global');
+it('conserva y cachea el resultado válido cuando una alerta mezcla un anillo inválido', async () => {
+  const malformed = cap({ id: 'mixed-invalid' }).replace(
+    '</cap:polygon>',
+    '</cap:polygon><cap:polygon>-1,-80 -1,-79 -1,-80</cap:polygon>',
+  );
+  const pedidos: string[] = [];
+  const archivos = { [FEED]: rss([url(1)]), [url(1)]: malformed };
+  const load = createInamhiSource({ fetch: red(archivos, pedidos), now: () => ANTES, cantons: () => cantones });
+  const first = await load();
+  const second = await load();
+  assert.deepEqual(first.notices[0]?.provinces, ['Manabí']);
+  assert.strictEqual(second.notices, first.notices, 'la fuente conserva el parcial válido hasta invalidar');
+  assert.deepEqual(pedidos, [FEED, url(1)]);
 });
 
 it('descubre una alerta nueva después del intervalo de actualización aunque la caché siga vigente', async () => {
@@ -197,7 +199,7 @@ describe('intersección geométrica de zonas sintéticas', () => {
     })), []);
   });
 
-  it('considera el contacto con el borde como intersección', () => {
+  it('excluye el contacto exclusivo de borde', () => {
     const alerta = [syntheticRing([0, 2], [0, 4], [2, 4], [2, 2], [0, 2])];
     assert.deepEqual(syntheticProvinces(alerta, syntheticGeometry({
       outer: syntheticRing([0, 0], [0, 2], [2, 2], [2, 0], [0, 0]),
