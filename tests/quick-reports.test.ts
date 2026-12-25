@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import type { QuickReport } from '../src/types/quickReports.ts';
-import { TEST_ADMIN_TOKEN, TEST_CURATOR_TOKEN, curatorTokenHeader, jsonFetch, startTestServer, type StartedServer } from './helpers.ts';
+import { TEST_ADMIN_TOKEN, TEST_CURATOR_TOKEN, curatorTokenHeader, jsonFetch, startTestServer, type StartedServer, testJpeg } from './helpers.ts';
 
 const PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
@@ -58,8 +58,7 @@ describe('reportes rápidos privados', { timeout: 60000 }, () => {
   });
 
   it('acepta fotos grandes, rechaza archivos falsos y borra todo', async () => {
-    const jpeg = Buffer.alloc(1_000_000, 1);
-    jpeg.set([0xff, 0xd8, 0xff]);
+    const jpeg = testJpeg(1_000_000);
     const report = { kind: 'reporte', topic: 'via_cerrada', latitude: -1, longitude: -80 };
     const big = await post({ ...report, photos: Array(3).fill(`data:image/jpeg;base64,${jpeg.toString('base64')}`) });
     assert.equal(big.res.status, 201);

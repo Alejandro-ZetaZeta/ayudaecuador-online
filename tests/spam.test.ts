@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { TEST_ADMIN_TOKEN, curatorTokenHeader, jsonFetch, startTestServer, type StartedServer } from './helpers.ts';
+import { TEST_ADMIN_TOKEN, curatorTokenHeader, jsonFetch, startTestServer, type StartedServer, testJpeg } from './helpers.ts';
 
 const admin = curatorTokenHeader(TEST_ADMIN_TOKEN);
 const SPAM = 'BASURABOT';
@@ -80,8 +80,7 @@ describe('un bot no llena el sitio', { timeout: 60000 }, () => {
   });
 
   it('si el disco se llena, el pedido entra sin fotos', async () => {
-    const jpeg = Buffer.alloc(900_000, 1);
-    jpeg.set([0xff, 0xd8, 0xff]);
+    const jpeg = testJpeg(900_000);
     const photo = `data:image/jpeg;base64,${jpeg.toString('base64')}`;
     const ask = (photos: string[], idempotency_key?: string) => call('POST', '/api/v1/quick-reports', {
       idempotency_key,

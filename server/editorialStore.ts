@@ -194,8 +194,8 @@ interface EditorialPersistedState {
   fact_checks: FactCheckItem[];
 }
 
-function persistEditorialState(): void {
-  savePersisted<EditorialPersistedState>('editorial', {
+function persistEditorialState(): boolean {
+  return savePersisted<EditorialPersistedState>('editorial', {
     emergencies: emergenciesStore,
     fact_checks: factChecksStore,
   });
@@ -385,6 +385,10 @@ export function getFactCheckById(id: string): FactCheckItem | null {
   return factChecksStore.find((f) => f.id === id) || null;
 }
 
+/** Lo que espera revisión, para que nadie llene la memoria ni el archivo. Lo que envía la redacción no cuenta. */
+const MAX_PENDING_CHECKS = 500;
+const MAX_PENDING_IMAGE_CHARS = 40_000_000;
+
 export function createFactCheck(input: {
   headline: string;
   claim_summary: string;
@@ -405,7 +409,13 @@ export function createFactCheck(input: {
   submitted_by_name: string;
   can_publish_directly: boolean;
   actor_role: string;
-}): FactCheckItem {
+}): FactCheckItem | 'full' | 'images_full' | 'not_saved' {
+  if (!input.can_publish_directly) {
+    const pending = factChecksStore.filter((f) => f.verdict === 'en_revision');
+    if (pending.length >= MAX_PENDING_CHECKS) return 'full';
+    const imageChars = pending.reduce((sum, f) => sum + (f.image_preview_data_url?.length ?? 0), 0);
+    if (input.image_preview_data_url && imageChars + input.image_preview_data_url.length > MAX_PENDING_IMAGE_CHARS) return 'images_full';
+  }
   const now = new Date().toISOString();
   const year = new Date().getFullYear();
   const folio = `VER-NOT-${year}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
@@ -446,7 +456,10 @@ export function createFactCheck(input: {
   };
 
   factChecksStore.unshift(record);
-  persistEditorialState();
+  if (!persistEditorialState()) {
+    factChecksStore.shift();
+    return 'not_saved';
+  }
   return record;
 }
 

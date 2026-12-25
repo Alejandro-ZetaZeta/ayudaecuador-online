@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { curatorTokenHeader, jsonFetch, startTestServer, TEST_ADMIN_TOKEN, type StartedServer } from './helpers.ts';
+import { curatorTokenHeader, jsonFetch, startTestServer, TEST_ADMIN_TOKEN, type StartedServer, testJpeg } from './helpers.ts';
 
 const JSON_TYPE = { 'Content-Type': 'application/json' };
 const ROAD = '/api/v1/infrastructure/inf_seed_v-05';
@@ -101,7 +101,7 @@ describe('permisos en el servidor', () => {
   });
 
   it('un caso de persona se protege antes y después de aprobarse', async () => {
-    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64)]).toString('base64');
+    const jpeg = testJpeg().toString('base64');
     const sent = await call('POST', '/api/v2/reunification/cases', {
       subject_kind: 'person', direction: 'missing', full_name: 'Prueba María Zambrano Quijije', is_minor: false,
       physical_description: 'PRUEBA descripción suficiente', province: 'Manabí', canton: 'Manta', last_seen_zone: 'Centro',

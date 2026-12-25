@@ -5,6 +5,7 @@ import { describe, it } from 'node:test';
 import { alertZone } from '../src/public/alertZone.ts';
 import { PROVINCES, readBoundaries, readZone } from '../src/public/boundaries.ts';
 import { EL_NINO_2026_RECORDS } from '../server/elNino2026Seed.ts';
+import { readReviewed } from '../src/public/data.ts';
 import { jsonFetch, startTestServer } from './helpers.ts';
 
 const registro = (id: string) => EL_NINO_2026_RECORDS.find((r) => r.id === id)!;
@@ -51,6 +52,27 @@ describe('inundaciones y vías cerradas del 24 de diciembre', { timeout: 60000 }
       for (const r of [...ALERTAS, ...SIGUEN_CERRADAS]) {
         assert.equal(publicas.get(`in_seed_${r.id}`)?.operational_status, r.operational_status, r.id);
       }
+    } finally {
+      await server.stop();
+    }
+  });
+
+  it('la página de alertas recibe las que no son una emergencia, sin repetir las que sí', async () => {
+    const server = await startTestServer();
+    try {
+      const { body } = await jsonFetch(`${server.baseUrl}/api/public/reviewed`);
+      const ids = (body.items as any[]).filter((i) => i.category === 'alerta').map((i) => i.id);
+      for (const r of ALERTAS) assert.ok(ids.includes(`in_seed_${r.id}`), r.id);
+      const { body: otras } = await jsonFetch(`${server.baseUrl}/api/v1/emergencies`);
+      for (const e of otras.emergencies as any[]) assert.ok(!ids.includes(e.id.replace(/^emg_/, 'in_')), e.id);
+
+      const vistas = new Map(readReviewed(body).alertas.map((i) => [i.id, i]));
+      const mareas = vistas.get('in_seed_v-38')!;
+      assert.deepEqual(mareas.provinces, []);
+      assert.match(mareas.sub, /^Costa y Galápagos\. /);
+      assert.match(mareas.text!, /Guayaquil 07:54 y 20:35/);
+      assert.deepEqual(vistas.get('in_seed_v-36')!.provinces, ['Guayas']);
+      assert.ok(vistas.get('in_seed_v-36')!.zone);
     } finally {
       await server.stop();
     }

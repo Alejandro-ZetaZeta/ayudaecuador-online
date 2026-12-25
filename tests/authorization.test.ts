@@ -462,7 +462,8 @@ describe('accesos que no dependen de mentir sobre el rol', { timeout: 60000 }, (
     const { body: attacker } = await call('POST', '/api/v1/ucan/principal', { label: 'Atacante' });
     const forgedParent = selfSignedToken(attacker as { did: string; private_seed_b64url_once: string }, nodeDid);
     const check = await call('POST', '/api/v1/ucan/verify', { token: forgedParent });
-    assert.equal(check.body.valid, true, 'el token fabricado debe estar bien firmado para que la prueba valga');
+    assert.equal(check.body.valid, false);
+    assert.match(String(check.body.error), /^La firma es correcta, pero no se reconoce/, 'el token fabricado debe estar bien firmado para que la prueba valga');
     const signed = await call('POST', '/api/v1/ucan/issue', {
       resource_with: 'ayudaec:*',
       ability_can: '*',
