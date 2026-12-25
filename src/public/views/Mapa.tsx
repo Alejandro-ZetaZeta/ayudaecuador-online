@@ -55,6 +55,7 @@ export default function Mapa({ near, initial }: { near: Near; initial: LayerId }
       selected={selected}
       onSelect={setSelected}
       label={`Mapa: ${spec.label.toLowerCase()}`}
+      primaryAction
     />
   );
 
