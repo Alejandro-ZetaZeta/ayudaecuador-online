@@ -18,3 +18,16 @@ Ocho registros nuevos de Esmeraldas y uno al día de Guayaquil. Recopilado por P
 - **Qué confirmar primero.** Los cierres de la E15 (`v-51` y `v-52`): pueden abrirse el mismo día.
 - **Ruta alterna.** Extra menciona la vía Refinería para `v-53`, pero también dice que se suspendió el paso cerca de la Refinería por el agua. Por eso no se anota.
 - **Sin punto.** Las fuentes nombran sectores, no un lugar exacto. El mapa pinta el cantón o la parroquia.
+
+## Esmeraldas, corte de las 14:09
+
+Tres registros nuevos, con El Universo como fuente. Los comprueba `tests/esmeraldas-tarde-del-25.test.ts`.
+
+| Registro | Qué dice | Estado |
+|---|---|---|
+| `v-60` | Camarones – Esmeraldas, por deslizamientos | `cerrada_total` |
+| `v-61` | Tres tramos en la ciudad: Julio Estupiñán, la refinería y San Pedro | `cerrada_total` |
+| `v-62` | Río desbordado en la parroquia Cube, Quinindé | `vigente` |
+
+- **`v-60` y `v-51` pueden hablar del mismo corredor.** La nota no nombra Pines ni Colope, así que quedan separados. Al reabrir, hay que revisar los dos.
+- **Qué confirmar primero.** `v-60` y `v-61`: hay maquinaria trabajando y pueden abrirse el mismo día.
