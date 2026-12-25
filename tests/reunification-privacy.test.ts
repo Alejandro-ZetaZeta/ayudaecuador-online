@@ -147,6 +147,7 @@ test('el vencimiento retira el expediente y sus registros asociados en memoria',
   const candidate = store.getInternalRecordById(other.id)!;
   candidate.expires_at = new Date(Date.parse(minor.expires_at) + 60_000).toISOString();
   const verification = store.createClaimRequest({ caseRecord: record, ...claim, claimant_ip_hmac: 'simulado' });
+  assert.ok(typeof verification === 'object');
   const suggestion = store.upsertAiMatchCandidate({
     source: candidate, candidate: record, affinity_band: 'baja', ai_rationale: 'Simulada',
     matching_signals: [], divergences: [], verification_checklist: [],

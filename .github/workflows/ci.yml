@@ -72,6 +72,7 @@ jobs:
         with:
           persist-credentials: false
       - run: sh tests/docker-smoke.sh
+      - run: sh tests/docker-persistence.sh ayudaecuador:prueba
 
   publicar:
     name: Publicar imagen
