@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { after, before, describe, it } from 'node:test';
-import { getFreePort, jsonFetch, startTestServer, type StartedServer } from './helpers.ts';
+import { curatorTokenHeader, getFreePort, jsonFetch, startTestServer, type StartedServer } from './helpers.ts';
 
 interface MockMcp {
   url: string;
@@ -92,7 +92,7 @@ describe('handshake MCP local', { timeout: 60000 }, () => {
   it('hace initialize antes de tools/call y degrada si el MCP cae', async () => {
     const ok = await jsonFetch(`${server.baseUrl}/api/v1/ontology/mcp/query`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: curatorTokenHeader(),
       body: JSON.stringify({ tool: 'check_readiness', arguments: {} }),
     });
     assert.equal(ok.res.ok, true);
@@ -101,10 +101,20 @@ describe('handshake MCP local', { timeout: 60000 }, () => {
     assert.equal(mock.calls[0], 'initialize');
     assert.equal(mock.calls.includes('tools/call'), true);
 
+    const before = mock.calls.length;
+    const visitor = await jsonFetch(`${server.baseUrl}/api/v1/ontology/mcp/query`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tool: 'get_term', arguments: { term: 'acopio' } }),
+    });
+    assert.equal(visitor.body.source, 'local_fallback', 'sin sesión no se usa la clave del servidor');
+    assert.equal((visitor.body.result as { found?: boolean }).found, true);
+    assert.equal(mock.calls.length, before);
+
     mock.failNext = true;
     const degraded = await jsonFetch(`${server.baseUrl}/api/v1/ontology/mcp/query`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: curatorTokenHeader(),
       body: JSON.stringify({ tool: 'get_term', arguments: { term: 'via' } }),
     });
     assert.equal(degraded.body.source, 'local_fallback');
