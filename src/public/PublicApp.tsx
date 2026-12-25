@@ -7,6 +7,8 @@ import './design/components.css';
 import { askPosition, type Coords, type LayerId } from './data';
 import { Call911 } from './design/ui';
 import PendingReports from './PendingReports';
+import CarriedRequests from './CarriedRequests';
+import { useRelay, useRelayDelivery } from './relay';
 import { MapBoundary } from './MapPanel';
 import DondeHayAyuda from './views/DondeHayAyuda';
 import Donar from './views/Donar';
@@ -16,6 +18,7 @@ import ReportForm from './views/ReportForm';
 import Seguimiento from './views/Seguimiento';
 import Mapa from './views/Mapa';
 import Muro from './views/Muro';
+import Relevo from './views/Relevo';
 import YaAyude from './views/YaAyude';
 
 const Privacy = lazy(() => import('./Privacy'));
@@ -40,6 +43,7 @@ export const PUBLIC_VIEWS = {
   provincias: 'Tu provincia',
   'ya-ayude': 'Ya ayudé',
   muro: 'Así estamos ayudando',
+  relevo: 'Lleva pedidos de ayuda',
   'quienes-somos': 'Quiénes somos',
   terminos: 'Términos de uso',
   privacidad: 'Política de privacidad',
@@ -69,10 +73,12 @@ function useNear(): Near {
   };
 }
 
-export default function PublicApp({ view }: { view: PublicView }) {
+export default function PublicApp({ view, packet }: { view: PublicView; packet?: string }) {
   const { prefs, updatePref } = useUiPreferences();
   const online = useOnlineStatus();
   const near = useNear();
+  const { serverKey } = useRelay();
+  useRelayDelivery();
   const [privacy, setPrivacy] = useState(false);
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
@@ -122,6 +128,7 @@ export default function PublicApp({ view }: { view: PublicView }) {
           <div className="pub-wrap">
             {view && <a className="pub-back" href="#"><ArrowLeft size={20} aria-hidden="true" /> Inicio</a>}
             <PendingReports />
+            {view !== 'relevo' && <CarriedRequests />}
             <MapBoundary>
               {view === '' && <Home />}
               {view === 'ayuda' && <ReportForm key="ayuda" kind="ayuda" />}
@@ -134,6 +141,7 @@ export default function PublicApp({ view }: { view: PublicView }) {
               {view === 'datos' && <Suspense fallback={<p role="status">Cargando…</p>}><Datos /></Suspense>}
               {view === 'ya-ayude' && <YaAyude />}
               {view === 'muro' && <Muro />}
+              {view === 'relevo' && <Relevo packet={packet} />}
               {view === 'quienes-somos' && <About />}
               {view === 'terminos' && <Suspense fallback={<p role="status">Cargando…</p>}><Terminos /></Suspense>}
               {view === 'privacidad' && <Suspense fallback={<p role="status">Cargando…</p>}><Privacidad onOpenRights={() => setPrivacy(true)} /></Suspense>}
@@ -148,6 +156,7 @@ export default function PublicApp({ view }: { view: PublicView }) {
               <a className="pub-link" href="#provincias">Tu provincia</a>
               <a className="pub-link" href="#datos">Datos para medios e instituciones</a>
               <a className="pub-link" href="#muro">Así estamos ayudando</a>
+              {serverKey && <a className="pub-link" href="#relevo">Llevar pedidos desde zonas sin señal</a>}
               <a className="pub-link" href="#quienes-somos">Quiénes somos</a>
               <a className="pub-link" href="#terminos">Términos de uso</a>
               <a className="pub-link" href="#privacidad">Privacidad</a>

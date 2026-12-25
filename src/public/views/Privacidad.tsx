@@ -228,6 +228,7 @@ const sections = (onOpenRights: () => void): LegalSection[] => [
           <li>Cualquiera que use este navegador puede abrir esa copia: ver los avisos y los códigos, enviar o borrar lo pendiente y abrir el texto de un envío rechazado para corregirlo. Si compartes el teléfono, puedes borrarla en el mismo aviso.</li>
           <li>Lo que falta enviar no vence: la copia queda hasta que se confirme la entrega o la borres. También se pierde si borras los datos del navegador, o si el navegador borra los del sitio para liberar espacio o por falta de uso. Al confirmarse la entrega se borra el contenido y queda solo el código, hasta que pulses «Ya lo anoté».</li>
           <li>Si ya tenías envíos pendientes de la versión anterior, la aplicación los cifra en el mismo navegador y los envía igual. Si el navegador no puede cifrarlos, los conserva como estaban hasta enviarlos. Borrar la copia del dispositivo detiene los reintentos. No retira un envío que ya recibió el equipo.</li>
+          <li>Si pides que otra persona lleve tu pedido, va cifrado en un código: su teléfono lo guarda hasta entregarlo, máximo 7 días, y no puede leerlo. No incluye tus fotos. Borrar tu copia no lo detiene.</li>
           <li>Si usas el panel sin conexión, algunos formularios esperan en el teléfono hasta enviarse, con los datos que escribiste.</li>
           <li>Si buscas centros cercanos, tu ubicación no sale de tu teléfono.</li>
         </Items>

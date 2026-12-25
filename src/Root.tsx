@@ -1,4 +1,5 @@
 import { Component, lazy, Suspense, useSyncExternalStore, type ReactNode } from 'react';
+import { RELAY_HASH } from './lib/relayPacket';
 import PublicApp, { PUBLIC_VIEWS, type PublicView } from './public/PublicApp';
 
 const AdminApp = lazy(() => import('./AdminApp'));
@@ -36,6 +37,8 @@ class PanelBoundary extends Component<{ children: ReactNode }, { failed: boolean
 export default function Root() {
   const hash = useSyncExternalStore(onHash, readHash);
   if (hash in PUBLIC_VIEWS) return <PublicApp view={hash as PublicView} />;
+  // El código de un pedido que alguien pide llevar: #relevo-123…
+  if (hash.startsWith(RELAY_HASH)) return <PublicApp view="relevo" packet={hash.slice(RELAY_HASH.length)} />;
   return (
     <PanelBoundary>
       <Suspense fallback={<div className="pub"><p className="pub-wrap pub-main" role="status">Cargando…</p></div>}>

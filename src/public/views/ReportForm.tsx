@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Check, ChevronDown, LocateFixed, Phone, TriangleAlert } from 'lucide-react';
+import { Check, ChevronDown, LocateFixed, Phone, TriangleAlert, WifiOff } from 'lucide-react';
 import { MAX_PHOTOS, QUICK_TOPICS, type QuickReportKind } from '../../types/quickReports';
 import { ECUADOR_PROVINCES } from '../../types/sitedeck';
 import type { HelpType } from '../../types/centerHelp';
@@ -14,6 +14,7 @@ import { ReviewedStatus } from '../ReviewedStatus';
 import { savePending, usePending, type PendingReport } from '../pending';
 import { cleanupSentDraft, DRAFT_SENT, submitHelpDraft } from '../pendingStorage';
 import { deleteDraft, getDraftInfo, readDraft, writeDraft, type DraftContent, type DraftInfo } from '../draftStorage';
+import { useRelay } from '../relay';
 import { newKey, SendError, sendReport, shrinkPhoto } from '../submit';
 import { createTracking } from '../tracking';
 import { TrackingKey } from '../TrackingKey';
@@ -144,6 +145,31 @@ function Nearby({ topic, province, at }: Pick<Draft, 'topic' | 'province' | 'at'
       {status}
       <ItemList items={found} from={at} page={3} selected={open} onSelect={setOpen} />
     </section>
+  );
+}
+
+/** Cómo sale un pedido de una zona sin señal. Solo si el relevo está activado; sale abierta si ya no hay conexión. */
+function NoSignal() {
+  const { serverKey } = useRelay();
+  const [offline] = useState(() => !navigator.onLine);
+  if (!serverKey) return null;
+  return (
+    <details className="pub-fold" open={offline}>
+      <summary>
+        <WifiOff size={24} strokeWidth={2.25} aria-hidden="true" />
+        ¿Sin señal? Otra persona puede llevar tu pedido
+        <ChevronDown size={24} aria-hidden="true" />
+      </summary>
+      <div className="pub-stack">
+        <ol className="pub-notes">
+          <li><strong>Llena este formulario y pulsa «Pedir ayuda».</strong> Tu pedido queda guardado en tu teléfono.</li>
+          <li><strong>Pulsa «Que otra persona lo lleve».</strong> El botón aparece cuando el pedido no se pudo enviar. Verás un código.</li>
+          <li><strong>Muestra el código a alguien que vaya a salir.</strong> Lo escanea con la cámara de su teléfono. Tu pedido llega al equipo cuando esa persona abre la página en un lugar con señal.</li>
+        </ol>
+        <p>Esa persona no puede leer tu pedido: va cifrado.</p>
+        <p>No hay que instalar nada. Si abres esta página una vez con internet, después abrirá sin señal.</p>
+      </div>
+    </details>
   );
 }
 
@@ -530,6 +556,7 @@ export default function ReportForm({ kind }: { kind: QuickReportKind }) {
             <p>Este formulario no avisa al ECU 911. El equipo lo revisa antes de publicar algo.</p>
           </Notice>
         )}
+        {kind === 'ayuda' && <NoSignal />}
       </div>
 
       <div className="pub-form__steps">

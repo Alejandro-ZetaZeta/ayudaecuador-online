@@ -66,8 +66,8 @@ interface Pruebas {
   entrarConCuenta: (quien: keyof typeof PERSONAS, page?: Page) => Promise<void>;
   /** Desborde y errores hasta este momento: sirve para saber en qué página de un recorrido ocurrió. */
   revisarPagina: () => Promise<void>;
-  /** Otra persona, en otro navegador. */
-  otraPersona: () => Promise<Page>;
+  /** Otra persona, en otro navegador. `instalada`: la web le abre también sin señal. */
+  otraPersona: (opciones?: { instalada?: boolean }) => Promise<Page>;
 }
 
 export const test = base.extend<Pruebas, { authentik: Awaited<ReturnType<typeof simularAuthentik>> }>({
@@ -139,8 +139,8 @@ export const test = base.extend<Pruebas, { authentik: Awaited<ReturnType<typeof 
   }),
   otraPersona: async ({ browser, app, vigilante, contextOptions }, use) => {
     const contexts: BrowserContext[] = [];
-    await use(async () => {
-      const context = await browser.newContext({ ...contextOptions, baseURL: app.url, serviceWorkers: 'block' });
+    await use(async ({ instalada = false } = {}) => {
+      const context = await browser.newContext({ ...contextOptions, baseURL: app.url, serviceWorkers: instalada ? 'allow' : 'block' });
       contexts.push(context);
       await aislar(context);
       vigilante.observar(context);

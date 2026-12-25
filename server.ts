@@ -110,6 +110,7 @@ import { privateFiles } from './server/privateFiles.ts';
 import { adminRightsRouter, publicRightsRouter, RIGHTS_DAYS } from './server/rightsRequests.ts';
 import { RIGHTS } from './src/types/rightsRequests.ts';
 import { createQuickReportStatusRouter, createQuickReportsRouter } from './server/quickReports.ts';
+import { createRelayRouter } from './server/relay.ts';
 
 import { asNumber, asText, oneLine } from './server/plainText.ts';
 import { catchAsyncErrors, finalErrorHandler } from './server/requestErrors.ts';
@@ -391,6 +392,7 @@ app.use('/api/v2/reunification', express.json({ limit: '4mb' }));
 app.use('/api/v1/factcheck', express.json({ limit: '6mb' }));
 app.use('/api/v1/quick-reports', express.json({ limit: '6mb' }));
 app.use('/api/v1/muro', express.json({ limit: '6mb' }));
+app.use('/api/v1/relevo', express.json({ limit: '8kb' }));
 app.use(express.json({ limit: '256kb' }));
 
 // Handle malformed JSON payloads cleanly without leaking stack traces
@@ -483,6 +485,8 @@ app.use('/api/auth', createRateLimiter('sso', 60, 60_000), createSsoRouter());
 app.use('/api', createCentersRouter());
 app.use('/api/v1/muro', createWallRouter(createRateLimiter('muro', 10, 60_000)));
 app.use('/api/v1/quick-reports', createQuickReportsRouter(createRateLimiter('quick_reports', 20, 60_000)));
+// Pedidos cifrados que trae otra persona desde una zona sin señal
+app.use('/api/v1/relevo', createRelayRouter(createRateLimiter('relevo', 40, 60_000)));
 
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();

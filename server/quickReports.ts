@@ -87,9 +87,10 @@ function change(id: string, by: string, edit: (r: StoredQuickReport) => { set: P
   });
 }
 
-type Draft = Omit<StoredQuickReport, 'archived_at' | 'history' | 'id' | 'photos' | 'status' | 'published_code' | 'created_at' | 'updated_at'>;
+type Photo = { body: Buffer; type: string };
+type Draft = Omit<StoredQuickReport, 'archived_at' | 'history' | 'id' | 'photos' | 'relayed' | 'status' | 'published_code' | 'created_at' | 'updated_at'>;
 
-function parseBody(raw: unknown): { error: string } | { draft: Draft; photos: { body: Buffer; type: string }[] } {
+function parseBody(raw: unknown): { error: string } | { draft: Draft; photos: Photo[] } {
   const body = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const text = (key: string, max: number) =>
     typeof body[key] === 'string' ? (body[key] as string).trim().slice(0, max) : '';
@@ -129,7 +130,7 @@ function parseBody(raw: unknown): { error: string } | { draft: Draft; photos: { 
   if (!Array.isArray(rawPhotos) || rawPhotos.length > MAX_PHOTOS) {
     return { error: `Puedes subir hasta ${MAX_PHOTOS} fotos.` };
   }
-  const photos: { body: Buffer; type: string }[] = [];
+  const photos: Photo[] = [];
   for (const item of rawPhotos) {
     const photo = decodePhoto(item);
     if ('error' in photo) return photo;
@@ -171,21 +172,76 @@ function photosAllowed(ip: string, count: number): boolean {
   return ok;
 }
 
-async function createReport(draft: Draft, photos: { body: Buffer; type: string }[]): Promise<StoredQuickReport> {
+const storePhotos = (id: string, photos: Photo[]) => Promise.all(photos.map(async (photo, i) => {
+  const key = `photos/${id}-${i}.${EXTENSION[photo.type]}`;
+  await storage.put(key, photo.body);
+  return { key, type: photo.type };
+}));
+
+async function createReport(draft: Draft, photos: Photo[], left?: Left): Promise<StoredQuickReport> {
   const id = `AY-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
-  const stored = await Promise.all(
-    photos.map(async (photo, i) => {
-      const key = `photos/${id}-${i}.${EXTENSION[photo.type]}`;
-      await storage.put(key, photo.body);
-      return { key, type: photo.type };
-    })
-  );
+  const stored = await storePhotos(id, photos);
   const now = new Date().toISOString();
   const report: StoredQuickReport = {
     ...draft, id, photos: stored, status: 'nuevo', published_code: null, created_at: now, updated_at: now,
+    ...(left && { relayed: { at: now, ...left } }),
   };
   await save(report);
   return report;
+}
+
+/** Lo que no cupo en el QR de un pedido que trajo otra persona. */
+type Left = { photos: number; cut: boolean };
+
+/**
+ * Llegó el teléfono original de un pedido que otra persona trajo antes: se agrega lo que no cupo en el QR.
+ * `missing`: fotos que envió y no se guardaron. El teléfono ya no las repite, así que el aviso se queda.
+ */
+async function complete(id: string, draft: Draft, photos: Photo[], missing: number): Promise<StoredQuickReport | null> {
+  const stored = await storePhotos(id, photos);
+  const report = await change(id, 'el teléfono original', (r) => {
+    if (!r.relayed || (missing && r.relayed.lost)) return null;
+    const relayed = missing ? { ...r.relayed, photos: missing, cut: false, lost: true } : undefined;
+    // La huella de su clave tampoco viaja en el QR: con ella ya puede consultar su pedido.
+    return { set: { details: draft.details, photos: stored, relayed, tracking_hash: draft.tracking_hash }, action: missing ? 'completado_sin_fotos' : 'completado' };
+  });
+  // Si lo borraron mientras llegaban, sus fotos tampoco se quedan.
+  if (!report) await Promise.all(stored.map((p) => storage.remove(p.key)));
+  return report;
+}
+
+/** `receipt`: lo que recibe el teléfono de quien lo escribió. */
+type Submitted = { error: string } | { receipt: { id: string; photos_saved?: number; tracking_enabled?: boolean }; created: boolean };
+
+/** Guarda un pedido o reporte una sola vez, llegue por donde llegue. `left`: lo trajo otra persona (ver relay.ts). */
+export async function submitQuickReport(raw: unknown, ip: string, left?: Left): Promise<Submitted> {
+  const parsed = parseBody(raw);
+  if ('error' in parsed) return parsed;
+  const { draft, photos } = parsed;
+  const key = draft.idempotency_key;
+  await ensureLoaded();
+  // El texto de un pedido nunca se rechaza por espacio: solo se dejan fuera las fotos.
+  const allowed = async () => {
+    const room = await storage.hasRoom(photos.reduce((n, p) => n + p.body.length, 0), 0.95);
+    return !photos.length || (room && photosAllowed(ip, photos.length)) ? photos : [];
+  };
+  const existing = key ? [...reports.values()].find((r) => r.idempotency_key === key) : undefined;
+  const gone = !existing && key && erased.get(key);
+  if (gone) return { receipt: { id: gone }, created: false };
+  let pending = existing ? Promise.resolve(existing) : key ? inFlight.get(key) : undefined;
+  if (!pending) {
+    pending = allowed().then((kept) => createReport(draft, kept, left));
+    if (key) {
+      inFlight.set(key, pending);
+      const clear = () => inFlight.delete(key);
+      pending.then(clear, clear);
+    }
+  }
+  const report = await pending;
+  if (!report.relayed || left) return { receipt: submissionResponse(report, draft), created: !existing };
+  const kept = await allowed();
+  const full = await complete(report.id, draft, kept, photos.length - kept.length);
+  return { receipt: submissionResponse(full ?? report, draft), created: !existing };
 }
 
 function storageError(res: Response, err: unknown): void {
@@ -251,39 +307,10 @@ export function createQuickReportsRouter(submitLimiter: RequestHandler): Router 
   const router = Router();
 
   router.post('/', submitLimiter, async (req, res) => {
-    const parsed = parseBody(req.body);
-    if ('error' in parsed) {
-      res.status(422).json({ error: parsed.error });
-      return;
-    }
-    const key = parsed.draft.idempotency_key;
     try {
-      await ensureLoaded();
-      const existing = key ? [...reports.values()].find((r) => r.idempotency_key === key) : undefined;
-      if (existing) {
-        res.json(submissionResponse(existing, parsed.draft));
-        return;
-      }
-      const gone = key && erased.get(key);
-      if (gone) {
-        res.json({ id: gone });
-        return;
-      }
-      let pending = key ? inFlight.get(key) : undefined;
-      if (!pending) {
-        // El texto de un pedido nunca se rechaza por espacio: solo se dejan fuera las fotos.
-        const bytes = parsed.photos.reduce((n, p) => n + p.body.length, 0);
-        const ip = req.ip ?? '';
-        pending = storage.hasRoom(bytes, 0.95).then((room) =>
-          createReport(parsed.draft, !parsed.photos.length || (room && photosAllowed(ip, parsed.photos.length)) ? parsed.photos : []));
-        if (key) {
-          inFlight.set(key, pending);
-          const clear = () => inFlight.delete(key);
-          pending.then(clear, clear);
-        }
-      }
-      const report = await pending;
-      res.status(201).json(submissionResponse(report, parsed.draft));
+      const result = await submitQuickReport(req.body, req.ip ?? '');
+      if ('error' in result) res.status(422).json({ error: result.error });
+      else res.status(result.created ? 201 : 200).json(result.receipt);
     } catch (err) {
       storageError(res, err);
     }
