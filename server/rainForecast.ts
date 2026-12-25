@@ -1,5 +1,6 @@
+import fs from 'node:fs';
 import { rainLevel, type RainLevel } from '../src/data/rainLevels.ts';
-import type { Canton } from './inamhiAlerts.ts';
+import { ECUADOR_PROVINCES } from '../src/types/sitedeck.ts';
 
 /**
  * Lluvia prevista por cantón, de Open-Meteo (modelo del ECMWF, CC BY 4.0), con los niveles de la tabla del INAMHI.
@@ -23,6 +24,30 @@ const OFFSET_MS = 5 * 3_600_000;
 const ecuadorDate = (time: number) => new Date(time - OFFSET_MS).toISOString().slice(0, 10);
 const nextTwoDays = (time: number) => [ecuadorDate(time), ecuadorDate(time + DAY_MS)];
 const ecuadorMidnight = (date: string) => Date.parse(`${date}T00:00:00-05:00`);
+
+/** `at` es [latitud, longitud]. */
+export interface Canton { province: string; name: string; at: [number, number] }
+
+const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/** El mapa trae los nombres en mayúsculas: «SAN MIGUEL DE LOS BANCOS» pasa a «San Miguel de los Bancos». */
+const cantonName = (raw: string) => raw.trim().replace(/\s+/g, ' ').toLowerCase()
+  .replace(/(^|[ (-])(\p{L})/gu, (_all, before: string, letter: string) => before + letter.toUpperCase())
+  .replace(/ (?:De|Del|La|Las|Los|El|Y)(?= )/g, (word) => word.toLowerCase())
+  .replace(/^Distrito Metropolitano de /, '');
+
+/** Un punto por cantón, el centro de su contorno más grande: ahí se pide el pronóstico. */
+export function readCantonPoints(file: string): Canton[] {
+  const { features } = JSON.parse(fs.readFileSync(file, 'utf8'));
+  return features.flatMap(({ properties, geometry }: any) => {
+    const province = ECUADOR_PROVINCES.find((p) => plain(p) === plain(properties.provincia ?? ''));
+    if (!province) return [];
+    const outer: number[][][] = (geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates).map((p: number[][][]) => p[0]);
+    const ring = outer.reduce((a, b) => (b.length > a.length ? b : a));
+    const mean = (axis: 0 | 1) => ring.reduce((sum, p) => sum + p[axis], 0) / ring.length;
+    return [{ province, name: cantonName(properties.canton), at: [mean(1), mean(0)] as [number, number] }];
+  });
+}
 
 export interface CantonRain { province: string; canton: string; mm: number; level: RainLevel | null }
 export interface RainForecast {

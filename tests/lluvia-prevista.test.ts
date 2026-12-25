@@ -2,8 +2,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { readCantons } from '../server/inamhiAlerts.ts';
-import { createRainSource, forecastUrl, parseForecast } from '../server/rainForecast.ts';
+import { createRainSource, forecastUrl, parseForecast, readCantonPoints } from '../server/rainForecast.ts';
 import { CITIES } from '../src/data/ecuadorCities.ts';
 import { RAIN_CUTS, rainLevel } from '../src/data/rainLevels.ts';
 import { ECUADOR_PROVINCES } from '../src/types/sitedeck.ts';
@@ -11,7 +10,7 @@ import { fecha, respuesta } from './fixtures/lluvia.mjs';
 import { jsonFetch, startTestServer } from './helpers.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const cantones = readCantons(path.join(ROOT, 'public/geo/cantones.geojson'));
+const cantones = readCantonPoints(path.join(ROOT, 'public/geo/cantones.geojson'));
 const MINUTO = 60_000;
 const HORA = 60 * MINUTO;
 /** 25 de diciembre de 2026 a las 10:00 en Ecuador. */

@@ -295,7 +295,7 @@ import {
 } from './server/messagingStore.ts';
 import { confirmDonationByQr } from './server/donationsStore.ts';
 import { createInamhiSource, readCantons } from './server/inamhiAlerts.ts';
-import { createRainSource } from './server/rainForecast.ts';
+import { createRainSource, readCantonPoints } from './server/rainForecast.ts';
 import {
   listVisitorCases,
   addAudit,
@@ -6094,15 +6094,14 @@ function publicListText(value: string | null): string | null {
   return redactPublicContacts(value.replace(/(?:https?:\/\/|(?:www\.)?wa\.me\/)\S+/gi, '[ENLACE OMITIDO]'));
 }
 
-const cantonPoints = () => readCantons(path.join(process.cwd(), 'public/geo/cantones.geojson'));
-const loadInamhi = createInamhiSource({ cantons: cantonPoints });
+const loadInamhi = createInamhiSource({ cantons: () => readCantons(path.join(process.cwd(), 'public/geo/cantones.geojson')) });
 /** Alertas vigentes del INAMHI con su zona. Sin conexión con el INAMHI responde la última lectura, o una lista vacía. */
 app.get('/api/public/inamhi', async (_req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=60');
   res.json(await loadInamhi());
 });
 
-const loadRain = createRainSource({ cantons: cantonPoints });
+const loadRain = createRainSource({ cantons: () => readCantonPoints(path.join(process.cwd(), 'public/geo/cantones.geojson')) });
 /** Lluvia prevista por cantón. Las visitas leen lo guardado: no generan consultas a Open-Meteo. */
 app.get('/api/public/rain-forecast', async (_req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=60');
