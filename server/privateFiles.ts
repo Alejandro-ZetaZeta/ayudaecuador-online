@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { needsSealing, seal, unseal, UnreadableFileError } from './atRest.ts';
+import { withoutMetadata } from './photoMetadata.ts';
 
 /** Archivos privados en disco, cifrados si hay clave: traen teléfonos y fotos de personas afectadas. */
 export interface PrivateFiles {
@@ -130,7 +131,8 @@ export function decodePhoto(raw: unknown): { body: Buffer; type: string } | { er
   const type = body ? sniffImage(body) : null;
   if (!body || !type) return { error: 'Una de las fotos no es una imagen válida.' };
   if (body.length > MAX_PHOTO_BYTES) return { error: 'Una de las fotos pesa demasiado.' };
-  return { body, type };
+  const clean = withoutMetadata(body, type);
+  return clean ? { body: clean, type } : { error: 'Una de las fotos está dañada. Vuelve a tomarla o elige otra.' };
 }
 
 /** Lee un registro. Si está dañado o cifrado con otra clave, lanza UnreadableFileError: se salta ese, no todos. */

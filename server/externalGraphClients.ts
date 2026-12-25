@@ -144,7 +144,8 @@ function mcpRpcFailed(result: { ok: boolean; json: Record<string, unknown> }): b
 export async function queryAutoOntologyMcp(
   tool: AllowedMcpTool,
   args: Record<string, unknown>,
-  checkExternalUrlSafe: (url: string) => Promise<{ valid: boolean; reason: string }>
+  checkExternalUrlSafe: (url: string) => Promise<{ valid: boolean; reason: string }>,
+  mayUseRemote: boolean
 ): Promise<{
   ok: boolean;
   degraded: boolean;
@@ -172,6 +173,9 @@ export async function queryAutoOntologyMcp(
   if (!mcpUrl) {
     return local('AUTO_ONTOLOGY_MCP_URL no configurada aún; sirviendo términos de la ontología local certificada.', false);
   }
+
+  // La clave del servicio externo es del servidor: sin sesión del equipo se responde con los términos locales
+  if (!mayUseRemote) return local('Respuesta de la ontología local. El servicio externo es solo para el equipo.', false);
 
   const urlCheck = await checkExternalUrlSafe(mcpUrl);
   if (!urlCheck.valid) {
