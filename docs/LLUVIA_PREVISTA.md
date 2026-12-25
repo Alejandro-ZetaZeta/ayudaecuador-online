@@ -1,0 +1,43 @@
+# Lluvia prevista por cantón
+
+En «Tu provincia» la app muestra cuánta lluvia se espera hoy y mañana en cada cantón. Es un pronóstico, no una alerta oficial, y lo dice junto al dato. No sale en el mapa. Propuesta e integración: Polimétrica.
+
+## De dónde sale
+
+- [Open-Meteo](https://open-meteo.com/), modelo del centro europeo ECMWF (`ecmwf_ifs025`). Es gratis para uso no comercial, no pide clave y su licencia es [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.es): hay que enlazarlo e indicar que los niveles los pusimos nosotros.
+- `server/rainForecast.ts` pide los 222 cantones en una sola consulta, como mucho cada 3 horas y solo si alguien abre la app. Las visitas leen lo guardado.
+- `GET /api/public/rain-forecast` entrega hoy y mañana, con la fecha de Ecuador. `valid_until` dice hasta cuándo se puede mostrar.
+
+## Cuándo no se muestra nada
+
+- Open-Meteo no responde y lo guardado ya tiene 4 horas. Tras un fallo se reintenta a los 15 minutos.
+- Falta un cantón, un día o un valor, o llega un valor imposible.
+- El teléfono se quedó sin conexión y el dato venció o cambió el día.
+
+## Niveles
+
+Salen de la tabla «Cantidad estimada de precipitación diaria» de la [Advertencia N.º 94 del INAMHI](https://www.inamhi.gob.ec/pronostico/advertencia.pdf), en milímetros al día:
+
+| Región | Medio | Alto | Muy alto |
+|---|---|---|---|
+| Litoral e Insular | 10 a 18 | 19 a 41 | desde 42 |
+| Interandina | 8 a 11 | 12 a 27 | desde 28 |
+| Amazonía | 22 a 31 | 32 a 54 | desde 55 |
+
+- La tabla usa enteros: el valor se redondea antes de comparar.
+- La región se decide por provincia. Santo Domingo de los Tsáchilas va con el Litoral. Un cantón bajo de una provincia de la Sierra usa los cortes de la Sierra, que son más exigentes: puede salir con un nivel mayor, no menor.
+- El nivel «crítico» del INAMHI no se usa: también supone vientos y rayos, y este dato solo trae lluvia.
+- Por debajo de «medio» no hay etiqueta de nivel, y la app dice que poca lluvia no significa que no haya peligro.
+
+## Con las alertas del INAMHI
+
+Si hay una alerta vigente que alcanza la provincia, sale antes que el pronóstico. Mientras no se sabe si la hay, el pronóstico espera. Si la última lectura del canal del INAMHI tiene más de una hora, la app lo dice y enlaza su página.
+
+## Lo que hay que saber
+
+- El modelo trabaja con cuadros de unos 25 km y se consulta el centro de cada cantón. Por eso la app muestra el rango del nivel y no los milímetros de cada cantón, que solo van en la ruta. No sirve para saber qué pasa en un barrio.
+- El INAMHI reemplaza ese PDF con cada advertencia. Si cambia la tabla, los cortes se actualizan en `src/data/rainLevels.ts`.
+
+Seguridad: dirección fija, sin seguir redirecciones, 6 segundos y 512 KB como máximo, y un solo pedido a la vez. El navegador no habla con Open-Meteo.
+
+Pruebas: `tests/lluvia-prevista.test.ts` y el guion PUB-22. Ninguna necesita internet.
