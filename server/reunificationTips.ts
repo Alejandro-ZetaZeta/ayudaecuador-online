@@ -22,7 +22,13 @@ function parseTip(body: Record<string, unknown>): SightingTip | null {
 
 export function tipRoutes() {
   const router = Router();
-  const inbox = configuredInbox();
+  let inbox: ReturnType<typeof configuredInbox> = null;
+  let storageUnavailable = false;
+  try {
+    inbox = configuredInbox();
+  } catch {
+    storageUnavailable = true;
+  }
   const unavailable = (res: Response) => res.status(503).json({
     error: 'La bandeja privada no está disponible. Si hay una emergencia, llama al 911.',
   });
@@ -31,11 +37,24 @@ export function tipRoutes() {
     next();
   });
   router.get('/channel', (_req, res) => {
+    if (storageUnavailable) {
+      unavailable(res);
+      return;
+    }
     if (!inbox) {
       res.json({ enabled: false });
       return;
     }
-    inbox.current();
+    if (!inbox.storageAvailable()) {
+      unavailable(res);
+      return;
+    }
+    try {
+      inbox.current();
+    } catch {
+      unavailable(res);
+      return;
+    }
     res.json({ enabled: true, receiver: inbox.receiver });
   });
   if (!inbox) {
@@ -54,6 +73,10 @@ export function tipRoutes() {
   setInterval(clean, 60_000).unref();
 
   router.post('/', (req, res) => {
+    if (!inbox.storageAvailable()) {
+      unavailable(res);
+      return;
+    }
     const tip = parseTip(req.body ?? {});
     if (!tip || !isReceipt(req.body.receipt)) {
       res.status(422).json({ error: 'Indica solo la zona general y las opciones del formulario, sin nombres, números ni fotos.' });
