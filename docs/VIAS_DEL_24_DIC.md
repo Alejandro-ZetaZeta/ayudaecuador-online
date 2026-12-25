@@ -41,3 +41,18 @@ Tres vías toman el estado que publicaron los medios la mañana del 24, también
 
 - **`v-03`.** El paso de la carga pesada, desde el 25 de diciembre de 06:00 a 12:00, es un anuncio: por eso la ficha dice «tiene anunciado». Lo que decía antes queda en `earlier`.
 - **`v-35`.** No lleva punto ni códigos del DPA: la fuente nombra un tramo entre dos cantones.
+
+## Inundaciones y vías cerradas, corte de la tarde del 24 de diciembre
+
+Tres alertas nuevas y tres vías que siguen cerradas, con fuente «Polimétrica». Las comprueba `tests/inundaciones-del-24.test.ts`.
+
+| Registro | Qué dice | De quién es el dato |
+|---|---|---|
+| `v-36` | Guayas: 13 desbordamientos en siete cantones | Secretaría de Gestión de Riesgos, corte de las 11:00 |
+| `v-37` | Los Ríos: río Chilintomo (Babahoyo) y estero Hondo (Puebloviejo) | Secretaría de Gestión de Riesgos, corte de las 11:00 |
+| `v-38` | Mareas altas con lluvia hasta el 26 de diciembre, con las horas del 25 | Inocar |
+| `v-05`, `v-15`, `v-17` | Siguen cerradas: San Vicente – Briceño, Cuenca – Molleturo – Naranjal e ingreso a Caracol – La Unión | ECU 911, reporte de las 07:04 |
+
+- **La zona.** `city` nombra los cantones del reporte, y el mapa los pinta enteros. Ninguna alerta lleva punto: la fuente nombra ríos y recintos, no un lugar exacto.
+- **`v-05`.** La fuente del 24 habla del puente Alcatraz. Lo del 23 (Rancho Rojo y puente Charco) se conserva con su fecha.
+- **Cuándo vence.** `v-38` termina el 26 de diciembre, pero, como toda alerta, a las 6 horas sale como «Puede haber cambiado». Conviene confirmarla el 25 y cerrarla después del 26. Los desbordamientos cambian con cada reporte: conviene revisarlos primero.
