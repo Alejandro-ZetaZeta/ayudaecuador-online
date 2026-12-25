@@ -7,6 +7,7 @@ import { after, before, describe, it } from 'node:test';
 import {
   bytesToDigits, checksum, digitsToBytes, MAX_DIGITS, parsePacket, sealRequest, type RelayRequest,
 } from '../src/lib/relayPacket.ts';
+import { LOPDP_CONSENT_VERSION, LOPDP_CONSENT_VERSIONS } from '../src/types/consent.ts';
 import { TEST_ADMIN_TOKEN, curatorTokenHeader, jsonFetch, startTestServer, type StartedServer } from './helpers.ts';
 
 const PNG =
@@ -17,7 +18,8 @@ const OLD_KEY = 'llave-inventada-de-relevo-para-pruebas-0';
 /** Lo que guarda el teléfono sin señal. Todo inventado. */
 const request = (key: string, changes: Partial<RelayRequest> = {}): RelayRequest => ({
   topic: 'agua_comida', province: 'Manabí', place: 'Junto a la iglesia inventada', details: 'Somos 6, hay un bebé y una señora de 80 años.',
-  phone: '0990000111', latitude: null, longitude: null, idempotency_key: key, lopdp_consent_accepted: true,
+  phone: '0990000111', latitude: null, longitude: null, idempotency_key: key,
+  lopdp_consent_accepted: true, lopdp_consent_version: LOPDP_CONSENT_VERSION,
   written_at: new Date(Date.now() - 2 * 86_400_000).toISOString(), photos: [], ...changes,
 });
 
@@ -77,6 +79,27 @@ describe('relevo: pedidos que trae otra persona', { timeout: 60000 }, () => {
     assert.equal(saved.photos.length, 0);
     assert.equal(saved.relayed.photos, 2, 'el equipo sabe que faltan 2 fotos');
     assert.equal(saved.relayed.cut, false);
+  });
+
+  it('conserva la versión del aviso que la persona aceptó, aunque después salga otra', async () => {
+    const older = LOPDP_CONSENT_VERSIONS[1];
+    const cases = [
+      ['aviso-de-hoy', {}, LOPDP_CONSENT_VERSION],
+      ['aviso-anterior', { lopdp_consent_version: older }, older],
+      ['aviso-sin-version', { lopdp_consent_version: undefined }, 'desconocida'],
+      ['aviso-inventado', { lopdp_consent_version: 'lopdp-ec-2099.1' }, 'desconocida'],
+      ['aviso-sin-aceptar', { lopdp_consent_accepted: false }, undefined],
+    ] as const;
+    for (const [key, changes, version] of cases) {
+      const r = request(key, changes);
+      assert.equal((await deliver((await sealRequest(serverKey, r)).packet)).res.status, 200, key);
+      assert.equal((await stored(key))[0].consent?.version, version, key);
+      // El teléfono original confirma después el mismo pedido: la constancia no cambia.
+      await direct(r);
+      const [saved, ...others] = await stored(key);
+      assert.equal(others.length, 0, key);
+      assert.equal(saved.consent?.version, version, key);
+    }
   });
 
   it('quien lo lleva no puede leerlo', async () => {
@@ -261,6 +284,24 @@ describe('relevo: pedidos que trae otra persona', { timeout: 60000 }, () => {
     assert.ok(packet.length <= MAX_DIGITS, `${packet.length} números`);
     assert.equal((await deliver(packet)).res.status, 200);
     assert.equal((await stored('largo'))[0].place, 'ñ'.repeat(220));
+  });
+
+  it('un pedido que salió de un borrador cabe con su clave larga, y no se duplica', async () => {
+    const key = `borrador-${'a1'.repeat(32)}`;
+    const r = request(key, { place: 'ñ'.repeat(220), details: 'Somos varias familias. '.repeat(43), phone: '+593 99 000 0111', latitude: -0.95123, longitude: -80.72987 });
+    const { packet, cut } = await sealRequest(serverKey, r);
+    assert.ok(packet.length <= MAX_DIGITS, `${packet.length} números`);
+    assert.equal(cut, true, 'solo se recorta el detalle');
+    assert.equal((await deliver(packet)).res.status, 200);
+    const [brought] = await stored(key);
+    for (const k of ['place', 'phone', 'latitude', 'longitude'] as const) assert.equal(brought[k], r[k], k);
+    assert.equal(brought.consent?.version, LOPDP_CONSENT_VERSION);
+    assert.ok(brought.details.length > 50, `del detalle llegan ${brought.details.length} letras`);
+
+    assert.equal((await direct(r)).body.id, brought.id);
+    const [full, ...others] = await stored(key);
+    assert.equal(others.length, 0);
+    assert.equal(full.details, r.details.trim());
   });
 
   it('al cambiar la llave, lo que ya iba en camino se puede abrir con la anterior', async () => {

@@ -78,10 +78,12 @@ export async function parsePacket(digits: unknown): Promise<Packet | null> {
 export interface RelayRequest {
   topic: string; province: string; place: string; details: string; phone: string;
   latitude?: number | null; longitude?: number | null;
-  idempotency_key: string; written_at: string; lopdp_consent_accepted: boolean; photos: unknown[];
+  idempotency_key: string; written_at: string; photos: unknown[];
+  /** Las copias guardadas por versiones anteriores no dicen qué aviso se aceptó. */
+  lopdp_consent_accepted: boolean; lopdp_consent_version?: string;
 }
 
-type Row = [string, string, string, string, string, number | null, number | null, string, number, 0 | 1, number, 0 | 1];
+type Row = [string, string, string, string, string, number | null, number | null, string, number, 0 | 1, string, number, 0 | 1];
 const point = (n?: number | null) => (typeof n === 'number' ? Math.round(n * 1e5) / 1e5 : null);
 
 /** Los datos en orden y sin nombres, para que ocupen menos. Si no caben, se recorta el detalle, nunca el lugar ni el teléfono. */
@@ -90,7 +92,8 @@ function pack(r: RelayRequest): { data: Bytes; cut: boolean } {
   for (let cut = false; ; cut = true) {
     const row: Row = [
       r.topic, r.province, r.place, details.join('') + (cut ? '…' : ''), r.phone, point(r.latitude), point(r.longitude),
-      r.idempotency_key, Math.round(Date.parse(r.written_at) / 1000), r.lopdp_consent_accepted ? 1 : 0, r.photos.length, cut ? 1 : 0,
+      r.idempotency_key, Math.round(Date.parse(r.written_at) / 1000), r.lopdp_consent_accepted ? 1 : 0, r.lopdp_consent_version ?? '',
+      r.photos.length, cut ? 1 : 0,
     ];
     const data = text.encode(JSON.stringify(row));
     if (data.length <= MAX_TEXT) return { data, cut };
@@ -103,13 +106,13 @@ function pack(r: RelayRequest): { data: Bytes; cut: boolean } {
 export function unpack(data: Uint8Array): { body: Record<string, unknown>; left: { photos: number; cut: boolean } } | null {
   try {
     const row = JSON.parse(new TextDecoder().decode(data)) as Row;
-    if (!Array.isArray(row) || row.length !== 12) return null;
-    const [topic, province, place, details, phone, latitude, longitude, idempotency_key, written, consent, photos, cut] = row;
+    if (!Array.isArray(row) || row.length !== 13) return null;
+    const [topic, province, place, details, phone, latitude, longitude, idempotency_key, written, consent, version, photos, cut] = row;
     if (!Number.isFinite(written) || Math.abs(written) > 1e11 || !Number.isInteger(photos) || photos < 0) return null;
     return {
       body: {
         kind: 'ayuda', topic, province, place, details, phone, latitude, longitude, idempotency_key,
-        written_at: new Date(written * 1000).toISOString(), lopdp_consent_accepted: consent === 1,
+        written_at: new Date(written * 1000).toISOString(), lopdp_consent_accepted: consent === 1, lopdp_consent_version: version,
       },
       left: { photos: Math.min(photos, 99), cut: cut === 1 },
     };

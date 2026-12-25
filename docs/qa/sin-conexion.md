@@ -152,3 +152,9 @@ Con un teléfono que pierde la señal. Cómo se usan: [README](README.md).
 - **Rol:** visitante y coordinación
 - **Pasos:** con el servidor sin espacio para fotos, otra persona trae un pedido que tenía una foto. Después, el teléfono original recupera la señal y la envía.
 - **Resultado esperado:** la bandeja sigue diciendo «Falta 1 foto», avisa que no se pudo guardar y ya no promete que se completará.
+
+## SIN-26 · Otra persona lleva un pedido que salió de un borrador
+
+- **Rol:** visitante y coordinación
+- **Pasos:** guardar un pedido con una foto como borrador. Sin señal, continuarlo, aceptar el uso de los datos y pedir ayuda. Anotar la clave privada, pulsar «Que otra persona lo lleve» y pasarle el código a alguien que lo entregue. Recuperar la señal.
+- **Resultado esperado:** el equipo recibe el pedido con su lugar, su teléfono y la versión del aviso que se aceptó. Al volver la señal se completa la foto, sigue habiendo un solo pedido y la clave privada permite consultar su estado.

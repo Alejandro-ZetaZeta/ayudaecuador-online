@@ -342,6 +342,48 @@ test.describe('con el servidor sin espacio para fotos', () => {
   });
 });
 
+test('SIN-26 · Otra persona lleva un pedido que salió de un borrador', async ({ page, context, app, abrir, otraPersona }) => {
+  const vecina = await otraPersona();
+  await abrir('ayuda');
+  await page.waitForLoadState('networkidle');
+  await llenarPedido(page, PRIVADO.detalle);
+  await subirFoto(page);
+  await expect(page.getByRole('img', { name: /Foto 1/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Guardar borrador', exact: true }).click();
+
+  await context.setOffline(true);
+  await page.getByRole('button', { name: 'Continuar borrador' }).click();
+  await expect(page.getByRole('img', { name: /Foto 1/ })).toBeVisible();
+  await page.getByRole('checkbox', { name: /^Acepto que usen mis datos/ }).check();
+  await page.getByRole('button', { name: 'Pedir ayuda' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Lo guardamos en tu teléfono' })).toBeVisible();
+  await page.getByRole('button', { name: 'Mostrar mi clave' }).click();
+  const clave = await page.getByLabel('Clave privada para anotar').inputValue();
+
+  await vecina.goto(await mostrarCodigo(page));
+  await vecina.getByRole('button', { name: 'Llevar el pedido' }).click();
+  await expect(lleva(vecina)).toContainText('Entregaste 1 pedido de ayuda');
+  const [traido, ...otros] = await pedidos(app);
+  expect(otros).toHaveLength(0);
+  expect(traido).toMatchObject({
+    idempotency_key: expect.stringMatching(/^borrador-[0-9a-f]{64}$/), place: PRIVADO.lugar, phone: PRIVADO.telefono, details: PRIVADO.detalle,
+    consent: { version: LOPDP_CONSENT_VERSION }, relayed: { photos: 1, cut: false }, photos: [],
+  });
+
+  await context.setOffline(false);
+  await expect(espera(page)).toContainText('Tu pedido de ayuda ya llegó');
+  const [completo, ...mas] = await pedidos(app);
+  expect(mas).toHaveLength(0);
+  expect(completo).toMatchObject({ id: traido.id, consent: traido.consent });
+  expect(completo.photos).toHaveLength(1);
+  expect(completo.relayed).toBeUndefined();
+  await abrir('seguimiento');
+  await page.getByLabel('Código del pedido', { exact: true }).fill(traido.id);
+  await page.getByLabel('Clave privada', { exact: true }).fill(clave);
+  await page.getByRole('button', { name: 'Consultar estado' }).click();
+  await expect(page.getByRole('region', { name: 'Estado del pedido' })).toContainText('Recibido');
+});
+
 test('SIN-11 · Saber cómo pedir ayuda sin señal', async ({ page, context, abrir }) => {
   const explica = page.getByRole('group').filter({ hasText: 'Otra persona puede llevar tu pedido' });
   const pasos = explica.getByRole('listitem');
