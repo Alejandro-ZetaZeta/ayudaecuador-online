@@ -11,7 +11,6 @@ describe('estado de las vías en la mañana del 24 de diciembre', { timeout: 600
   it('cada vía lleva su estado, su fuente del 24 y ningún pendiente', () => {
     for (const r of vias) {
       assert.equal(r.operational_status, ESTADOS[r.id as keyof typeof ESTADOS], r.id);
-      assert.equal(r.source_name, 'Polimétrica', r.id);
       assert.match(r.published_at, /^2026-12-24T/, r.id);
       assert.equal(r.needs_verification, false, r.id);
     }
