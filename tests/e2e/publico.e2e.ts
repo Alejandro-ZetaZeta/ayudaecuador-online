@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { LOPDP_CONSENT_VERSION } from '../../src/types/consent.ts';
 import { expect, test } from './soporte/base.ts';
 import { CENTRO, crearCentro, llenarPedido, NOMBRE_CENTRO, pedidos, PRIVADO, publicarAyuda, subirFoto } from './soporte/datos.ts';
 
@@ -90,7 +91,7 @@ test('PUB-04 · Reportar con foto', async ({ page, app, abrir }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Guardamos tu reporte' })).toBeVisible();
 
   const [reporte] = await pedidos(app);
-  expect(reporte).toMatchObject({ kind: 'reporte', topic: 'via_cerrada' });
+  expect(reporte).toMatchObject({ kind: 'reporte', topic: 'via_cerrada', consent: { version: LOPDP_CONSENT_VERSION } });
   expect(reporte.photos).toHaveLength(1);
   const foto = `/api/v1/quick-reports/${reporte.id}/photos/0`;
   expect((await app.api('GET', foto)).status).toBe(401);
@@ -351,6 +352,15 @@ test('PUB-14 · El borrador no se pierde', async ({ page, abrir }) => {
   await expect(inicio).toBeVisible();
   await abrir('ayuda');
   await expect(page.getByLabel('Tu teléfono', { exact: true })).toHaveValue('');
+
+  for (const consent of [true, 'lopdp-ec-2026.2']) {
+    await page.evaluate((draft) => {
+      sessionStorage.setItem('ayudaec_borrador_ayuda', JSON.stringify(draft));
+    }, { details: PRIVADO.detalle, consent });
+    await page.reload();
+    await expect(page.getByLabel('Cuéntanos más (opcional)')).toHaveValue(PRIVADO.detalle);
+    await expect(page.getByRole('checkbox', { name: /^Acepto que usen mis datos/ })).not.toBeChecked();
+  }
 });
 
 test('PUB-15 · Saber dónde hay ayuda', async ({ page, context, app, abrir }, info) => {

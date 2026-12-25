@@ -11,36 +11,41 @@ export interface Faults {
 }
 
 /** IndexedDB en memoria: una transacción a la vez, y cada una se guarda entera o no se guarda. */
-export function memoryDatabase(initial: StoredPending[] = []) {
+export function memoryDatabase(initial: StoredPending[] = [], initialDrafts: { kind: string; token?: string; saved_at?: string; sealed?: unknown }[] = []) {
   const faults: Faults = {};
-  let data = new Map(initial.map((item) => [item.key, structuredClone(item)]));
+  const databases = new Map<string, Map<string, any>>([
+    ['ayudaec-pendientes', new Map(initial.map((item) => [item.key, structuredClone(item)]))],
+    ['ayudaec-borradores', new Map(initialDrafts.map((item) => [item.kind, structuredClone(item)]))],
+  ]);
   let tail = Promise.resolve();
   const factory = {
-    open() {
+    open(name = 'ayudaec-pendientes') {
+      if (!databases.has(name)) databases.set(name, new Map());
+      const keyPath = name === 'ayudaec-borradores' ? 'kind' : 'key';
       const request: any = {};
       queueMicrotask(() => {
         request.result = {
           close() {},
           transaction() {
             const tx: any = { error: null };
-            let local: Map<string, StoredPending>;
+            let local: Map<string, any>;
             let aborted = false;
             let complete = false;
             let pending = 0;
             let release: () => void;
             const turn = tail;
             tail = new Promise<void>((resolve) => { release = resolve; });
-            const ready = turn.then(() => { local = structuredClone(data); });
+            const ready = turn.then(() => { local = structuredClone(databases.get(name)!); });
             const finish = () => queueMicrotask(() => {
               if (pending || aborted || complete) return;
               if (faults.diesAfter !== undefined && faults.diesAfter-- <= 0) {
-                if (faults.diesAfter === -1 && faults.keepsLast) data = local;
+                if (faults.diesAfter === -1 && faults.keepsLast) databases.set(name, local);
                 tx.error = new DOMException('La pestaña se cerró.', 'AbortError');
                 tx.abort();
                 return;
               }
               complete = true;
-              data = local;
+              databases.set(name, local);
               tx.oncomplete?.();
               release();
             });
@@ -65,12 +70,12 @@ export function memoryDatabase(initial: StoredPending[] = []) {
             tx.objectStore = () => ({
               getAll: () => operation(() => [...local.values()]),
               get: (key: string) => operation(() => local.get(key)),
-              put: (item: StoredPending) => operation(() => { write(); local.set(item.key, structuredClone(item)); return item.key; }),
-              add: (item: StoredPending) => operation(() => {
+              put: (item: any) => operation(() => { write(); local.set(item[keyPath], structuredClone(item)); return item[keyPath]; }),
+              add: (item: any) => operation(() => {
                 write();
-                if (local.has(item.key)) throw new DOMException('duplicado', 'ConstraintError');
-                local.set(item.key, structuredClone(item));
-                return item.key;
+                if (local.has(item[keyPath])) throw new DOMException('duplicado', 'ConstraintError');
+                local.set(item[keyPath], structuredClone(item));
+                return item[keyPath];
               }),
               delete: (key: string) => operation(() => { local.delete(key); }),
             });
@@ -84,5 +89,8 @@ export function memoryDatabase(initial: StoredPending[] = []) {
     },
   };
   Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: factory });
-  return { faults, rows: () => structuredClone([...data.values()]) };
+  return {
+    faults,
+    rows: <T = StoredPending>(name = 'ayudaec-pendientes'): T[] => structuredClone([...(databases.get(name)?.values() ?? [])]),
+  };
 }

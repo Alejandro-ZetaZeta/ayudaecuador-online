@@ -1,3 +1,4 @@
+import { LOPDP_CONSENT_VERSION } from '../../src/types/consent.ts';
 import { expect, test, type Page } from './soporte/base.ts';
 import { crearCentro, llenarPedido, NOMBRE_CENTRO, pedidos, PRIVADO, publicarAyuda, subirFoto } from './soporte/datos.ts';
 
@@ -50,7 +51,7 @@ test('SIN-01 · Un pedido sin señal espera y sale solo', async ({ page, context
   const [pedido, ...otros] = await pedidos(app);
   expect(otros).toHaveLength(0);
   await expect(espera(page)).toContainText(pedido.id);
-  expect(pedido).toMatchObject({ details: PRIVADO.detalle, phone: PRIVADO.telefono });
+  expect(pedido).toMatchObject({ details: PRIVADO.detalle, phone: PRIVADO.telefono, consent: { version: LOPDP_CONSENT_VERSION } });
   expect(Math.abs(Date.parse(pedido.written_at) - escrito), 'el equipo ve cuándo se escribió').toBeLessThan(60_000);
   await espera(page).getByRole('button', { name: 'Ya lo anoté' }).click();
   await expect(espera(page)).toBeHidden();
@@ -67,7 +68,7 @@ test('SIN-02 · No se duplican pedidos', async ({ page, app, abrir }) => {
   await abrir('ayuda');
   // El servidor lo recibe, pero la respuesta se pierde en el camino
   let perdidas = 0;
-  const enviados: { idempotency_key: string; written_at?: string }[] = [];
+  const enviados: { idempotency_key: string; written_at?: string; tracking_hash?: string }[] = [];
   await page.route(ENVIOS, async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
     enviados.push(route.request().postDataJSON());
@@ -83,12 +84,20 @@ test('SIN-02 · No se duplican pedidos', async ({ page, app, abrir }) => {
   const ahora = espera(page).getByRole('button', { name: 'Enviar ahora' });
   const llego = espera(page).getByText('Tu pedido de ayuda ya llegó');
   await expect(ahora.or(llego)).toBeVisible();
-  if (await ahora.isVisible()) await ahora.click();
+  // El botón puede desaparecer justo antes del toque, si el envío automático se adelanta. Entonces no hay
+  // nada que tocar y el pedido tiene que llegar solo: eso lo comprueba la línea siguiente.
+  await ahora.click({ timeout: 2_000 }).catch(() => {});
   await expect(llego).toBeVisible();
   expect(perdidas).toBe(1);
   expect(await pedidos(app)).toHaveLength(1);
   expect(enviados.length).toBeGreaterThanOrEqual(2);
   expect(enviados[0].idempotency_key).toBeTruthy();
+  expect(enviados[0].tracking_hash).toMatch(/^[a-f0-9]{64}$/);
+  for (const envio of enviados) {
+    expect(envio).toMatchObject({
+      tracking_hash: enviados[0].tracking_hash, lopdp_consent_accepted: true, lopdp_consent_version: LOPDP_CONSENT_VERSION,
+    });
+  }
   // Solo la copia guardada lleva la hora del teléfono: lo que llega enseguida no debe parecer atrasado.
   expect(enviados[0].written_at).toBeUndefined();
   expect(enviados[1].written_at).toBeTruthy();
@@ -158,6 +167,7 @@ test('SIN-15 · Un pedido de la versión anterior se envía solo', async ({ page
   const [pedido, ...otros] = await pedidos(app);
   expect(otros).toHaveLength(0);
   expect(pedido).toMatchObject({ idempotency_key: 'clave-de-antes', written_at: saved_at, details: PRIVADO.detalle });
+  expect(pedido.consent.version).toBe('desconocida');
 });
 
 test('SIN-16 · El teléfono no puede guardar la copia', async ({ page, app, abrir }) => {
@@ -302,7 +312,7 @@ test.describe('con el relevo sin configurar', () => {
 test.describe('con el servidor sin espacio para fotos', () => {
   test.use({ entorno: { UPLOADS_MAX_MB: '0.00001' } });
 
-  test('SIN-19 · El equipo sabe qué fotos no se pudieron guardar', async ({ page, context, app, abrir, entrar, otraPersona }) => {
+  test('SIN-25 · El equipo sabe qué fotos no se pudieron guardar', async ({ page, context, app, abrir, entrar, otraPersona }) => {
     const vecina = await otraPersona();
     await abrir('ayuda');
     await page.waitForLoadState('networkidle');
@@ -451,7 +461,7 @@ test.describe('con la app instalada en el teléfono', () => {
     await expect(espera(nueva)).toContainText('Tu pedido de ayuda ya llegó');
     const [pedido, ...otros] = await pedidos(app);
     expect(otros).toHaveLength(0);
-    expect(pedido).toMatchObject({ details: PRIVADO.detalle, phone: PRIVADO.telefono });
+    expect(pedido).toMatchObject({ details: PRIVADO.detalle, phone: PRIVADO.telefono, consent: { version: LOPDP_CONSENT_VERSION } });
     expect(Math.abs(Date.parse(pedido.written_at) - escrito)).toBeLessThan(120_000);
     expect(await enElTelefono(nueva), 'del contenido no queda copia').toMatchObject([{ cifrado: false, enClaro: false, codigo: pedido.id }]);
     // El código sigue ahí tres días después, hasta que la persona lo anota.
@@ -478,6 +488,15 @@ test.describe('con la app instalada en el teléfono', () => {
     await abrir('donde-hay-ayuda');
     const lugar = page.getByRole('main').getByRole('listitem').filter({ hasText: NOMBRE_CENTRO });
     await expect(lugar).toBeVisible();
+    await expect(page.getByText(/^Última descarga de albergues: /)).toBeVisible();
+    await expect.poll(() => page.evaluate(() => {
+      const raw = localStorage.getItem('ayudaecuador:public-reviewed:v1');
+      if (!raw) return null;
+      try {
+        const copy = JSON.parse(raw);
+        return copy?.version === 1 && Array.isArray(copy.albergues) && Array.isArray(copy.necesidades) ? copy : null;
+      } catch { return null; }
+    })).not.toBeNull();
     await context.setOffline(true);
     await page.reload();
     await expect(page.getByText('Sin conexión. Ves lo último que se guardó.')).toBeVisible();

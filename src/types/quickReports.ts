@@ -42,7 +42,7 @@ export interface QuickReport {
   updated_at: string;
   /** Lo trajo otra persona en un QR. Dice qué falta. `lost`: las fotos ya llegaron, pero no se pudieron guardar. */
   relayed?: { at: string; photos: number; cut: boolean; lost?: boolean };
-  /** Aviso de privacidad que aceptó al enviar. */
+  /** La versión queda como «desconocida» si no se reconoce. accepted_at indica cuándo el servidor registró la aceptación. */
   consent?: { version: string; accepted_at: string };
   /** Archivado: sale de la bandeja, pero se conserva. */
   archived_at?: string | null;

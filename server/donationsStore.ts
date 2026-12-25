@@ -22,6 +22,7 @@ import { getActiveValidatedEmergencies } from './editorialStore.ts';
 import { getOrCreateShortLink } from './shortLinksStore.ts';
 import type { ConsentRecord } from './consent.ts';
 import { loadPersisted, savePersisted } from './persistence.ts';
+import { asText } from './plainText.ts';
 
 interface InternalDonationLot extends DonationLot {
   private_contact_enc: string;
@@ -123,17 +124,17 @@ function urgencyRank(urgency?: PreviewNeed['urgency']): number {
 }
 
 export function normalizeCategory(raw: unknown): NeedCategory {
-  const val = String(raw || '').trim().toLowerCase() as NeedCategory;
+  const val = asText(raw).trim().toLowerCase() as NeedCategory;
   return VALID_CATEGORIES.has(val) ? val : 'agua';
 }
 
 export function normalizeIntent(raw: unknown): DonorIntentType {
-  const val = String(raw || '').trim().toLowerCase() as DonorIntentType;
+  const val = asText(raw).trim().toLowerCase() as DonorIntentType;
   return VALID_INTENTS.has(val) ? val : 'donar_bienes';
 }
 
 export function normalizeActorType(raw: unknown): DonorActorType {
-  const val = String(raw || '').trim().toLowerCase() as DonorActorType;
+  const val = asText(raw).trim().toLowerCase() as DonorActorType;
   return VALID_ACTOR_TYPES.has(val) ? val : 'persona';
 }
 
