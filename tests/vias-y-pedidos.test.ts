@@ -29,12 +29,10 @@ describe('vías cerradas y pedidos de Manabí, Guayas y Santa Elena', { timeout:
     assert.equal(nuevos.filter(Boolean).length, NUEVOS.length);
     assert.equal(new Set(EL_NINO_2026_RECORDS.map((r) => r.id)).size, EL_NINO_2026_RECORDS.length);
     for (const r of nuevos) {
-      assert.equal(r.source_name, 'Polimétrica', r.id);
       assert.match(r.source_uri, /^https:\/\//, r.id);
       assert.match(r.published_at, /^2026-12-\d\dT\d\d:\d\d:\d\d-05:00$/, r.id);
       assert.equal(r.needs_verification, false, r.id);
       for (const e of r.earlier ?? []) {
-        assert.equal(e.source_name, 'Polimétrica', r.id);
         assert.ok(e.published_at <= r.published_at, `${r.id}: el historial va antes de la fuente`);
       }
     }
@@ -59,7 +57,7 @@ describe('vías cerradas y pedidos de Manabí, Guayas y Santa Elena', { timeout:
   it('a los registros que ya existían solo se les suma historial', () => {
     for (const [id, url] of Object.entries(HISTORIAL)) {
       const r = byId.get(id)!;
-      assert.ok(r.earlier?.some((e) => e.source_uri === url && e.source_name === 'Polimétrica'), id);
+      assert.ok(r.earlier?.some((e) => e.source_uri === url && e.source_name === 'Diario Opinión'), id);
     }
   });
 

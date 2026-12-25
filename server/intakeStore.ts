@@ -14,6 +14,7 @@ import {
 import { verifyOntologyEdgesAgainstData } from './graphVerify.ts';
 import { redactSensitiveData } from './sourcesStore.ts';
 import { loadPersisted, mergeSavedWithSeeds, refreshUntouched, savePersisted } from './persistence.ts';
+import { relabelSources } from './sourceLabels.ts';
 import { BANK_ACCOUNT, ID_CARD } from './plainText.ts';
 
 export type IntakeFlow = 'centros' | 'necesidades' | 'vias_alertas';
@@ -313,7 +314,7 @@ if (Array.isArray(savedIntake) && savedIntake.length > 0) {
   const validSaved = savedIntake.filter((item) => item && typeof item.id === 'string');
   // El número de la troncal sale del código, como la ubicación de las vías: llega aunque el registro ya esté guardado.
   const routes = new Map(intakeStore.flatMap((i) => (i.route_ref ? [[i.id, i.route_ref] as const] : [])));
-  const withRoutes = refreshUntouched(intakeStore, validSaved).map((item) => (routes.has(item.id) ? { ...item, route_ref: routes.get(item.id) } : item));
+  const withRoutes = refreshUntouched(intakeStore, validSaved).map(relabelSources).map((item) => (routes.has(item.id) ? { ...item, route_ref: routes.get(item.id) } : item));
   const merged = mergeSavedWithSeeds(intakeStore, withRoutes);
   intakeStore.splice(0, intakeStore.length, ...merged);
 }

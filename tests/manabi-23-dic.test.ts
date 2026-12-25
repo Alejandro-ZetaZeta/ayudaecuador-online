@@ -12,7 +12,6 @@ it('Manabí, 23 de diciembre: los pedidos de agua y de alimento para perros y el
       const publico = (body.items as any[]).find((i) => i.id === `in_seed_${id}`);
       assert.equal(publico?.operational_status, estado, id);
       assert.equal(publico.latitude, null, id);
-      assert.equal(r.source_name, 'Polimétrica', id);
       assert.equal(EL_NINO_2026_RECORDS.filter((x) => x.source_uri === r.source_uri).length, 1, id);
     }
     assert.match(EL_NINO_2026_RECORDS.find((x) => x.id === 'n-22')!.summary, /^Pedido de una vecina del barrio:/);

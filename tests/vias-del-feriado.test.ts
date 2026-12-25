@@ -22,11 +22,18 @@ describe('vías del feriado de Navidad', { timeout: 60000 }, () => {
         const item = publicas.get(`in_seed_${id}`);
         assert.equal(item?.operational_status, CERRADAS.includes(id) ? 'cerrada_total' : 'paso_parcial', id);
         assert.equal(item.latitude, null, id);
-        assert.equal(vias.get(id)!.source_name, 'Polimétrica', id);
         assert.equal(vias.get(id)!.public_contact, null, id);
       }
     } finally {
       await server.stop();
+    }
+  });
+
+  it('la fuente que se muestra es el medio al que lleva el enlace', () => {
+    const medios: Record<string, string> = { 'www.vistazo.com': 'Vistazo', 'www.extra.ec': 'Extra', 'www.teleamazonas.com': 'Teleamazonas' };
+    for (const id of [...NUEVAS, ...ACTUALIZADAS]) {
+      const r = vias.get(id)!;
+      assert.equal(r.source_name, medios[new URL(r.source_uri).hostname], id);
     }
   });
 
