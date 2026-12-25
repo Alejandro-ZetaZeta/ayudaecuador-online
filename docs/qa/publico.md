@@ -73,8 +73,8 @@ Nada de esto pide una cuenta. Cómo se usan: [README](README.md).
 
 - **Rol:** visitante
 - **Cubre:** `#provincias`
-- **Pasos:** abrir «Tu provincia» y elegir Manabí, con un pronóstico y una alerta del INAMHI vigentes. Abrir la lista de cantones por debajo del nivel medio. Cambiar a Loja, donde no hay alerta. Repetir con un pronóstico vencido y sin pronóstico.
-- **Resultado esperado:** primero sale la alerta del INAMHI y después el pronóstico de hoy y mañana, con los cantones agrupados por nivel y el rango de milímetros de cada nivel. Junto al dato dice «Es un pronóstico, no una alerta oficial» y que poca lluvia no significa que no haya peligro. Están los enlaces a Open-Meteo y a su licencia. En Loja no sale la alerta. Con el pronóstico vencido o sin él, la sección no aparece.
+- **Pasos:** abrir «Tu provincia» y elegir Manabí, con un pronóstico y una alerta del INAMHI vigentes. Abrir la lista de cantones por debajo del nivel medio. Cambiar a Loja, donde no hay alerta. Repetir con un pronóstico vencido y sin pronóstico. Volver a Manabí con todos sus cantones, y otra vez sin los límites de la provincia.
+- **Resultado esperado:** primero sale la alerta del INAMHI y después el pronóstico de hoy y mañana, con los cantones agrupados por nivel y el rango de milímetros de cada nivel. Junto al dato dice «Es un pronóstico, no una alerta oficial» y que poca lluvia no significa que no haya peligro. Están los enlaces a Open-Meteo y a su licencia. En Loja no sale la alerta. Con el pronóstico vencido o sin él, la sección no aparece. Con todos los cantones, cada día trae su mapa encima de la lista, pintado por nivel. Si falta el dato de un cantón o no llegan los límites, no hay mapa y queda la lista.
 
 ## PUB-09 · Contar que ayudé
 
