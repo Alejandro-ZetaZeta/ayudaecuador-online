@@ -11,7 +11,9 @@ La app lee sola las alertas del INAMHI y las muestra en «Alertas» con su zona 
 ## Qué se muestra
 
 - **Un aviso, no once.** El INAMHI publica un mismo aviso como varias alertas, una por zona y severidad. Se juntan las que tienen el mismo texto y vencimiento. Si una zona viene con dos severidades, queda la mayor.
-- **Las provincias salen de la zona dibujada**, no del texto, que nombra casi todas. Una provincia cuenta si el centro de alguno de sus cantones cae dentro.
+- **Las provincias salen de la zona dibujada**, no del texto, que nombra casi todas. Una provincia cuenta cuando la intersección entre la zona CAP y alguno de sus polígonos cantonales tiene área positiva. Se conservan componentes de multipolígonos y huecos interiores; el contacto exclusivo de bordes no cuenta.
+- CAP expresa sus puntos como `[latitud, longitud]`; los polígonos GeoJSON de cantones se almacenan como `[longitud, latitud]` antes de cruzarlos. Los anillos inválidos se descartan para no tumbar el canal.
+- El umbral mínimo de área para la política pública sigue pendiente de aprobación. Actualmente no se convierte ni se interpreta un área en grados cuadrados como kilómetros cuadrados.
 - **Cancelaciones y reemplazos.** Si el INAMHI cancela o actualiza una alerta, la anterior deja de salir.
 - **Lo que no entra:** simulacros y pruebas, alertas sin zona o sin vencimiento, y zonas fuera del país. Los correos del canal no se publican.
 

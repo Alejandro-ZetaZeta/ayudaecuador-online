@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { createInamhiSource, currentNotices, parseCap, readCantons, type CapAlert } from '../server/inamhiAlerts.ts';
+import { createInamhiSource, currentNotices, parseCap, readCantons, type CapAlert, type CantonGeometry } from '../server/inamhiAlerts.ts';
 import { cap, cuadro, FEED, red, rss, url } from './fixtures/inamhi.mjs';
 import { jsonFetch, startTestServer } from './helpers.ts';
 
@@ -10,6 +10,41 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const cantones = readCantons(path.join(ROOT, 'public/geo/cantones.geojson'));
 const ANTES = Date.parse('2099-01-02T00:00:00Z');
 const leer = (...avisos: object[]) => avisos.map((a, i) => parseCap(cap(a), url(i))!) as CapAlert[];
+type Point = [number, number];
+type BBox = [number, number, number, number];
+const syntheticRing = (...points: Point[]) => points;
+const syntheticAlert = (polygons: Point[][]): CapAlert => ({
+  id: 'synthetic-geometry', url: 'synthetic:geometry', type: 'Alert', references: [],
+  sent: '2099-01-01T00:00:00.000Z', severity: 'Severe', starts: '2099-01-01T00:00:00.000Z',
+  expires: '2099-01-03T00:00:00.000Z', headline: 'Synthetic geometry', description: 'Synthetic geometry',
+  instruction: 'Synthetic geometry', areas: [{ name: 'Synthetic', polygons }],
+});
+const syntheticGeometry = (...polygons: Array<{ outer: Point[]; holes?: Point[][] }>): CantonGeometry => {
+  const converted = polygons.map(({ outer, holes = [] }) => {
+    const toGeo = (ring: Point[]) => ring.map(([lat, lng]) => [lng, lat] as Point);
+    const geoOuter = toGeo(outer);
+    const bbox = geoOuter.reduce((box: BBox, [lng, lat]) => [
+      Math.min(box[0], lng), Math.min(box[1], lat), Math.max(box[2], lng), Math.max(box[3], lat),
+    ], [Infinity, Infinity, -Infinity, -Infinity] as BBox) as BBox;
+    return {
+      outer: geoOuter,
+      holes: holes.map(toGeo),
+      bbox,
+    };
+  });
+  const bbox = converted.reduce((box: BBox, polygon) => [
+    Math.min(box[0], polygon.bbox[0]), Math.min(box[1], polygon.bbox[1]),
+    Math.max(box[2], polygon.bbox[2]), Math.max(box[3], polygon.bbox[3]),
+  ], [Infinity, Infinity, -Infinity, -Infinity] as BBox) as BBox;
+  return {
+    province: 'Manabí',
+    polygons: converted,
+    bbox,
+  };
+};
+const syntheticProvinces = (polygons: Point[][], canton: CantonGeometry) => currentNotices(
+  [syntheticAlert(polygons)], [canton], ANTES,
+)[0]?.provinces ?? [];
 
 describe('lectura de una alerta CAP', () => {
   it('toma la zona, las fechas y el texto, sin correos', () => {
@@ -38,7 +73,7 @@ describe('avisos vigentes', () => {
 
   it('las provincias salen de la zona, no del texto', () => {
     const [aviso] = currentNotices(leer({ text: 'Lluvias en Loja y Carchi.' }), cantones, ANTES);
-    assert.deepEqual(aviso.provinces, ['Manabí']);
+    assert.deepEqual(aviso.provinces, ['Guayas', 'Manabí']);
   });
 
   it('se quita al vencer, al cancelarse y al ser reemplazado', () => {
@@ -48,6 +83,54 @@ describe('avisos vigentes', () => {
     const [nuevo, ...otros] = currentNotices(leer({ id: 'a' }, { id: 'b', type: 'Update', refs, severity: 'Moderate' }), cantones, ANTES);
     assert.equal(otros.length, 0);
     assert.equal(nuevo.severity, 'Moderate');
+  });
+});
+
+describe('intersección geométrica de zonas sintéticas', () => {
+  it('incluye una provincia cuando la alerta solo intersecta una parte del polígono', () => {
+    const alerta = [syntheticRing([0, 0], [0, 2], [2, 2], [2, 0], [0, 0])];
+    assert.deepEqual(syntheticProvinces(alerta, syntheticGeometry({ outer: syntheticRing([0, 0], [0, 10], [10, 10], [10, 0], [0, 0]) })), ['Manabí']);
+  });
+
+  it('incluye un polígono completamente contenido en la alerta', () => {
+    const alerta = [syntheticRing([0, 0], [0, 10], [10, 10], [10, 0], [0, 0])];
+    assert.deepEqual(syntheticProvinces(alerta, syntheticGeometry({ outer: syntheticRing([0, 0], [0, 10], [10, 10], [10, 0], [0, 0]) })), ['Manabí']);
+  });
+
+  it('considera todas las componentes de un multipolígono', () => {
+    const alerta = [
+      syntheticRing([0, 0], [0, 1], [1, 1], [1, 0], [0, 0]),
+      syntheticRing([8, 8], [8, 10], [10, 10], [10, 8], [8, 8]),
+    ];
+    assert.deepEqual(syntheticProvinces(alerta, syntheticGeometry(
+      { outer: syntheticRing([0, 0], [0, 2], [2, 2], [2, 0], [0, 0]) },
+      { outer: syntheticRing([8, 8], [8, 10], [10, 10], [10, 8], [8, 8]) },
+    )), ['Manabí']);
+  });
+
+  it('detecta una intersección con una geometría cóncava', () => {
+    const alerta = [syntheticRing(
+      [0, 0], [0, 10], [4, 10], [4, 4], [10, 4], [10, 0], [0, 0],
+    )];
+    assert.deepEqual(syntheticProvinces(alerta, syntheticGeometry({
+      outer: syntheticRing([0, 0], [0, 10], [4, 10], [4, 4], [10, 4], [10, 0], [0, 0]),
+    })), ['Manabí']);
+  });
+
+  it('no trata un hueco interior como área de alerta', () => {
+    const exterior = syntheticRing([0, 0], [0, 10], [10, 10], [10, 0], [0, 0]);
+    const hueco = syntheticRing([3, 3], [3, 7], [7, 7], [7, 3], [3, 3]);
+    assert.deepEqual(syntheticProvinces([hueco], syntheticGeometry({
+      outer: syntheticRing([0, 0], [0, 10], [10, 10], [10, 0], [0, 0]),
+      holes: [syntheticRing([3, 3], [3, 7], [7, 7], [7, 3], [3, 3])],
+    })), []);
+  });
+
+  it('considera el contacto con el borde como intersección', () => {
+    const alerta = [syntheticRing([0, 2], [0, 4], [2, 4], [2, 2], [0, 2])];
+    assert.deepEqual(syntheticProvinces(alerta, syntheticGeometry({
+      outer: syntheticRing([0, 0], [0, 2], [2, 2], [2, 0], [0, 0]),
+    })), []);
   });
 });
 
@@ -102,10 +185,44 @@ describe('lectura del canal', { timeout: 60000 }, () => {
       assert.equal(res.status, 200);
       const [aviso] = body.notices as any[];
       assert.equal(aviso.zones[0].name, 'Litoral');
-      assert.deepEqual(aviso.provinces, ['Manabí']);
+      assert.deepEqual(aviso.provinces, ['Guayas', 'Manabí']);
       assert.doesNotMatch(JSON.stringify(body), /@/);
     } finally {
       await server.stop();
     }
   });
+});
+
+it('benchmarka la intersección real y la caché acotada', () => {
+  const alerts: CapAlert[] = Array.from({ length: 40 }, (_, index) => {
+    const lat = -4 + (index % 8) * 0.8;
+    const lng = -81 + Math.floor(index / 8) * 0.8;
+    return {
+      id: `benchmark-${index}`, url: `synthetic:benchmark-${index}`, type: 'Alert', references: [],
+      sent: '2099-01-01T00:00:00.000Z', severity: 'Severe', starts: '2099-01-01T00:00:00.000Z',
+      expires: '2099-01-03T00:00:00.000Z', headline: `Benchmark ${index}`, description: 'Synthetic benchmark',
+      instruction: 'Synthetic benchmark', areas: [{ name: `Benchmark ${index}`, polygons: [[
+        [lat, lng], [lat, lng + 0.6], [lat + 0.6, lng + 0.6], [lat + 0.6, lng], [lat, lng],
+      ]] }],
+    };
+  });
+  const now = Date.parse('2099-01-02T00:00:00.000Z');
+  const coldStarted = performance.now();
+  const cold = currentNotices(alerts, cantones, now);
+  const coldMs = performance.now() - coldStarted;
+  const repeatedStarted = performance.now();
+  for (let i = 0; i < 100; i++) currentNotices(alerts, cantones, now);
+  const repeatedMs = performance.now() - repeatedStarted;
+  assert.ok(cold.length > 0);
+  const changedPolygon = [[-1, -82], [-1, -81.8], [-0.8, -81.8], [-0.8, -82], [-1, -82]] as Array<[number, number]>;
+  const changedAlert = {
+    ...alerts[0],
+    areas: [{ ...alerts[0].areas[0], polygons: [changedPolygon] }],
+  };
+  assert.notStrictEqual(currentNotices([changedAlert, ...alerts.slice(1)], cantones, now), cold);
+  assert.notStrictEqual(currentNotices(alerts, cantones.slice(1), now), cold);
+  assert.deepEqual(currentNotices(alerts, cantones, Date.parse('2099-01-04T00:00:00.000Z')), []);
+  for (let i = 0; i < 40; i++) currentNotices([{ ...alerts[0], id: `cache-${i}` }], cantones, now);
+  assert.notStrictEqual(currentNotices(alerts, cantones, now), cold, 'la caché no debe superar 32 entradas');
+  console.log(JSON.stringify({ cantons: cantones.length, alerts: alerts.length, cold_ms: Number(coldMs.toFixed(2)), repeated_100_ms: Number(repeatedMs.toFixed(2)), repeated_average_ms: Number((repeatedMs / 100).toFixed(3)) }));
 });
