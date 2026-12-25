@@ -62,6 +62,13 @@ Nada de esto pide una cuenta. Cómo se usan: [README](README.md).
 - **Pasos:** abrir «Alertas» y, en el celular, el mapa. Elegir la alerta de Babahoyo y luego la de Esmeraldas y Santo Domingo.
 - **Resultado esperado:** la de Babahoyo pinta el cantón Babahoyo y el mapa lo dice; solo se baja la provincia de Los Ríos. La de Esmeraldas y Santo Domingo no pinta nada, porque nombra lugares de dos provincias y el registro tiene una, y el mapa invita a leerla en la lista.
 
+## PUB-21 · Ver una alerta del INAMHI con su zona
+
+- **Rol:** visitante
+- **Cubre:** `#alertas`
+- **Pasos:** abrir «Alertas» con un aviso vigente y otro vencido del INAMHI. En el celular, mostrar el mapa. Elegir el aviso, cerrarlo y luego elegir una provincia a la que no llega.
+- **Resultado esperado:** sale solo el vigente, con su severidad y hasta cuándo vale. El mapa pinta sus zonas y dice qué lugar tiene cada severidad. Al cerrarlo, las zonas se quitan. En una provincia a la que no llega, no sale.
+
 ## PUB-09 · Contar que ayudé
 
 - **Rol:** visitante
@@ -86,8 +93,8 @@ Nada de esto pide una cuenta. Cómo se usan: [README](README.md).
 
 - **Rol:** visitante
 - **Cubre:** `#provincias`, `#datos`, `#quienes-somos`
-- **Pasos:** elegir una provincia en «Tu provincia» y, en el celular, pulsar «Ver en el mapa». En «Datos», descargar la hoja. Abrir «Quiénes somos».
-- **Resultado esperado:** la provincia elegida cambia el resumen. En el celular las alertas salen antes que el mapa, y el enlace lleva a él. Se descarga un CSV con filas. Las tres páginas abren.
+- **Pasos:** elegir una provincia en «Tu provincia», abrir la lista de cantones expuestos a El Niño y, en el celular, pulsar «Ver en el mapa». En «Datos», descargar la hoja. Abrir «Quiénes somos».
+- **Resultado esperado:** la provincia elegida cambia el resumen y muestra sus cantones y parroquias expuestos, según la Secretaría de Gestión de Riesgos. En el celular las alertas salen antes que el mapa, y el enlace lleva a él. Se descarga un CSV con filas. Las tres páginas abren.
 
 ## PUB-13 · Pedir mis datos personales
 

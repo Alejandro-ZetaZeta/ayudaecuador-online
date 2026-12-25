@@ -5,6 +5,7 @@ import { filterByProvince, normalizeText } from '../../lib/situation';
 import { Button, Field, FieldError } from '../../public/design/ui';
 import { ECUADOR_PROVINCES, type EmergencyAlertLevel, type PreviewCenter } from '../../types/sitedeck';
 import EcuadorMap from './EcuadorMap';
+import ExposedZones from './ExposedZones';
 import ProvinceSheetBar from './ProvinceSheetBar';
 import { AlertList, PointList, RoadList, type ListedPoint } from './SituationLists';
 
@@ -273,6 +274,8 @@ export default function CitizenHome({
           }
         />
       </div>
+
+      {province && <ExposedZones province={province} />}
 
       <section id="mapa-provincia" tabIndex={-1} aria-label="Mapa de provincias" className="pub-provincia__map scroll-mt-20 outline-none">
         <EcuadorMap

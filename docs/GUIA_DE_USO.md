@@ -20,6 +20,9 @@ Qué puede hacer cada persona y dónde está en la app. Para temas técnicos, le
 
 - Los pedidos de ayuda son privados: solo los ven coordinación y administración.
 - El código del pedido sirve para identificarlo si hablas con el equipo. Guarda la clave privada por separado y nunca la compartas.
+- Si todavía no quieres enviarlo, pulsa **Guardar borrador**. Puedes guardar un pedido y un reporte en este navegador, incluso sin señal y con fotos. Nadie del equipo los recibe al guardarlos ni cuando vuelve la conexión.
+- Vuelve al mismo formulario y pulsa **Continuar borrador**. Revisa la ubicación y las fotos. Para conservar tus cambios, vuelve a pulsar **Guardar borrador**. Para enviarlo, acepta el uso de tus datos y pulsa **Pedir ayuda** o **Enviar reporte**. Si es un pedido de ayuda, pulsa **Mostrar mi clave** al enviarlo y anótala antes de salir, incluso si todavía no tienes señal.
+- Cualquiera que use ese navegador puede abrir el borrador. Para eliminarlo, pulsa **Borrar borrador** y confirma. Si borras los datos del sitio también perderás los borradores.
 - Si pierdes la señal al enviar, una copia del pedido y sus fotos queda cifrada en tu teléfono. No tienes que hacer nada para guardarla. Verás «Falta confirmar la entrega».
 - Se envía al volver la señal, **con la página abierta**. Si la cierras, vuelve a abrirla en el mismo navegador, aunque hayan pasado días: lo que falta enviar no vence. No borres los datos del navegador, porque también borras esa copia.
 - Cualquiera que use ese navegador puede abrir la copia. Si compartes el teléfono, puedes borrarla en el mismo aviso.
