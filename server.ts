@@ -75,6 +75,8 @@ import {
   issueCapabilityToken,
   listIssuedSummaries,
   listRevocations,
+  publicRevocation,
+  publicSummary,
   revokeCapability,
   verifyCapabilityToken,
   type UcanAbility,
@@ -6864,11 +6866,14 @@ app.post('/api/v1/ontology/reports/ai-plan', async (req, res) => {
 // ---------------------------------------------------------------------------
 const UCAN_VALID_SHORT_KINDS = new Set(['center', 'donation_lot', 'source_verification']);
 
-app.get('/api/v1/ucan/node', (_req, res) => {
+app.get('/api/v1/ucan/node', (req, res) => {
+  const team = isTeam(req);
+  const issued = listIssuedSummaries().slice(0, 30);
+  const revoked = listRevocations().slice(0, 50);
   res.json({
     node: getNodeIdentity(),
-    recent_issued: listIssuedSummaries().slice(0, 30),
-    revocations: listRevocations().slice(0, 50),
+    recent_issued: team ? issued : issued.map(publicSummary),
+    revocations: team ? revoked : revoked.map(publicRevocation),
   });
 });
 
