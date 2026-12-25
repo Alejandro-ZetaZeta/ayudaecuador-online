@@ -79,3 +79,39 @@ Con un teléfono que pierde la señal. Cómo se usan: [README](README.md).
 - **Rol:** visitante
 - **Pasos:** con señal, abrir «Dónde hay ayuda». Cortar la conexión y esperar más de 72 horas. Recargar la página. Recuperar la señal.
 - **Resultado esperado:** los albergues dejan de salir, también con la página abierta. Avisa que no se pudieron cargar todos los lugares y permite pedir ayuda. Al volver la señal salen de nuevo.
+
+## SIN-19 · Guardar sin señal y continuar con sus fotos
+
+- **Rol:** visitante y coordinación
+- **Pasos:** llenar un pedido o reporte con una foto y marcar la aceptación. Sin señal, guardar el borrador y cerrar la pestaña. Abrir el mismo formulario, continuar el borrador y editarlo. Recuperar la señal. Intentar enviar antes y después de aceptar el uso de los datos.
+- **Resultado esperado:** el formulario oculta el contenido hasta pulsar «Continuar borrador». Recupera el texto y la foto, con la casilla sin marcar. Al volver la señal no se envía nada. Solo al aceptar y enviar llega una copia al equipo. El borrador desaparece. Si es un pedido, el código y la clave privada permiten consultar el estado. Los reportes no ofrecen una clave.
+
+## SIN-20 · Una pestaña no sobrescribe una versión guardada más reciente
+
+- **Rol:** visitante
+- **Pasos:** abrir el mismo borrador en dos pestañas. Editar y guardar en la primera. Hacer un cambio diferente en la segunda e intentar guardarlo.
+- **Resultado esperado:** se conserva la primera versión guardada. La segunda pestaña avisa del conflicto y mantiene lo que se estaba escribiendo.
+
+## SIN-21 · Guardar incompleto, editar y confirmar antes de descartar
+
+- **Rol:** visitante
+- **Pasos:** guardar un pedido a medias, volver a abrirlo, cambiar el texto y guardar de nuevo. Intentar borrarlo, cancelar y después confirmar el borrado.
+- **Resultado esperado:** se recuperan los últimos cambios guardados. Cancelar conserva el borrador. Al confirmar se elimina sin enviar nada.
+
+## SIN-22 · Un borrador guardado no reemplaza otro formulario sin permiso
+
+- **Rol:** visitante
+- **Pasos:** guardar un reporte y empezar a escribir otro. Intentar guardarlo y luego abrir el borrador anterior. Cancelar primero y después confirmar.
+- **Resultado esperado:** la copia guardada no se sobrescribe y el texto nuevo sigue en el formulario hasta que la persona confirma que quiere sustituirlo.
+
+## SIN-23 · Dos pestañas envían el mismo borrador sin duplicarlo
+
+- **Rol:** visitante y coordinación
+- **Pasos:** continuar el mismo pedido en dos pestañas. Sin señal, enviarlo desde la primera y anotar la clave privada. En la segunda, intentar guardar y después enviar el mismo contenido. Cerrar la primera pestaña y recuperar la señal.
+- **Resultado esperado:** la segunda pestaña avisa que la copia cambió y reconoce el envío que ya está en espera. La segunda pestaña no ofrece otra clave. Hay un solo pendiente y el equipo recibe un solo pedido. La consulta con el código recibido y la clave de la primera pestaña muestra «Recibido».
+
+## SIN-24 · Un borrador ya enviado en otra pestaña no ofrece una segunda clave
+
+- **Rol:** visitante y coordinación
+- **Pasos:** abrir el mismo borrador de ayuda en dos pestañas. Enviar con señal desde la primera. Cortar la conexión e intentar enviar desde la segunda.
+- **Resultado esperado:** la primera pestaña ofrece la clave de consulta. La segunda avisa que el borrador cambió, sin mostrar otra clave ni crear un pendiente. Al recuperar la señal, el equipo sigue viendo un solo pedido.
