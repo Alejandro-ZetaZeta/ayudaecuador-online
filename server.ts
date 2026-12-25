@@ -6094,11 +6094,14 @@ app.get('/api/public/inamhi', async (_req, res) => {
 
 app.get('/api/public/reviewed', (_req, res) => {
   const { items } = listIntakeItems({ curation_state: 'aprobado', include_discarded: false });
+  // Una alerta que ya es emergencia sale en su propia lista. Si el equipo la cerró allí, no debe volver por aquí.
+  const emergencies = new Set(listEmergencies({ includeUnvalidated: true }).map((e) => e.id));
   res.setHeader('Cache-Control', 'no-store');
   res.json({
     generated_at: new Date().toISOString(),
     items: items
       .filter((i) =>
+        (i.category === 'alerta' && ['vigente', 'en_monitoreo', 'escalada'].includes(i.operational_status) && !emergencies.has(i.id.replace(/^in_/, 'emg_'))) ||
         ((i.category === 'albergue' || i.category === 'acopio') && i.operational_status === 'activo') ||
         (i.category === 'necesidad' && i.operational_status === 'abierta') ||
         (i.category === 'via' && ['cerrada', 'cerrada_total', 'paso_parcial'].includes(i.operational_status))
