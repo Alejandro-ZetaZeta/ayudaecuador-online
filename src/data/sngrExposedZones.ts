@@ -1,6 +1,7 @@
 /**
  * Cantones y parroquias que la Secretaría Nacional de Gestión de Riesgos (SNGR) identificó como expuestos a El Niño 2026:
  * las que están bajo 1.500 m s. n. m. Son 17 provincias, 143 cantones y 491 parroquias. Datos: Polimétrica.
+ * Los nombres siguen la división política de public/geo; el documento trae algunos con errores de escritura.
  * Es una lista de exposición, no de daños: dice dónde prepararse, no dónde hay una emergencia ahora.
  */
 export const EXPOSED_SOURCE = 'https://alertasecuador.gob.ec/el_nino/wp-content/uploads/2026/09/IDENTIFICACION-DE-LAS-PROVINCIAS-EVENTO-EL-NINO2026.pdf';
@@ -13,7 +14,7 @@ export const NATIONAL_ALERT = {
 export const EXPOSED_ZONES: Record<string, Record<string, string[]>> = {
   'Azuay': {
     'Camilo Ponce Enríquez': ['Camilo Ponce Enríquez'],
-    'Cuenca': ['Chaucha', 'Molleeturo'],
+    'Cuenca': ['Chaucha', 'Molleturo'],
     'Girón': ['Girón', 'La Asunción'],
     'Nabón': ['El Progreso'],
     'Oña': ['Susudel'],
@@ -78,8 +79,8 @@ export const EXPOSED_ZONES: Record<string, Record<string, string[]>> = {
     'San Lorenzo': ['5 de Junio', 'Alto Tambo', 'Ancón', 'Calderón', 'Carondelet', 'Concepción', 'Mataje', 'San Javier de Cachaví', 'San Lorenzo', 'Santa Rita', 'Tambillo', 'Tululbí', 'Urbina'],
   },
   'Galápagos': {
-    'Isabela': ['Puerto Villamil', 'Tomás de Berlanga - Santo Tomás'],
-    'San Cristóbal': ['El Progreso', 'Isla Santa María - Floreana', 'Puerto Baquerizo Moreno'],
+    'Isabela': ['Puerto Villamil', 'Tomás de Berlanga'],
+    'San Cristóbal': ['El Progreso', 'Isla Santa María (Floreana)', 'Puerto Baquerizo Moreno'],
     'Santa Cruz': ['Bellavista', 'Puerto Ayora', 'Santa Rosa'],
   },
   'Guayas': {
@@ -87,7 +88,7 @@ export const EXPOSED_ZONES: Record<string, Record<string, string[]>> = {
     'Balao': ['Balao'],
     'Balzar': ['Balzar'],
     'Colimes': ['Colimes', 'San Jacinto'],
-    'Coronel Marcelino Maridueña': ['Maridueña'],
+    'Coronel Marcelino Maridueña': ['Coronel Marcelino Maridueña'],
     'Daule': ['Daule', 'Juan Bautista Aguirre', 'Laurel', 'Limonal', 'Los Lojas'],
     'Durán': ['Eloy Alfaro'],
     'El Empalme': ['El Rosario', 'Guayas', 'Velasco Ibarra'],
@@ -129,7 +130,7 @@ export const EXPOSED_ZONES: Record<string, Record<string, string[]>> = {
     'Pindal': ['12 de Diciembre', 'Chaquinal', 'Milagros', 'Pindal'],
     'Puyango': ['Alamor', 'Ciano', 'El Arenal', 'El Limo', 'Mercadillo', 'Vicentino'],
     'Quilanga': ['Fundochamba', 'Quilanga', 'San Antonio de las Aradas'],
-    'Saraguro': ['El Tablón', 'Lluzhapa', 'Manú', 'San Antonio de Qumbe', 'San Pablo de Tenta', 'San Sebastián de Yúluc', 'Selva Alegre', 'Sumaypamba'],
+    'Saraguro': ['El Tablón', 'Lluzhapa', 'Manú', 'San Antonio de Cumbe', 'San Pablo de Tenta', 'San Sebastián de Yúluc', 'Selva Alegre', 'Sumaypamba'],
     'Sozoranga': ['Nueva Fátima', 'Sozoranga', 'Tacamoros'],
     'Zapotillo': ['Bolaspamba', 'Cazaderos', 'Garzareal', 'Limones', 'Mangahurco', 'Paletillas', 'Zapotillo'],
   },
@@ -169,7 +170,7 @@ export const EXPOSED_ZONES: Record<string, Record<string, string[]>> = {
     'Rocafuerte': ['Rocafuerte', 'Sosote'],
     'San Vicente': ['Canoa', 'San Vicente'],
     'Santa Ana': ['Ayacucho', 'Honorato Vásquez', 'La Unión', 'San Pablo', 'Santa Ana de Vuelta Larga'],
-    'Sucre': ['Bahia de Caráquez', 'Charapotó', 'San Isidro'],
+    'Sucre': ['Bahía de Caráquez', 'Charapotó', 'San Isidro'],
     'Tosagua': ['Bachillero', 'Tosagua', 'Ángel Pedro Giler'],
   },
   'Pichincha': {
@@ -177,7 +178,7 @@ export const EXPOSED_ZONES: Record<string, Record<string, string[]>> = {
     'Pedro Vicente Maldonado': ['Pedro Vicente Maldonado'],
     'Puerto Quito': ['Puerto Quito'],
     'Quito': ['Calacalí', 'Gualea', 'Lloa', 'Nanegal', 'Nanegalito', 'Nono', 'Pacto', 'Perucho', 'San Antonio', 'San José de Minas'],
-    'San Miguel de Los Bancos': ['Mindo', 'San Miguel de los Bancos'],
+    'San Miguel de Los Bancos': ['Mindo', 'San Miguel de Los Bancos'],
   },
   'Santa Elena': {
     'La Libertad': ['La Libertad'],
