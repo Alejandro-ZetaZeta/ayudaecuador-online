@@ -59,6 +59,8 @@ interface MapPanelProps {
   selected?: string | null;
   onSelect: (id: string) => void;
   label: string;
+  /** En el teléfono, «Ver mapa» es la acción principal mientras el mapa está cerrado. */
+  primaryAction?: boolean;
 }
 
 export const MapPanel = (props: MapPanelProps) => <MapBoundary><Panel {...props} /></MapBoundary>;
@@ -67,7 +69,7 @@ export const MapPanel = (props: MapPanelProps) => <MapBoundary><Panel {...props}
  * El mapa gasta datos: en el teléfono espera un toque, y una vez creado se esconde en vez de destruirse.
  */
 function Panel({
-  mode, items, from, fit, province, selected, onSelect, label,
+  mode, items, from, fit, province, selected, onSelect, label, primaryAction,
 }: MapPanelProps) {
   const [open, setOpen] = useState(false);
   const [made, setMade] = useState(false);
@@ -89,7 +91,7 @@ function Panel({
     <div className="pub-split__map pub-stack" hidden={mode === 'tap' && !points.length && !zoned && !routed}>
       {mode === 'tap' && (
         <Button
-          variant="quiet"
+          variant={primaryAction && !open ? 'primary' : 'quiet'}
           wide
           icon={MapIcon}
           aria-expanded={open}
