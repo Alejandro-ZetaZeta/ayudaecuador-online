@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { EL_NINO_2026_RECORDS } from './elNino2026Seed.ts';
 import { loadPersisted, mergeSavedWithSeeds, refreshUntouched, savePersisted } from './persistence.ts';
+import { relabelHistory } from './sourceLabels.ts';
 
 export type InfraCategory =
   | 'dano_estructural'
@@ -152,7 +153,7 @@ if (Array.isArray(savedInfrastructure) && savedInfrastructure.length > 0) {
   const validSaved = savedInfrastructure.filter((item) => item && typeof item.id === 'string');
   // La ubicación de los datos base sale del código: así una corrección llega aunque ya estén guardados.
   const seeds = new Map(infraStore.map((item) => [item.id, item]));
-  const located = refreshUntouched(infraStore, validSaved).map((item) => {
+  const located = refreshUntouched(infraStore, validSaved).map(relabelHistory).map((item) => {
     const seed = seeds.get(item.id);
     return seed ? { ...item, latitude: seed.latitude, longitude: seed.longitude, location_note: seed.location_note, route_ref: seed.route_ref } : item;
   });

@@ -13,6 +13,7 @@ import type {
   RegisteredEmergency,
 } from '../src/types/sitedeck.ts';
 import { loadPersisted, mergeSavedWithSeeds, refreshUntouched, savePersisted } from './persistence.ts';
+import { relabelSources } from './sourceLabels.ts';
 import { asText } from './plainText.ts';
 
 const VALID_EMERGENCY_TYPES = new Set<EmergencyTypeId>([
@@ -206,7 +207,7 @@ if (savedEditorial) {
     const validEmergencies = savedEditorial.emergencies.filter(
       (item) => item && typeof item.id === 'string'
     );
-    const merged = mergeSavedWithSeeds(emergenciesStore, refreshUntouched(emergenciesStore, validEmergencies));
+    const merged = mergeSavedWithSeeds(emergenciesStore, refreshUntouched(emergenciesStore, validEmergencies).map(relabelSources));
     emergenciesStore.splice(0, emergenciesStore.length, ...merged);
   }
   if (Array.isArray(savedEditorial.fact_checks)) {
