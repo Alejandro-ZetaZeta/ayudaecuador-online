@@ -401,6 +401,8 @@ test('SIN-11 · Saber cómo pedir ayuda sin señal', async ({ page, context, abr
 
   // Quien entra sin señal la ve abierta. Lo que dice tiene que pasar de verdad, con los mismos nombres.
   await abrir();
+  // Sin la app instalada, lo que dibuja el QR tiene que bajar antes de perder la señal.
+  await page.waitForLoadState('networkidle');
   await context.setOffline(true);
   await page.getByRole('navigation', { name: 'Qué quieres hacer' }).getByRole('link', { name: /^Necesito ayuda/ }).click();
   await expect(pasos.first()).toBeVisible();
