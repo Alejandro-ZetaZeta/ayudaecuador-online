@@ -1,0 +1,99 @@
+import { CloudRain, TriangleAlert } from 'lucide-react';
+import { INAMHI_TABLE, RAIN_CUTS, RAIN_LEVELS, type RainLevel } from '../../data/rainLevels';
+import { formatWhen, useRain, type RainDay } from '../../public/data';
+import { Notice, OutLink } from '../../public/design/ui';
+import { More } from '../ui/admin';
+
+const LEVEL_LABEL: Record<RainLevel, string> = { muy_alto: 'Lluvia muy alta', alto: 'Lluvia alta', medio: 'Lluvia media' };
+
+const dayFmt = new Intl.DateTimeFormat('es-EC', { timeZone: 'America/Guayaquil', weekday: 'long', day: 'numeric', month: 'long' });
+const dayName = (date: string) => dayFmt.format(new Date(`${date}T12:00:00-05:00`)).replace(',', '');
+
+/** El número y «mm» no se separan al cambiar de línea. */
+function Cantons({ items }: { items: RainDay['cantons'] }) {
+  return <>{items.map((c) => `${c.canton} (${c.mm < 1 ? 'menos de 1' : c.mm}\u00a0mm)`).join(', ')}</>;
+}
+
+function Day({ label, day }: { label: string; day: RainDay }) {
+  const sorted = [...day.cantons].sort((a, b) => b.mm - a.mm || a.canton.localeCompare(b.canton, 'es'));
+  const below = sorted.filter((c) => c.level === null);
+  return (
+    <div className="pub-stack">
+      <h3 className="pub-item__title">{label}, {dayName(day.date)}</h3>
+      {below.length < sorted.length && (
+        <ul className="pub-stack">
+          {RAIN_LEVELS.map((level) => {
+            const items = sorted.filter((c) => c.level === level);
+            return items.length > 0 && (
+              <li key={level}>
+                <p className={`pub-state${level === 'medio' ? '' : ' pub-state--warn'}`}>
+                  <CloudRain size={20} strokeWidth={2.25} aria-hidden="true" />
+                  {LEVEL_LABEL[level]}
+                </p>
+                <p className="pub-prose"><Cantons items={items} /></p>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {below.length > 0 && (
+        <More summary={below.length === sorted.length
+          ? 'Ningún cantón llega al nivel medio. Ver cuánto se espera'
+          : `Ver ${below.length === 1 ? 'el cantón' : `los ${below.length} cantones`} por debajo del nivel medio`}
+        >
+          <p><Cantons items={below} /></p>
+        </More>
+      )}
+    </div>
+  );
+}
+
+/** Lluvia prevista por cantón. Si no hay un pronóstico vigente no ocupa lugar ni dice nada. */
+export default function RainForecast({ province, onOpenAlerts }: { province: string; onOpenAlerts: () => void }) {
+  const rain = useRain(province);
+  if (!rain) return null;
+  const { medio, alto, muy_alto: muyAlto } = RAIN_CUTS[province];
+  return (
+    <section aria-labelledby="lluvia-title" className="pub-stack">
+      <h2 id="lluvia-title" className="pub-h2">Lluvia prevista en {province}</h2>
+      {rain.alerts.length > 0 && (
+        <Notice tone={rain.alerts.some((a) => a.state?.tone === 'danger') ? 'danger' : 'warn'} icon={TriangleAlert} title="Primero, la alerta oficial del INAMHI">
+          <ul className="pub-stack">
+            {rain.alerts.map((a) => (
+              <li key={a.id}>
+                <p><strong>{a.title}.</strong> {a.state?.label}.</p>
+                <p>{a.sub}</p>
+              </li>
+            ))}
+          </ul>
+          <button type="button" className="pub-link" onClick={onOpenAlerts}>Ver la alerta y sus indicaciones</button>
+        </Notice>
+      )}
+      {!rain.alertsChecked && (
+        <p className="pub-prose">
+          No tenemos una lectura reciente de las alertas del INAMHI. <OutLink href="https://www.inamhi.gob.ec/">Ver la página del INAMHI</OutLink>
+        </p>
+      )}
+      <p className="pub-prose">
+        <strong>Es un pronóstico, no una alerta oficial.</strong> Dice cuánta lluvia puede caer en todo el día en cada cantón.
+        Que se espere poca lluvia no significa que no haya peligro: el pronóstico no ve cada barrio ni cómo están los ríos y el suelo.
+      </p>
+      <div className="pub-provincia__feeds">
+        <Day label="Hoy" day={rain.days[0]} />
+        <Day label="Mañana" day={rain.days[1]} />
+      </div>
+      <More summary="Cómo se ponen los niveles">
+        <p>
+          Usamos la tabla de lluvia diaria del INAMHI. En {province}: media, desde {medio} mm; alta, desde {alto} mm; muy alta, desde {muyAlto} mm.
+          Un milímetro es un litro de agua por metro cuadrado.
+        </p>
+        <p>El INAMHI tiene un nivel más, «crítico», que también cuenta vientos y rayos. Este pronóstico solo trae lluvia, por eso no lo usa.</p>
+        <p><OutLink href={INAMHI_TABLE}>Ver la tabla del INAMHI</OutLink></p>
+      </More>
+      <p className="pub-item__meta">
+        Pronóstico leído: {formatWhen(rain.fetchedAt)}. Datos de <OutLink href="https://open-meteo.com/">Open-Meteo</OutLink> con
+        licencia <OutLink href="https://creativecommons.org/licenses/by/4.0/deed.es">CC BY 4.0</OutLink>. Los niveles los pusimos nosotros.
+      </p>
+    </section>
+  );
+}

@@ -7,6 +7,7 @@ import { ECUADOR_PROVINCES, type EmergencyAlertLevel, type PreviewCenter } from 
 import EcuadorMap from './EcuadorMap';
 import ExposedZones from './ExposedZones';
 import ProvinceSheetBar from './ProvinceSheetBar';
+import RainForecast from './RainForecast';
 import { AlertList, PointList, RoadList, type ListedPoint } from './SituationLists';
 
 interface CitizenHomeProps {
@@ -274,6 +275,8 @@ export default function CitizenHome({
           }
         />
       </div>
+
+      {province && <RainForecast province={province} onOpenAlerts={() => onOpenInfra('news')} />}
 
       {province && <ExposedZones province={province} />}
 
