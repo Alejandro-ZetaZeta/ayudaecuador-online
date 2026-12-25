@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { LOPDP_CONSENT_VERSION } from './consent.ts';
 import { loadPersisted, mergeSavedWithSeeds, savePersisted } from './persistence.ts';
+import { withoutMetadata } from './photoMetadata.ts';
 import type {
   AffinityBand,
   ClaimStatus,
@@ -144,7 +145,9 @@ export function validateSafeImageDataUrl(rawUrl: string): {
     return { valid: false, reason: 'La firma binaria de la imagen no coincide con el tipo declarado.' };
   }
 
-  return { valid: true, mime_type: mime, base64 };
+  const clean = withoutMetadata(buffer, mime);
+  if (!clean) return { valid: false, reason: 'La imagen está dañada. Vuelve a tomarla o elige otra.' };
+  return { valid: true, mime_type: mime, base64: clean.toString('base64') };
 }
 
 function addDaysIso(days: number): string {
@@ -457,8 +460,8 @@ interface ReunificationPersistedState {
   };
 }
 
-function persistReunificationState(): void {
-  savePersisted<ReunificationPersistedState>('reunification', {
+function persistReunificationState(): boolean {
+  return savePersisted<ReunificationPersistedState>('reunification', {
     records: [...records, ...reserved],
     matches,
     claims,
@@ -701,7 +704,7 @@ export function addAudit(
   actorRole: string,
   action: string,
   detailsSanitized: string
-) {
+): boolean {
   auditLogs.unshift({
     id: `aud-${crypto.randomBytes(4).toString('hex')}`,
     case_code: caseCode,
@@ -715,7 +718,7 @@ export function addAudit(
   }
   // addAudit es el último paso de cada mutación del módulo; aquí se guarda la
   // instantánea completa (registros, coincidencias, reclamos, auditoría y contadores).
-  persistReunificationState();
+  return persistReunificationState();
 }
 
 export function listAuditLogs(role = 'public'): ReunificationAuditEntry[] {
@@ -723,6 +726,14 @@ export function listAuditLogs(role = 'public'): ReunificationAuditEntry[] {
   if (role === 'official_media') return auditLogs.filter(e => e.actor_role === role).slice(0, 30);
   return [];
 }
+
+/** Lo que espera revisión, para que nadie llene la memoria ni el archivo. Una sola conexión no puede ocupar toda la bandeja. */
+const MAX_PENDING = 2000;
+const MAX_PENDING_PER_CONNECTION = 200;
+const MAX_PENDING_PHOTO_CHARS = 40_000_000;
+const MAX_PENDING_CLAIMS = 2000;
+
+export type NotStored = 'full' | 'photos_full' | 'not_saved';
 
 export function createReunificationRecord(input: {
   subject_kind: ReunificationKind;
@@ -747,7 +758,13 @@ export function createReunificationRecord(input: {
   photo_base64: string | null;
   photo_public_mode: PhotoPublicMode;
   guardian_authorization: boolean;
-}): PublicReunificationCase {
+}): PublicReunificationCase | NotStored {
+  const pending = [...records, ...reserved].filter((r) => r.status === 'pending_review');
+  if (pending.length >= MAX_PENDING) return 'full';
+  if (pending.filter((r) => r.reporter_ip_hmac === input.reporter_ip_hmac).length >= MAX_PENDING_PER_CONNECTION) return 'full';
+  const photoChars = pending.reduce((sum, r) => sum + (r.photo_data_url?.length ?? 0), 0);
+  if (input.photo_data_url && photoChars + input.photo_data_url.length > MAX_PENDING_PHOTO_CHARS) return 'photos_full';
+
   const isPerson = input.subject_kind === 'person';
   const seq = isPerson ? personSeq++ : petSeq++;
   const caseCode = `REU-${isPerson ? 'P' : 'M'}-2026-${String(seq).padStart(4, '0')}`;
@@ -797,12 +814,10 @@ export function createReunificationRecord(input: {
   };
 
   fileCase(record);
-  addAudit(
-    caseCode,
-    'reporter',
-    'case_submitted_pending_review',
-    'Se recibió un reporte para revisión.'
-  );
+  if (!addAudit(caseCode, 'reporter', 'case_submitted_pending_review', 'Se recibió un reporte para revisión.')) {
+    removeCases([record]);
+    return 'not_saved';
+  }
 
   return toPublicCase(record);
 }
@@ -986,7 +1001,11 @@ export function createClaimRequest(input: {
   proof_description: string;
   claimant_ip_hmac: string;
   in_person_id_agreed: boolean;
-}): PublicClaimRecord {
+}): PublicClaimRecord | NotStored {
+  const pending = claims.filter((c) => c.status === 'pending_verification');
+  if (pending.length >= MAX_PENDING_CLAIMS) return 'full';
+  if (pending.filter((c) => c.claimant_ip_hmac === input.claimant_ip_hmac).length >= MAX_PENDING_PER_CONNECTION) return 'full';
+
   const claimCode = `VER-2026-${String(claimSeq++).padStart(4, '0')}`;
   const created: InternalClaimRecord = {
     id: `clm-${crypto.randomBytes(4).toString('hex')}`,
@@ -1009,12 +1028,11 @@ export function createClaimRequest(input: {
   };
 
   claims.unshift(created);
-  addAudit(
-    input.caseRecord.case_code,
-    'claimant',
-    'claim_submitted_for_verification',
-    'Solicitud de verificación recibida.'
-  );
+  if (!addAudit(input.caseRecord.case_code, 'claimant', 'claim_submitted_for_verification', 'Solicitud de verificación recibida.')) {
+    claims.splice(claims.indexOf(created), 1);
+    auditLogs.shift();
+    return 'not_saved';
+  }
   return toPublicClaim(created);
 }
 

@@ -80,5 +80,7 @@ export function installRouteGuards(app: Express): void {
   app.get('/api/v1/a2a/reports', only(TEAM));
   app.get('/api/v1/paquidermus/apps', only(ADMINS));
   app.post('/api/integrations/paquidermus/sync', only(ADMINS));
+  app.post('/api/integrations/paquidermus/search', only(CENTER_TEAM));
   app.post('/api/v1/redir/custom-link', only(TEAM));
+  app.post('/api/v1/ucan/mesh-sync', only(TEAM));
 }

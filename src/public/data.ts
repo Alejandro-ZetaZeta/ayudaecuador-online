@@ -522,6 +522,9 @@ export function readReviewed(body: any): ReviewedData {
       else if (request || /voluntari/i.test(`${i.title} ${have}`)) out.necesidades.push(base);
       // El resto de «necesidades» cuenta una emergencia, no pide algo.
       else out.alertas.push({ ...base, sub: `${where}. ${formatWhen(at)}`, zone: alertZone(i.province, city) });
+    } else if (i.category === 'alerta') {
+      const national = i.province === 'Nacional';
+      out.alertas.push({ ...base, sub: `${national ? city : where}. ${formatWhen(at)}`, provinces: national ? [] : base.provinces, zone: alertZone(i.province, city) });
     }
   }
   if (body.items.length && !valid) throw new Error('Registro público inválido');
@@ -582,7 +585,8 @@ export function useSituation(): Record<Exclude<LayerId, 'centros'>, Layer> {
       albergues: only('albergues'),
       // Las cerradas siempre primero, tengan o no un punto en el mapa.
       vias: { ...ways, items: ways.items && [...ways.items].sort((a, b) => Number(b.state === CLOSED) - Number(a.state === CLOSED)) },
-      alertas: { ...news, items: news.items && [...(bulletins ?? []), ...(inamhi ?? []), ...news.items] },
+      // Lo más nuevo primero: una alerta de hoy no puede quedar debajo de las de hace días.
+      alertas: { ...news, items: news.items && [...(bulletins ?? []), ...(inamhi ?? []), ...[...news.items].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))] },
       necesidades: only('necesidades'),
     };
     // Cada carga cambia estos valores y solo estos.
