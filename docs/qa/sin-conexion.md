@@ -32,6 +32,61 @@ Con un teléfono que pierde la señal. Cómo se usan: [README](README.md).
 - **Pasos:** entrar una vez con señal. Cortar la conexión y volver a abrir la web.
 - **Resultado esperado:** la portada y «Necesito ayuda» abren. Un aviso dice que no hay conexión.
 
+## SIN-06 · Otra persona saca un pedido de una zona sin señal
+
+- **Rol:** visitante
+- **Cubre:** `#relevo`
+- **Pasos:** dos personas abren la web con señal y la pierden. Una pide ayuda con foto y un texto largo, y pulsa «Que otra persona lo lleve». La otra escanea el código, pulsa «Llevar el pedido», cierra la web y la abre donde hay señal. Después, el primer teléfono recupera la señal.
+- **Resultado esperado:** quien lo lleva no puede leer nada del pedido y ve «Entregaste 1 pedido de ayuda». El equipo ve que lo trajo otra persona y qué falta. Al final hay un solo pedido, con la foto y el texto completos.
+
+## SIN-07 · Lleva un pedido quien nunca había abierto la web
+
+- **Rol:** visitante
+- **Pasos:** escanear el código sin señal en un teléfono que nunca abrió la web. No carga. Cargar esa misma pestaña cuando hay señal y pulsar «Llevar el pedido».
+- **Resultado esperado:** el pedido llega.
+
+## SIN-08 · Dejar de llevar un pedido
+
+- **Rol:** visitante
+- **Pasos:** abrir un código cortado. Después, abrir uno completo sin señal, llevarlo, pulsar «Dejar de llevar» y confirmar. Recuperar la señal.
+- **Resultado esperado:** el código cortado avisa que está incompleto. Pide confirmar antes de borrar. No se entrega nada.
+
+## SIN-09 · Sin configurar, el relevo no se ofrece
+
+- **Rol:** visitante
+- **Pasos:** con el servidor sin `RELAY_PRIVATE_KEY`, abrir «Necesito ayuda», dejar un pedido en espera y abrir `#relevo`.
+- **Resultado esperado:** el pedido en espera funciona como siempre y no aparece «Que otra persona lo lleve». «Necesito ayuda» no lo explica y la página dice que todavía no está disponible.
+
+## SIN-10 · Ver dónde hay ayuda sin señal
+
+- **Rol:** visitante
+- **Pasos:** abrir «Dónde hay ayuda» con señal. Cortar la conexión y volver a abrirla.
+- **Resultado esperado:** se ven los lugares guardados que siguen vigentes, con su horario, y los albergues guardados. Un aviso dice que es la última lista disponible.
+
+## SIN-11 · Saber cómo pedir ayuda sin señal
+
+- **Rol:** visitante
+- **Pasos:** en «Necesito ayuda», abrir «¿Sin señal? Otra persona puede llevar tu pedido» y leer los pasos. Cortar la conexión, entrar otra vez y seguirlos.
+- **Resultado esperado:** con señal, la explicación sale plegada; sin señal, sale abierta. Los botones se llaman igual que en los pasos. En «Reportar» no sale.
+
+## SIN-12 · Consultar albergues y necesidades sin señal
+
+- **Rol:** visitante
+- **Pasos:** con señal, abrir «Albergues» y esperar a que aparezca la lista y la web quede disponible sin conexión. Cortar la conexión, recargar normalmente y elegir «Lo que se necesita».
+- **Resultado esperado:** aparece el aviso de falta de conexión. La copia conserva los albergues con su ubicación, fecha y advertencia de antigüedad, y permite consultar las necesidades. Las filas sin más contenido no tienen un botón para abrir un detalle vacío.
+
+## SIN-13 · Ver los albergues guardados en «Dónde hay ayuda»
+
+- **Rol:** visitante
+- **Pasos:** con señal, abrir «Dónde hay ayuda» y elegir «Dónde dormir». Cortar la conexión, recargar y volver a elegirlo. Pulsar «Cerca de mí» y ver el mapa. Abrir «Necesito ayuda» y elegir «Un lugar donde dormir». Mientras tanto, el equipo marca un albergue como lleno. Recuperar la señal.
+- **Resultado esperado:** salen los mismos albergues, en el mismo orden, con su dirección, su distancia, lo que entregan y su fecha, y un aviso dice que es la última lista disponible. El mapa muestra sus puntos. No hay botones que abran un detalle vacío ni enlaces que no funcionen sin señal. Al volver la señal, la lista se actualiza sola y el albergue lleno deja de salir.
+
+## SIN-14 · No mostrar albergues de una copia vencida
+
+- **Rol:** visitante
+- **Pasos:** con señal, abrir «Dónde hay ayuda». Cortar la conexión y esperar más de 72 horas. Recargar la página. Recuperar la señal.
+- **Resultado esperado:** los albergues dejan de salir, también con la página abierta. Avisa que no se pudieron cargar todos los lugares y permite pedir ayuda. Al volver la señal salen de nuevo.
+
 ## SIN-15 · Un pedido de la versión anterior se envía solo
 
 - **Rol:** visitante
@@ -55,30 +110,6 @@ Con un teléfono que pierde la señal. Cómo se usan: [README](README.md).
 - **Rol:** visitante y coordinación
 - **Pasos:** atrasar dos días el reloj del teléfono. Con señal, enviar un pedido y verlo en el panel.
 - **Resultado esperado:** la fila muestra solo cuándo llegó. No dice que se escribió antes ni que estuvo sin señal.
-
-## SIN-10 · Ver dónde hay ayuda sin señal
-
-- **Rol:** visitante
-- **Pasos:** abrir «Dónde hay ayuda» con señal. Cortar la conexión y volver a abrirla.
-- **Resultado esperado:** se ven los lugares guardados que siguen vigentes, con su horario, y los albergues guardados. Un aviso dice que es la última lista disponible.
-
-## SIN-12 · Consultar albergues y necesidades sin señal
-
-- **Rol:** visitante
-- **Pasos:** con señal, abrir «Albergues» y esperar a que aparezca la lista y la web quede disponible sin conexión. Cortar la conexión, recargar normalmente y elegir «Lo que se necesita».
-- **Resultado esperado:** aparece el aviso de falta de conexión. La copia conserva los albergues con su ubicación, fecha y advertencia de antigüedad, y permite consultar las necesidades. Las filas sin más contenido no tienen un botón para abrir un detalle vacío.
-
-## SIN-13 · Ver los albergues guardados en «Dónde hay ayuda»
-
-- **Rol:** visitante
-- **Pasos:** con señal, abrir «Dónde hay ayuda» y elegir «Dónde dormir». Cortar la conexión, recargar y volver a elegirlo. Pulsar «Cerca de mí» y ver el mapa. Abrir «Necesito ayuda» y elegir «Un lugar donde dormir». Mientras tanto, el equipo marca un albergue como lleno. Recuperar la señal.
-- **Resultado esperado:** salen los mismos albergues, en el mismo orden, con su dirección, su distancia, lo que entregan y su fecha, y un aviso dice que es la última lista disponible. El mapa muestra sus puntos. No hay botones que abran un detalle vacío ni enlaces que no funcionen sin señal. Al volver la señal, la lista se actualiza sola y el albergue lleno deja de salir.
-
-## SIN-14 · No mostrar albergues de una copia vencida
-
-- **Rol:** visitante
-- **Pasos:** con señal, abrir «Dónde hay ayuda». Cortar la conexión y esperar más de 72 horas. Recargar la página. Recuperar la señal.
-- **Resultado esperado:** los albergues dejan de salir, también con la página abierta. Avisa que no se pudieron cargar todos los lugares y permite pedir ayuda. Al volver la señal salen de nuevo.
 
 ## SIN-19 · Guardar sin señal y continuar con sus fotos
 
@@ -115,3 +146,15 @@ Con un teléfono que pierde la señal. Cómo se usan: [README](README.md).
 - **Rol:** visitante y coordinación
 - **Pasos:** abrir el mismo borrador de ayuda en dos pestañas. Enviar con señal desde la primera. Cortar la conexión e intentar enviar desde la segunda.
 - **Resultado esperado:** la primera pestaña ofrece la clave de consulta. La segunda avisa que el borrador cambió, sin mostrar otra clave ni crear un pendiente. Al recuperar la señal, el equipo sigue viendo un solo pedido.
+
+## SIN-25 · El equipo sabe qué fotos no se pudieron guardar
+
+- **Rol:** visitante y coordinación
+- **Pasos:** con el servidor sin espacio para fotos, otra persona trae un pedido que tenía una foto. Después, el teléfono original recupera la señal y la envía.
+- **Resultado esperado:** la bandeja sigue diciendo «Falta 1 foto», avisa que no se pudo guardar y ya no promete que se completará.
+
+## SIN-26 · Otra persona lleva un pedido que salió de un borrador
+
+- **Rol:** visitante y coordinación
+- **Pasos:** guardar un pedido con una foto como borrador. Sin señal, continuarlo, aceptar el uso de los datos y pedir ayuda. Anotar la clave privada, pulsar «Que otra persona lo lleve» y pasarle el código a alguien que lo entregue. Recuperar la señal.
+- **Resultado esperado:** el equipo recibe el pedido con su lugar, su teléfono y la versión del aviso que se aceptó. Al volver la señal se completa la foto, sigue habiendo un solo pedido y la clave privada permite consultar su estado.

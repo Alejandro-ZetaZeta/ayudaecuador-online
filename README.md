@@ -86,6 +86,7 @@ Las variables están explicadas en [.env.example](.env.example). Para un servido
 | `CURATOR_TOKENS` | Credenciales compartidas, de respaldo o para programas. Guarda huellas, nunca la credencial. |
 | `SESSION_SECRET` | Firma las sesiones del panel. |
 | `LOPDP_HMAC_KEY` | Cifra pedidos de ayuda, fotos y solicitudes de derechos. Guarda una copia: sin ella no se pueden leer. |
+| `RELAY_PRIVATE_KEY` | Activa el relevo: otra persona saca un pedido de ayuda de una zona sin señal, cifrado en un QR. |
 | `RECEIPT_SIGNING_KEY` | Firma recibos. |
 | `PHASE2_CONTACT_KEY` | Cifra los contactos de la búsqueda de personas. |
 | `PERSISTENCE_DIR`, `UPLOADS_DIR` | Dónde se guardan los datos y las fotos. |
@@ -139,7 +140,7 @@ portable/          Paquetes para llevar a otro servidor
 - La app no envía correos. Los pedidos nuevos se avisan dentro del panel: alguien de coordinación debe tenerlo abierto.
 - Solo se puede consultar un pedido con su código y su clave privada. Los pedidos anteriores sin clave y los reportes no tienen seguimiento. [Cómo consultar y guardar el estado](docs/GUIA_DE_USO.md#consultar-mi-pedido).
 - Antes de enviar, la persona puede guardar un borrador de pedido y otro de reporte. Cada borrador queda cifrado con sus fotos en este navegador. Se abre por decisión de la persona y queda fuera de los reintentos automáticos. Quien use el mismo navegador también puede abrirlo.
-- Un pedido o reporte sin confirmar se guarda cifrado en el navegador, con sus fotos, y se envía al volver la señal, sin plazo. La persona debe tener la página abierta o volver a abrirla en el mismo navegador. La copia se pierde si se borran los datos del navegador. Para guardarla hace falta HTTPS o un servidor local, espacio disponible y un navegador compatible con IndexedDB y Web Crypto. [Qué ve la persona y cómo borrar la copia](docs/GUIA_DE_USO.md#cualquier-persona-sin-cuenta).
+- Un pedido o reporte sin confirmar se guarda cifrado en el navegador, con sus fotos, y se envía al volver la señal, sin plazo. La persona debe tener la página abierta o volver a abrirla en el mismo navegador. La copia se pierde si se borran los datos del navegador. Para guardarla hace falta HTTPS o un servidor local, espacio disponible y un navegador compatible con IndexedDB y Web Crypto. [Qué ve la persona y cómo borrar la copia](docs/GUIA_DE_USO.md#cualquier-persona-sin-cuenta). Con el relevo activado, otra persona puede llevar un pedido de ayuda en su teléfono; en el QR no caben las fotos ni los textos muy largos.
 - Las solicitudes de derechos sobre datos personales aparecen en el panel de administración (Reportes, Datos personales) y se responden a mano.
 - En el servidor, los pedidos de ayuda se cifran solo si tiene `LOPDP_HMAC_KEY`. Sin ella se guardan en claro y el servidor lo avisa al arrancar.
 - Las fichas de personas y mascotas se borran al vencer. Los pedidos de ayuda recibidos por el servidor y los demás datos no se borran solos.

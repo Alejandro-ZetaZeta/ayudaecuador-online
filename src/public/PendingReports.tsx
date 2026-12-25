@@ -1,15 +1,20 @@
-import { useState } from 'react';
-import { Check, Clock, TriangleAlert } from 'lucide-react';
+import { useState, type ComponentProps, type ComponentType } from 'react';
+import { Check, Clock, QrCode, TriangleAlert } from 'lucide-react';
+import type { RelayRequest } from '../lib/relayPacket';
 import { LOPDP_CONSENT_VERSION } from '../types/consent';
 import { Button, Notice } from './design/ui';
 import PendingCopy from './PendingCopy';
 import { saveDraft, type Draft } from './views/ReportForm';
 import { readPending, removePending, sendPending, usePending, type PendingReport } from './pending';
+import type RelayCode from './RelayCode';
+import { loadCode, useRelay } from './relay';
 
 const when = new Intl.DateTimeFormat('es-EC', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 function Item({ item, sending }: { item: PendingReport; sending: boolean }) {
   const [failure, setFailure] = useState('');
+  const [code, setCode] = useState<{ Show: ComponentType<ComponentProps<typeof RelayCode>>; request: RelayRequest } | 'failed' | null>(null);
+  const { serverKey } = useRelay();
   const name = item.kind === 'ayuda' ? 'pedido de ayuda' : 'reporte';
   const forget = () => void removePending(item.key).catch(() => {});
 
@@ -31,6 +36,16 @@ function Item({ item, sending }: { item: PendingReport; sending: boolean }) {
     window.location.reload();
   };
 
+  /** La copia está cifrada: se abre solo mientras se muestra el código. */
+  const relay = async () => {
+    try {
+      const [Show, request] = await Promise.all([loadCode(), readPending(item.key)]);
+      setCode({ Show, request: request as unknown as RelayRequest });
+    } catch {
+      setCode('failed');
+    }
+  };
+
   if (item.sent) {
     return (
       <Notice tone="success" icon={Check} title={`Tu ${name} ya llegó`} live="status">
@@ -42,6 +57,10 @@ function Item({ item, sending }: { item: PendingReport; sending: boolean }) {
         <div><Button variant="quiet" compact onClick={forget}>Ya lo anoté</Button></div>
       </Notice>
     );
+  }
+  const canRelay = Boolean(serverKey) && item.kind === 'ayuda' && !item.error && !item.unreadable;
+  if (canRelay && code && code !== 'failed') {
+    return <code.Show request={code.request} serverKey={serverKey!} onClose={() => setCode(null)} />;
   }
   return (
     <Notice
@@ -59,6 +78,18 @@ function Item({ item, sending }: { item: PendingReport; sending: boolean }) {
             ? 'No sabemos si llegó. La copia sigue en este teléfono y volveremos a intentarlo. Si todavía hace falta, llena un formulario nuevo y después borra esta copia.'
             : `Una copia quedó en este teléfono el ${when.format(new Date(item.saved_at))}. Se enviará cuando vuelva la señal, con esta página abierta.`}
       </p>
+      {canRelay && (
+        <>
+          <p role={code ? 'alert' : undefined}>
+            {code === 'failed'
+              ? 'No pudimos preparar el código en este teléfono. Tu pedido sigue guardado.'
+              : '¿Alguien va a salir a un lugar con señal? Puede llevar tu pedido en su teléfono.'}
+          </p>
+          <div>
+            <Button icon={QrCode} onClick={() => void relay()}>Que otra persona lo lleve</Button>
+          </div>
+        </>
+      )}
       <PendingCopy id={item.key}>
         {item.error
           ? <Button variant="quiet" compact onClick={() => void fix()}>Corregir</Button>

@@ -52,6 +52,7 @@ export class Servidor {
         UPLOADS_DIR: path.join(this.dir, 'privado'),
         SESSION_SECRET: 'secreto-inventado-para-las-pruebas-e2e',
         LOPDP_HMAC_KEY: 'a'.repeat(64),
+        RELAY_PRIVATE_KEY: 'llave-inventada-de-relevo-para-pruebas',
         SEAL_DELAY_MS: '0',
         CURATOR_TOKENS: ROLES.map((rol) => `${rol}:${sha256Hex(credencial(rol))}`).join(','),
         ...(this.extra.issuer && {

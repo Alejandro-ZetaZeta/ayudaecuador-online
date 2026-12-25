@@ -3,6 +3,7 @@ import { OFFICIAL_ASAMBLEA_CENTERS } from '../data/officialAsambleaCenters';
 import { OFFICIAL_MTDH_CENTERS } from '../data/officialMtdhCenters';
 import { alertZone } from './alertZone';
 import { openNeeds } from '../components/centerWords';
+import type { RainLevel } from '../data/rainLevels';
 import type { HelpType } from '../types/centerHelp';
 import { NEED_CATEGORY_LABEL, type OfficialBulletinItem, type PreviewCenter } from '../types/sitedeck';
 import { createReviewedSource, type ReviewedData } from './reviewedCache';
@@ -364,6 +365,47 @@ const readInamhi = (body: any): Item[] =>
         source: httpsOnly(n.url),
       };
     });
+
+/** Lo mismo para «Tu provincia», donde además importa saber si de verdad se pudo revisar el canal. */
+const readInamhiCheck = (body: any) => ({ checkedAt: Date.parse(body.checked_at ?? ''), notices: readInamhi(body) });
+/** Sin una lectura en este tiempo no se puede decir que no hay alertas. */
+const INAMHI_CHECK_MS = 60 * 60_000;
+
+export interface RainDay { date: string; cantons: { canton: string; mm: number; level: RainLevel | null }[] }
+interface Rain { fetchedAt: string; validUntil: number; days: { date: string; cantons: (RainDay['cantons'][number] & { province: string })[] }[] }
+const readRain = (body: any): Rain => ({
+  fetchedAt: body.fetched_at ?? '',
+  validUntil: Date.parse(body.valid_until ?? ''),
+  days: body.days,
+});
+
+/**
+ * Lluvia prevista de una provincia con las alertas vigentes del INAMHI que la alcanzan. `null` si no hay un pronóstico
+ * vigente, o mientras no se sabe si hay alertas: el pronóstico nunca sale antes que ellas.
+ */
+export function useRain(province: string) {
+  const rain = useApi('/api/public/rain-forecast', readRain, true).data;
+  const inamhi = useApi('/api/public/inamhi#lluvia', readInamhiCheck, true);
+  const [, tick] = useState(0);
+  const validUntil = rain?.validUntil ?? NaN;
+  // Al vencer se quita solo, también sin conexión
+  useEffect(() => {
+    if (!(validUntil > Date.now())) return;
+    const timer = window.setTimeout(() => tick((n) => n + 1), validUntil - Date.now() + 1_000);
+    return () => window.clearTimeout(timer);
+  }, [validUntil]);
+
+  if (!rain || !(validUntil > Date.now()) || (!inamhi.data && !inamhi.failed)) return null;
+  const days: RainDay[] = rain.days.map((d) => ({ date: d.date, cantons: d.cantons.filter((c) => c.province === province) }));
+  if (!days.length || days.some((d) => !d.cantons.length)) return null;
+  return {
+    days,
+    fetchedAt: rain.fetchedAt,
+    alerts: (inamhi.data?.notices ?? []).filter((n) => n.provinces.includes(province)
+      && Date.parse(n.at) + n.freshHours * 3_600_000 > Date.now()),
+    alertsChecked: Date.now() - (inamhi.data?.checkedAt ?? NaN) < INAMHI_CHECK_MS,
+  };
+}
 
 /** Avisos que escribe el equipo. Los urgentes van primero. */
 const readBulletins = (body: any): Item[] =>

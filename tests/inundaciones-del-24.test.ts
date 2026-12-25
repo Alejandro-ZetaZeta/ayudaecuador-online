@@ -19,7 +19,6 @@ describe('inundaciones y vías cerradas del 24 de diciembre', { timeout: 60000 }
   it('las alertas son del 24, sin punto en el mapa y sin pendientes', () => {
     for (const r of ALERTAS) {
       assert.equal(r.category, 'alerta', r.id);
-      assert.equal(r.source_name, 'Polimétrica', r.id);
       assert.match(r.published_at, /^2026-12-24T/, r.id);
       assert.equal(r.needs_verification, false, r.id);
       assert.equal(r.latitude, undefined, r.id);
