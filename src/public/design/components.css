@@ -1,5 +1,5 @@
 body { margin: 0; }
-html:has(.pub) { background: #ffffff; -webkit-text-size-adjust: 100%; }
+html:has(.pub) { background: #ffffff; -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; }
 html[data-theme='sepia']:has(.pub) { background: #fbf4e4; }
 html[data-theme='dark']:has(.pub) { background: #0d131d; }
 
@@ -382,7 +382,7 @@ ol.pub-notes { gap: var(--pub-s4); padding-left: 1.5rem; list-style: decimal; }
   .pub-split__side { position: sticky; top: calc(var(--pub-header) + 2rem); }
 
   .pub-main:has(.pub-split--map) { padding-top: var(--pub-s5); }
-  .pub:has(.pub-split--map) .pub-wrap { max-width: 100rem; }
+  .pub-main:has(.pub-split--map) > .pub-wrap { max-width: 100rem; }
   .pub-split--map { grid-template-columns: minmax(0, 30rem) minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 3rem; }
   .pub-split--map > * { grid-column: 1; }
   .pub-split--map .pub-h1 { font-size: 2.25rem; }

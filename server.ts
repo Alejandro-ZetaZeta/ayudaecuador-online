@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import { compressPublicContent, serveWebFiles } from './server/fastDelivery.ts';
 import { tipRoutes } from './server/reunificationTips.ts';
+import { withoutMetadata } from './server/photoMetadata.ts';
 import {
   addRssSource,
   loadRssSources,
@@ -74,6 +75,8 @@ import {
   issueCapabilityToken,
   listIssuedSummaries,
   listRevocations,
+  publicRevocation,
+  publicSummary,
   revokeCapability,
   verifyCapabilityToken,
   type UcanAbility,
@@ -2935,6 +2938,12 @@ const EDITORIAL_ROLES = new Set(['super_admin', 'official_media']);
 const ALLOWED_DOC_MIMES = new Set(['application/pdf', 'text/plain']);
 const ALLOWED_IMG_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_ATTACHMENT_BYTES = 3 * 1024 * 1024; // 3 MB binary cap
+const NOT_STORED = {
+  full: 'Hay demasiados envíos esperando revisión, así que este no se guardó. Vuelve a intentarlo más tarde.',
+  photos_full: 'Hay demasiadas fotos esperando revisión. Vuelve a enviarlo sin la foto.',
+  images_full: 'Hay demasiadas imágenes esperando revisión. Vuelve a enviarlo sin la imagen.',
+  not_saved: 'No se pudo guardar, así que no se recibió. Vuelve a intentarlo.',
+};
 
 function parseVerifiedAttachment(rawDataUrl: unknown): {
   valid: boolean;
@@ -2962,7 +2971,10 @@ function parseVerifiedAttachment(rawDataUrl: unknown): {
   if (sizeBytes > MAX_ATTACHMENT_BYTES) {
     return { valid: false, error: 'El archivo supera el límite permitido de 3 MB.' };
   }
-  return { valid: true, mime, base64, sizeBytes, isImage };
+  if (!isImage) return { valid: true, mime, base64, sizeBytes, isImage };
+  const clean = withoutMetadata(Buffer.from(base64, 'base64'), mime);
+  if (!clean) return { valid: false, error: 'La imagen está dañada o no es del tipo que indica. Prueba con otra.' };
+  return { valid: true, mime, base64: clean.toString('base64'), sizeBytes: clean.length, isImage };
 }
 
 app.get('/api/v1/emergencies', (req, res) => {
@@ -3321,7 +3333,7 @@ app.post('/api/v1/factcheck', async (req, res) => {
     file_mime: attachment.mime || null,
     file_size_bytes: attachment.sizeBytes || null,
     content_sha256: contentSha256,
-    image_preview_data_url: attachment.isImage ? String(body.attachment_data_url).trim() : null,
+    image_preview_data_url: attachment.isImage ? `data:${attachment.mime};base64,${attachment.base64}` : null,
     province,
     emergency_id: emergencyId,
     verdict,
@@ -3332,6 +3344,10 @@ app.post('/api/v1/factcheck', async (req, res) => {
     can_publish_directly: canPublish,
     actor_role: actorRole,
   });
+  if (typeof created === 'string') {
+    res.status(503).json({ error: NOT_STORED[created] });
+    return;
+  }
 
   res.status(201).json({
     item: created,
@@ -5098,7 +5114,7 @@ app.post('/api/v2/reunification/cases', (req, res) => {
       res.status(422).json({ error: check.reason || 'Imagen adjunta inválida.' });
       return;
     }
-    safePhotoDataUrl = body.photo_data_url.trim();
+    safePhotoDataUrl = `data:${check.mime_type};base64,${check.base64}`;
     safePhotoMime = check.mime_type || null;
     safePhotoBase64 = check.base64 || null;
   }
@@ -5135,6 +5151,10 @@ app.post('/api/v2/reunification/cases', (req, res) => {
         : 'blurred_pending',
     guardian_authorization: guardianAuthorization,
   });
+  if (typeof created === 'string') {
+    res.status(503).json({ error: NOT_STORED[created] });
+    return;
+  }
 
   res.status(201).json({
     case: { id: created.id, case_code: created.case_code, status: created.status },
@@ -5277,6 +5297,10 @@ app.post('/api/v2/reunification/cases/:id/claims', createRateLimiter('phase2_cla
     claimant_ip_hmac: ipHmac,
     in_person_id_agreed: inPersonIdAgreed,
   });
+  if (typeof created === 'string') {
+    res.status(503).json({ error: NOT_STORED[created] });
+    return;
+  }
 
   res.status(201).json({
     claim: created,
@@ -6074,11 +6098,14 @@ app.get('/api/public/inamhi', async (_req, res) => {
 
 app.get('/api/public/reviewed', (_req, res) => {
   const { items } = listIntakeItems({ curation_state: 'aprobado', include_discarded: false });
+  // Una alerta que ya es emergencia sale en su propia lista. Si el equipo la cerró allí, no debe volver por aquí.
+  const emergencies = new Set(listEmergencies({ includeUnvalidated: true }).map((e) => e.id));
   res.setHeader('Cache-Control', 'no-store');
   res.json({
     generated_at: new Date().toISOString(),
     items: items
       .filter((i) =>
+        (i.category === 'alerta' && ['vigente', 'en_monitoreo', 'escalada'].includes(i.operational_status) && !emergencies.has(i.id.replace(/^in_/, 'emg_'))) ||
         ((i.category === 'albergue' || i.category === 'acopio') && i.operational_status === 'activo') ||
         (i.category === 'necesidad' && i.operational_status === 'abierta') ||
         (i.category === 'via' && ['cerrada', 'cerrada_total', 'paso_parcial'].includes(i.operational_status))
@@ -6531,7 +6558,7 @@ app.post('/api/v1/ontology/mcp/query', async (req, res) => {
     ? (req.body.arguments as Record<string, unknown>)
     : {};
   try {
-    const out = await queryAutoOntologyMcp(toolRaw as AllowedMcpTool, args, validateSafeExternalUrlWithDns);
+    const out = await queryAutoOntologyMcp(toolRaw as AllowedMcpTool, args, validateSafeExternalUrlWithDns, isTeam(req));
     res.json(out);
   } catch (err) {
     res.status(422).json({ error: (err as Error).message });
@@ -6846,11 +6873,14 @@ app.post('/api/v1/ontology/reports/ai-plan', async (req, res) => {
 // ---------------------------------------------------------------------------
 const UCAN_VALID_SHORT_KINDS = new Set(['center', 'donation_lot', 'source_verification']);
 
-app.get('/api/v1/ucan/node', (_req, res) => {
+app.get('/api/v1/ucan/node', (req, res) => {
+  const team = isTeam(req);
+  const issued = listIssuedSummaries().slice(0, 30);
+  const revoked = listRevocations().slice(0, 50);
   res.json({
     node: getNodeIdentity(),
-    recent_issued: listIssuedSummaries().slice(0, 30),
-    revocations: listRevocations().slice(0, 50),
+    recent_issued: team ? issued : issued.map(publicSummary),
+    revocations: team ? revoked : revoked.map(publicRevocation),
   });
 });
 

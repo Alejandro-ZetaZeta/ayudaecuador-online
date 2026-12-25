@@ -110,3 +110,9 @@ export async function jsonFetch(url: string, init?: RequestInit) {
   }
   return { res, body: body as Record<string, unknown> };
 }
+
+/** Un JPEG de este tamaño, con su principio, sus datos y su final. No muestra nada. */
+export function testJpeg(size = 128, ...segments: Buffer[]): Buffer {
+  const head = Buffer.concat([Buffer.from([0xff, 0xd8]), ...segments, Buffer.from([0xff, 0xda, 0, 2])]);
+  return Buffer.concat([head, Buffer.alloc(size - head.length - 2, 1), Buffer.from([0xff, 0xd9])]);
+}

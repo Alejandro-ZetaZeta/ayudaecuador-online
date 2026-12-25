@@ -23,3 +23,10 @@ No hay teléfonos, correos, cuentas, nombres de personas ni datos de salud de al
 ## Cuándo vence
 
 Los datos son un corte. La app muestra cada registro con su antigüedad y, pasado su plazo, con «Puede haber cambiado». El equipo lo actualiza o lo cierra desde la curación.
+
+## Manabí, 23 de diciembre
+
+- **`n-06`:** decía «refugios de animales al límite» y faltaba confirmar cuál. Ahora nombra a la Fundación El Perro Feliz y lo que pide. La nota habla de «980 perros rescatados», pero la fundación ya cuidaba a unos 900 antes de la emergencia: por eso dice «cuida a más de 900». Falta un punto de entrega confirmado.
+- **`n-22`:** falta agua potable en el barrio 15 de Septiembre. El pedido es de una vecina; no se dice quién es ni se enlaza su historia. La fuente enlazada es una nota de prensa que dice lo mismo.
+- **`v-39`:** socavón en el malecón Jaime Chávez Gutiérrez, con paso. Lo reporta un medio local.
+- Ninguno lleva punto: las fuentes nombran un barrio, una avenida y una ciudad, no un lugar exacto. Los comprueba `tests/manabi-23-dic.test.ts`.
