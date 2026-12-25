@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { LOPDP_CONSENT_VERSION } from '../../src/types/consent.ts';
 import { expect, test } from './soporte/base.ts';
 import { CENTRO, crearCentro, llenarPedido, NOMBRE_CENTRO, pedidos, PRIVADO, publicarAyuda, subirFoto } from './soporte/datos.ts';
 
@@ -90,7 +91,7 @@ test('PUB-04 · Reportar con foto', async ({ page, app, abrir }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Guardamos tu reporte' })).toBeVisible();
 
   const [reporte] = await pedidos(app);
-  expect(reporte).toMatchObject({ kind: 'reporte', topic: 'via_cerrada' });
+  expect(reporte).toMatchObject({ kind: 'reporte', topic: 'via_cerrada', consent: { version: LOPDP_CONSENT_VERSION } });
   expect(reporte.photos).toHaveLength(1);
   const foto = `/api/v1/quick-reports/${reporte.id}/photos/0`;
   expect((await app.api('GET', foto)).status).toBe(401);
@@ -224,6 +225,40 @@ test('PUB-19 · Ver la zona de una alerta del registro', async ({ page, abrir },
   await expect(page.getByText('Lee en la lista a qué lugares se refiere esta alerta.')).toBeVisible();
 });
 
+test('PUB-21 · Ver una alerta del INAMHI con su zona', async ({ page, abrir }, info) => {
+  const cuadro = (lat: number, lng: number, lado: number) => [[[lat, lng], [lat + lado, lng], [lat + lado, lng + lado], [lat, lng + lado], [lat, lng]]];
+  const hora = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
+  const aviso = {
+    id: 'inamhi-prueba', title: 'Lluvias de prueba', severity: 'Extreme', sent_at: hora(-72), starts_at: hora(-48), expires_at: hora(5),
+    description: '• Costa: lluvias fuertes.\n• Sierra: lluvias ligeras.', instruction: 'No cruces ríos crecidos.', url: 'https://example.com/aviso.xml', provinces: ['Manabí'],
+    zones: [{ name: 'Zona amplia', severity: 'Moderate', polygons: cuadro(-2, -80.5, 2) }, { name: 'Zona del litoral', severity: 'Extreme', polygons: cuadro(-1.2, -80.4, 0.5) }],
+  };
+  const vencido = { ...aviso, id: 'inamhi-vencido', title: 'Aviso vencido de prueba', expires_at: hora(-1) };
+  await page.route('**/api/public/inamhi', (r) => r.fulfill({ json: { source: 'INAMHI', checked_at: hora(0), notices: [aviso, vencido] } }));
+  await abrir('alertas');
+  if (info.project.name === 'celular') await page.getByRole('button', { name: /^Ver (el )?mapa/ }).click();
+  await expect(page.locator('.leaflet-container')).toBeVisible();
+
+  const fila = page.getByRole('button', { name: /Lluvias de prueba/ });
+  await expect(fila).toContainText('Severidad extrema');
+  await expect(fila).toContainText('Vigente hasta');
+  await expect(page.getByText('Aviso vencido de prueba')).toHaveCount(0);
+  await fila.click();
+  await expect(page.locator('.leaflet-zona-pane path')).toHaveCount(2);
+  const ficha = page.locator('.pub-map__card');
+  await expect(ficha).toContainText('Extrema: Zona del litoral');
+  await expect(ficha).toContainText('Moderada: Zona amplia');
+  await expect(page.getByText('No cruces ríos crecidos.')).toBeVisible();
+  // Tiene tres días, pero sigue vigente: no se anuncia como dato viejo
+  await expect(page.locator('#item-inamhi-prueba')).not.toContainText('Puede haber cambiado');
+
+  // Al cerrar la alerta, su zona se quita. Con otra provincia, la alerta no sale
+  await fila.click();
+  await expect(page.locator('.leaflet-zona-pane path')).toHaveCount(0);
+  await page.getByLabel('Provincia', { exact: true }).selectOption('Loja');
+  await expect(fila).toHaveCount(0);
+});
+
 test('PUB-09 · Contar que ayudé', async ({ page, app, abrir }) => {
   await abrir('ya-ayude');
   const enviar = page.getByRole('button', { name: 'Enviar', exact: true });
@@ -355,6 +390,15 @@ test('PUB-14 · El borrador no se pierde', async ({ page, abrir }) => {
   await expect(inicio).toBeVisible();
   await abrir('ayuda');
   await expect(page.getByLabel('Tu teléfono', { exact: true })).toHaveValue('');
+
+  for (const consent of [true, 'lopdp-ec-2026.2']) {
+    await page.evaluate((draft) => {
+      sessionStorage.setItem('ayudaec_borrador_ayuda', JSON.stringify(draft));
+    }, { details: PRIVADO.detalle, consent });
+    await page.reload();
+    await expect(page.getByLabel('Cuéntanos más (opcional)')).toHaveValue(PRIVADO.detalle);
+    await expect(page.getByRole('checkbox', { name: /^Acepto que usen mis datos/ })).not.toBeChecked();
+  }
 });
 
 test('PUB-15 · Saber dónde hay ayuda', async ({ page, context, app, abrir }, info) => {
