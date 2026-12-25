@@ -107,8 +107,16 @@ function inside([lat, lng]: LatLng, ring: LatLng[]): boolean {
 export interface CantonPoint { province: string; at: LatLng }
 const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-/** Un punto por cantón, el centro de su contorno, para saber a qué provincias llega una zona. */
-export function readCantons(file: string): CantonPoint[] {
+export interface Canton extends CantonPoint { name: string }
+
+/** El mapa trae los nombres en mayúsculas: «SAN MIGUEL DE LOS BANCOS» pasa a «San Miguel de los Bancos». */
+const cantonName = (raw: string) => raw.trim().replace(/\s+/g, ' ').toLowerCase()
+  .replace(/(^|[ (-])(\p{L})/gu, (_all, before: string, letter: string) => before + letter.toUpperCase())
+  .replace(/ (?:De|Del|La|Las|Los|El|Y)(?= )/g, (word) => word.toLowerCase())
+  .replace(/^Distrito Metropolitano de /, '');
+
+/** Un punto por cantón, el centro de su contorno: dice a qué provincias llega una zona y dónde se pide el pronóstico. */
+export function readCantons(file: string): Canton[] {
   const { features } = JSON.parse(fs.readFileSync(file, 'utf8'));
   return features.flatMap(({ properties, geometry }: any) => {
     const province = ECUADOR_PROVINCES.find((p) => plain(p) === plain(properties.provincia ?? ''));
@@ -116,7 +124,7 @@ export function readCantons(file: string): CantonPoint[] {
     const outer: number[][][] = (geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates).map((p: number[][][]) => p[0]);
     const ring = outer.reduce((a, b) => (b.length > a.length ? b : a));
     const mean = (axis: 0 | 1) => ring.reduce((sum, p) => sum + p[axis], 0) / ring.length;
-    return [{ province, at: [mean(1), mean(0)] as LatLng }];
+    return [{ province, name: cantonName(properties.canton), at: [mean(1), mean(0)] as LatLng }];
   });
 }
 
