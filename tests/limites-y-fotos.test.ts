@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { createFactCheck, listFactChecks, reviewFactCheck } from '../server/editorialStore.ts';
 import { withoutMetadata } from '../server/photoMetadata.ts';
 import { decodePhoto } from '../server/privateFiles.ts';
-import { createReunificationRecord, validateSafeImageDataUrl } from '../server/reunificationStore.ts';
 import { jsonFetch, startTestServer, TEST_ADMIN_TOKEN, testJpeg, type StartedServer } from './helpers.ts';
+
+// Antes de cargar los almacenes: estas pruebas no deben escribir en la carpeta de datos de quien las corre
+process.env.PERSISTENCE_DISABLED = '1';
+const { createFactCheck, listFactChecks, reviewFactCheck } = await import('../server/editorialStore.ts');
+const { createReunificationRecord, validateSafeImageDataUrl } = await import('../server/reunificationStore.ts');
 
 const SECRET = 'GPS -0.9621,-80.7127';
 const segment = (marker: number, content: string) =>
@@ -110,7 +113,7 @@ describe('topes de lo que espera revisión', () => {
 
 describe('servicios que usan claves del servidor', () => {
   let server: StartedServer;
-  before(async () => { server = await startTestServer({ PERSISTENCE_DIR: '/dev/null/no-se-puede' }); });
+  before(async () => { server = await startTestServer({ PERSISTENCE_DISABLED: '0', PERSISTENCE_DIR: '/dev/null/no-se-puede' }); });
   after(async () => { await server.stop(); });
   const post = (path: string, body: unknown, token?: string) => jsonFetch(`${server.baseUrl}${path}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) }, body: JSON.stringify(body),

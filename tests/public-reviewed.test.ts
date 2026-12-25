@@ -83,6 +83,8 @@ const records = [
   fixture('necesidad_cubierta', { category: 'necesidad', flow: 'necesidades', operational_status: 'cubierta' }),
   fixture('via_habilitada', { category: 'via', flow: 'vias_alertas', operational_status: 'habilitada' }),
   fixture('alerta', { category: 'alerta', flow: 'vias_alertas', operational_status: 'vigente' }),
+  fixture('alerta_cerrada', { category: 'alerta', flow: 'vias_alertas', operational_status: 'cerrada' }),
+  fixture('alerta_pendiente', { category: 'alerta', flow: 'vias_alertas', operational_status: 'vigente', curation_state: 'por_confirmar' }),
   fixture('organizacion', { category: 'organizacion' }),
 ];
 
@@ -110,7 +112,7 @@ describe('registros revisados para la lista pública', () => {
     const items = body.items as Record<string, unknown>[];
     assert.ok(items.every((i) => i.curation_state === 'aprobado'));
     assert.deepEqual(items.filter((i) => String(i.id).startsWith(PREFIX)).map((i) => i.id).sort(), [
-      'acopio', 'albergue', 'aviso', 'http', 'necesidad', 'sin_enlace_web', 'via_cerrada', 'via_parcial',
+      'acopio', 'albergue', 'alerta', 'aviso', 'http', 'necesidad', 'sin_enlace_web', 'via_cerrada', 'via_parcial',
     ].map((name) => PREFIX + name).sort());
   });
 

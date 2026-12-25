@@ -237,6 +237,9 @@ function initRootNodeKeypair(): NodeKeypair {
 }
 
 const rootNode = initRootNodeKeypair();
+/** Lo máximo que dura un permiso emitido aquí. */
+const MAX_TTL_HOURS = 24 * 90;
+const DID_KEY = /^did:key:z[1-9A-HJ-NP-Za-km-z]{40,60}$/;
 const issuedSummaries = new Map<string, IssuedCapabilitySummary>();
 const revocations = new Map<string, RevocationEntry>();
 
@@ -332,10 +335,11 @@ function trimMapsIfNeeded(): void {
       issuedSummaries.delete(keys[i]);
     }
   }
+  // Olvidar una anulación haría valer otra vez el permiso: solo se van las de permisos que ya vencieron
   if (revocations.size > MAX_REVOCATIONS) {
-    const keys = Array.from(revocations.keys());
-    for (let i = 0; i < keys.length - MAX_REVOCATIONS; i += 1) {
-      revocations.delete(keys[i]);
+    const oldest = Date.now() - (MAX_TTL_HOURS + 1) * 3_600_000;
+    for (const [nnc, entry] of revocations) {
+      if (Date.parse(entry.revoked_at) < oldest) revocations.delete(nnc);
     }
   }
 }
@@ -422,7 +426,7 @@ export function issueCapabilityToken(input: {
   didKeyToPublicKey(audienceDid);
 
   const nowSec = Math.floor(Date.now() / 1000);
-  const ttlHours = Math.min(Math.max(Number(input.ttl_hours) || 24, 0.25), 24 * 90);
+  const ttlHours = Math.min(Math.max(Number(input.ttl_hours) || 24, 0.25), MAX_TTL_HOURS);
   let expSec = Math.floor(nowSec + ttlHours * 3600);
   let delegatedFromNnc: string | null = null;
   let prf: string[] | undefined;
@@ -680,6 +684,13 @@ function verifyInternal(
         expires_at_ec: expiresAtEc,
       });
     }
+  } else if (payload.iss !== rootNode.did) {
+    // Cualquiera puede crear una clave y firmar: la cadena tiene que empezar en este servidor
+    return fail('La firma es correcta, pero no se reconoce a quien lo emitió. No confíes en este permiso.', {
+      payload,
+      phase2_isolated: phase2Isolated,
+      expires_at_ec: expiresAtEc,
+    });
   }
 
   return {
@@ -774,16 +785,27 @@ export function listRevocations(): RevocationEntry[] {
   );
 }
 
+/** Sin sesión del equipo no salen los textos libres ni el caso: ahí alguien pudo escribir un nombre. */
+export function publicSummary(s: IssuedCapabilitySummary): IssuedCapabilitySummary {
+  if (!s.phase2_isolated && !isPhase2Capability(s.att)) return s;
+  return {
+    ...s,
+    label: 'Registro protegido Fase 2 (sin datos personales)',
+    att: s.att.map((c) => ({ can: c.can, with: `ayudaec:${s.domain_kind}:protegido` })),
+  };
+}
+
+export function publicRevocation(entry: RevocationEntry): RevocationEntry {
+  return { ...entry, reason: 'Anulado por el equipo' };
+}
+
 export function exportMeshBundle(): MeshSyncBundle {
   const unsigned = {
     format: 'ayudaec-mesh-bundle/v1' as const,
     exported_at: new Date().toISOString(),
     node_did: rootNode.did,
-    revocations: listRevocations(),
-    // Never leak Phase 2 summary labels in shared public mesh bundles if needed — keep compact opaque records
-    summaries: listIssuedSummaries().map((s) =>
-      s.phase2_isolated ? { ...s, label: 'Registro protegido Fase 2 (sin datos personales)' } : s
-    ),
+    revocations: listRevocations().map(publicRevocation),
+    summaries: listIssuedSummaries().map(publicSummary),
   };
   const digest = sha256Hex(canonicalStringify(unsigned));
   const sig = crypto.sign(null, Buffer.from(digest, 'utf8'), rootNode.privateKey);
@@ -792,6 +814,26 @@ export function exportMeshBundle(): MeshSyncBundle {
     bundle_sha256: digest,
     bundle_sig: toBase64Url(sig),
   };
+}
+
+/** Un resumen que llega de otro nodo: solo sus campos conocidos, con su forma y su largo. */
+function readMeshSummary(raw: IssuedCapabilitySummary): IssuedCapabilitySummary | null {
+  const { att, iss, aud, nbf, exp, token_bytes: bytes } = raw;
+  const validAtt = Array.isArray(att) && att.length > 0 && att.length <= 8 && att.every((c) =>
+    c && typeof c.with === 'string' && c.with.length <= 104 && ALLOWED_ABILITIES.has(c.can));
+  if (!validAtt || !DID_KEY.test(iss) || !DID_KEY.test(aud) || !Number.isSafeInteger(nbf) || !Number.isSafeInteger(exp)) return null;
+  const issued = Date.parse(raw.issued_at);
+  if (!Number.isFinite(issued)) return null;
+  const clean = att.map((c) => ({ with: c.with, can: c.can }));
+  return publicSummary({
+    nnc: raw.nnc, iss, aud, att: clean, domain_kind: inferDomainKind(clean), nbf, exp,
+    issued_at: new Date(issued).toISOString(),
+    delegated_from_nnc: typeof raw.delegated_from_nnc === 'string' ? raw.delegated_from_nnc.slice(0, 48) : null,
+    token_sha256: String(raw.token_sha256 ?? '').slice(0, 64),
+    token_bytes: Number.isSafeInteger(bytes) ? bytes : 0,
+    phase2_isolated: raw.phase2_isolated === true || isPhase2Capability(clean),
+    label: typeof raw.label === 'string' ? raw.label.slice(0, 100) : '',
+  });
 }
 
 export function importMeshBundle(raw: unknown): {
@@ -851,10 +893,10 @@ export function importMeshBundle(raw: unknown): {
     }
     revocations.set(rev.nnc, {
       nnc: rev.nnc,
-      revoked_at: typeof rev.revoked_at === 'string' ? rev.revoked_at : new Date().toISOString(),
+      revoked_at: new Date(Math.min(Date.parse(rev.revoked_at) || Date.now(), Date.now())).toISOString(),
       reason: typeof rev.reason === 'string' ? rev.reason.slice(0, 140) : 'Sincronizado vía mesh',
       actor_role: typeof rev.actor_role === 'string' ? rev.actor_role.slice(0, 32) : 'mesh_peer',
-      revoked_by_did: typeof rev.revoked_by_did === 'string' ? rev.revoked_by_did : bundle.node_did,
+      revoked_by_did: DID_KEY.test(rev.revoked_by_did) ? rev.revoked_by_did : bundle.node_did,
     });
     addedRevocations += 1;
   }
@@ -865,13 +907,9 @@ export function importMeshBundle(raw: unknown): {
       alreadyKnown += 1;
       continue;
     }
-    if (!Array.isArray(sum.att) || typeof sum.iss !== 'string' || typeof sum.aud !== 'string') continue;
-    issuedSummaries.set(sum.nnc, {
-      ...sum,
-      label: sum.phase2_isolated
-        ? 'Registro protegido Fase 2 (sin datos personales)'
-        : String(sum.label || '').slice(0, 100),
-    });
+    const summary = readMeshSummary(sum);
+    if (!summary) continue;
+    issuedSummaries.set(summary.nnc, summary);
     addedSummaries += 1;
   }
 
