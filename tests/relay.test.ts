@@ -203,8 +203,10 @@ describe('relevo: pedidos que trae otra persona', { timeout: 60000 }, () => {
   });
 
   it('si las fotos llegan y no se pueden guardar, el equipo sigue viendo cuántas faltan', async () => {
+    // Con principio, datos y final: el servidor rechaza una foto incompleta
     const jpeg = Buffer.alloc(900_000, 1);
-    jpeg.set([0xff, 0xd8, 0xff]);
+    jpeg.set([0xff, 0xd8, 0xff, 0xda, 0, 2]);
+    jpeg.set([0xff, 0xd9], jpeg.length - 2);
     const photo = `data:image/jpeg;base64,${jpeg.toString('base64')}`;
     const r = request('sin-espacio', { details: 'Necesitamos agua para varias familias. '.repeat(25).trim(), photos: [photo, photo] });
     const { packet, cut } = await sealRequest(serverKey, r);
