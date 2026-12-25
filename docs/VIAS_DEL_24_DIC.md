@@ -56,3 +56,19 @@ Tres alertas nuevas y tres vías que siguen cerradas, con fuente «Polimétrica�
 - **La zona.** `city` nombra los cantones del reporte, y el mapa los pinta enteros. Ninguna alerta lleva punto: la fuente nombra ríos y recintos, no un lugar exacto.
 - **`v-05`.** La fuente del 24 habla del puente Alcatraz. Lo del 23 (Rancho Rojo y puente Charco) se conserva con su fecha.
 - **Cuándo vence.** `v-38` termina el 26 de diciembre, pero, como toda alerta, a las 6 horas sale como «Puede haber cambiado». Conviene confirmarla el 25 y cerrarla después del 26. Los desbordamientos cambian con cada reporte: conviene revisarlos primero.
+
+## Vías del feriado de Navidad
+
+Once vías que faltaban y cuatro al día con los reportes de la mañana del 24, con fuente «Polimétrica». Las comprueba `tests/vias-del-feriado.test.ts`.
+
+| Registro | Qué dice | Estado |
+|---|---|---|
+| `v-40` | San Pablo (Santa Elena): desvío a las cabañas y avenida Francisco de Asís | `cerrada_total` |
+| `v-41` | Bambil Collao – Las Palmitas (Colonche), por un socavón | `cerrada_total` |
+| `v-42` a `v-49` | Tramos de Tungurahua, Esmeraldas, Los Ríos, Cotopaxi, El Oro, Bolívar, Azuay y Sucumbíos | `paso_parcial` |
+| `v-50` | Ruta del Spondylus: Libertador Bolívar, San Pablo (Capaes) y Playa Rosada | `paso_parcial` |
+| `v-04`, `v-10`, `v-12`, `v-16` | Mismo estado, con la fuente del 24. Lo anterior queda en `earlier` | sin cambio |
+
+- **De quién es el dato.** `v-10`, `v-42` a `v-49`: Ministerio de Infraestructura, reporte de las 07:32. `v-04`, `v-12`, `v-16`, `v-40` y `v-50`: nota del 24 a las 11:13. `v-41` es del 22 de diciembre: conviene confirmarla primero.
+- **`v-40` no lleva número de ruta.** Lo cerrado es un acceso en la comuna, no toda la E15.
+- **Sin punto.** Las fuentes nombran tramos, no un lugar exacto.
