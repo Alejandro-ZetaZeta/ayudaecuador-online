@@ -675,4 +675,23 @@ test.describe('con la app instalada en el teléfono', () => {
     await expect(necesidad).toBeVisible();
     await expect(necesidad.getByRole('button')).toHaveCount(0);
   });
+
+  test('SIN-27 · La app instalada y sus archivos siguen igual', async ({ page, context, abrir }) => {
+    await abrir();
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    const manifest = await page.evaluate(async () => (await (await fetch('/manifest.webmanifest')).json()) as { start_url: string });
+    expect(manifest.start_url).toBe('/');
+    const origin = new URL(page.url()).origin;
+    for (const file of ['/sw.js', '/registerSW.js', '/icon.svg', '/pwa-192x192.png']) {
+      const response = await page.request.get(`${origin}${file}`);
+      expect(response.status(), file).toBe(200);
+    }
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1, name: '¿Qué necesitas?' })).toBeVisible();
+    await expect(page.getByText('Sin conexión. Ves lo último que se guardó.')).toBeVisible();
+    await page.getByRole('navigation', { name: 'Qué quieres hacer' }).getByRole('link', { name: /^Necesito ayuda/ }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Necesito ayuda' })).toBeVisible();
+    await context.setOffline(false);
+  });
 });

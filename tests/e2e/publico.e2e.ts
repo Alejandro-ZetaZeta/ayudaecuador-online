@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import { LOPDP_CONSENT_VERSION } from '../../src/types/consent.ts';
+import { PUBLIC_ORIGIN } from '../../src/lib/publicSite.ts';
 import { expect, test } from './soporte/base.ts';
 import { CENTRO, crearCentro, llenarPedido, NOMBRE_CENTRO, pedidos, PRIVADO, publicarAyuda, subirFoto } from './soporte/datos.ts';
 
@@ -622,4 +623,51 @@ test('PUB-18 · Ver la carretera de una vía', async ({ page, abrir }, info) => 
   await expect(troncal).toHaveCount(1);
   expect([...new Set(pedidas)]).toEqual(['08.geojson']);
   await expect(page.getByText('Dice qué carretera es. El tramo afectado está en la lista.')).toBeVisible();
+});
+
+test('PUB-23 · Página no encontrada', async ({ page, app, vigilante }) => {
+  vigilante.permitir(/^404 GET \/esta-pagina-no-existe$/);
+  const response = await page.goto(`${app.url}/esta-pagina-no-existe`);
+  expect(response?.status()).toBe(404);
+  expect(response?.headers()['x-robots-tag']).toBe('noindex, follow');
+  await expect(page.getByRole('heading', { level: 1, name: 'No encontramos esta página' })).toBeVisible();
+  await expect(page.getByRole('banner').getByRole('link', { name: /911/ })).toHaveAttribute('href', 'tel:911');
+  await expect(page.getByRole('link', { name: /^Pedir ayuda/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ver el mapa de la emergencia' })).toBeVisible();
+
+  await page.getByRole('link', { name: /^Pedir ayuda/ }).click();
+  await expect(page).toHaveURL(`${app.url}/#ayuda`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Necesito ayuda' })).toBeVisible();
+
+  await page.goto(`${app.url}/#ruta-que-no-existe`);
+  await expect(page.getByRole('heading', { level: 1, name: 'No encontramos esta página' })).toBeVisible();
+  await page.getByRole('link', { name: 'Ver el mapa de la emergencia' }).click();
+  await expect(page).toHaveURL(`${app.url}/#mapa`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Mapa de la emergencia' })).toBeVisible();
+});
+
+test('PUB-24 · Archivos para Google', async ({ app }) => {
+  const robots = await fetch(`${app.url}/robots.txt`);
+  expect(robots.status).toBe(200);
+  expect(robots.headers.get('content-type')).toMatch(/^text\/plain/);
+  const robotsBody = await robots.text();
+  expect(robotsBody).toContain('User-agent: *');
+  expect(robotsBody).toContain('Allow: /');
+  expect(robotsBody).toContain(`Sitemap: ${PUBLIC_ORIGIN}/sitemap.xml`);
+  expect(robotsBody).not.toMatch(/\/(?:api|panel|auth|r\/)/i);
+
+  const sitemap = await fetch(`${app.url}/sitemap.xml`);
+  expect(sitemap.status).toBe(200);
+  expect(sitemap.headers.get('content-type')).toMatch(/^application\/xml/);
+  const sitemapBody = await sitemap.text();
+  expect(sitemapBody.match(/<loc>([^<]+)<\/loc>/g)).toEqual([`<loc>${PUBLIC_ORIGIN}/</loc>`]);
+  expect(sitemapBody).not.toMatch(/\/api\/|\/panel|#/);
+
+  const home = await fetch(`${app.url}/`);
+  expect(home.status).toBe(200);
+  expect(home.headers.get('x-robots-tag')).toBeNull();
+  const html = await home.text();
+  expect(html).toContain(`<link rel="canonical" href="${PUBLIC_ORIGIN}/" />`);
+  expect(html).toContain(`<meta property="og:url" content="${PUBLIC_ORIGIN}/" />`);
+  expect(html).not.toContain('content="noindex');
 });

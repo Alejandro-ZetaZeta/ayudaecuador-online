@@ -147,3 +147,15 @@ Nada de esto pide una cuenta. Cómo se usan: [README](README.md).
 - **Cubre:** `#vias`
 - **Pasos:** en «Vías afectadas», elegir Esmeraldas y la vía Esmeraldas – Quinindé. En el celular, mostrar el mapa. Repetir sin señal para el archivo de las carreteras.
 - **Resultado esperado:** la ficha dice «Carretera: E20». El mapa dibuja la E20 dentro de Esmeraldas, tenue y con la leyenda «Carretera E20 (OpenStreetMap)», y dice que el tramo afectado está en la lista. Solo se descarga el archivo de Esmeraldas. Sin ese archivo, la vía sigue en la lista con su número, sin la línea y sin errores.
+
+## PUB-23 · Página no encontrada
+
+- **Rol:** visitante
+- **Pasos:** abrir una dirección que no existe y un hash desconocido. Tocar «Pedir ayuda»; volver a la 404 y tocar «Ver el mapa de la emergencia».
+- **Resultado esperado:** la dirección inexistente responde HTTP 404 y muestra «No encontramos esta página», «Pedir ayuda» y el mapa a la vista, con el 911 en la cabecera. El hash desconocido muestra la misma página. «Pedir ayuda» abre `#ayuda` y «Ver el mapa de la emergencia» abre `#mapa`.
+
+## PUB-24 · Archivos para Google
+
+- **Rol:** visitante
+- **Pasos:** pedir `/robots.txt`, `/sitemap.xml` y la portada; revisar las etiquetas de la portada.
+- **Resultado esperado:** `robots.txt` responde 200 como texto y `sitemap.xml` como XML real, no como HTML. El sitemap solo lista la portada con la dirección completa y `robots.txt` no nombra la API ni el panel. La portada tiene `canonical` y `og:url` a `https://app.ayudaecuador.online/` y no lleva `noindex`.

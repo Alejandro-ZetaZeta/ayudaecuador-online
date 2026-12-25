@@ -245,6 +245,11 @@ ol.pub-notes { gap: var(--pub-s4); padding-left: 1.5rem; list-style: decimal; }
 .pub-entry__sub { display: block; margin-top: 0.15rem; font-size: var(--pub-t-meta); line-height: 1.35; color: var(--pub-ink-2); }
 .pub-form { display: grid; gap: var(--pub-s5); }
 .pub-form__aside { display: grid; gap: var(--pub-s4); }
+.pub-notfound { display: grid; gap: var(--pub-s5); max-width: 44rem; align-content: start; }
+.pub-notfound > p { color: var(--pub-ink-2); }
+.pub-notfound__actions { display: grid; gap: var(--pub-s3); justify-items: start; }
+.pub-notfound__help { width: 100%; }
+
 .pub-form__steps { display: grid; gap: var(--pub-s7); }
 .pub-split { display: grid; gap: var(--pub-s6); }
 .pub [hidden] { display: none; }
