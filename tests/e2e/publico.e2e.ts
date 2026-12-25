@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { readCantonPoints } from '../../server/rainForecast.ts';
 import { LOPDP_CONSENT_VERSION } from '../../src/types/consent.ts';
 import { PUBLIC_ORIGIN } from '../../src/lib/publicSite.ts';
 import { expect, test } from './soporte/base.ts';
@@ -298,6 +299,10 @@ test('PUB-22 · Ver la lluvia prevista en mi provincia', async ({ page, abrir })
   await expect(seccion.getByRole('link', { name: /^Open-Meteo/ })).toHaveAttribute('href', 'https://open-meteo.com/');
   await expect(seccion.getByRole('link', { name: /^CC BY 4.0/ })).toBeVisible();
 
+  // Con un cantón sin dato no hay mapa: solo queda la lista
+  const mapas = page.getByRole('img', { name: /^Mapa de la lluvia prevista/ });
+  await expect(mapas).toHaveCount(0);
+
   // La alerta oficial va antes que el pronóstico, y en otra provincia no sale
   const oficial = seccion.getByText('Primero, la alerta oficial del INAMHI');
   await expect(oficial).toBeVisible();
@@ -316,6 +321,26 @@ test('PUB-22 · Ver la lluvia prevista en mi provincia', async ({ page, abrir })
     await expect(page.getByRole('heading', { name: 'Zonas expuestas a El Niño en Manabí' })).toBeVisible();
     await expect(titulo).toHaveCount(0);
   }
+
+  // Con todos los cantones, cada día trae su mapa encima de la lista
+  const manabi = readCantonPoints('public/geo/cantones.geojson').filter((c) => c.province === 'Manabí');
+  const dia = (n: number, nivel: (nombre: string) => string | null) => ({ date: fecha(n), cantons: manabi.map((c) => canton('Manabí', c.name, 0, nivel(c.name))) });
+  datos = { ...pronostico, days: [dia(0, (n) => (n === 'Chone' ? 'muy_alto' : n === 'Jama' ? 'alto' : null)), dia(1, () => 'medio')] };
+  await page.reload();
+  await page.getByLabel('Provincia', { exact: true }).selectOption('Manabí');
+  await expect(mapas).toHaveCount(2);
+  const hoy = page.getByRole('img', { name: 'Mapa de la lluvia prevista en Manabí, hoy: muy alta en 1 cantón, alta en 1 cantón. La lista de abajo dice cuáles.' });
+  await expect(hoy).toBeVisible();
+  await expect(hoy.locator('.pub-rain--muy_alto')).toHaveCount(1);
+  await expect(seccion.getByText('En gris, los cantones por debajo del nivel medio.')).toHaveCount(1);
+  expect((await hoy.boundingBox())!.y).toBeLessThan((await seccion.getByText(/^Lluvia muy alta/).boundingBox())!.y);
+
+  // Sin los límites de la provincia queda la lista
+  await page.route('**/geo/parroquias/**', (r) => r.abort());
+  await page.reload();
+  await page.getByLabel('Provincia', { exact: true }).selectOption('Manabí');
+  await expect(seccion.getByText(/^Lluvia muy alta/)).toBeVisible();
+  await expect(mapas).toHaveCount(0);
 });
 
 test('PUB-09 · Contar que ayudé', async ({ page, app, abrir }) => {
