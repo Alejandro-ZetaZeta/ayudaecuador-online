@@ -1,6 +1,6 @@
 # Vías y avisos del corte del 24 de diciembre
 
-Estos son los cuatro registros de `server/elNino2026Seed.ts` que entran en este corte, todos con fuente «Polimétrica»: las vías `v-31`, `v-32` y `v-33` y la alerta `v-34`. Ningún registro anterior cambia.
+Estos son los cuatro registros de `server/elNino2026Seed.ts` que entran en este corte. Los recopiló Polimétrica y cada uno muestra como fuente a quien lo publicó: las vías `v-31`, `v-32` y `v-33` y la alerta `v-34`. Ningún registro anterior cambia.
 
 | Registro | Qué dice | Estado |
 |---|---|---|
@@ -31,7 +31,7 @@ Los datos son un corte. La app muestra cada registro con su antigüedad y, pasad
 
 ## Reportes de la mañana del 24 de diciembre
 
-Tres vías toman el estado que publicaron los medios la mañana del 24, también con fuente «Polimétrica». Las comprueba `tests/vias-manana-del-24.test.ts`.
+Tres vías toman el estado que publicaron los medios la mañana del 24. Las recopiló Polimétrica y cada una muestra como fuente a quien la publicó. Las comprueba `tests/vias-manana-del-24.test.ts`.
 
 | Registro | Antes | Ahora |
 |---|---|---|
@@ -44,7 +44,7 @@ Tres vías toman el estado que publicaron los medios la mañana del 24, también
 
 ## Inundaciones y vías cerradas, corte de la tarde del 24 de diciembre
 
-Tres alertas nuevas y tres vías que siguen cerradas, con fuente «Polimétrica». Las comprueba `tests/inundaciones-del-24.test.ts`.
+Tres alertas nuevas y tres vías que siguen cerradas. Las recopiló Polimétrica y cada una muestra como fuente a quien la publicó. Las comprueba `tests/inundaciones-del-24.test.ts`.
 
 | Registro | Qué dice | De quién es el dato |
 |---|---|---|
@@ -72,3 +72,9 @@ Once vías que faltaban y cuatro al día con los reportes de la mañana del 24. 
 - **De quién es el dato.** `v-10`, `v-42` a `v-49`: Ministerio de Infraestructura, reporte de las 07:32. `v-04`, `v-12`, `v-16`, `v-40` y `v-50`: nota del 24 a las 11:13. `v-41` es del 22 de diciembre: conviene confirmarla primero.
 - **`v-40` no lleva número de ruta.** Lo cerrado es un acceso en la comuna, no toda la E15.
 - **Sin punto.** Las fuentes nombran tramos, no un lugar exacto.
+
+## Quién aparece como fuente
+
+`source_name` lleva a quien publicó la nota o el post, también en `earlier`. Si el post es de la cuenta de una persona, dice «Publicación en X». Polimétrica recopila y revisa, y su crédito va en los documentos y en los mapas.
+
+Los registros guardados con la fuente «Polimétrica» toman el nombre nuevo al arrancar (`server/sourceLabels.ts`). Solo cambia ese nombre: lo que editó el equipo queda igual. Lo comprueba `tests/fuente-de-cada-dato.test.ts`.

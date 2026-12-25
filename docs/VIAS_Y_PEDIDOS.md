@@ -1,6 +1,6 @@
 # Vías cerradas y pedidos del corte del 23 de diciembre
 
-Estos son los registros de `server/elNino2026Seed.ts` con fuente «Polimétrica» que no son albergues ni acopios: las vías `v-29` y `v-30`, y los pedidos y avisos `n-12` a `n-21`. `v-22` suma un reporte anterior en `earlier`.
+Estos son los registros de `server/elNino2026Seed.ts` recopilados por Polimétrica en este corte que no son albergues ni acopios. Cada uno muestra como fuente a quien lo publicó: las vías `v-29` y `v-30`, y los pedidos y avisos `n-12` a `n-21`. `v-22` suma un reporte anterior en `earlier`.
 
 ## Qué entra
 
