@@ -99,7 +99,7 @@ Nada de esto pide una cuenta. Cómo se usan: [README](README.md).
 
 - **Rol:** visitante
 - **Pasos:** escribir un pedido a medias, ir al inicio y volver.
-- **Resultado esperado:** lo escrito sigue ahí. Después de enviarlo, el formulario queda limpio.
+- **Resultado esperado:** lo escrito sigue ahí. La casilla de aceptación se conserva solo si corresponde al aviso vigente. Después de enviarlo, el formulario queda limpio.
 
 ## PUB-15 · Saber dónde hay ayuda
 
