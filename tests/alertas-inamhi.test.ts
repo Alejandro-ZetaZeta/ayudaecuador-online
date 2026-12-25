@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -18,6 +19,45 @@ const syntheticAlert = (polygons: Point[][]): CapAlert => ({
   sent: '2099-01-01T00:00:00.000Z', severity: 'Severe', starts: '2099-01-01T00:00:00.000Z',
   expires: '2099-01-03T00:00:00.000Z', headline: 'Synthetic geometry', description: 'Synthetic geometry',
   instruction: 'Synthetic geometry', areas: [{ name: 'Synthetic', polygons }],
+ });
+
+it('reutiliza la caché aunque convivan alertas históricas vencidas', () => {
+  const active = leer({ id: 'cache-active', expires: '2099-01-03T00:00:00.000Z' })[0];
+  const expired = leer({ id: 'cache-expired', expires: '2099-01-01T00:00:00.000Z' })[0];
+  const now = Date.parse('2099-01-02T00:00:00.000Z');
+  const first = currentNotices([expired, active], cantones, now);
+  const second = currentNotices([expired, active], cantones, now);
+  assert.strictEqual(second, first);
+});
+
+it('reutiliza la caché aunque una cancelación antigua acompañe a un aviso vigente', () => {
+  const active = leer({ id: 'cache-cancel-active', expires: '2099-01-03T00:00:00.000Z' })[0];
+  const cancelled = leer({ id: 'cache-cancel-old', type: 'Cancel', refs: ['cache-cancel-old'], expires: '2099-01-01T00:00:00.000Z' })[0];
+  const now = Date.parse('2099-01-02T00:00:00.000Z');
+  const first = currentNotices([cancelled, active], cantones, now);
+  const second = currentNotices([cancelled, active], cantones, now);
+  assert.strictEqual(second, first);
+});
+
+it('recalcula si el reloj retrocede después de observar una alerta vencida', () => {
+  const alert = leer({ id: 'cache-clock', expires: '2099-01-03T00:00:00.000Z' })[0];
+  const afterExpiry = Date.parse('2099-01-04T00:00:00.000Z');
+  const beforeExpiry = Date.parse('2099-01-02T00:00:00.000Z');
+  assert.deepEqual(currentNotices([alert], cantones, afterExpiry), []);
+  assert.equal(currentNotices([alert], cantones, beforeExpiry).length, 1);
+});
+
+it('aísla un anillo CAP inválido y no cachea una evaluación incompleta', () => {
+  const base = leer({ id: 'mixed-invalid' })[0];
+  const valid = base.areas[0].polygons[0];
+  const mixed = {
+    ...base,
+    areas: [{ ...base.areas[0], polygons: [valid, [[-1, -80], [-1, -79], [-1, -80]] as Array<[number, number]>] }],
+  };
+  const first = currentNotices([mixed], cantones, ANTES);
+  const second = currentNotices([mixed], cantones, ANTES);
+  assert.deepEqual(first[0]?.provinces, ['Guayas', 'Manabí']);
+  assert.notStrictEqual(second, first);
 });
 const syntheticGeometry = (...polygons: Array<{ outer: Point[]; holes?: Point[][] }>): CantonGeometry => {
   const converted = polygons.map(({ outer, holes = [] }) => {
@@ -224,5 +264,8 @@ it('benchmarka la intersección real y la caché acotada', () => {
   assert.deepEqual(currentNotices(alerts, cantones, Date.parse('2099-01-04T00:00:00.000Z')), []);
   for (let i = 0; i < 40; i++) currentNotices([{ ...alerts[0], id: `cache-${i}` }], cantones, now);
   assert.notStrictEqual(currentNotices(alerts, cantones, now), cold, 'la caché no debe superar 32 entradas');
-  console.log(JSON.stringify({ cantons: cantones.length, alerts: alerts.length, cold_ms: Number(coldMs.toFixed(2)), repeated_100_ms: Number(repeatedMs.toFixed(2)), repeated_average_ms: Number((repeatedMs / 100).toFixed(3)) }));
+  const jsonKeyBytes = Buffer.byteLength(JSON.stringify([cantones, alerts]));
+  const cacheKeyChars = createHash('sha256').update(JSON.stringify(cantones)).digest('hex').length
+    + 1 + createHash('sha256').update(JSON.stringify(alerts)).digest('hex').length;
+  console.log(JSON.stringify({ cantons: cantones.length, alerts: alerts.length, cold_ms: Number(coldMs.toFixed(2)), repeated_100_ms: Number(repeatedMs.toFixed(2)), repeated_average_ms: Number((repeatedMs / 100).toFixed(3)), json_key_bytes: jsonKeyBytes, cache_key_chars: cacheKeyChars }));
 });

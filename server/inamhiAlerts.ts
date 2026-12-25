@@ -179,25 +179,37 @@ export function readCantons(file: string): CantonGeometry[] {
   });
 }
 
-const capGeometry = (rings: LatLng[][]): MultiPolygon => rings.map((ring) => [ring.map(([lat, lng]) => [lng, lat])]);
+function capGeometry(rings: LatLng[][]) {
+  let invalid = 0;
+  const polygons = rings.flatMap((ring) => {
+    const normalized = normalizedRing(ring.map(([lat, lng]) => [lng, lat]));
+    if (!normalized) {
+      invalid++;
+      return [];
+    }
+    return [[normalized]] as MultiPolygon;
+  });
+  return { polygons, invalid };
+}
 const cantonGeometry = (geometry: CantonGeometry): MultiPolygon => geometry.polygons.map(({ outer, holes }) => [outer, ...holes]);
 const hasPositiveArea = (result: MultiPolygon) => result.some((polygon) => {
   const ring = polygon[0];
   if (!ring || ring.length < 4) return false;
   return ring.slice(0, -1).reduce((sum, point, i) => sum + point[0] * ring[i + 1][1] - ring[i + 1][0] * point[1], 0) / 2 !== 0;
 });
-const geometryKey = (geometry: CantonGeometry[]) => JSON.stringify(geometry);
-const alertKey = (alerts: CapAlert[]) => JSON.stringify(alerts);
+const hashKey = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const geometryKey = (geometry: CantonGeometry[]) => hashKey(geometry);
+const alertKey = (alerts: CapAlert[]) => hashKey(alerts);
 const NOTICE_CACHE_LIMIT = 32;
-const noticeCache = new Map<string, { expiresAt: number; notices: InamhiNotice[] }>();
+const noticeCache = new Map<string, { evaluatedAt: number; expiresAt: number; notices: InamhiNotice[] }>();
 
-function intersectsAlert(geometry: CantonGeometry, rings: LatLng[][], alertBox: BBox): boolean {
-  if (!boxesOverlap(geometry.bbox, alertBox)) return false;
+function intersectsAlert(geometry: CantonGeometry, alertGeometry: MultiPolygon, alertBox: BBox) {
+  if (!boxesOverlap(geometry.bbox, alertBox)) return { matched: false, failed: false };
   try {
-    return hasPositiveArea(polygonClipping.intersection(cantonGeometry(geometry), capGeometry(rings)));
+    return { matched: hasPositiveArea(polygonClipping.intersection(cantonGeometry(geometry), alertGeometry)), failed: false };
   } catch (error) {
     console.warn(`[inamhi] No se pudo cruzar la geometría del cantón ${geometry.province}.`, error);
-    return false;
+    return { matched: false, failed: true };
   }
 }
 
@@ -210,16 +222,18 @@ const sentence = (s: string) => (s === s.toUpperCase() ? s.charAt(0) + s.slice(1
  */
 export function currentNotices(alerts: CapAlert[], cantons: CantonGeometry[], now: number): InamhiNotice[] {
   const key = `${geometryKey(cantons)}:${alertKey(alerts)}`;
-  const expiresAt = alerts.reduce((value, alert) => Math.min(value, Date.parse(alert.expires)), Infinity);
-  const cached = noticeCache.get(key);
-  if (cached && now < cached.expiresAt) return cached.notices;
   const replaced = new Set(alerts.filter((a) => a.type !== 'Alert').flatMap((a) => a.references));
+  const relevant = alerts.filter((a) => a.type !== 'Cancel' && !replaced.has(a.id) && Date.parse(a.expires) > now);
+  const expiresAt = relevant.reduce((value, alert) => Math.min(value, Date.parse(alert.expires)), Infinity);
+  const cached = noticeCache.get(key);
+  if (cached && now >= cached.evaluatedAt && now < cached.expiresAt) return cached.notices;
   const groups = new Map<string, CapAlert[]>();
   for (const a of alerts) {
     if (a.type === 'Cancel' || replaced.has(a.id) || Date.parse(a.expires) <= now) continue;
     const key = JSON.stringify([a.headline, a.description, a.instruction, a.expires]);
     groups.set(key, [...(groups.get(key) ?? []), a]);
   }
+  let geometryFailure = false;
   const result = [...groups.entries()].map(([key, group]) => {
     const zones = new Map<string, InamhiNotice['zones'][number]>();
     for (const a of group) {
@@ -230,6 +244,12 @@ export function currentNotices(alerts: CapAlert[], cantons: CantonGeometry[], no
       }
     }
     const rings = [...zones.values()].flatMap((z) => z.polygons);
+    const alertShape = capGeometry(rings);
+    const alertBox = alertShape.polygons.flatMap((polygon) => polygon[0]).reduce((box, [lng, lat]) => {
+      return [Math.min(box[0], lng), Math.min(box[1], lat), Math.max(box[2], lng), Math.max(box[3], lat)] as BBox;
+    }, [Infinity, Infinity, -Infinity, -Infinity] as BBox);
+    geometryFailure ||= alertShape.invalid > 0;
+    if (alertShape.invalid) console.warn(`[inamhi] Se descartaron ${alertShape.invalid} anillos CAP inválidos.`);
     const dates = (pick: (a: CapAlert) => string) => group.map(pick).sort();
     const latest = group.reduce((a, b) => (b.sent > a.sent ? b : a));
     return {
@@ -244,17 +264,15 @@ export function currentNotices(alerts: CapAlert[], cantons: CantonGeometry[], no
       url: latest.url,
       provinces: ECUADOR_PROVINCES.filter((p) => cantons.some((c) => {
         if (c.province !== p) return false;
-        const alertBox = rings.reduce((box, ring) => {
-          const next = geometryBox(ring.map(([lat, lng]) => [lng, lat]));
-          return [Math.min(box[0], next[0]), Math.min(box[1], next[1]), Math.max(box[2], next[2]), Math.max(box[3], next[3])] as BBox;
-        }, [Infinity, Infinity, -Infinity, -Infinity] as BBox);
-        return intersectsAlert(c, rings, alertBox);
+        const match = intersectsAlert(c, alertShape.polygons, alertBox);
+        geometryFailure ||= match.failed;
+        return match.matched;
       })),
       // La más grave al final: se dibuja encima
       zones: [...zones.values()].sort((a, b) => rank(a.severity) - rank(b.severity)),
     };
   }).sort((a, b) => rank(b.severity) - rank(a.severity) || b.sent_at.localeCompare(a.sent_at));
-  noticeCache.set(key, { expiresAt, notices: result });
+  if (!geometryFailure) noticeCache.set(key, { evaluatedAt: now, expiresAt, notices: result });
   while (noticeCache.size > NOTICE_CACHE_LIMIT) noticeCache.delete(noticeCache.keys().next().value!);
   return result;
 }
