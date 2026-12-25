@@ -289,11 +289,11 @@ test('PUB-22 · Ver la lluvia prevista en mi provincia', async ({ page, abrir })
   await expect(seccion.getByText('Que se espere poca lluvia no significa que no haya peligro')).toBeVisible();
   await expect(seccion.getByRole('heading', { name: /^Hoy, / })).toBeVisible();
   await expect(seccion.getByRole('heading', { name: /^Mañana, / })).toBeVisible();
-  await expect(seccion.getByRole('listitem').filter({ hasText: 'Lluvia muy alta' })).toContainText('Chone (45 mm)');
-  await expect(seccion.getByRole('listitem').filter({ hasText: /^Lluvia alta/ })).toContainText('Jama (20 mm)');
+  await expect(seccion.getByRole('listitem').filter({ hasText: 'Lluvia muy alta: 42 mm o más' })).toContainText('Chone');
+  await expect(seccion.getByRole('listitem').filter({ hasText: /^Lluvia alta/ })).toContainText('de 19 a 41 mm');
   await seccion.getByText('Ver el cantón por debajo del nivel medio').click();
-  await expect(seccion.getByText('Manta (menos de 1 mm)', { exact: true })).toBeVisible();
-  await expect(seccion.getByText('Ningún cantón llega al nivel medio. Ver cuánto se espera')).toBeVisible();
+  await expect(seccion.getByText('Manta', { exact: true })).toBeVisible();
+  await expect(seccion.getByText('Ningún cantón llega al nivel medio. Ver los cantones')).toBeVisible();
   await expect(seccion.getByRole('link', { name: /^Open-Meteo/ })).toHaveAttribute('href', 'https://open-meteo.com/');
   await expect(seccion.getByRole('link', { name: /^CC BY 4.0/ })).toBeVisible();
 
@@ -302,7 +302,7 @@ test('PUB-22 · Ver la lluvia prevista en mi provincia', async ({ page, abrir })
   await expect(oficial).toBeVisible();
   expect((await oficial.boundingBox())!.y).toBeLessThan((await etiqueta.boundingBox())!.y);
   await page.getByLabel('Provincia', { exact: true }).selectOption('Loja');
-  await expect(page.getByRole('region', { name: 'Lluvia prevista en Loja' })).toContainText('Loja (9 mm)');
+  await expect(page.getByRole('region', { name: 'Lluvia prevista en Loja' })).toContainText('Lluvia media: de 8 a 11 mm');
   await expect(oficial).toHaveCount(0);
 
   // Un dato vencido, o ninguno, no deja ni el título

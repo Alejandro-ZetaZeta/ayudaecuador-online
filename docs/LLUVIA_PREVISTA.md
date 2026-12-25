@@ -35,7 +35,7 @@ Si hay una alerta vigente que alcanza la provincia, sale antes que el pronóstic
 
 ## Lo que hay que saber
 
-- El modelo trabaja con cuadros de unos 25 km y se consulta el centro de cada cantón. No sirve para saber qué pasa en un barrio.
+- El modelo trabaja con cuadros de unos 25 km y se consulta el centro de cada cantón. Por eso la app muestra el rango del nivel y no los milímetros de cada cantón, que solo van en la ruta. No sirve para saber qué pasa en un barrio.
 - El INAMHI reemplaza ese PDF con cada advertencia. Si cambia la tabla, los cortes se actualizan en `src/data/rainLevels.ts`.
 
 Seguridad: dirección fija, sin seguir redirecciones, 6 segundos y 512 KB como máximo, y un solo pedido a la vez. El navegador no habla con Open-Meteo.
