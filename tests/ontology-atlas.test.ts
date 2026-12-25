@@ -57,10 +57,11 @@ describe('ontología, Atlas local y autorización', { timeout: 60000 }, () => {
   it('no exporta ítems no publicados en atlas/sync cuando no hay Fase 1 pública', async () => {
     const listed = await jsonFetch(`${server.baseUrl}/api/v1/intake?include_discarded=true`);
     const items = (listed.body.items as Array<{ id: string; code: string; curation_state: string }>) || [];
-    for (const item of items.filter((i) => i.curation_state === 'aprobado')) {
+    for (const [i, item] of items.filter((x) => x.curation_state === 'aprobado').entries()) {
       const discarded = await jsonFetch(`${server.baseUrl}/api/v1/intake/${item.id}/action`, {
         method: 'POST',
-        headers: curatorTokenHeader(),
+        // Una petición por registro: se reparten entre varias IP para no llegar al límite por minuto
+        headers: { ...curatorTokenHeader(), 'X-Forwarded-For': `203.0.113.${1 + Math.floor(i / 50)}` },
         body: JSON.stringify({ action: 'discard', actor_role: 'public', note: 'Limpieza de prueba' }),
       });
       assert.equal(discarded.res.ok, true, `No se pudo descartar ${item.code}`);
